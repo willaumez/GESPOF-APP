@@ -1,10 +1,16 @@
+-- A VERIFIER PAR WILLIAMS
 -- Connexion: Oracle (lecture seule) — Service des Opérations Financières
 --
 -- F2 · Règlements sur ordonnances en mode BOP (équivalent export XRGV).
 -- Source métier : DC › Suivi Règlements › Statistiques Règlements
 --                 › Export EXCEL des Règlements sur Ordos en mode BOP
 --
--- ⚠ SQL À FOURNIR — colonnes attendues (alias exacts, 37) :
+-- ⚠ STUB VOLONTAIRE — schéma Oracle XRGV non documenté.
+-- Ne pas inventer de tables. Voie actuelle : dépôt Excel / page dédiée
+-- (DcReglementsOrdonnancesService). ScriptPoolSof appelle ce fichier :
+-- tant qu'il reste stub, l'extraction Oracle renvoie 0 ligne.
+--
+-- Colonnes attendues (alias exacts, 37) :
 --   TYPE, TYPE_1, CATEG, EX, DAT_REGL, ORDONNANCE, N_REGL, D_EMIS,
 --   MIN, L_MIN, MISSION, L_MIS, PROG, ACTION, TITRE, BOP, L_BOP,
 --   UO, L_UO, PC, LIB_PC, L_PROG, NAT, NATURE, BANQUE, MDR,
@@ -15,10 +21,7 @@
 --   :d_debut  — 1er janvier de l'exercice (chaîne DD/MM/YYYY)
 --   :d_fin    — date de situation / fin de période (chaîne DD/MM/YYYY)
 --
--- Filtres métier : règlements du 1er janvier à la date, tous comptes bancaires.
--- Montants en FCFA. Les doublons (ordonnance + n_regl) sont retirés côté import.
---
--- Remplacer le SELECT ci-dessous par la requête XRGV réelle.
+-- Montants en FCFA. Doublons (ordonnance + n_regl) retirés côté import.
 
 SELECT
     CAST(NULL AS VARCHAR2(32)) AS TYPE,

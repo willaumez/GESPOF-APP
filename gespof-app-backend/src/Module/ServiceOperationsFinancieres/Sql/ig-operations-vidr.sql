@@ -1,3 +1,4 @@
+-- A VERIFIER PAR WILLIAMS
 -- Connexion: Oracle (lecture seule) — Service des Opérations Financières
 --
 -- Requête VIDR unique (format F1) — remplace les stubs comptes/natures figés :

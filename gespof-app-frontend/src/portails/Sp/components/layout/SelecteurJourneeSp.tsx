@@ -335,7 +335,7 @@ export function SelecteurJourneeSp({ onSelection }: SelecteurJourneeSpProps) {
         <Button
           type="button"
           variant="outline"
-          className="h-10 w-full min-w-0 max-w-full justify-start gap-2 rounded-xl border-2 bg-card px-2 pr-2.5 font-normal shadow-sm hover:bg-card hover:shadow-md aria-expanded:bg-card aria-expanded:shadow-md @2xl/topbar:gap-2.5 @4xl/topbar:w-auto @4xl/topbar:max-w-[34rem] @6xl/topbar:min-w-[24rem]"
+          className="h-9 w-full min-w-0 max-w-full justify-start gap-1.5 rounded-xl border-2 bg-card px-1.5 pr-2 font-normal shadow-sm hover:bg-card hover:shadow-md aria-expanded:bg-card aria-expanded:shadow-md @md/topbar:h-10 @md/topbar:gap-2 @md/topbar:px-2 @md/topbar:pr-2.5 @2xl/topbar:gap-2.5 @4xl/topbar:max-w-[26rem] @5xl/topbar:max-w-[30rem] @6xl/topbar:max-w-[34rem]"
           style={{
             borderColor: ouvert ? theme.topColor : autreJournee ? "#f59e0b" : `${theme.topColor}33`,
             boxShadow: ouvert ? `0 0 0 3px ${theme.topColor}22` : undefined,
@@ -349,7 +349,7 @@ export function SelecteurJourneeSp({ onSelection }: SelecteurJourneeSpProps) {
           title={autreJournee ? "Vous consultez une journée passée, pas celle d'aujourd'hui." : undefined}
         >
           <span
-            className="flex size-7 shrink-0 items-center justify-center rounded-lg"
+            className="flex size-6 shrink-0 items-center justify-center rounded-lg @md/topbar:size-7"
             style={
               autreJournee
                 ? { background: "#fef3c7", color: "#b45309" }
@@ -358,11 +358,11 @@ export function SelecteurJourneeSp({ onSelection }: SelecteurJourneeSpProps) {
           >
             <CalendarDays className="size-3.5" />
           </span>
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span className="hidden text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground/45 @2xl/topbar:inline">
+          <span className="flex min-w-0 flex-1 items-baseline gap-1.5 @2xl/topbar:gap-2">
+            <span className="hidden text-[10px] font-semibold uppercase tracking-[0.14em] text-foreground/45 @3xl/topbar:inline">
               Journée
             </span>
-            <span className="truncate font-semibold tabular-nums text-[#0f172a]">
+            <span className="truncate text-[13px] font-semibold tabular-nums text-[#0f172a] @md/topbar:text-sm">
               {libelleDateFr(date)}
             </span>
             {journee ? (
@@ -373,9 +373,9 @@ export function SelecteurJourneeSp({ onSelection }: SelecteurJourneeSpProps) {
           </span>
           {autreJournee ? (
             journee?.reouverte ? (
-              <BadgeReouverte className="shrink-0" />
+              <BadgeReouverte className="hidden shrink-0 @2xl/topbar:inline-flex" />
             ) : (
-              <Badge className="shrink-0 border-transparent bg-amber-200 text-[10px] font-semibold text-amber-950">
+              <Badge className="hidden shrink-0 border-transparent bg-amber-200 text-[10px] font-semibold text-amber-950 @2xl/topbar:inline-flex">
                 Journée passée
               </Badge>
             )
@@ -385,14 +385,14 @@ export function SelecteurJourneeSp({ onSelection }: SelecteurJourneeSpProps) {
           ) : etat ? (
             <Badge
               className={cn(
-                "hidden shrink-0 @md/topbar:inline-flex",
+                "hidden shrink-0 @3xl/topbar:inline-flex",
                 etat.badge,
               )}
             >
               {etat.label}
             </Badge>
           ) : estDuJour ? (
-            <Badge className="hidden shrink-0 border-transparent bg-muted text-muted-foreground @md/topbar:inline-flex">
+            <Badge className="hidden shrink-0 border-transparent bg-muted text-muted-foreground @3xl/topbar:inline-flex">
               Non ouverte
             </Badge>
           ) : null}

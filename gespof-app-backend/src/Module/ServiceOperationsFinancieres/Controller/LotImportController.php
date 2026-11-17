@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
 use App\Module\ServiceOperationsFinancieres\Service\LotImportService;
+use App\Module\ServiceOperationsFinancieres\Service\LotLignesApercuService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use App\Shared\Entite\Utilisateur;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -22,6 +23,7 @@ final class LotImportController extends AbstractController
 
     public function __construct(
         private readonly LotImportService $lotImportService,
+        private readonly LotLignesApercuService $lotLignesApercuService,
     ) {
     }
 
@@ -70,6 +72,18 @@ final class LotImportController extends AbstractController
         return $this->run(fn () => new JsonResponse([
             'anomalies' => $this->lotImportService->listerAnomalies($id),
         ]));
+    }
+
+    #[Route('/{id}/lignes', name: 'sof_lots_import_lignes', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function lignes(int $id, Request $request): JsonResponse
+    {
+        return $this->run(function () use ($id, $request) {
+            $limite = (int) ($request->query->get('limite') ?? 100);
+
+            return new JsonResponse(
+                $this->lotLignesApercuService->apercu($id, $limite),
+            );
+        });
     }
 
     #[Route('/{id}/annuler', name: 'sof_lots_import_annuler', methods: ['POST'], requirements: ['id' => '\d+'])]

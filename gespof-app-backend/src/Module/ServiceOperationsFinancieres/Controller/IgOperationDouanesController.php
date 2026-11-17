@@ -41,9 +41,11 @@ final class IgOperationDouanesController extends AbstractController
         $compte = $request->query->getString('compte');
         $periode = $request->query->get('periode_id');
         $periodeId = $periode !== null && $periode !== '' ? (int) $periode : null;
+        $page = max(1, (int) $request->query->get('page', 1));
+        $pageSize = max(1, (int) $request->query->get('page_size', 100));
 
         return $this->run(fn () => new JsonResponse(
-            $this->igOperationDouanesService->obtenirCompte($compte, $periodeId),
+            $this->igOperationDouanesService->obtenirCompte($compte, $periodeId, $page, $pageSize),
         ));
     }
 

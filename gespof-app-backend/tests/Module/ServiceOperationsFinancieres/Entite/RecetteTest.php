@@ -5,36 +5,43 @@ declare(strict_types=1);
 namespace App\Tests\Module\ServiceOperationsFinancieres\Entite;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Exercice;
-use App\Module\ServiceOperationsFinancieres\Entite\Recette\Recette;
-use App\Module\ServiceOperationsFinancieres\Entite\Recette\RubriqueRecette;
-use App\Module\ServiceOperationsFinancieres\Enum\SectionRecette;
+use App\Module\ServiceOperationsFinancieres\Entite\Recette\CategoriePetroliere;
+use App\Module\ServiceOperationsFinancieres\Entite\Recette\RecettePetroliere;
+use App\Module\ServiceOperationsFinancieres\Entite\Recette\SocietePetroliere;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * ECARTS E-23 — sous-classe concrète (Recette est abstraite).
+ */
 final class RecetteTest extends TestCase
 {
-    public function testRecalculerMontantTotalAdditionneEnBcmath(): void
+    public function testSettersRecalculentMontantTotalEnBcmath(): void
     {
-        $recette = $this->nouvelleRecette();
+        $recette = $this->nouvelleRecettePetroliere();
 
         $recette->setMontantAutomatise('1234.56');
         $recette->setMontantAjustement('78.90');
-        self::assertSame('0.00', $recette->getMontantTotal());
-
-        $recette->recalculerMontantTotal();
         self::assertSame('1313.46', $recette->getMontantTotal());
     }
 
-    public function testMoisHorsPlageEstRejete(): void
+    public function testDateHorsExerciceEstRejetee(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->nouvelleRecette(13);
+        $this->nouvelleRecettePetroliere(new \DateTimeImmutable('2024-01-15'));
     }
 
-    private function nouvelleRecette(int $mois = 1): Recette
-    {
+    private function nouvelleRecettePetroliere(
+        ?\DateTimeImmutable $date = null,
+    ): RecettePetroliere {
         $exercice = new Exercice(2025, '0.00');
-        $rubrique = new RubriqueRecette('103', 'Profit oil', SectionRecette::PETROLE);
+        $societe = new SocietePetroliere('MAT-TEST', 'Société test');
+        $categorie = new CategoriePetroliere('IS pétrole');
 
-        return new Recette($exercice, $rubrique, $mois);
+        return new RecettePetroliere(
+            $exercice,
+            $societe,
+            $categorie,
+            $date ?? new \DateTimeImmutable('2025-01-15'),
+        );
     }
 }

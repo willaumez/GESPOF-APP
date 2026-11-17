@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Check,
   Database,
@@ -8,6 +8,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
   importerOperationsIgDouanes,
@@ -19,6 +20,12 @@ import { listerPeriodes } from "@/portails/Sof/api/referentiel";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
+import { ModalModeleFichierImport } from "@/portails/Sof/components/imports/ModalModeleFichierImport";
+import {
+  comparerEntetesModele,
+  lireEntetesFichier,
+  type ColonneModeleImport,
+} from "@/portails/Sof/components/imports/modele-fichier-import";
 
 /** Colonnes VIDR (sof-data.js). */
 const COLS_VIDR = [
@@ -226,6 +233,12 @@ export default function ComptesDouanes() {
 
   const [chargement, setChargement] = useState(true);
   const [importEnCours, setImportEnCours] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [modalModele, setModalModele] = useState(false);
+  const [colonnesModele, setColonnesModele] = useState<ColonneModeleImport[]>(
+    [],
+  );
+  const [fichierModele, setFichierModele] = useState<string | null>(null);
 
   const exercices = useMemo(() => {
     const ans = [...new Set(periodes.map((p) => p.exercice_annee))].sort(
@@ -356,6 +369,21 @@ export default function ComptesDouanes() {
     }
   }
 
+  async function ouvrirModalModele(fichier: File | null, nbLignes?: number) {
+    let trouves: string[] | null = null;
+    if (fichier) {
+      try {
+        trouves = await lireEntetesFichier(fichier);
+      } catch {
+        trouves = null;
+      }
+    }
+    setColonnesModele(comparerEntetesModele(COLS_VIDR, trouves));
+    setFichierModele(fichier?.name ?? null);
+    setModalModele(true);
+    void nbLignes;
+  }
+
   async function extraireOracle() {
     if (!estChef || periodeId === "") return;
     setImportEnCours(true);
@@ -367,16 +395,24 @@ export default function ComptesDouanes() {
       });
       const n = res.comptes.reduce((s, c) => s + c.nb_lignes, 0);
       toast.success(
-        `Fichier chargé : ${n} opération(s) · vérifiez l'aperçu puis validez l'import.`,
+        `Extraction : ${n} opération(s) · vérifiez le modèle puis l'aperçu.`,
       );
       await rechargerGrille(periodeId);
       setStatut("chargé");
       setVue("resultats");
+      await ouvrirModalModele(null, n);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Import impossible.");
     } finally {
       setImportEnCours(false);
     }
+  }
+
+  async function controlerExcel(file: File) {
+    await ouvrirModalModele(file);
+    toast.message(
+      "Contrôle du modèle uniquement — l'import Excel n'est pas branché pour cette source (Oracle).",
+    );
   }
 
   function validerImport() {
@@ -495,26 +531,23 @@ export default function ComptesDouanes() {
                 <span className="text-[12.5px] font-semibold text-[#334155]">
                   Période du
                 </span>
-                <input
-                  type="date"
+                <SofDateInput
                   value={dateDebut}
-                  onChange={(e) => {
-                    const v = e.target.value;
+                  onChange={(v) => {
                     setDateDebut(v);
                     resoudrePeriodeDepuisDates(v, exercice);
                   }}
-                  className={champIn}
+                  aria-label="Période du"
                 />
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="text-[12.5px] font-semibold text-[#334155]">
                   Au
                 </span>
-                <input
-                  type="date"
+                <SofDateInput
                   value={dateFin}
-                  onChange={(e) => setDateFin(e.target.value)}
-                  className={champIn}
+                  onChange={setDateFin}
+                  aria-label="Au"
                 />
               </label>
               <label className="flex flex-col gap-1.5" style={{ gridColumn: "1 / -1" }}>
@@ -630,25 +663,34 @@ export default function ComptesDouanes() {
                   </button>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  disabled={!estChef}
-                  onClick={() =>
-                    toast.message(
-                      "Dépôt Excel : utilisez Extraire depuis Oracle pour cette source.",
-                    )
-                  }
-                  className="flex flex-col items-center gap-1.5 rounded-lg border-[1.5px] border-dashed border-[#bfdccf] bg-[#f7fbf9] text-center hover:border-[#2a7f62] disabled:opacity-50"
-                  style={{ padding: "20px 12px" }}
-                >
-                  <Upload size={18} className="text-[#1e6650]" />
-                  <span className="text-[13.5px] font-semibold text-[#0f172a]">
-                    Fichier Excel
-                  </span>
-                  <span className="text-[12px] text-[#64748b]">
-                    Déposez le fichier Excel ou cliquez pour parcourir
-                  </span>
-                </button>
+                <>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) void controlerExcel(f);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={!estChef}
+                    onClick={() => fileRef.current?.click()}
+                    className="flex flex-col items-center gap-1.5 rounded-lg border-[1.5px] border-dashed border-[#bfdccf] bg-[#f7fbf9] text-center hover:border-[#2a7f62] disabled:opacity-50"
+                    style={{ padding: "20px 12px" }}
+                  >
+                    <Upload size={18} className="text-[#1e6650]" />
+                    <span className="text-[13.5px] font-semibold text-[#0f172a]">
+                      Fichier Excel
+                    </span>
+                    <span className="text-[12px] text-[#64748b]">
+                      Contrôler le modèle (import via Oracle)
+                    </span>
+                  </button>
+                </>
               )}
             </div>
           </CardShell>
@@ -799,6 +841,13 @@ export default function ComptesDouanes() {
         </>
       ) : null}
 
+      <ModalModeleFichierImport
+        open={modalModele}
+        onOpenChange={setModalModele}
+        titre="Modèle · Comptes douanes (VIDR)"
+        fichierNom={fichierModele}
+        colonnes={colonnesModele}
+      />
     </div>
   );
 }

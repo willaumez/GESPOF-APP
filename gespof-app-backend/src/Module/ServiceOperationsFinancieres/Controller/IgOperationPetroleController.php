@@ -43,9 +43,17 @@ final class IgOperationPetroleController extends AbstractController
         $natureStr = $nature !== null && $nature !== '' ? (string) $nature : null;
         $periode = $request->query->get('periode_id');
         $periodeId = $periode !== null && $periode !== '' ? (int) $periode : null;
+        $page = max(1, (int) $request->query->get('page', 1));
+        $pageSize = max(1, (int) $request->query->get('page_size', 100));
 
         return $this->run(fn () => new JsonResponse(
-            $this->igOperationPetroleService->obtenirFeuille($compte, $natureStr, $periodeId),
+            $this->igOperationPetroleService->obtenirFeuille(
+                $compte,
+                $natureStr,
+                $periodeId,
+                $page,
+                $pageSize,
+            ),
         ));
     }
 

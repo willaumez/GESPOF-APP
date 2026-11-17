@@ -41,6 +41,8 @@ export function listerGrilleDouanes(periodeId?: number): Promise<{
 export function obtenirCompteDouane(params: {
   compte: string;
   periode_id?: number;
+  page?: number;
+  page_size?: number;
 }): Promise<{
   compte: string;
   libelle: string;
@@ -48,11 +50,16 @@ export function obtenirCompteDouane(params: {
   lignes: LigneIgOperation[];
   nombre: number;
   total: string;
+  page: number;
+  page_size: number;
+  pages: number;
   message: string | null;
 }> {
   const q = new URLSearchParams();
   q.set("compte", params.compte);
   if (params.periode_id != null) q.set("periode_id", String(params.periode_id));
+  if (params.page != null) q.set("page", String(params.page));
+  if (params.page_size != null) q.set("page_size", String(params.page_size));
   return requeteApi(`${BASE}/compte?${q}`);
 }
 

@@ -24,9 +24,56 @@ export interface LigneQualification {
   c_nop: string | null;
   type_recette: string;
   type_recette_libelle: string;
+  type_suggere?: string | null;
+  type_suggere_libelle?: string | null;
+  /** Ligne importée N/A — affichage manuel, sans préqualification BEAC. */
+  est_na?: boolean;
   verifie_bgfi: boolean;
   exclu: boolean;
   motif: string | null;
+}
+
+export interface CandidatBeac {
+  score: number;
+  d_oper: string | null;
+  d_cpta: string | null;
+  n_regl: string | null;
+  montant: string;
+  l_tiers: string | null;
+  compte: string | null;
+  libelle_compte: string | null;
+  ref_etax: string | null;
+  motif_etax: string | null;
+  l_obj: string | null;
+  l_com: string | null;
+  type_suggere: string | null;
+  type_suggere_libelle: string | null;
+  details_etax?: Array<{
+    nature?: string | null;
+    libelle_nature?: string | null;
+    montant: string;
+  }>;
+}
+
+export interface DetailBeacTransfert {
+  ig_operation_id: number;
+  operation: {
+    n_regl: string | null;
+    d_cpta: string | null;
+    montant: string;
+    n_mattir: string | null;
+    l_tiers: string | null;
+    c_nop: string | null;
+  };
+  candidats: CandidatBeac[];
+  details_etax: Array<{
+    nature?: string | null;
+    libelle_nature?: string | null;
+    montant: string;
+  }>;
+  type_suggere: string | null;
+  type_suggere_libelle: string | null;
+  message: string | null;
 }
 
 export interface QualificationPage {
@@ -35,16 +82,24 @@ export interface QualificationPage {
   lignes: LigneQualification[];
   kpis: { operations: number; non_qualifiees: number; verifiees_bgfi: number };
   types: Array<{ valeur: string; libelle: string }>;
+  nombre: number;
+  page: number;
+  page_size: number;
+  pages: number;
   message: string | null;
 }
 
 export function listerQualifications(
   periodeId?: number,
   afficherNa = false,
+  page = 1,
+  pageSize = 100,
 ): Promise<QualificationPage> {
   const q = new URLSearchParams();
   if (periodeId != null) q.set("periode_id", String(periodeId));
   if (afficherNa) q.set("afficher_na", "1");
+  q.set("page", String(page));
+  q.set("page_size", String(pageSize));
   const qs = q.toString();
   return requeteApi(`${BASE}/transferts${qs ? `?${qs}` : ""}`);
 }
@@ -63,6 +118,35 @@ export function enregistrerQualification(
     method: "PUT",
     body: JSON.stringify(donnees),
   });
+}
+
+/** Enregistre les qualifications puis recalcule automatiquement la consolidation. */
+export function qualifierEtRecalculer(
+  periodeId: number,
+  lignes: Array<{
+    ig_operation_id: number;
+    type_recette?: string;
+    societe_matricule?: string | null;
+    verifie_bgfi?: boolean;
+    exclu?: boolean;
+    motif?: string | null;
+  }>,
+): Promise<{
+  nb_qualifiees: number;
+  qualifications: LigneQualification[];
+  consolidation: ConsolidationPage;
+  message: string | null;
+}> {
+  return requeteApi(`${BASE}/transferts/qualifier`, {
+    method: "POST",
+    body: JSON.stringify({ periode_id: periodeId, lignes }),
+  });
+}
+
+export function obtenirDetailBeacTransfert(
+  igOperationId: number,
+): Promise<DetailBeacTransfert> {
+  return requeteApi(`${BASE}/transferts/${igOperationId}/beac`);
 }
 
 export interface ConsolidationPage {

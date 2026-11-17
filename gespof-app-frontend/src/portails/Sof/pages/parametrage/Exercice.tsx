@@ -103,7 +103,6 @@ export default function ExercicePage() {
   const [chargement, setChargement] = useState(true);
   const [enregistrement, setEnregistrement] = useState(false);
   const [actionEnCours, setActionEnCours] = useState(false);
-  const [balanceTouchee, setBalanceTouchee] = useState(false);
   const [dialogCloture, setDialogCloture] = useState(false);
   const [dialogOuverture, setDialogOuverture] = useState(false);
 
@@ -113,8 +112,6 @@ export default function ExercicePage() {
   const [delai, setDelai] = useState("90");
 
   const lectureSeule = !estChef || !exercice?.ouvert;
-  const balanceValide = balanceRenseignee(balance);
-  const balanceErreur = !lectureSeule && balanceTouchee && !balanceValide;
   const anneeSuivante = (exercice?.annee ?? new Date().getFullYear()) + 1;
 
   function appliquerExercice(e: ExerciceSof) {
@@ -123,7 +120,6 @@ export default function ExercicePage() {
     setLoi(e.loi_en_vigueur ?? "LFI");
     setPrefixe(String(e.prefixe_ad ?? e.annee % 100).replace(/\D/g, "").slice(-2));
     setDelai(String(e.delai_arriere_jours));
-    setBalanceTouchee(false);
   }
 
   useEffect(() => {
@@ -139,15 +135,9 @@ export default function ExercicePage() {
 
   async function onEnregistrer() {
     if (!exercice || lectureSeule) return;
-    setBalanceTouchee(true);
-    if (!balanceValide) {
-      toast.error("La balance initiale est obligatoire.");
-      return;
-    }
     setEnregistrement(true);
     try {
       const { exercice: maj } = await enregistrerExercice(exercice.annee, {
-        balance_initiale: balanceVersApi(balance),
         loi_en_vigueur: loi,
         prefixe_ad: Number(prefixe.replace(/\D/g, "").slice(-2) || exercice.annee % 100),
         delai_arriere_jours: Number(delai) || 0,
@@ -224,12 +214,8 @@ export default function ExercicePage() {
                 icon={Check}
                 onClick={onEnregistrer}
                 variante="primary"
-                disabled={lectureSeule || enregistrement || !balanceValide}
-                title={
-                  !balanceValide
-                    ? "Renseignez la balance initiale"
-                    : "Enregistrer les paramètres"
-                }
+                disabled={lectureSeule || enregistrement}
+                title="Enregistrer les paramètres"
               />
             </>
           ) : undefined
@@ -276,29 +262,17 @@ export default function ExercicePage() {
 
             <Champ
               label="Balance initiale (FCFA)"
-              obligatoire
-              erreur={balanceErreur ? "Ce champ est obligatoire." : undefined}
-              aide={'En FCFA. Le classeur RD Synthèse l\'intitule à tort « en millions ».'}
+              aide="Calculée depuis la Fiche de dépôts au 01/01 (CUT + postes + chèques + Citi). Lecture seule."
             >
-              <input
-                value={balance}
-                onChange={(e) => {
-                  setBalanceTouchee(true);
-                  setBalance(formaterBalanceSaisie(e.target.value));
-                }}
-                onBlur={() => setBalanceTouchee(true)}
-                disabled={lectureSeule}
-                required
-                aria-required
-                aria-invalid={balanceErreur || undefined}
-                inputMode="numeric"
-                className={cn(
-                  "h-[38px] w-full rounded-md border bg-white px-2.5 text-right text-sm tabular-nums outline-none disabled:bg-[#f8fafc] disabled:text-[#64748b]",
-                  balanceErreur
-                    ? "border-[#f87171] focus:border-[#dc2626]"
-                    : "border-[#cbd5e1]",
-                )}
-              />
+              <span className="flex min-h-[38px] items-center justify-end rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-2.5 text-sm tabular-nums text-[#0f172a]">
+                {balance || "—"}
+              </span>
+              <a
+                href="/sof/srot/depots"
+                className="mt-1 inline-block text-[12px] text-[#1e6650] underline-offset-2 hover:underline"
+              >
+                Ouvrir la Fiche de dépôts
+              </a>
             </Champ>
 
             <Champ label="Loi en vigueur">
@@ -383,7 +357,7 @@ export default function ExercicePage() {
           <div className="border-t border-[#f1f5f9] bg-[#f8fafc] px-4 py-2.5 text-[12.5px] text-[#64748b]">
             Balance affichée :{" "}
             <span className="font-mono text-[#334155]">
-              {balanceValide
+              {balanceRenseignee(balance)
                 ? `${formatMontant(balanceVersApi(balance) + ".00")} FCFA`
                 : "—"}
             </span>

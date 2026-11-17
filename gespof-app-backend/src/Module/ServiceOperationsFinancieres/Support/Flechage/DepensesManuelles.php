@@ -6,6 +6,9 @@ namespace App\Module\ServiceOperationsFinancieres\Support\Flechage;
 
 /**
  * Correspondance codes dépenses manuelles — SPEC §6.5.
+ *
+ * E-05 : préférer les codes fixes des grilles (`DepensesManuellesDefinition`).
+ * `code()` reste pour compat / imports historiques par libellé.
  */
 final class DepensesManuelles
 {

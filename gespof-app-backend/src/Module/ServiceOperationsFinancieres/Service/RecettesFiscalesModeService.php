@@ -7,12 +7,15 @@ namespace App\Module\ServiceOperationsFinancieres\Service;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\RecetteFiscaleMode;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\RubriqueRecette;
+use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LigneFlechee;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\ModeRecouvrement;
 use App\Module\ServiceOperationsFinancieres\Enum\SectionRecette;
+use App\Module\ServiceOperationsFinancieres\Repository\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RecetteFiscaleModeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RubriqueRecetteRepository;
+use App\Module\ServiceOperationsFinancieres\Support\RecettesFiscalesDgiVersement;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,6 +31,8 @@ class RecettesFiscalesModeService
         private readonly PeriodeRepository $periodeRepository,
         private readonly RecetteFiscaleModeRepository $recetteFiscaleModeRepository,
         private readonly RubriqueRecetteRepository $rubriqueRecetteRepository,
+        private readonly LigneFlecheeRepository $ligneFlecheeRepository,
+        private readonly RdModelCumulService $rdModelCumulService,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
@@ -185,7 +190,70 @@ class RecettesFiscalesModeService
             ['nb_lignes' => $nb],
         );
 
-        return $this->obtenir($periodeRef->getId());
+        // E-04 : verser la somme des modes dans ligne_flechee (source dgi) puis SROT AUTO.
+        $versement = $this->synchroniserLignesFlechees($annee);
+
+        $etat = $this->obtenir($periodeRef->getId());
+        $etat['versement_srot'] = $versement;
+
+        return $etat;
+    }
+
+    /**
+     * Écrit une ligne fléchée source `dgi` par code × mois (= Σ modes), puis recalculerAuto.
+     *
+     * @return array{nb_lignes: int, cumul: array<string, mixed>}
+     */
+    public function synchroniserLignesFlechees(int $annee): array
+    {
+        $periodes = $this->periodeRepository->listerParExercice($annee);
+        $periodesParMois = [];
+        $ids = [];
+        foreach ($periodes as $p) {
+            if ($p->getId() === null) {
+                continue;
+            }
+            $periodesParMois[$p->getMois()] = $p;
+            $ids[] = $p->getId();
+            $this->ligneFlecheeRepository->supprimerParPeriodeEtSource(
+                $p->getId(),
+                RecettesFiscalesDgiVersement::SOURCE,
+            );
+        }
+        $this->em->flush();
+
+        $brutes = [];
+        foreach ($this->recetteFiscaleModeRepository->listerParPeriodes($ids) as $r) {
+            $brutes[] = [
+                'rubrique_code' => $r->getRubriqueCode(),
+                'mois' => $r->getPeriode()->getMois(),
+                'montant' => $r->getMontant(),
+            ];
+        }
+
+        $agregats = RecettesFiscalesDgiVersement::agregatsParCodeMois($brutes);
+        $nb = 0;
+        foreach ($agregats as $a) {
+            $periode = $periodesParMois[$a['mois']] ?? null;
+            if (!$periode instanceof Periode) {
+                continue;
+            }
+            $this->em->persist(new LigneFlechee(
+                RecettesFiscalesDgiVersement::SOURCE,
+                $a['rubrique_code'].'#'.$a['mois'],
+                $periode,
+                $a['rubrique_code'],
+                $a['mois'],
+                $a['montant'],
+            ));
+            ++$nb;
+        }
+        $this->em->flush();
+
+        return [
+            'nb_lignes' => $nb,
+            'cumul' => $this->rdModelCumulService->recalculerAuto($annee),
+        ];
     }
 
     /**

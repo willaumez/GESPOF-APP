@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useNavigate, Navigate } from "react-router-dom";
 import { ArrowRight, LogOut } from "lucide-react";
 import { toast } from "sonner";
@@ -5,6 +6,16 @@ import { useAuth } from "@/shared/hooks/use-auth";
 import type { Portail, RoleUtilisateur } from "@/shared/hooks/auth-context";
 import { getAccessiblePortails } from "@/shared/config/menu";
 import type { MenuPortal } from "@/shared/types/menu.interface";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shared/components/ui/alert-dialog";
 
 const LOGO_GESPOF = "/GESPOF-logo.png";
 
@@ -182,6 +193,7 @@ function PortailCard({
 const PortailSelection = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [confirmLogout, setConfirmLogout] = useState(false);
 
   const accessiblePortails = getAccessiblePortails(user?.roles ?? []);
 
@@ -207,6 +219,7 @@ const PortailSelection = () => {
   const derniere = formaterDerniereConnexion(user?.derniereConnexion ?? null);
 
   const handleLogout = () => {
+    setConfirmLogout(false);
     toast.success("Vous avez été déconnecté.");
     void logout().then(() => navigate("/"));
   };
@@ -251,13 +264,31 @@ const PortailSelection = () => {
 
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={() => setConfirmLogout(true)}
           className="ml-1 flex h-9 items-center gap-2 rounded-md border border-[#fecaca] bg-white px-3 text-[13px] text-[#b91c1c] transition-colors hover:bg-[#fef2f2] sm:ml-3"
         >
           <LogOut size={15} strokeWidth={1.8} aria-hidden />
           <span className="hidden sm:inline">Déconnexion</span>
         </button>
       </header>
+
+      <AlertDialog open={confirmLogout} onOpenChange={setConfirmLogout}>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirmer la déconnexion</AlertDialogTitle>
+            <AlertDialogDescription>
+              Voulez-vous vraiment quitter votre session ? Vous devrez vous
+              reconnecter pour revenir dans la plateforme.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Annuler</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={handleLogout}>
+              Déconnexion
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <div className="flex h-[3px] w-full shrink-0" aria-hidden>
         <span className="flex-1 bg-[#2a7f62]" />

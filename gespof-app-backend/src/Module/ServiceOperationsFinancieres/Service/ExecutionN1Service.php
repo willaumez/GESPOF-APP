@@ -12,7 +12,8 @@ use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Exécution N-1 (montants mensuels manuels, exercice N-1).
+ * Exécution N-1 — stockée en origine N1 sur l'exercice courant (ECARTS E-24).
+ * Ne se mélange plus aux montants MANUEL/AUTO de l'exercice N-1.
  */
 class ExecutionN1Service
 {
@@ -29,9 +30,17 @@ class ExecutionN1Service
     {
         $anneeN1 = $exerciceCourant - 1;
         $rows = $this->montantMensuelRepository->listerParExercice(
-            $anneeN1,
-            OrigineMontantMensuel::MANUEL,
+            $exerciceCourant,
+            OrigineMontantMensuel::N1,
         );
+
+        // Migration douce : anciens enregistrements MANUEL sur N-1.
+        if ($rows === []) {
+            $rows = $this->montantMensuelRepository->listerParExercice(
+                $anneeN1,
+                OrigineMontantMensuel::MANUEL,
+            );
+        }
 
         /** @var array<string, array{rubrique_code: string, mois: list<string>}> $parRubrique */
         $parRubrique = [];
@@ -49,14 +58,13 @@ class ExecutionN1Service
         return [
             'exercice_courant' => $exerciceCourant,
             'exercice_n1' => $anneeN1,
-            'origine' => OrigineMontantMensuel::MANUEL->value,
+            'origine' => OrigineMontantMensuel::N1->value,
             'lignes' => array_values($parRubrique),
         ];
     }
 
     /**
-     * Remplace les montants MANUEL de N-1. Montants attendus en FCFA
-     * (conversion millions → FCFA à faire côté import ultérieur).
+     * Remplace les montants N1 de l'exercice courant. Montants attendus en FCFA.
      *
      * @param array<string, mixed> $donnees
      *
@@ -64,19 +72,15 @@ class ExecutionN1Service
      */
     public function enregistrer(int $exerciceCourant, array $donnees): array
     {
-        $anneeN1 = $exerciceCourant - 1;
         $lignes = $donnees['lignes'] ?? null;
         if (!is_array($lignes)) {
             throw new DonneesInvalidesException('Le tableau « lignes » est obligatoire.');
         }
 
-        $existants = $this->montantMensuelRepository->listerParExercice(
-            $anneeN1,
-            OrigineMontantMensuel::MANUEL,
+        $this->montantMensuelRepository->supprimerParExerciceEtOrigine(
+            $exerciceCourant,
+            OrigineMontantMensuel::N1,
         );
-        foreach ($existants as $e) {
-            $this->em->remove($e);
-        }
         $this->em->flush();
 
         foreach ($lignes as $raw) {
@@ -99,10 +103,10 @@ class ExecutionN1Service
                     continue;
                 }
                 $this->em->persist(new MontantMensuel(
-                    $anneeN1,
+                    $exerciceCourant,
                     $code,
                     $m,
-                    OrigineMontantMensuel::MANUEL,
+                    OrigineMontantMensuel::N1,
                     $montant,
                 ));
             }

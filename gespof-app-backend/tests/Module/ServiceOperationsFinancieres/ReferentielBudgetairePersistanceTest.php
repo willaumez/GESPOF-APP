@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Exercice;
-use App\Module\ServiceOperationsFinancieres\Entite\Recette\Recette;
+use App\Module\ServiceOperationsFinancieres\Entite\Recette\CategoriePetroliere;
+use App\Module\ServiceOperationsFinancieres\Entite\Recette\RecettePetroliere;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\RubriqueRecette;
+use App\Module\ServiceOperationsFinancieres\Entite\Recette\SocietePetroliere;
 use App\Module\ServiceOperationsFinancieres\Enum\SectionRecette;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
+/**
+ * ECARTS E-23 — RecettePetroliere concrète (unicité société × catégorie × date).
+ */
 final class ReferentielBudgetairePersistanceTest extends KernelTestCase
 {
     private EntityManagerInterface $em;
@@ -62,23 +67,26 @@ final class ReferentielBudgetairePersistanceTest extends KernelTestCase
         self::assertSame($codeRacine, $enfantRelu->getParent()?->getCode());
     }
 
-    public function testInsertionDupliqueeRecetteEstRejetee(): void
+    public function testInsertionDupliqueeRecettePetroliereEstRejetee(): void
     {
         $suffixe = substr(bin2hex(random_bytes(3)), 0, 6);
         $annee = 1900 + random_int(0, 99);
-        $rubrique = new RubriqueRecette('U'.$suffixe, 'Rubrique unique', SectionRecette::EMPRUNT);
         $exercice = new Exercice($annee, '0.00');
+        $societe = new SocietePetroliere('S'.$suffixe, 'Société '.$suffixe);
+        $categorie = new CategoriePetroliere('Cat '.$suffixe);
+        $date = new \DateTimeImmutable(sprintf('%04d-03-15', $annee));
 
-        $this->em->persist($rubrique);
         $this->em->persist($exercice);
-        $this->em->persist(new Recette($exercice, $rubrique, 3, '10.00', '0.00'));
+        $this->em->persist($societe);
+        $this->em->persist($categorie);
+        $this->em->persist(new RecettePetroliere($exercice, $societe, $categorie, $date, '10.00'));
         $this->em->flush();
 
-        $this->em->persist(new Recette($exercice, $rubrique, 3, '20.00', '0.00'));
+        $this->em->persist(new RecettePetroliere($exercice, $societe, $categorie, $date, '20.00'));
 
         try {
             $this->em->flush();
-            self::fail('Une duplication (exercice, rubrique, mois) aurait dû être rejetée.');
+            self::fail('Une duplication (société, catégorie, date) aurait dû être rejetée.');
         } catch (UniqueConstraintViolationException) {
             $this->addToAssertionCount(1);
         }

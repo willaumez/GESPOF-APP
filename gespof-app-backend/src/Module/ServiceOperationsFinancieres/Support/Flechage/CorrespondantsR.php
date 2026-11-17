@@ -55,13 +55,14 @@ final class CorrespondantsR
     }
 
     /**
+     * Égalité exacte du libellé (macro VBA) — ECARTS E-22.
+     *
      * @param list<string> $patterns
      */
     private static function match(string $cat, array $patterns): bool
     {
         foreach ($patterns as $p) {
-            $p = self::normaliser($p);
-            if ($cat === $p || str_contains($cat, $p)) {
+            if ($cat === self::normaliser($p)) {
                 return true;
             }
         }

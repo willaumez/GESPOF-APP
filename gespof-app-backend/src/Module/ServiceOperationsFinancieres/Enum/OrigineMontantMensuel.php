@@ -9,6 +9,8 @@ enum OrigineMontantMensuel: string
     case AUTO = 'AUTO';
     case MANUEL = 'MANUEL';
     case AJUSTEMENT = 'AJUSTEMENT';
+    /** Exécution N-1 saisie dans l'exercice courant (ECARTS E-24). */
+    case N1 = 'N1';
 
     public function libelle(): string
     {
@@ -16,6 +18,7 @@ enum OrigineMontantMensuel: string
             self::AUTO => 'Automatique',
             self::MANUEL => 'Manuel',
             self::AJUSTEMENT => 'Ajustement',
+            self::N1 => 'Exécution N-1',
         };
     }
 }

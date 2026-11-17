@@ -46,6 +46,7 @@ class RdModelCumulService
         }
 
         $agregats = $this->ligneFlecheeRepository->agregatsParExercice($exerciceAnnee);
+        $nomenclature = $this->codesNomenclature();
         $this->montantMensuelRepository->supprimerParExerciceEtOrigine(
             $exerciceAnnee,
             OrigineMontantMensuel::AUTO,
@@ -54,11 +55,17 @@ class RdModelCumulService
 
         $codes = [];
         $total = '0.00';
+        $ignores = 0;
         foreach ($agregats as $a) {
-            $code = $a['rubrique_code'];
+            $code = trim((string) $a['rubrique_code']);
             $mois = $a['mois'];
             $montant = $a['montant'];
             if ($mois < 1 || $mois > 12 || $code === '') {
+                continue;
+            }
+            // E-19 : exclure NONE et comptes parasites (4784-…) hors nomenclature.
+            if (strtoupper($code) === 'NONE' || !isset($nomenclature[$code])) {
+                ++$ignores;
                 continue;
             }
             $this->em->persist(new MontantMensuel(
@@ -75,10 +82,33 @@ class RdModelCumulService
 
         return [
             'exercice' => $exerciceAnnee,
-            'nb_cellules' => \count($agregats),
+            'nb_cellules' => \count($codes) > 0 ? \count($agregats) - $ignores : 0,
             'nb_codes' => \count($codes),
+            'nb_ignores' => $ignores,
             'total' => $total,
         ];
+    }
+
+    /**
+     * Codes de la nomenclature recettes + dépenses (feuilles réelles et synthétiques).
+     *
+     * @return array<string, true>
+     */
+    private function codesNomenclature(): array
+    {
+        $out = [];
+        foreach ($this->rubriqueRecetteRepository->listerAPlat() as $r) {
+            if ($r instanceof RubriqueRecette && $r->isActif()) {
+                $out[$r->getCode()] = true;
+            }
+        }
+        foreach ($this->rubriqueDepenseRepository->listerAPlat() as $r) {
+            if ($r instanceof RubriqueDepense && $r->isActif()) {
+                $out[$r->getCode()] = true;
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -252,7 +282,7 @@ class RdModelCumulService
     }
 
     /**
-     * Σ toutes origines (AUTO + MANUEL + AJUSTEMENT) — SROT §8.1.
+     * Σ origines SROT (AUTO + MANUEL + AJUSTEMENT) — §8.1 ; hors N1 (E-24).
      *
      * @return array<string, array<int, string>>
      */
@@ -260,6 +290,9 @@ class RdModelCumulService
     {
         $out = [];
         foreach ($this->montantMensuelRepository->listerParExercice($annee) as $m) {
+            if ($m->getOrigine() === OrigineMontantMensuel::N1) {
+                continue;
+            }
             $code = $m->getRubriqueCode();
             $mois = $m->getMois();
             $out[$code][$mois] = bcadd($out[$code][$mois] ?? '0.00', $m->getMontant(), 2);

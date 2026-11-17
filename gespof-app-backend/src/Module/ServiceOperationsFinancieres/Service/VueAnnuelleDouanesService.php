@@ -34,10 +34,10 @@ class VueAnnuelleDouanesService
     private const CODE_SROT = '300';
     private const COMPTE_RUSID = '4663-218';
 
-    private const MOIS_COURTS = [
-        1 => 'Janv.', 2 => 'Févr.', 3 => 'Mars', 4 => 'Avr.',
-        5 => 'Mai', 6 => 'Juin', 7 => 'Juil.', 8 => 'Août',
-        9 => 'Sept.', 10 => 'Oct.', 11 => 'Nov.', 12 => 'Déc.',
+    private const MOIS_LIBELLES = [
+        1 => 'Janvier', 2 => 'Février', 3 => 'Mars', 4 => 'Avril',
+        5 => 'Mai', 6 => 'Juin', 7 => 'Juillet', 8 => 'Août',
+        9 => 'Septembre', 10 => 'Octobre', 11 => 'Novembre', 12 => 'Décembre',
     ];
 
     public function __construct(
@@ -62,8 +62,9 @@ class VueAnnuelleDouanesService
             return [
                 'exercice_annee' => null,
                 'mois_courant' => null,
-                'mois_libelles' => array_values(self::MOIS_COURTS),
+                'mois_libelles' => array_values(self::MOIS_LIBELLES),
                 'lignes' => [],
+                'groupes' => [],
                 'totaux' => $this->zeros(),
                 'message' => 'Aucune période SROT.',
             ];
@@ -71,7 +72,7 @@ class VueAnnuelleDouanesService
 
         $annee = $periode->getExercice()->getAnnee();
         $moisCourant = $periode->getMois();
-        $comptes = $this->comptesDouaneActifs();
+        $comptesEntites = $this->comptesDouaneActifsEntites();
         $montants = $this->montantMensuelRepository->listerParExercice(
             $annee,
             OrigineMontantMensuel::AUTO,
@@ -79,8 +80,8 @@ class VueAnnuelleDouanesService
 
         /** @var array<string, list<string>> $parCompte */
         $parCompte = [];
-        foreach ($comptes as $cp) {
-            $parCompte[$cp] = $this->zeros();
+        foreach ($comptesEntites as $c) {
+            $parCompte[$c->getCompte()] = $this->zeros();
         }
         foreach ($montants as $m) {
             $code = $m->getRubriqueCode();
@@ -95,23 +96,59 @@ class VueAnnuelleDouanesService
         }
 
         $lignes = [];
+        $groupes = [];
         $totaux = $this->zeros();
-        foreach ($comptes as $cp) {
-            $vals = $parCompte[$cp];
-            $lignes[] = [
+        $groupeCourant = null;
+        $lignesGroupe = [];
+
+        $flushGroupe = static function () use (&$groupes, &$groupeCourant, &$lignesGroupe): void {
+            if ($groupeCourant === null || $lignesGroupe === []) {
+                return;
+            }
+            $groupes[] = [
+                'type' => $groupeCourant['type'],
+                'type_libelle' => $groupeCourant['type_libelle'],
+                'libelle_total' => $groupeCourant['libelle_total'],
+                'lignes' => $lignesGroupe,
+            ];
+            $lignesGroupe = [];
+        };
+
+        foreach ($comptesEntites as $c) {
+            $cp = $c->getCompte();
+            $vals = $parCompte[$cp] ?? $this->zeros();
+            $type = $c->getType();
+            $ligne = [
                 'compte' => $cp,
+                'libelle' => $c->getLibelleCompte(),
+                'type' => $type->value,
+                'type_libelle' => $type->libelle(),
                 'montants' => $vals,
             ];
+            $lignes[] = $ligne;
+
+            if ($groupeCourant === null || $groupeCourant['type'] !== $type->value) {
+                $flushGroupe();
+                $groupeCourant = [
+                    'type' => $type->value,
+                    'type_libelle' => $type->libelle(),
+                    'libelle_total' => $type->libelleTotal(),
+                ];
+            }
+            $lignesGroupe[] = $ligne;
+
             for ($i = 0; $i < 12; ++$i) {
                 $totaux[$i] = bcadd($totaux[$i], $vals[$i], 2);
             }
         }
+        $flushGroupe();
 
         return [
             'exercice_annee' => $annee,
             'mois_courant' => $moisCourant,
-            'mois_libelles' => array_values(self::MOIS_COURTS),
+            'mois_libelles' => array_values(self::MOIS_LIBELLES),
             'lignes' => $lignes,
+            'groupes' => $groupes,
             'totaux' => $totaux,
             'message' => null,
         ];
@@ -151,7 +188,8 @@ class VueAnnuelleDouanesService
             }
 
             $totalMois = '0.00';
-            foreach ($this->comptesDouaneActifs() as $compte) {
+            foreach ($this->comptesDouaneActifsEntites() as $c) {
+                $compte = $c->getCompte();
                 $montant = $this->montantDomfCompte($pid, $compte);
                 $totalMois = bcadd($totalMois, $montant, 2);
 
@@ -251,9 +289,9 @@ class VueAnnuelleDouanesService
     /**
      * Comptes actifs du référentiel, ordre TypeCompteDouane puis numéro.
      *
-     * @return list<string>
+     * @return list<CompteDouane>
      */
-    private function comptesDouaneActifs(): array
+    private function comptesDouaneActifsEntites(): array
     {
         /** @var array<string, list<CompteDouane>> $parType */
         $parType = [];
@@ -272,7 +310,7 @@ class VueAnnuelleDouanesService
                 static fn (CompteDouane $a, CompteDouane $b): int => strcmp($a->getCompte(), $b->getCompte()),
             );
             foreach ($liste as $c) {
-                $out[] = $c->getCompte();
+                $out[] = $c;
             }
         }
 

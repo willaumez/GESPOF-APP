@@ -108,7 +108,17 @@ class AjustementsService
         if ($libelle === null) {
             throw new DonneesInvalidesException(sprintf('Code ajustement « %s » hors nomenclature.', $codeAj));
         }
+        if (AjustementsNomenclature::estRegroupement($nature, $codeAj)) {
+            throw new DonneesInvalidesException(
+                sprintf('« %s » est un regroupement : choisissez une ligne détaillée.', $codeAj),
+            );
+        }
         $codeSrot = AjustementsNomenclature::codeSrot($nature, $codeAj);
+        if ($codeSrot === null || $codeSrot === '') {
+            throw new DonneesInvalidesException(
+                sprintf('« %s » n\'a pas de code SROT : ajustement sans effet refusé.', $codeAj),
+            );
+        }
         $motif = trim((string) ($donnees['motif'] ?? ''));
         if ($motif === '') {
             throw new DonneesInvalidesException('Motif obligatoire.');

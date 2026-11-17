@@ -8,4 +8,5 @@ enum SourceExtraction: string
 {
     case IG = 'IG';
     case DC = 'DC';
+    case FICHIER = 'FICHIER';
 }

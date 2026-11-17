@@ -32,7 +32,7 @@ export function HorlogeTopBar({ portal: _portal }: { portal: Portail }) {
         month: "long",
         year: "numeric",
       })}
-      className="hidden h-7 shrink-0 items-center gap-1.5 whitespace-nowrap border-x border-[#e2e8f0] px-3 text-[13px] text-[#475569] @2xl/topbar:flex"
+      className="hidden h-7 shrink-0 items-center gap-1.5 whitespace-nowrap border-x border-[#e2e8f0] px-2.5 text-[13px] text-[#475569] @3xl/topbar:flex @5xl/topbar:px-3"
     >
       <Clock size={15} strokeWidth={1.7} className="shrink-0" />
       <b

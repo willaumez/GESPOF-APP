@@ -1,3 +1,4 @@
+-- A VERIFIER PAR WILLIAMS
 -- Connexion: Oracle (lecture seule) — Service des Opérations Financières
 --
 -- Recettes pétrolières — opérations IG (format F1 / VIDR).
@@ -14,7 +15,8 @@
 --   {{comptes_list}} — ex. :compte_0, :compte_1 (bind oci8)
 --
 -- Numéraire et bancaire (c_nop IN ('N','B')).
--- Compte 1812-201 : les lignes N/A sont filtrées côté PHP / nature.
+-- Compte 1812-201 : les lignes N/A sont importées, marquées N/A (affichage manuel,
+-- sans rapprochement BEAC).
 
 WITH param AS (
     SELECT TO_DATE(:date_debut, 'DD/MM/YYYY') AS date_debut,

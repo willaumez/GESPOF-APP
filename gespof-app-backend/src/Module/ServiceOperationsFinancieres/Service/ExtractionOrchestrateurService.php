@@ -9,8 +9,11 @@ use App\Module\ServiceOperationsFinancieres\Entite\Extraction\ExtractionLancemen
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
+use App\Module\ServiceOperationsFinancieres\Extraction\CategorieExtraction;
 use App\Module\ServiceOperationsFinancieres\Extraction\ExtractionDefinition;
 use App\Module\ServiceOperationsFinancieres\Extraction\ExtractionRegistry;
+use App\Module\ServiceOperationsFinancieres\Extraction\PorteeExtraction;
+use App\Module\ServiceOperationsFinancieres\Extraction\SourceExtraction;
 use App\Module\ServiceOperationsFinancieres\Repository\ExtractionLancementRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
@@ -48,6 +51,7 @@ class ExtractionOrchestrateurService
     public function definitions(): array
     {
         return [
+            'categories' => $this->registry->categories(),
             'familles' => $this->registry->familles(),
             'presets' => array_map(
                 static fn (ExtractionDefinition $d): array => $d->serialiser(),
@@ -63,18 +67,11 @@ class ExtractionOrchestrateurService
     {
         $periode = $this->resoudrePeriode($periodeId);
         $pid = $periode?->getId();
-        $lots = $pid !== null ? $this->lotImportRepository->lister($pid) : [];
+        $lotsPeriode = $pid !== null ? $this->lotImportRepository->lister($pid) : [];
+        $lotsExercice = $this->listerLotsExercice($periode);
 
-        $parSource = [];
-        foreach ($lots as $lot) {
-            $src = (string) ($lot->getParametres()['source'] ?? '');
-            if ($src === '') {
-                continue;
-            }
-            if (!isset($parSource[$src]) || $lot->getImporteLe() > $parSource[$src]->getImporteLe()) {
-                $parSource[$src] = $lot;
-            }
-        }
+        $parSourcePeriode = $this->indexerLotsParSource($lotsPeriode);
+        $parSourceExercice = $this->indexerLotsParSource($lotsExercice);
 
         $exercice = $periode?->getExercice()->getAnnee() ?? (int) date('Y');
         $situation = null;
@@ -99,16 +96,26 @@ class ExtractionOrchestrateurService
         }
 
         $presets = [];
+        $resumeMap = [];
+        foreach (CategorieExtraction::cases() as $cat) {
+            $resumeMap[$cat->value] = [
+                'categorie' => $cat->value,
+                'total' => 0,
+                'a_jour' => 0,
+                'a_faire' => 0,
+                'indisponible' => 0,
+            ];
+        }
+
         foreach ($this->registry->toutes() as $def) {
             $periodeCalc = $def->periode->calculer($exercice, $situation);
             $srcLot = $def->sourceLot ?? $def->code;
-            $lot = $this->trouverLotSource($parSource, $srcLot);
-            $statut = 'a_extraire';
-            if (!$def->disponible) {
-                $statut = $def->depotExcelUniquement ? 'excel' : 'indisponible';
-            } elseif ($lot instanceof LotImport && $lot->getStatut() === StatutLotImport::ACTIF && $lot->getNbLignes() > 0) {
-                $statut = 'a_jour';
-            }
+            $portee = $def->portee();
+            $pool = ($portee === PorteeExtraction::CUMUL || $portee === PorteeExtraction::UNE_FOIS)
+                ? $parSourceExercice
+                : $parSourcePeriode;
+            $lot = $this->trouverLotSource($pool, $srcLot);
+            $statut = $this->statutPourDefinition($def, $lot);
 
             $presets[] = [
                 'code' => $def->code,
@@ -122,6 +129,17 @@ class ExtractionOrchestrateurService
                     'statut' => $lot->getStatut()->value,
                 ] : null,
             ];
+
+            $key = $def->categorie->value;
+            ++$resumeMap[$key]['total'];
+            if ($statut === 'a_jour') {
+                ++$resumeMap[$key]['a_jour'];
+            } elseif (in_array($statut, ['indisponible', 'excel'], true)) {
+                ++$resumeMap[$key]['indisponible'];
+            } else {
+                // a_extraire | a_deposer
+                ++$resumeMap[$key]['a_faire'];
+            }
         }
 
         $lancementEnCours = $pid !== null
@@ -133,6 +151,7 @@ class ExtractionOrchestrateurService
             'exercice' => $exercice,
             'date_situation' => $situation->format('Y-m-d'),
             'presets' => $presets,
+            'resume' => array_values($resumeMap),
             'lancement_en_cours_id' => $lancementEnCours?->getId(),
         ];
     }
@@ -145,9 +164,10 @@ class ExtractionOrchestrateurService
      */
     public function creerLancement(
         int $periodeId,
-        array $codes,
+        array $codes = [],
         ?string $dateSituation = null,
         ?array $surcharges = null,
+        ?CategorieExtraction $categorie = null,
     ): array {
         $periode = $this->periodeRepository->find($periodeId);
         if (!$periode instanceof Periode) {
@@ -157,6 +177,13 @@ class ExtractionOrchestrateurService
         $existant = $this->lancementRepository->trouverEnCours($periodeId);
         if ($existant instanceof ExtractionLancement) {
             return $this->serialiserLancement($existant);
+        }
+
+        if ($codes === [] && $categorie instanceof CategorieExtraction) {
+            $codes = $this->registry->ordreExtraction($categorie);
+        }
+        if ($codes === []) {
+            throw new DonneesInvalidesException('Au moins un code d\'extraction est requis.');
         }
 
         $exercice = $periode->getExercice()->getAnnee();
@@ -187,7 +214,7 @@ class ExtractionOrchestrateurService
         $prep->setFin(new \DateTimeImmutable());
         $lancement->ajouterElement($prep);
 
-        $ordreCodes = $this->registry->ordreExtraireTout();
+        $ordreCodes = $this->registry->ordreExtraction($categorie);
         usort($codes, static function (string $a, string $b) use ($ordreCodes): int {
             $ia = array_search($a, $ordreCodes, true);
             $ib = array_search($b, $ordreCodes, true);
@@ -420,10 +447,17 @@ class ExtractionOrchestrateurService
             ),
             'ig-tva' => $this->igReglementsTvaService->importerOracle($dDebut, $dFin, $periodeId),
             'ig-douanes', 'ig-rusid' => $this->igOperationDouanesService->importer($dDebut, $dFin, $periodeId),
-            'ig-petrole-1812-201', 'ig-petrole-comptes' => $this->igOperationPetroleService->importer(
+            'ig-petrole-1812-201' => $this->igOperationPetroleService->importer(
                 $dDebut,
                 $dFin,
                 $periodeId,
+                IgOperationPetroleService::MODE_1812_201,
+            ),
+            'ig-petrole-comptes' => $this->igOperationPetroleService->importer(
+                $dDebut,
+                $dFin,
+                $periodeId,
+                IgOperationPetroleService::MODE_COMPTES,
             ),
             'ig-beac' => $this->recapBeacService->importer($dDebut, $dFin, $periodeId),
             'dc-xrgv' => $this->dcReglementsOrdonnancesService->importerOracle($dDebut, $dFin, $periodeId),
@@ -455,8 +489,25 @@ class ExtractionOrchestrateurService
         if (!is_int($lotId) && isset($res['feuilles'][0]['lot_id']) && is_numeric($res['feuilles'][0]['lot_id'])) {
             $lotId = (int) $res['feuilles'][0]['lot_id'];
         }
-        if (!is_int($lotId) && isset($res['comptes'][0]['lot_id']) && is_numeric($res['comptes'][0]['lot_id'])) {
-            $lotId = (int) $res['comptes'][0]['lot_id'];
+        // Multi-comptes (douanes / pétrole) : rattacher un lot qui a des lignes (pas le 1er vide).
+        if (isset($res['comptes']) && is_array($res['comptes']) && $res['comptes'] !== []) {
+            $meilleur = null;
+            $meilleurNb = -1;
+            foreach ($res['comptes'] as $c) {
+                if (!is_array($c) || !isset($c['lot_id']) || !is_numeric($c['lot_id'])) {
+                    continue;
+                }
+                $cNb = (int) ($c['nb_lignes'] ?? 0);
+                if ($cNb > $meilleurNb) {
+                    $meilleurNb = $cNb;
+                    $meilleur = (int) $c['lot_id'];
+                }
+            }
+            if ($meilleur !== null) {
+                $lotId = $meilleur;
+            } elseif (!is_int($lotId) && is_numeric($res['comptes'][0]['lot_id'] ?? null)) {
+                $lotId = (int) $res['comptes'][0]['lot_id'];
+            }
         }
         $lot = is_int($lotId) ? $this->lotImportRepository->find($lotId) : null;
 
@@ -558,6 +609,77 @@ class ExtractionOrchestrateurService
         return null;
     }
 
+    private function statutPourDefinition(ExtractionDefinition $def, ?LotImport $lot): string
+    {
+        $estFichier = $def->source === SourceExtraction::FICHIER || $def->depotExcelUniquement;
+
+        if (!$def->disponible && !$estFichier) {
+            return 'indisponible';
+        }
+        if (!$def->disponible && $estFichier && $def->motifIndisponible !== '') {
+            // Ex. dgi-recettes-codes : format à confirmer
+            return 'indisponible';
+        }
+
+        $lotOk = $lot instanceof LotImport
+            && $lot->getStatut() === StatutLotImport::ACTIF
+            && $lot->getNbLignes() > 0;
+
+        if ($estFichier) {
+            return $lotOk ? 'a_jour' : 'a_deposer';
+        }
+
+        if (!$def->disponible) {
+            return 'indisponible';
+        }
+
+        return $lotOk ? 'a_jour' : 'a_extraire';
+    }
+
+    /**
+     * @param list<LotImport> $lots
+     *
+     * @return array<string, LotImport>
+     */
+    private function indexerLotsParSource(array $lots): array
+    {
+        $parSource = [];
+        foreach ($lots as $lot) {
+            $src = (string) ($lot->getParametres()['source'] ?? '');
+            if ($src === '') {
+                continue;
+            }
+            if (!isset($parSource[$src]) || $lot->getImporteLe() > $parSource[$src]->getImporteLe()) {
+                $parSource[$src] = $lot;
+            }
+        }
+
+        return $parSource;
+    }
+
+    /**
+     * @return list<LotImport>
+     */
+    private function listerLotsExercice(?Periode $periode): array
+    {
+        if (!$periode instanceof Periode) {
+            return [];
+        }
+        $annee = $periode->getExercice()->getAnnee();
+
+        /** @var list<LotImport> $lots */
+        $lots = $this->lotImportRepository->createQueryBuilder('l')
+            ->innerJoin('l.periode', 'p')
+            ->innerJoin('p.exercice', 'e')
+            ->andWhere('e.annee = :annee')
+            ->setParameter('annee', $annee)
+            ->orderBy('l.importeLe', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return $lots;
+    }
+
     private function resoudrePeriode(?int $periodeId): ?Periode
     {
         if ($periodeId !== null) {
@@ -583,6 +705,23 @@ class ExtractionOrchestrateurService
     {
         $elements = [];
         foreach ($l->getElements() as $el) {
+            $lot = $el->getLot();
+            $lotPayload = null;
+            if ($lot instanceof LotImport) {
+                $params = $lot->getParametres();
+                $lotPayload = [
+                    'id' => $lot->getId(),
+                    'source' => (string) ($params['source'] ?? ''),
+                    'source_libelle' => (string) ($params['source_libelle'] ?? $params['source'] ?? ''),
+                    'nb_lignes' => $lot->getNbLignes(),
+                    'montant_total' => $lot->getMontantTotal(),
+                    'statut' => $lot->getStatut()->value,
+                    'importe_le' => $lot->getImporteLe()->format('Y-m-d H:i'),
+                    'fichier_nom' => $lot->getFichierNom(),
+                    'date_debut' => is_string($params['date_debut'] ?? null) ? $params['date_debut'] : null,
+                    'date_fin' => is_string($params['date_fin'] ?? null) ? $params['date_fin'] : null,
+                ];
+            }
             $elements[] = [
                 'id' => $el->getId(),
                 'parent_id' => $el->getParent()?->getId(),
@@ -596,7 +735,8 @@ class ExtractionOrchestrateurService
                 'lignes_a_extraire' => $el->getLignesAExtraire(),
                 'pourcentage' => $el->getPourcentage(),
                 'message' => $el->getMessage(),
-                'lot_id' => $el->getLot()?->getId(),
+                'lot_id' => $lot?->getId(),
+                'lot' => $lotPayload,
             ];
         }
 

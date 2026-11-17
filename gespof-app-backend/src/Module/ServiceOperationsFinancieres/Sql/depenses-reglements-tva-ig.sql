@@ -1,3 +1,4 @@
+-- A VERIFIER PAR WILLIAMS
 -- Connexion: Oracle (lecture seule) — Service des Opérations Financières
 --
 -- Dépenses / règlements TVA-IG — Compte 4781-31 / Nature 81.

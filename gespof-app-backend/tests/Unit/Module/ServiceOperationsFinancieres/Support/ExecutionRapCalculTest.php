@@ -37,4 +37,15 @@ final class ExecutionRapCalculTest extends TestCase
         self::assertSame('1000.00', $d['arrieres']);
         self::assertSame('0.00', $d['instances']);
     }
+
+    /** E-08 : les RAP négatifs ne sont plus ramenés à 0. */
+    public function testDecouperRapConserveNegatif(): void
+    {
+        $echeance = new \DateTimeImmutable('2025-01-01');
+        $valeur = new \DateTimeImmutable('2025-06-01');
+        $d = ExecutionRapCalcul::decouperRap('-250.50', $echeance, $valeur, 90);
+        self::assertSame('ARRIERE', $d['statut']);
+        self::assertSame('-250.50', $d['arrieres']);
+        self::assertSame('0.00', $d['instances']);
+    }
 }

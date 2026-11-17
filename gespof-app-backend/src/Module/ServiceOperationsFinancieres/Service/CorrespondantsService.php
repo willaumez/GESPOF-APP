@@ -54,6 +54,7 @@ class CorrespondantsService
         private readonly RegleFlechageRepository $regleFlechageRepository,
         private readonly LigneFlecheeRepository $ligneFlecheeRepository,
         private readonly LotImportService $lotImportService,
+        private readonly LotRemplacementService $lotRemplacementService,
         private readonly RdModelCumulService $rdModelCumulService,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
@@ -197,11 +198,7 @@ class CorrespondantsService
         string $fichierNom,
         ?string $sha,
     ): LotImport {
-        $pid = $periode->getId() ?? 0;
-        foreach ($this->lotsActifs($pid, $sens) as $ancien) {
-            $ancien->setStatut(StatutLotImport::REMPLACE);
-        }
-        $this->em->flush();
+        $this->lotRemplacementService->remplacerPrecedents($periode, self::SOURCE);
 
         $total = '0.00';
         foreach ($lignes as $l) {

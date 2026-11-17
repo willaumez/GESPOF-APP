@@ -312,6 +312,39 @@ class ScriptPoolSof
     }
 
     /**
+     * Mouvements de fonds et effets (VIDR) — un motif LIKE à la fois.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireMouvementsFondsEffets(
+        string $dateDebut,
+        string $dateFin,
+        string $compteLike,
+    ): array {
+        $sql = $this->chargerSql('mouvements-fonds-effets-vidr.sql');
+
+        return $this->databaseReader->executeQuery($sql, [
+            'd_debut' => $dateDebut,
+            'd_fin' => $dateFin,
+            'compte' => $compteLike,
+        ]);
+    }
+
+    /**
+     * Recettes fiscales IG (1812 / 4781 / 4783) — format VIDR.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireRecettesFiscalesVidr(string $dateDebut, string $dateFin): array
+    {
+        return $this->extraireDepensesPeriode(
+            'recettes-fiscales-1812-4781-4783-vidr.sql',
+            $dateDebut,
+            $dateFin,
+        );
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     private function extraireDepensesPeriode(string $fichier, string $dateDebut, string $dateFin): array

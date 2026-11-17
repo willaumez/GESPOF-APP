@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Extraction;
 
+use App\Module\ServiceOperationsFinancieres\Support\ComptesPetroleReferentiel;
+
 /**
- * Registre déclaratif des presets d'extraction DC / IG.
+ * Registre déclaratif des presets d'extraction / dépôt par catégorie métier.
  */
 final class ExtractionRegistry
 {
@@ -32,47 +34,91 @@ final class ExtractionRegistry
     }
 
     /**
+     * Arbre catégorie → groupes (ordre d'affichage).
+     *
+     * @return list<array{id: string, libelle: string, slug: string, groupes: list<array{id: string, libelle: string, ordre: int}>}>
+     */
+    public function categories(): array
+    {
+        $groupes = [
+            CategorieExtraction::RECETTES->value => [
+                ['id' => 'douanes', 'libelle' => 'Douanes', 'ordre' => 1],
+                ['id' => 'petrole', 'libelle' => 'Pétrole', 'ordre' => 2],
+                ['id' => 'fiscales-dgi', 'libelle' => 'Fiscales (DGI)', 'ordre' => 3],
+                ['id' => 'tva', 'libelle' => 'TVA', 'ordre' => 4],
+            ],
+            CategorieExtraction::DEPENSES->value => [
+                ['id' => 'reglements-ordonnances', 'libelle' => 'Règlements sur ordonnances', 'ordre' => 1],
+                ['id' => 'credits-delegues', 'libelle' => 'Crédits délégués', 'ordre' => 2],
+                ['id' => 'avances', 'libelle' => 'Avances au budget', 'ordre' => 3],
+                ['id' => 'solde-pensions', 'libelle' => 'Solde et pensions', 'ordre' => 4],
+                ['id' => 'rap-ordonnances', 'libelle' => 'Exécution budgétaire : RAP et ordonnances', 'ordre' => 5],
+            ],
+            CategorieExtraction::AUTRES->value => [
+                ['id' => 'dette-financement', 'libelle' => 'Dette et financement', 'ordre' => 1],
+                ['id' => 'correspondants', 'libelle' => 'Correspondants', 'ordre' => 2],
+                ['id' => 'tresorerie-compta', 'libelle' => 'Trésorerie et comptabilité', 'ordre' => 3],
+            ],
+        ];
+
+        $out = [];
+        foreach (CategorieExtraction::cases() as $cat) {
+            $out[] = [
+                'id' => $cat->value,
+                'libelle' => $cat->libelle(),
+                'slug' => $cat->slug(),
+                'groupes' => $groupes[$cat->value] ?? [],
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @deprecated Utiliser categories().
+     *
      * @return list<array{id: string, libelle: string}>
      */
     public function familles(): array
     {
-        return [
-            ['id' => 'ig-operations', 'libelle' => 'IG · Opérations'],
-            ['id' => 'ig-recaps', 'libelle' => 'IG · Récapitulatifs'],
-            ['id' => 'dc-reglements', 'libelle' => 'DC · Règlements'],
-            ['id' => 'dc-rap', 'libelle' => 'DC · Restes à payer'],
-            ['id' => 'dc-ordonnances', 'libelle' => 'DC · Ordonnances et crédits délégués'],
-        ];
+        return array_map(
+            static fn (array $c): array => ['id' => $c['id'], 'libelle' => $c['libelle']],
+            $this->categories(),
+        );
     }
 
     /**
-     * Ordre « Extraire tout » (hors préparation / finalisation).
+     * Ordre d'extraction Oracle (hors FICHIER / indisponibles).
+     *
+     * @return list<string>
+     */
+    public function ordreExtraction(?CategorieExtraction $categorie = null): array
+    {
+        $codes = [];
+        foreach ($this->toutes() as $def) {
+            if ($categorie !== null && $def->categorie !== $categorie) {
+                continue;
+            }
+            if ($def->source === SourceExtraction::FICHIER) {
+                continue;
+            }
+            if (!$def->disponible || $def->depotExcelUniquement) {
+                continue;
+            }
+            $codes[] = $def->code;
+        }
+
+        return $codes;
+    }
+
+    /**
+     * @deprecated Utiliser ordreExtraction().
      *
      * @return list<string>
      */
     public function ordreExtraireTout(): array
     {
-        return [
-            'ig-cdel-4742',
-            'ig-avances-etat',
-            'ig-avances-postes',
-            'ig-tva',
-            'ig-douanes',
-            'ig-petrole-1812-201',
-            'ig-petrole-comptes',
-            'ig-mvm-fe',
-            'ig-recettes-fiscales',
-            'ig-beac',
-            'ig-rusid',
-            'ig-rcdd',
-            'dc-xrgv',
-            'dc-xrgm-tva',
-            'dc-xrav',
-            'dc-xram-tva',
-            'dc-rap-avant-bop',
-            'dc-xlop',
-            'dc-cdel',
-        ];
+        return $this->ordreExtraction(null);
     }
 
     /**
@@ -80,49 +126,231 @@ final class ExtractionRegistry
      */
     private function construire(): array
     {
-        $petroleCouples = [
-            ['compte' => '1812-219', 'nature' => 1, 'libelle' => 'IS Transferts'],
-            ['compte' => '4781-11', 'nature' => 4, 'libelle' => 'IS Régularisé'],
-            ['compte' => '4781-12', 'nature' => 4, 'libelle' => 'IS Contentieux'],
-            ['compte' => '4783-1', 'nature' => 23, 'libelle' => 'Dividendes'],
-            ['compte' => '4783-2', 'nature' => 23, 'libelle' => 'Dividendes Contentieux'],
-            ['compte' => '4783-1', 'nature' => 1, 'libelle' => 'RMP'],
-            ['compte' => '4751-101', 'nature' => 4, 'libelle' => 'RMP Gaz'],
-            ['compte' => '4783-2', 'nature' => 1, 'libelle' => 'RMP Contentieux'],
-            ['compte' => '4783-1', 'nature' => 6, 'libelle' => 'Redevance Superficiaire'],
-            ['compte' => '4783-2', 'nature' => 6, 'libelle' => 'Redevance Superficiaire Contentieux'],
-            ['compte' => '4751-101', 'nature' => 2, 'libelle' => 'Profit Oil'],
-            ['compte' => '4751-101', 'nature' => 3, 'libelle' => 'Discount et Boni'],
-            ['compte' => '4751-101', 'nature' => 7, 'libelle' => 'Discount et Boni'],
-            ['compte' => '4751-227', 'nature' => 27, 'libelle' => 'Autres recettes pétrolières'],
-        ];
+        $petroleCouples = ComptesPetroleReferentiel::couplesPourRegistry();
 
         return [
-            // —— IG · Opérations (VIDR / F1) ——
+            // —— RECETTES · Douanes ——
             new ExtractionDefinition(
-                code: 'ig-cdel-4742',
-                libelle: 'Crédits délégués (4742-)',
+                code: 'ig-douanes',
+                libelle: 'Recettes douanières (34 comptes)',
                 source: SourceExtraction::IG,
-                famille: 'ig-operations',
-                domaine: DomaineExtraction::DEPENSES,
+                categorie: CategorieExtraction::RECETTES,
+                groupe: 'douanes',
+                ecran: 'VIDR',
+                format: 'F1',
+                sqlFile: 'model-automatise-recettes-douanieres.sql',
+                periode: PeriodeParDefaut::MOIS,
+                alimente: ['libelle' => 'Recettes › Douanières', 'route' => '/sof/recettes/douanieres/mois'],
+                refManuel: 'SROT p. 24-25',
+                typesOperation: ['X', 'S'],
+                sourceLot: 'ig-douanes',
+            ),
+            new ExtractionDefinition(
+                code: 'ig-rusid',
+                libelle: 'RUSID (4663-218)',
+                source: SourceExtraction::IG,
+                categorie: CategorieExtraction::RECETTES,
+                groupe: 'douanes',
+                ecran: 'MCPT',
+                format: 'F8',
+                sqlFile: 'model-automatise-recettes-douanieres.sql',
+                periode: PeriodeParDefaut::MOIS,
+                alimente: ['libelle' => 'Recettes › Douanières', 'route' => '/sof/recettes/douanieres/mois'],
+                refManuel: 'SROT p. 25',
+                comptes: ['4663-218'],
+                sourceLot: 'ig-douanes',
+            ),
+
+            // —— RECETTES · Pétrole ——
+            new ExtractionDefinition(
+                code: 'ig-beac',
+                libelle: 'Récapitulatif des recettes BEAC',
+                source: SourceExtraction::IG,
+                categorie: CategorieExtraction::RECETTES,
+                groupe: 'petrole',
+                ecran: 'REC_BEAC',
+                format: 'F7',
+                sqlFile: 'model-automatise-recettes-petroliere-op-beac.sql',
+                periode: PeriodeParDefaut::MOIS,
+                alimente: ['libelle' => 'Recettes › Pétrolières › BEAC', 'route' => '/sof/recettes/petrolieres/beac'],
+                refManuel: 'SROT p. 26',
+                sourceLot: 'ig-petrole',
+            ),
+            new ExtractionDefinition(
+                code: 'ig-petrole-1812-201',
+                libelle: 'Transferts pétroliers (1812-201)',
+                source: SourceExtraction::IG,
+                categorie: CategorieExtraction::RECETTES,
+                groupe: 'petrole',
+                ecran: 'VIDR',
+                format: 'F1',
+                sqlFile: 'model-automatise-recettes-petroliere-1812-201.sql',
+                periode: PeriodeParDefaut::MOIS,
+                alimente: ['libelle' => 'Recettes › Pétrolières › Transferts', 'route' => '/sof/recettes/petrolieres/transferts'],
+                refManuel: 'SROT p. 26',
+                comptes: ['1812-201'],
+                sourceLot: 'ig-petrole',
+            ),
+            new ExtractionDefinition(
+                code: 'ig-petrole-comptes',
+                libelle: 'Recettes pétrolières par compte (14 couples)',
+                source: SourceExtraction::IG,
+                categorie: CategorieExtraction::RECETTES,
+                groupe: 'petrole',
+                ecran: 'VIDR',
+                format: 'F1',
+                sqlFile: 'model-automatise-recettes-petroliere-etat-par-compte.sql',
+                periode: PeriodeParDefaut::MOIS,
+                alimente: ['libelle' => 'Recettes › Pétrolières › Consolidation', 'route' => '/sof/recettes/petrolieres/consolidation'],
+                refManuel: 'SROT p. 27',
+                couplesCompteNature: $petroleCouples,
+                sourceLot: 'ig-petrole',
+            ),
+
+            // —— RECETTES · Fiscales (DGI) ——
+            new ExtractionDefinition(
+                code: 'dgi-recettes-codes',
+                libelle: 'Recettes fiscales DGI par code (feuille Impôts)',
+                source: SourceExtraction::FICHIER,
+                categorie: CategorieExtraction::RECETTES,
+                groupe: 'fiscales-dgi',
+                ecran: '—',
+                format: 'Fichier',
+                sqlFile: null,
+                periode: PeriodeParDefaut::MOIS,
+                alimente: ['libelle' => 'Recettes › Fiscales', 'route' => '/sof/recettes/fiscales/mode'],
+                pageDepot: null,
+                disponible: false,
+                depotExcelUniquement: true,
+                motifIndisponible: 'Format du fichier à confirmer.',
+                sourceLot: 'dgi',
+            ),
+            new ExtractionDefinition(
+                code: 'ig-recettes-fiscales',
+                libelle: 'Recettes fiscales (1812, 4781, 4783)',
+                source: SourceExtraction::IG,
+                categorie: CategorieExtraction::RECETTES,
+                groupe: 'fiscales-dgi',
+                ecran: 'VIDR',
+                format: 'F1',
+                sqlFile: 'recettes-fiscales-1812-4781-4783-vidr.sql',
+                periode: PeriodeParDefaut::EXERCICE_A_DATE,
+                alimente: ['libelle' => 'Recettes › Fiscales › Appariement', 'route' => '/sof/recettes/fiscales/appariement'],
+                pageDepot: '/sof/imports/extractions?preset=ig-recettes-fiscales',
+                comptes: ['1812%', '4781%', '4783%'],
+                typesOperation: ['X', 'S'],
+                disponible: false,
+                motifIndisponible: 'Requête à écrire.',
+                sourceLot: 'ig-fiscal',
+            ),
+
+            // —— RECETTES · TVA ——
+            new ExtractionDefinition(
+                code: 'ig-tva',
+                libelle: 'Règlements TVA IG (4781-31, nature 81)',
+                source: SourceExtraction::IG,
+                categorie: CategorieExtraction::RECETTES,
+                groupe: 'tva',
                 ecran: 'VIDR',
                 format: 'F1',
                 sqlFile: 'ig-operations-vidr.sql',
                 periode: PeriodeParDefaut::EXERCICE_A_DATE,
+                alimente: ['libelle' => 'Recettes › TVA', 'route' => '/sof/recettes/tva/rapprochement'],
+                refManuel: 'SROT p. 13',
+                comptes: ['4781-31'],
+                natures: [81],
+                sourceLot: 'ig-tva',
+            ),
+            new ExtractionDefinition(
+                code: 'dc-xrgm-tva',
+                libelle: 'Règlements des mandats TVA',
+                source: SourceExtraction::DC,
+                categorie: CategorieExtraction::RECETTES,
+                groupe: 'tva',
+                ecran: 'XRGM',
+                format: 'F4',
+                sqlFile: 'depenses-remboursements-tva-exercice.sql',
+                periode: PeriodeParDefaut::EXERCICE_A_DATE,
+                alimente: ['libelle' => 'Recettes › TVA › Remboursements', 'route' => '/sof/recettes/tva/remboursements'],
+                refManuel: 'SROT p. 10-11',
+                sourceLot: 'dc-tva',
+            ),
+            new ExtractionDefinition(
+                code: 'dc-xram-tva',
+                libelle: 'RAP sur mandats TVA',
+                source: SourceExtraction::DC,
+                categorie: CategorieExtraction::RECETTES,
+                groupe: 'tva',
+                ecran: 'XRAM',
+                format: 'F5',
+                sqlFile: 'depenses-reste-a-payer-4781-31.sql',
+                periode: PeriodeParDefaut::EXERCICE_A_DATE,
+                alimente: ['libelle' => 'Recettes › TVA › RAP', 'route' => '/sof/recettes/tva/rap'],
+                refManuel: 'SROT p. 9-10',
+                sourceLot: 'dc-rap-tva',
+            ),
+
+            // —— DEPENSES · Règlements sur ordonnances ——
+            new ExtractionDefinition(
+                code: 'dc-xrgv',
+                libelle: 'Règlements sur ordonnances (mode BOP)',
+                source: SourceExtraction::DC,
+                categorie: CategorieExtraction::DEPENSES,
+                groupe: 'reglements-ordonnances',
+                ecran: 'XRGV',
+                format: 'F2',
+                sqlFile: 'depenses-reglements-ordonnances-xrgv.sql',
+                periode: PeriodeParDefaut::EXERCICE_A_DATE,
+                alimente: ['libelle' => 'Dépenses › Règlements sur ordonnances', 'route' => '/sof/srot-depenses/reglements'],
+                refManuel: 'SROT p. 8-9',
+                sourceLot: 'dc-regl',
+            ),
+
+            // —— DEPENSES · Crédits délégués ——
+            new ExtractionDefinition(
+                code: 'ig-cdel-4742',
+                libelle: 'Paiements des crédits délégués (4742-)',
+                source: SourceExtraction::IG,
+                categorie: CategorieExtraction::DEPENSES,
+                groupe: 'credits-delegues',
+                ecran: 'VIDR',
+                format: 'F1',
+                sqlFile: 'ig-operations-vidr.sql',
+                periode: PeriodeParDefaut::EXERCICE_A_DATE,
+                alimente: ['libelle' => 'Dépenses › Crédits délégués', 'route' => '/sof/srot-depenses/credits'],
                 refManuel: 'SROT p. 11-12',
                 comptes: ['4742-%'],
                 sourceLot: 'ig-cdel',
             ),
             new ExtractionDefinition(
+                code: 'dc-cdel',
+                libelle: 'Situation des crédits délégués',
+                source: SourceExtraction::DC,
+                categorie: CategorieExtraction::DEPENSES,
+                groupe: 'credits-delegues',
+                ecran: 'CDEL',
+                format: 'F6',
+                sqlFile: 'dc-situation-credits-delegues-cdel.sql',
+                periode: PeriodeParDefaut::EXERCICE_A_DATE,
+                alimente: ['libelle' => 'Dépenses › Crédits délégués', 'route' => '/sof/srot-depenses/credits'],
+                pageDepot: '/sof/imports/extractions?preset=dc-cdel',
+                disponible: false,
+                motifIndisponible: 'schéma DC CDEL non documenté — dépôt Excel / A VERIFIER PAR WILLIAMS',
+                sourceLot: 'dc-cdel',
+            ),
+
+            // —— DEPENSES · Avances ——
+            new ExtractionDefinition(
                 code: 'ig-avances-etat',
                 libelle: 'Avances au budget de l\'État (4701-5)',
                 source: SourceExtraction::IG,
-                famille: 'ig-operations',
-                domaine: DomaineExtraction::DEPENSES,
+                categorie: CategorieExtraction::DEPENSES,
+                groupe: 'avances',
                 ecran: 'VIDR',
                 format: 'F1',
                 sqlFile: 'ig-operations-vidr.sql',
                 periode: PeriodeParDefaut::EXERCICE_A_DATE,
+                alimente: ['libelle' => 'Dépenses › Avances au budget', 'route' => '/sof/srot-depenses/avances'],
                 refManuel: 'SROT p. 13-14',
                 comptes: ['4701-5%'],
                 sourceLot: 'ig-avances-4701',
@@ -131,248 +359,254 @@ final class ExtractionRegistry
                 code: 'ig-avances-postes',
                 libelle: 'Avances au budget des postes comptables (4706-1)',
                 source: SourceExtraction::IG,
-                famille: 'ig-operations',
-                domaine: DomaineExtraction::DEPENSES,
+                categorie: CategorieExtraction::DEPENSES,
+                groupe: 'avances',
                 ecran: 'VIDR',
                 format: 'F1',
                 sqlFile: 'ig-operations-vidr.sql',
                 periode: PeriodeParDefaut::EXERCICE_A_DATE,
+                alimente: ['libelle' => 'Dépenses › Avances au budget', 'route' => '/sof/srot-depenses/avances'],
                 refManuel: 'SROT p. 14',
                 comptes: ['4706-1%'],
                 sourceLot: 'ig-avances-4706',
             ),
-            new ExtractionDefinition(
-                code: 'ig-tva',
-                libelle: 'Règlements TVA IG (4781-31, nature 81)',
-                source: SourceExtraction::IG,
-                famille: 'ig-operations',
-                domaine: DomaineExtraction::RECETTES,
-                ecran: 'VIDR',
-                format: 'F1',
-                sqlFile: 'ig-operations-vidr.sql',
-                periode: PeriodeParDefaut::EXERCICE_A_DATE,
-                refManuel: 'SROT p. 13',
-                comptes: ['4781-31'],
-                natures: [81],
-                sourceLot: 'ig-tva',
-            ),
-            new ExtractionDefinition(
-                code: 'ig-douanes',
-                libelle: 'Recettes douanières',
-                source: SourceExtraction::IG,
-                famille: 'ig-operations',
-                domaine: DomaineExtraction::RECETTES,
-                ecran: 'VIDR',
-                format: 'F1',
-                sqlFile: 'model-automatise-recettes-douanieres.sql',
-                periode: PeriodeParDefaut::MOIS,
-                refManuel: 'SROT p. 24-25',
-                typesOperation: ['X', 'S'],
-                sourceLot: 'ig-douanes',
-            ),
-            new ExtractionDefinition(
-                code: 'ig-petrole-1812-201',
-                libelle: 'Transferts pétroliers (1812-201)',
-                source: SourceExtraction::IG,
-                famille: 'ig-operations',
-                domaine: DomaineExtraction::RECETTES,
-                ecran: 'VIDR',
-                format: 'F1',
-                sqlFile: 'model-automatise-recettes-petroliere-1812-201.sql',
-                periode: PeriodeParDefaut::MOIS,
-                refManuel: 'SROT p. 26',
-                comptes: ['1812-201'],
-                sourceLot: 'ig-petrole',
-            ),
-            new ExtractionDefinition(
-                code: 'ig-petrole-comptes',
-                libelle: 'Recettes pétrolières par compte',
-                source: SourceExtraction::IG,
-                famille: 'ig-operations',
-                domaine: DomaineExtraction::RECETTES,
-                ecran: 'VIDR',
-                format: 'F1',
-                sqlFile: 'model-automatise-recettes-petroliere-etat-par-compte.sql',
-                periode: PeriodeParDefaut::MOIS,
-                refManuel: 'SROT p. 27',
-                couplesCompteNature: $petroleCouples,
-                sourceLot: 'ig-petrole',
-            ),
-            new ExtractionDefinition(
-                code: 'ig-mvm-fe',
-                libelle: 'Mouvements de fonds et effets',
-                source: SourceExtraction::IG,
-                famille: 'ig-operations',
-                domaine: DomaineExtraction::RECETTES,
-                ecran: 'VIDR',
-                format: 'F1',
-                sqlFile: 'mouvements-fonds-effets-vidr.sql',
-                periode: PeriodeParDefaut::EXERCICE_A_DATE,
-                disponible: false,
-                motifIndisponible: 'requête non disponible',
-                sourceLot: 'srv-mvm-fe',
-            ),
-            new ExtractionDefinition(
-                code: 'ig-recettes-fiscales',
-                libelle: 'Recettes fiscales (1812, 4781, 4783)',
-                source: SourceExtraction::IG,
-                famille: 'ig-operations',
-                domaine: DomaineExtraction::RECETTES,
-                ecran: 'VIDR',
-                format: 'F1',
-                sqlFile: 'recettes-fiscales-1812-4781-4783-vidr.sql',
-                periode: PeriodeParDefaut::EXERCICE_A_DATE,
-                comptes: ['1812%', '4781%', '4783%'],
-                disponible: false,
-                motifIndisponible: 'requête non disponible',
-                sourceLot: 'ig-fiscal',
-            ),
 
-            // —— IG · Récapitulatifs ——
-            new ExtractionDefinition(
-                code: 'ig-beac',
-                libelle: 'Récapitulatif des recettes BEAC',
-                source: SourceExtraction::IG,
-                famille: 'ig-recaps',
-                domaine: DomaineExtraction::RECETTES,
-                ecran: 'REC_BEAC',
-                format: 'F7',
-                sqlFile: 'model-automatise-recettes-petroliere-op-beac.sql',
-                periode: PeriodeParDefaut::MOIS,
-                refManuel: 'SROT p. 26',
-                sourceLot: 'ig-petrole',
-            ),
-            new ExtractionDefinition(
-                code: 'ig-rusid',
-                libelle: 'RUSID (4663-218)',
-                source: SourceExtraction::IG,
-                famille: 'ig-recaps',
-                domaine: DomaineExtraction::RECETTES,
-                ecran: 'MCPT',
-                format: 'F8',
-                sqlFile: 'model-automatise-recettes-douanieres.sql',
-                periode: PeriodeParDefaut::MOIS,
-                refManuel: 'SROT p. 25',
-                comptes: ['4663-218'],
-                sourceLot: 'ig-douanes',
-            ),
+            // —— DEPENSES · Solde et pensions ——
             new ExtractionDefinition(
                 code: 'ig-rcdd',
-                libelle: 'Déversements solde et pension',
-                source: SourceExtraction::IG,
-                famille: 'ig-recaps',
-                domaine: DomaineExtraction::DEPENSES,
+                libelle: 'Déversements solde et pension (RCDD)',
+                source: SourceExtraction::FICHIER,
+                categorie: CategorieExtraction::DEPENSES,
+                groupe: 'solde-pensions',
                 ecran: 'RCDD',
                 format: 'F9',
                 sqlFile: 'depenses-etats-liquidation.sql',
                 periode: PeriodeParDefaut::MOIS,
+                alimente: ['libelle' => 'Dépenses › Solde, MONP et pensions', 'route' => '/sof/depenses/manuelles/personnel'],
+                pageDepot: '/sof/imports/extractions?preset=ig-rcdd',
                 refManuel: 'SROT p. 6-7',
-                disponible: false,
-                motifIndisponible: 'dépôt Excel uniquement',
+                disponible: true,
                 depotExcelUniquement: true,
+                motifIndisponible: '',
                 sourceLot: 'ig-deversements',
             ),
-
-            // —— DC · Règlements ——
             new ExtractionDefinition(
-                code: 'dc-xrgv',
-                libelle: 'Règlements sur ordonnances (mode BOP)',
-                source: SourceExtraction::DC,
-                famille: 'dc-reglements',
-                domaine: DomaineExtraction::DEPENSES,
-                ecran: 'XRGV',
-                format: 'F2',
-                sqlFile: 'depenses-reglements-ordonnances-xrgv.sql',
-                periode: PeriodeParDefaut::EXERCICE_A_DATE,
-                refManuel: 'SROT p. 8-9',
-                sourceLot: 'dc-regl',
+                code: 'liquidatifs',
+                libelle: 'États liquidatifs (solde, MONP, pension)',
+                source: SourceExtraction::FICHIER,
+                categorie: CategorieExtraction::DEPENSES,
+                groupe: 'solde-pensions',
+                ecran: '—',
+                format: 'F12',
+                sqlFile: null,
+                periode: PeriodeParDefaut::MOIS,
+                alimente: ['libelle' => 'Dépenses › Solde, MONP et pensions', 'route' => '/sof/depenses/manuelles/personnel'],
+                pageDepot: '/sof/imports/services/liquidatifs',
+                disponible: true,
+                depotExcelUniquement: true,
+                sourceLot: 'srv-liquidatifs',
             ),
             new ExtractionDefinition(
-                code: 'dc-xrgm-tva',
-                libelle: 'Règlements des mandats TVA (4781-31, nature 81)',
-                source: SourceExtraction::DC,
-                famille: 'dc-reglements',
-                domaine: DomaineExtraction::RECETTES,
-                ecran: 'XRGM',
-                format: 'F4',
-                sqlFile: 'depenses-remboursements-tva-exercice.sql',
-                periode: PeriodeParDefaut::EXERCICE_A_DATE,
-                refManuel: 'SROT p. 10-11',
-                sourceLot: 'dc-tva',
+                code: 'fiches-comptes',
+                libelle: 'Fiches de comptes (CAS Pensions, CNAMGS)',
+                source: SourceExtraction::FICHIER,
+                categorie: CategorieExtraction::DEPENSES,
+                groupe: 'solde-pensions',
+                ecran: '—',
+                format: 'F12',
+                sqlFile: null,
+                periode: PeriodeParDefaut::MOIS,
+                alimente: ['libelle' => 'Dépenses › Retenues pension et CNAMGS', 'route' => '/sof/depenses/manuelles/retenues'],
+                pageDepot: '/sof/imports/services/fiches-comptes',
+                disponible: true,
+                depotExcelUniquement: true,
+                sourceLot: 'srv-fiches-comptes',
             ),
 
-            // —— DC · RAP ——
+            // —— DEPENSES · RAP et ordonnances ——
             new ExtractionDefinition(
                 code: 'dc-xrav',
                 libelle: 'RAP sur ordonnances (mode BOP)',
                 source: SourceExtraction::DC,
-                famille: 'dc-rap',
-                domaine: DomaineExtraction::EXECUTION,
+                categorie: CategorieExtraction::DEPENSES,
+                groupe: 'rap-ordonnances',
                 ecran: 'XRAV',
                 format: 'F14',
                 sqlFile: 'dc-rap-mode-bop-xrav.sql',
                 periode: PeriodeParDefaut::DEPUIS_2014,
+                alimente: ['libelle' => 'Exécution › Situation des RAP', 'route' => '/sof/execution/rap'],
+                pageDepot: '/sof/imports/extractions?preset=dc-xrav',
                 disponible: false,
-                motifIndisponible: 'requête non disponible',
+                motifIndisponible: 'schéma DC XRAV non documenté — dépôt Excel / A VERIFIER PAR WILLIAMS',
                 sourceLot: 'dc-rap-bop',
-            ),
-            new ExtractionDefinition(
-                code: 'dc-xram-tva',
-                libelle: 'RAP sur mandats TVA (4781-31, nature 81)',
-                source: SourceExtraction::DC,
-                famille: 'dc-rap',
-                domaine: DomaineExtraction::RECETTES,
-                ecran: 'XRAM',
-                format: 'F5',
-                sqlFile: 'depenses-reste-a-payer-4781-31.sql',
-                periode: PeriodeParDefaut::EXERCICE_A_DATE,
-                refManuel: 'SROT p. 9-10',
-                sourceLot: 'dc-rap-tva',
             ),
             new ExtractionDefinition(
                 code: 'dc-rap-avant-bop',
                 libelle: 'RAP avant BOP',
-                source: SourceExtraction::DC,
-                famille: 'dc-rap',
-                domaine: DomaineExtraction::EXECUTION,
+                source: SourceExtraction::FICHIER,
+                categorie: CategorieExtraction::DEPENSES,
+                groupe: 'rap-ordonnances',
                 ecran: '—',
                 format: 'F14',
                 sqlFile: null,
                 periode: PeriodeParDefaut::AUCUNE,
-                disponible: false,
+                alimente: ['libelle' => 'Exécution › Situation des RAP', 'route' => '/sof/execution/rap'],
+                pageDepot: '/sof/imports/extractions?preset=dc-rap-avant-bop',
+                disponible: true,
                 depotExcelUniquement: true,
-                motifIndisponible: 'dépôt Excel uniquement',
                 sourceLot: 'dc-rap-avant-bop',
             ),
-
-            // —— DC · Ordonnances ——
             new ExtractionDefinition(
                 code: 'dc-xlop',
                 libelle: 'Ordonnances visées',
                 source: SourceExtraction::DC,
-                famille: 'dc-ordonnances',
-                domaine: DomaineExtraction::EXECUTION,
+                categorie: CategorieExtraction::DEPENSES,
+                groupe: 'rap-ordonnances',
                 ecran: 'XLOP',
                 format: 'F3',
                 sqlFile: 'dc-ordonnances-visees-xlop.sql',
                 periode: PeriodeParDefaut::EXERCICE_A_DATE,
+                alimente: ['libelle' => 'Exécution › Par titres', 'route' => '/sof/execution/depenses/titres'],
+                pageDepot: '/sof/imports/extractions?preset=dc-xlop',
                 disponible: false,
-                motifIndisponible: 'requête non disponible',
+                motifIndisponible: 'schéma DC XLOP non documenté — dépôt Excel / A VERIFIER PAR WILLIAMS',
                 sourceLot: 'dc-ordos',
             ),
+
+            // —— AUTRES · Dette et financement ——
             new ExtractionDefinition(
-                code: 'dc-cdel',
-                libelle: 'Situation des crédits délégués',
-                source: SourceExtraction::DC,
-                famille: 'dc-ordonnances',
-                domaine: DomaineExtraction::EXECUTION,
-                ecran: 'CDEL',
-                format: 'F6',
-                sqlFile: 'dc-situation-credits-delegues-cdel.sql',
+                code: 'dette-tdp',
+                libelle: 'Exécution de la dette (TDP)',
+                source: SourceExtraction::FICHIER,
+                categorie: CategorieExtraction::AUTRES,
+                groupe: 'dette-financement',
+                ecran: '—',
+                format: 'F12',
+                sqlFile: null,
+                periode: PeriodeParDefaut::MOIS,
+                alimente: ['libelle' => 'Dépenses › Dette publique', 'route' => '/sof/depenses/manuelles/dette'],
+                pageDepot: '/sof/imports/services/dette',
+                disponible: true,
+                depotExcelUniquement: true,
+                sourceLot: 'srv-dette',
+            ),
+            new ExtractionDefinition(
+                code: 'titres-smc',
+                libelle: 'Émissions BTA / OTA (SMC)',
+                source: SourceExtraction::FICHIER,
+                categorie: CategorieExtraction::AUTRES,
+                groupe: 'dette-financement',
+                ecran: '—',
+                format: 'F12',
+                sqlFile: null,
+                periode: PeriodeParDefaut::MOIS,
+                alimente: ['libelle' => 'Dépenses › BTA / OTA', 'route' => '/sof/depenses/manuelles/titres'],
+                pageDepot: '/sof/imports/services/titres',
+                disponible: true,
+                depotExcelUniquement: true,
+                sourceLot: 'srv-titres',
+            ),
+            new ExtractionDefinition(
+                code: 'facilites-scr',
+                libelle: 'Facilités : principal, tirages et remboursements (SCR)',
+                source: SourceExtraction::FICHIER,
+                categorie: CategorieExtraction::AUTRES,
+                groupe: 'dette-financement',
+                ecran: '—',
+                format: 'F12',
+                sqlFile: null,
+                periode: PeriodeParDefaut::MOIS,
+                alimente: ['libelle' => 'Dépenses › Facilités et agios', 'route' => '/sof/depenses/manuelles/facilites'],
+                pageDepot: '/sof/imports/services/facilites',
+                disponible: true,
+                depotExcelUniquement: true,
+                sourceLot: 'facilites-scr',
+            ),
+            new ExtractionDefinition(
+                code: 'agios-scr',
+                libelle: 'Agios et autres frais bancaires (SCR)',
+                source: SourceExtraction::FICHIER,
+                categorie: CategorieExtraction::AUTRES,
+                groupe: 'dette-financement',
+                ecran: '—',
+                format: 'F12',
+                sqlFile: null,
+                periode: PeriodeParDefaut::MOIS,
+                alimente: ['libelle' => 'Dépenses › Facilités et agios', 'route' => '/sof/depenses/manuelles/facilites'],
+                pageDepot: '/sof/imports/services/facilites',
+                disponible: true,
+                depotExcelUniquement: true,
+                sourceLot: 'agios-scr',
+            ),
+            new ExtractionDefinition(
+                code: 'covid',
+                libelle: 'Fonds COVID-19',
+                source: SourceExtraction::FICHIER,
+                categorie: CategorieExtraction::AUTRES,
+                groupe: 'dette-financement',
+                ecran: '—',
+                format: 'F12',
+                sqlFile: null,
+                periode: PeriodeParDefaut::MOIS,
+                alimente: ['libelle' => 'Dépenses › Fonds COVID-19', 'route' => '/sof/depenses/manuelles/covid'],
+                pageDepot: '/sof/imports/services/covid',
+                disponible: true,
+                depotExcelUniquement: true,
+                sourceLot: 'srv-covid',
+            ),
+
+            // —— AUTRES · Correspondants ——
+            new ExtractionDefinition(
+                code: 'correspondants',
+                libelle: 'Correspondants, recettes et dépenses (DSI)',
+                source: SourceExtraction::FICHIER,
+                categorie: CategorieExtraction::AUTRES,
+                groupe: 'correspondants',
+                ecran: '—',
+                format: 'F10',
+                sqlFile: null,
                 periode: PeriodeParDefaut::EXERCICE_A_DATE,
+                alimente: ['libelle' => 'Recettes › Correspondants', 'route' => '/sof/recettes/correspondants'],
+                pageDepot: '/sof/imports/services/correspondants',
+                disponible: true,
+                depotExcelUniquement: true,
+                sourceLot: 'srv-correspondants',
+            ),
+
+            // —— AUTRES · Trésorerie et comptabilité ——
+            new ExtractionDefinition(
+                code: 'ig-mvm-fe',
+                libelle: 'Mouvements de fonds et effets',
+                source: SourceExtraction::IG,
+                categorie: CategorieExtraction::AUTRES,
+                groupe: 'tresorerie-compta',
+                ecran: 'VIDR',
+                format: 'F1',
+                sqlFile: 'mouvements-fonds-effets-vidr.sql',
+                periode: PeriodeParDefaut::EXERCICE_A_DATE,
+                alimente: ['libelle' => 'SROT › Situation résumée', 'route' => '/sof/srot/situation'],
+                pageDepot: '/sof/imports/extractions?preset=ig-mvm-fe',
                 disponible: false,
-                motifIndisponible: 'requête non disponible',
-                sourceLot: 'dc-cdel',
+                motifIndisponible: 'SQL prêt — import unifié non branché (A VERIFIER PAR WILLIAMS)',
+                comptes: ['181%', '581%', '582%', '583%', '584%'],
+                typesOperation: ['X', 'S', 'D'],
+                sourceLot: 'srv-mvm-fe',
+            ),
+            new ExtractionDefinition(
+                code: 'balance',
+                libelle: 'Balance générale mensuelle',
+                source: SourceExtraction::FICHIER,
+                categorie: CategorieExtraction::AUTRES,
+                groupe: 'tresorerie-compta',
+                ecran: '—',
+                format: 'F13',
+                sqlFile: null,
+                periode: PeriodeParDefaut::MOIS,
+                alimente: ['libelle' => 'SROT › Fiche de dépôts', 'route' => '/sof/srot/depots'],
+                pageDepot: '/sof/imports/comptabilite/balance',
+                disponible: true,
+                depotExcelUniquement: true,
+                sourceLot: 'cpt-balance',
             ),
         ];
     }

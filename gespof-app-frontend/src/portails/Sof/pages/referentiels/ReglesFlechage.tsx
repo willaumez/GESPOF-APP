@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Loader2, Play, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
+import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
   couvertureReglesFlechage,
@@ -934,21 +935,19 @@ export default function ReglesFlechage() {
             </ChampDialog>
             <div className="grid grid-cols-2 gap-3">
               <ChampDialog label="Valide du">
-                <input
-                  type="date"
+                <SofDateInput
                   value={form.valide_du}
-                  onChange={(e) => majForm("valide_du", e.target.value)}
+                  onChange={(iso) => majForm("valide_du", iso)}
                   disabled={!estChef}
-                  className={champCls}
+                  aria-label="Valide du"
                 />
               </ChampDialog>
               <ChampDialog label="Au">
-                <input
-                  type="date"
+                <SofDateInput
                   value={form.valide_au}
-                  onChange={(e) => majForm("valide_au", e.target.value)}
+                  onChange={(iso) => majForm("valide_au", iso)}
                   disabled={!estChef}
-                  className={champCls}
+                  aria-label="Valide au"
                 />
               </ChampDialog>
             </div>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
+use App\Module\ServiceOperationsFinancieres\Extraction\CategorieExtraction;
 use App\Module\ServiceOperationsFinancieres\Service\ExtractionOrchestrateurService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use App\Shared\Exception\DonneesInvalidesException;
@@ -63,17 +64,28 @@ final class ExtractionController extends AbstractController
                 throw new DonneesInvalidesException('periodeId requis.');
             }
             $codes = $payload['codes'] ?? [];
-            if (!is_array($codes) || $codes === []) {
-                throw new DonneesInvalidesException('Au moins un code d\'extraction est requis.');
+            if (!is_array($codes)) {
+                $codes = [];
             }
             /** @var list<string> $codesNorm */
             $codesNorm = array_values(array_filter(
                 array_map(static fn ($c): string => is_string($c) ? trim($c) : '', $codes),
                 static fn (string $c): bool => $c !== '',
             ));
-            if ($codesNorm === []) {
-                throw new DonneesInvalidesException('Aucun code d\'extraction valide.');
+
+            $categorie = null;
+            $catRaw = $payload['categorie'] ?? null;
+            if (is_string($catRaw) && $catRaw !== '') {
+                $categorie = CategorieExtraction::fromSlug($catRaw);
+                if (!$categorie instanceof CategorieExtraction) {
+                    throw new DonneesInvalidesException('Catégorie invalide.');
+                }
             }
+
+            if ($codesNorm === [] && !$categorie instanceof CategorieExtraction) {
+                throw new DonneesInvalidesException('Au moins un code d\'extraction ou une catégorie est requis.');
+            }
+
             $dateSituation = isset($payload['date_situation']) && is_string($payload['date_situation'])
                 ? $payload['date_situation']
                 : (isset($payload['dateSituation']) && is_string($payload['dateSituation'])
@@ -90,6 +102,7 @@ final class ExtractionController extends AbstractController
                 $codesNorm,
                 $dateSituation,
                 $surcharges,
+                $categorie,
             );
 
             return new JsonResponse($lancement, Response::HTTP_ACCEPTED);

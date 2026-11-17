@@ -9,7 +9,10 @@ namespace App\Module\ServiceOperationsFinancieres\Support\Flechage;
  */
 final class TitreAb
 {
-    public static function titre(int|string|null $nat, bool $cdel = false): int
+    /**
+     * VBA : cdel = True par défaut (ECARTS E-25).
+     */
+    public static function titre(int|string|null $nat, bool $cdel = true): int
     {
         $nat = (int) $nat;
         if (!$cdel && $nat <= 100) {
@@ -18,9 +21,10 @@ final class TitreAb
 
         $g = intdiv($nat, 10000);
 
+        // VBA Titre_AB cdel=True : Case 66, 0 → 2 (sans test nat ≤ 100).
         return match (true) {
             $g === 67 => 1,
-            $g === 66 => $cdel ? 0 : 2,
+            $g === 66, $cdel && $g === 0 => 2,
             in_array($g, [60, 61, 62], true) => 3,
             in_array($g, [63, 64], true) => 4,
             $g >= 20 && $g <= 26 => 5,

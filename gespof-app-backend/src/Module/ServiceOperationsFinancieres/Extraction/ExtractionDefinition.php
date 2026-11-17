@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Extraction;
 
 /**
- * Preset d'extraction DC / IG (registre déclaratif).
+ * Preset d'extraction / dépôt (registre déclaratif).
  */
 final class ExtractionDefinition
 {
@@ -16,17 +16,20 @@ final class ExtractionDefinition
      * @param list<string>              $disponibilites
      * @param list<array{compte: string, nature: string|int, libelle?: string}> $couplesCompteNature
      * @param array<string, mixed>      $parametres
+     * @param array{libelle: string, route: string}|null $alimente
      */
     public function __construct(
         public readonly string $code,
         public readonly string $libelle,
         public readonly SourceExtraction $source,
-        public readonly string $famille,
-        public readonly DomaineExtraction $domaine,
+        public readonly CategorieExtraction $categorie,
+        public readonly string $groupe,
         public readonly string $ecran,
         public readonly string $format,
         public readonly ?string $sqlFile,
         public readonly PeriodeParDefaut $periode,
+        public readonly ?array $alimente = null,
+        public readonly ?string $pageDepot = null,
         public readonly array $parametres = [],
         public readonly ?string $refManuel = null,
         public readonly bool $disponible = true,
@@ -42,18 +45,32 @@ final class ExtractionDefinition
     ) {
     }
 
+    public function portee(): PorteeExtraction
+    {
+        return PorteeExtraction::depuisPeriode($this->periode);
+    }
+
     /**
      * @return array<string, mixed>
      */
     public function serialiser(): array
     {
+        $domaine = DomaineExtraction::depuisCategorie($this->categorie);
+
         return [
             'code' => $this->code,
             'libelle' => $this->libelle,
             'source' => $this->source->value,
-            'famille' => $this->famille,
-            'domaine' => $this->domaine->value,
-            'domaine_libelle' => $this->domaine->libelle(),
+            'categorie' => $this->categorie->value,
+            'categorie_libelle' => $this->categorie->libelle(),
+            'groupe' => $this->groupe,
+            'alimente' => $this->alimente,
+            'portee' => $this->portee()->value,
+            'page_depot' => $this->pageDepot,
+            // Alias une version (compat front / outils)
+            'famille' => $this->groupe,
+            'domaine' => $domaine->value,
+            'domaine_libelle' => $domaine->libelle(),
             'ecran' => $this->ecran,
             'format' => $this->format,
             'sql_file' => $this->sqlFile,

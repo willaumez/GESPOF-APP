@@ -3,15 +3,34 @@ import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 
 const BASE = SERVICE_OPERATIONS_ENDPOINTS.EXTRACTIONS;
 
-export type FamilleExtraction = { id: string; libelle: string };
+export type GroupeExtraction = {
+  id: string;
+  libelle: string;
+  ordre: number;
+};
+
+export type CategorieExtraction = {
+  id: string;
+  libelle: string;
+  slug: string;
+  groupes: GroupeExtraction[];
+};
+
+export type AlimenteExtraction = {
+  libelle: string;
+  route: string;
+};
 
 export type PresetDefinition = {
   code: string;
   libelle: string;
-  source: "IG" | "DC";
-  famille: string;
-  domaine: string;
-  domaine_libelle: string;
+  source: "IG" | "DC" | "FICHIER";
+  categorie: string;
+  categorie_libelle: string;
+  groupe: string;
+  alimente: AlimenteExtraction | null;
+  portee: "MOIS" | "CUMUL" | "DEPUIS_2014" | "UNE_FOIS" | string;
+  page_depot: string | null;
   ecran: string;
   format: string;
   sql_file: string | null;
@@ -21,11 +40,21 @@ export type PresetDefinition = {
   motif_indisponible: string;
   ref_manuel: string | null;
   source_lot: string;
+  /** Alias une version */
+  famille?: string;
+  domaine?: string;
+  domaine_libelle?: string;
 };
 
 export type StatutPreset = {
   code: string;
-  statut: "a_extraire" | "a_jour" | "indisponible" | "excel" | string;
+  statut:
+    | "a_extraire"
+    | "a_deposer"
+    | "a_jour"
+    | "indisponible"
+    | "excel"
+    | string;
   periode_calculee: { debut: string | null; fin: string | null };
   dernier_lot: {
     id: number;
@@ -34,6 +63,27 @@ export type StatutPreset = {
     montant_total: string;
     statut: string;
   } | null;
+};
+
+export type ResumeCategorie = {
+  categorie: string;
+  total: number;
+  a_jour: number;
+  a_faire: number;
+  indisponible: number;
+};
+
+export type LotResultatExtraction = {
+  id: number;
+  source: string;
+  source_libelle: string;
+  nb_lignes: number;
+  montant_total: string;
+  statut: string;
+  importe_le: string;
+  fichier_nom: string | null;
+  date_debut: string | null;
+  date_fin: string | null;
 };
 
 export type ElementLancement = {
@@ -50,6 +100,7 @@ export type ElementLancement = {
   pourcentage: number;
   message: string | null;
   lot_id: number | null;
+  lot?: LotResultatExtraction | null;
 };
 
 export type LancementExtraction = {
@@ -66,8 +117,9 @@ export type LancementExtraction = {
 };
 
 export type DefinitionsResponse = {
-  familles: FamilleExtraction[];
+  categories: CategorieExtraction[];
   presets: PresetDefinition[];
+  familles?: Array<{ id: string; libelle: string }>;
 };
 
 export type StatutsResponse = {
@@ -75,6 +127,7 @@ export type StatutsResponse = {
   exercice: number;
   date_situation: string;
   presets: StatutPreset[];
+  resume: ResumeCategorie[];
   lancement_en_cours_id: number | null;
 };
 
@@ -104,7 +157,8 @@ export function obtenirStatutsExtractions(
 
 export function executerExtractions(payload: {
   periodeId: number;
-  codes: string[];
+  codes?: string[];
+  categorie?: string;
   date_situation?: string;
   surcharges?: Record<string, SurchargePreset>;
 }) {

@@ -59,7 +59,9 @@ export function SofEtatTablePage({ config }: { config: ConfigEtatTable }) {
             {config.actionsExtra}
             <button
               type="button"
-              onClick={() => toast.message("Export Excel.")}
+              onClick={() =>
+                toast.info("Export Excel à venir.", { duration: 3000 })
+              }
               className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#e2e8f0] bg-white px-3.5 text-sm font-medium text-[#334155]"
             >
               <Download className="size-4" />

@@ -62,6 +62,22 @@ final class FlechageDeterministeTest extends TestCase
         self::assertSame(1, TitreAb::titre(670000));
         self::assertSame(0, TitreAb::titre(50, false));
         self::assertSame(3, TitreAb::titre(610000));
+        // E-01 : cdel → natures 66 et 0 donnent 2 (macro Titre_AB).
+        self::assertSame(2, TitreAb::titre(661909, true));
+        self::assertSame(2, TitreAb::titre(663206, true));
+        self::assertSame(2, TitreAb::titre(50, true));
+        self::assertSame(2, TitreAb::titre(660000, false));
+    }
+
+    public function testReglementsTitre2AntNaturesBAvant661(): void
+    {
+        // E-02 : 661901… testées avant nat3=661 → B (pas A).
+        $b = Reglements::code('REG', 'ANT', 2, 661901);
+        self::assertSame('B', $b['code']);
+        $a = Reglements::code('REG', 'ANT', 2, 661000);
+        self::assertSame('A', $a['code']);
+        $b2 = Reglements::code('REG', 'ANT', 2, 662000);
+        self::assertSame('B2', $b2['code']);
     }
 
     public function testTitreAvances(): void

@@ -28,6 +28,7 @@ export const SERVICE_OPERATIONS_ENDPOINTS = {
   SERVICE_CORRESPONDANTS: "/api/v1/sof/imports/services/correspondants",
   RECETTES_CORRESPONDANTS: "/api/v1/sof/recettes/correspondants",
   DEPENSES_AUTOMATISEES: "/api/v1/sof/depenses/automatisees",
+  DEPENSES_MANUELLES: "/api/v1/sof/depenses/manuelles",
   RECETTES_TVA: "/api/v1/sof/recettes/tva",
   RECETTES_FISCALES: "/api/v1/sof/recettes/fiscales",
   RECETTES_APPUIS_EMPRUNTS: "/api/v1/sof/recettes/appuis-emprunts",

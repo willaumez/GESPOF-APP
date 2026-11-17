@@ -1,3 +1,4 @@
+-- A VERIFIER PAR WILLIAMS
 -- Connexion: Oracle (lecture seule) — Service des Opérations Financières
 --
 -- F6 · Situation des crédits délégués (équivalent export CDEL).
@@ -5,21 +6,20 @@
 -- Fichier de référence : Procédures SOF\brute\RAP\CDEL.xlsx
 -- Manuel : SOF p. 7
 --
--- ⚠ SQL À FOURNIR — colonnes attendues (alias exacts, 11) :
+-- ⚠ STUB VOLONTAIRE — schéma Oracle CDEL non documenté.
+-- Ne pas inventer de tables. Voie actuelle : dépôt Excel (source lot dc-cdel)
+-- ou proxy IG 4742- (ig-cdel, M_REGL ≠ RESTE_A_PAYER) côté ExecutionRapService.
+--
+-- Colonnes attendues (alias exacts, 11) :
 --   PC, N_AD, MINISTERE, MISSION, PROGRAMME, ACTION, TITRE, BOP, UO,
 --   MONTANT, RESTE_A_PAYER
---   (écran maquette : « N° AD », « MINISTÈRE », « RESTE À PAYER »
---    → alias SQL N_AD, MINISTERE, RESTE_A_PAYER)
 --
 -- Données d'entrée :
 --   :exercice — année d'exercice (ex. 2026)
 --   :pc       — poste comptable ; NULL ou '*' = tous les postes
 --
--- Résumé : situation des AD (crédits délégués) avec montant et reste à payer.
--- Contrôle import : reste à payer négatif signalé.
+-- Contrôle import : reste à payer ≤ 0 exclu (SPEC §10.1 — RAP > 0).
 -- Montants en FCFA.
---
--- Remplacer le SELECT ci-dessous par la requête CDEL réelle.
 
 SELECT
     CAST(NULL AS VARCHAR2(16))  AS PC,

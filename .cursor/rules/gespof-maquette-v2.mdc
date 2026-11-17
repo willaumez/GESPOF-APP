@@ -47,12 +47,13 @@ alwaysApply: true
   - Paramètres / Bibliothèque sections · Journées de trésorerie (onglets)
   - Fiche d'exécution consolidée (Semaine / Mois / Année)
   - Utilisateurs · Audit connexions · Audit d'actions (`SpAuditTabs`)
-- Portail **SOF** (démarrage) :
-  - Sidebar libellés / arborescence alignés maquette SOF v2 (`menu.ts`) — Cycle mensuel · Configuration
-  - En-tête `GESPOF · SOF` · pied `DOMF · DGCPT`
-  - Shell `SofLayout` (padding maquette) · `SofPageHeader`
-  - **Paramétrage › Exercice** (FE + BE) : `sof_exercice` enrichi, API CRUD/clôture/ouverture
-  - Pages métier existantes conservées ; nouvelles pages à la demande
+  - Portail **SOF** (démarrage) :
+    - Sidebar libellés / arborescence alignés maquette SOF v2 (`menu.ts`) — Cycle mensuel · Configuration
+    - En-tête `GESPOF · SOF` · pied `DOMF · DGCPT`
+    - Shell `SofLayout` (padding maquette) · `SofPageHeader`
+    - **Paramétrage › Exercice** (FE + BE) : `sof_exercice` enrichi, API CRUD/clôture/ouverture
+    - **Imports › Extractions et dépôts** : page unique Recettes / Dépenses / Autres (29 éléments), API `categories` + E-03 cumul
+    - Pages métier existantes conservées ; nouvelles pages à la demande
 
 ## Prochaines parties (à la demande)
 

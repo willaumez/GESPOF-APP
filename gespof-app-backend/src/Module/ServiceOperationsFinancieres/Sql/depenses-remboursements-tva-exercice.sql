@@ -1,3 +1,4 @@
+-- A VERIFIER PAR WILLIAMS
 -- Connexion: Oracle (lecture seule) — Service des Opérations Financières
 --
 -- Remboursements de TVA de l'exercice — Compte 4781-31 / Nature 81

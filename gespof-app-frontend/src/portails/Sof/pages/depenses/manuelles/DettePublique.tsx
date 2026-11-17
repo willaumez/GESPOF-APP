@@ -1,19 +1,22 @@
 ﻿import { SofGrilleMensuellePage } from "@/portails/Sof/components/SofGrilleMensuellePage";
+import { useDepensesManuellesPage } from "./useDepensesManuellesPage";
 
 export default function Page() {
+  const { lignes, lectureSeule, chargement, enCours, onEnregistrer } =
+    useDepensesManuellesPage("DETTE_BRUTE");
+
   return (
     <SofGrilleMensuellePage
       config={{
         titre: "Dette publique",
-        description: "Import TDP, complété à la main.",
+        description: "Import TDP, complété à la main — codes SROT §6.5.",
         remplace: "« Dette Brute »",
         importLabel: "Importer",
-        lignes: [
-    { id: "d1", libelle: "Principal · Intérieure", mois: [0,0,0,0,0,0,0,0,0,0,0,0] },
-    { id: "d2", libelle: "Principal · Extérieure", mois: [0,0,0,0,0,0,0,0,0,0,0,0] },
-    { id: "d3", libelle: "Intérêts · Intérieure", mois: [0,0,0,0,0,0,0,0,0,0,0,0] },
-    { id: "d4", libelle: "Intérêts · Extérieure", mois: [0,0,0,0,0,0,0,0,0,0,0,0] },
-        ],
+        lignes,
+        editable: !lectureSeule,
+        chargement,
+        enCours,
+        onEnregistrer,
       }}
     />
   );

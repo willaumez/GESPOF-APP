@@ -226,14 +226,8 @@ class RecettesFiscalesAppariementService
         }
         $cle = $table.'|'.strtoupper(trim($nature));
         $rf = $indexRf[$cle] ?? null;
+        // E-21 : pas de recherche partielle (str_contains) — nature exacte ou RF137.
         if ($rf === null || $rf === '') {
-            // Nature partielle : préfixe
-            foreach ($indexRf as $k => $code) {
-                if (str_starts_with($k, $table.'|') && str_contains($k, strtoupper(trim($nature)))) {
-                    return $code;
-                }
-            }
-
             return self::CODE_RF_DEFAUT;
         }
 

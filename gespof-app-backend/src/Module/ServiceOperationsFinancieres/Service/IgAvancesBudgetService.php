@@ -40,6 +40,7 @@ class IgAvancesBudgetService
         private readonly LotImportRepository $lotImportRepository,
         private readonly IgOperationRepository $igOperationRepository,
         private readonly LotImportService $lotImportService,
+        private readonly LotRemplacementService $lotRemplacementService,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
@@ -339,9 +340,7 @@ class IgAvancesBudgetService
             $derniere,
             $nbAcceptees,
         ): int {
-            foreach ($this->listerLotsActifs($pid, $cfg['source']) as $ancien) {
-                $ancien->setStatut(StatutLotImport::REMPLACE);
-            }
+            $this->lotRemplacementService->remplacerPrecedents($periode, $cfg['source']);
             $this->em->flush();
 
             $lot = new LotImport($periode, FormatImport::F1, [

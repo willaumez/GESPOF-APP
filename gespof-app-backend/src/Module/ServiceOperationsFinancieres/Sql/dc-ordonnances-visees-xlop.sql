@@ -1,3 +1,4 @@
+-- A VERIFIER PAR WILLIAMS
 -- Connexion: Oracle (lecture seule) — Service des Opérations Financières
 --
 -- F3 · Ordonnances visées (équivalent export XLOP).
@@ -6,23 +7,19 @@
 -- Fichier de référence : Procédures SOF\brute\Execution_Dep\ORDOS.xlsx
 -- Manuel : SOF p. 12-13
 --
--- ⚠ SQL À FOURNIR — colonnes attendues (alias exacts, 18) :
+-- ⚠ STUB VOLONTAIRE — schéma Oracle XLOP non documenté.
+-- Ne pas inventer de tables. Voie actuelle : dépôt Excel (source lot dc-ordos).
+--
+-- Colonnes attendues (alias exacts, 18) :
 --   ECHEANCE, EX, ORDONNANCE, N_LIG, D_EMIS, MIN, MIS, PROG, ACT,
 --   TIT, BOP, UO, PC, NAT, MDR, MATRIC, NOM, M_BRUT
---   (écran maquette : ECHÉANCE → alias SQL ECHEANCE)
 --
 -- Données d'entrée :
 --   :d_debut  — 1er janvier de l'exercice d'émission (chaîne DD/MM/YYYY)
 --   :d_fin    — date de situation / fin (chaîne DD/MM/YYYY)
 --   :ex       — exercice d'imputation (année, ex. 2026)
 --
--- Résumé : liste des ordonnances reçues / visées.
--- Paramètres écran : Disponibilité « TOUTES » ; Catégorie et Type
--- « TOUS LES RÈGLEMENTS » ; Origine « ORDONNANCES VISÉES » ; F7.
--- Alerte côté import si le nombre de lignes chute fortement vs lot précédent.
 -- Montants en FCFA.
---
--- Remplacer le SELECT ci-dessous par la requête XLOP réelle.
 
 SELECT
     CAST(NULL AS DATE)          AS ECHEANCE,

@@ -8,6 +8,7 @@ import type {
 } from "@/portails/Sof/types/referentiel.interface";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { getPortalMenu } from "@/shared/config/menu";
+import { formaterDateIsoFr } from "@/shared/lib/format-date-heure";
 import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
@@ -62,9 +63,7 @@ function libelleMois(p: PeriodeSof): string {
 
 function dateSituationFr(iso: string | null): string {
   if (!iso) return "Fin de mois";
-  const [y, m, d] = iso.slice(0, 10).split("-");
-  if (!y || !m || !d) return iso;
-  return `${d}/${m}/${y}`;
+  return formaterDateIsoFr(iso);
 }
 
 function finDeMois(annee: number, mois: number): Date {
@@ -156,7 +155,7 @@ export function SofPeriodeMoisPicker() {
         <Button
           type="button"
           variant="outline"
-          className="h-10 w-full min-w-0 max-w-full justify-start gap-2 rounded-xl border-2 bg-card px-2 pr-2.5 font-normal shadow-sm hover:bg-card hover:shadow-md aria-expanded:bg-card aria-expanded:shadow-md @2xl/topbar:gap-2.5 @4xl/topbar:w-auto @4xl/topbar:max-w-[28rem] @6xl/topbar:min-w-[18rem]"
+          className="h-9 w-full min-w-0 max-w-full justify-start gap-1.5 rounded-xl border-2 bg-card px-1.5 pr-2 font-normal shadow-sm hover:bg-card hover:shadow-md aria-expanded:bg-card aria-expanded:shadow-md @md/topbar:h-10 @md/topbar:gap-2 @md/topbar:px-2 @md/topbar:pr-2.5 @2xl/topbar:gap-2.5 @4xl/topbar:max-w-[22rem] @5xl/topbar:max-w-[26rem] @6xl/topbar:max-w-[28rem]"
           style={{
             borderColor: ouvert ? theme.topColor : `${theme.topColor}33`,
             boxShadow: ouvert ? `0 0 0 3px ${theme.topColor}22` : undefined,
@@ -164,17 +163,17 @@ export function SofPeriodeMoisPicker() {
           aria-label="Changer de mois"
         >
           <span
-            className="flex size-7 shrink-0 items-center justify-center rounded-lg"
+            className="flex size-6 shrink-0 items-center justify-center rounded-lg @md/topbar:size-7"
             style={{ background: theme.iconBg, color: theme.iconColor }}
           >
             <CalendarDays className="size-3.5" />
           </span>
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span className="hidden text-[10px] font-semibold tracking-[0.14em] text-foreground/45 uppercase @2xl/topbar:inline">
+          <span className="flex min-w-0 flex-1 items-baseline gap-1.5 @2xl/topbar:gap-2">
+            <span className="hidden text-[10px] font-semibold tracking-[0.14em] text-foreground/45 uppercase @3xl/topbar:inline">
               Mois
             </span>
-            <span className="truncate font-semibold text-[#0f172a]">
-              {periodeSof ? libelleMois(periodeSof) : "Sélectionner un mois"}
+            <span className="truncate text-[13px] font-semibold text-[#0f172a] @md/topbar:text-sm">
+              {periodeSof ? libelleMois(periodeSof) : "Choisir un mois"}
             </span>
             {periodeSof ? (
               <span className="hidden truncate text-[11px] text-muted-foreground @5xl/topbar:inline">
@@ -187,14 +186,14 @@ export function SofPeriodeMoisPicker() {
           ) : periodeSof ? (
             <Badge
               className={cn(
-                "hidden shrink-0 @md/topbar:inline-flex",
+                "hidden shrink-0 @3xl/topbar:inline-flex",
                 BADGE_STATUT[periodeSof.statut],
               )}
             >
               {libelleStatut(periodeSof)}
             </Badge>
           ) : null}
-          <ChevronDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
+          <ChevronDown className="ml-0.5 size-3.5 shrink-0 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
 

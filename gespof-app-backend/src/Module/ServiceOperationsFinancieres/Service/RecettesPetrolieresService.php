@@ -111,7 +111,7 @@ class RecettesPetrolieresService
     }
 
     /**
-     * Extraction compte 1812-201 — lignes hors N/A.
+     * Extraction compte 1812-201 (y compris lignes N/A).
      *
      * @return array<string, mixed>
      */
@@ -141,13 +141,13 @@ class RecettesPetrolieresService
             'date_debut' => $dateDeb,
             'date_fin' => $dateFinFmt,
             'etape' => 'compte_1812_201',
-            'etape_libelle' => 'Compte 1812-201 (transferts hors N/A)',
+            'etape_libelle' => 'Compte 1812-201 (transferts, N/A inclus)',
             'compte' => '1812-201',
             'lignes' => $lignes,
             'nombre' => \count($lignes),
             'total' => number_format($total, 2, '.', ''),
             'message' => $lignes === []
-                ? 'Aucune ligne 1812-201 (hors N/A) pour cette période.'
+                ? 'Aucune ligne 1812-201 pour cette période.'
                 : null,
         ];
     }

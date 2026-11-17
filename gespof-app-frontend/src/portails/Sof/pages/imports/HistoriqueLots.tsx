@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Columns2, Eye, Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
@@ -59,6 +60,8 @@ function formatDateHeure(iso: string): string {
 export default function HistoriqueLots() {
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const lotUrlOuvert = useRef(false);
 
   const [lots, setLots] = useState<LotImportSof[]>([]);
   const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
@@ -92,6 +95,23 @@ export default function HistoriqueLots() {
     }
   }
 
+  async function ouvrirDetailParId(id: number) {
+    setChargementDetail(true);
+    setDetailLot(null);
+    try {
+      const data = await obtenirLotImport(id);
+      setDetailLot(data.lot);
+      setPeriodeId("toutes");
+    } catch (e) {
+      toast.error(
+        e instanceof Error ? e.message : "Impossible de charger le lot.",
+      );
+      setDetailLot(null);
+    } finally {
+      setChargementDetail(false);
+    }
+  }
+
   async function recharger(periode: number | "toutes" = periodeId) {
     const data = await listerLotsImport(
       periode === "toutes" ? undefined : { periode_id: periode },
@@ -102,12 +122,22 @@ export default function HistoriqueLots() {
   useEffect(() => {
     let actif = true;
     setChargement(true);
+    const lotParam = searchParams.get("lot");
+    const lotIdDepuisUrl =
+      lotParam && /^\d+$/.test(lotParam) ? Number(lotParam) : null;
+
     Promise.all([listerPeriodes(), listerLotsImport()])
       .then(([p, l]) => {
         if (!actif) return;
         const periodesListe = p.periodes ?? [];
         setPeriodes(periodesListe);
         setLots(l.lots ?? []);
+
+        if (lotIdDepuisUrl != null) {
+          setPeriodeId("toutes");
+          return;
+        }
+
         // Préférer octobre 2026 si présent
         const oct = periodesListe.find(
           (x) => x.exercice_annee === 2026 && x.mois === 10,
@@ -130,7 +160,22 @@ export default function HistoriqueLots() {
     return () => {
       actif = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ouverture initiale seulement
   }, []);
+
+  // Ouvre le détail si on arrive avec ?lot=ID (depuis le dialog d'extraction).
+  useEffect(() => {
+    if (chargement || lotUrlOuvert.current) return;
+    const lotParam = searchParams.get("lot");
+    if (!lotParam || !/^\d+$/.test(lotParam)) return;
+    lotUrlOuvert.current = true;
+    const id = Number(lotParam);
+    void ouvrirDetailParId(id).then(() => {
+      const next = new URLSearchParams(searchParams);
+      next.delete("lot");
+      setSearchParams(next, { replace: true });
+    });
+  }, [chargement, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (chargement) return;

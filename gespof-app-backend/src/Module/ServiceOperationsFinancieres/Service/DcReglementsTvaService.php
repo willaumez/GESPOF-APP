@@ -63,6 +63,7 @@ class DcReglementsTvaService
         private readonly LotImportRepository $lotImportRepository,
         private readonly DcMandatRepository $dcMandatRepository,
         private readonly LotImportService $lotImportService,
+        private readonly LotRemplacementService $lotRemplacementService,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
@@ -493,10 +494,7 @@ class DcReglementsTvaService
             $derniere,
             $nbAcceptees,
         ): int {
-            foreach ($this->listerLotsActifs($pid, $type) as $ancien) {
-                $ancien->setStatut(StatutLotImport::REMPLACE);
-            }
-            $this->em->flush();
+            $this->lotRemplacementService->remplacerPrecedents($periode, $this->sourcePour($type));
 
             $lot = new LotImport($periode, $this->formatPour($type), [
                 'source' => $this->sourcePour($type),

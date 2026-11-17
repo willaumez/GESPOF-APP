@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
   importerExcelDcReglementsTva,
@@ -22,6 +23,12 @@ import { listerPeriodes } from "@/portails/Sof/api/referentiel";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
+import { ModalModeleFichierImport } from "@/portails/Sof/components/imports/ModalModeleFichierImport";
+import {
+  comparerEntetesModele,
+  lireEntetesFichier,
+  type ColonneModeleImport,
+} from "@/portails/Sof/components/imports/modele-fichier-import";
 
 const SOF_VERT = "#2a7f62";
 const PAGE_SIZE = 20;
@@ -260,6 +267,11 @@ export default function ReglementsTvaDc() {
   const [page, setPage] = useState(1);
   const [chargement, setChargement] = useState(true);
   const [importEnCours, setImportEnCours] = useState(false);
+  const [modalModele, setModalModele] = useState(false);
+  const [colonnesModele, setColonnesModele] = useState<ColonneModeleImport[]>(
+    [],
+  );
+  const [fichierModele, setFichierModele] = useState<string | null>(null);
 
   const exercices = useMemo(() => {
     const ans = [...new Set(periodes.map((p) => p.exercice_annee))].sort(
@@ -416,6 +428,20 @@ export default function ReglementsTvaDc() {
     }
   }
 
+  async function ouvrirModalModele(fichier: File | null) {
+    let trouves: string[] | null = null;
+    if (fichier) {
+      try {
+        trouves = await lireEntetesFichier(fichier);
+      } catch {
+        trouves = null;
+      }
+    }
+    setColonnesModele(comparerEntetesModele(COLS, trouves));
+    setFichierModele(fichier?.name ?? null);
+    setModalModele(true);
+  }
+
   async function chargerExcel(file: File) {
     if (!estChef || periodeId === "") return;
     setImportEnCours(true);
@@ -429,9 +455,10 @@ export default function ReglementsTvaDc() {
       appliquerEtatImport(res);
       if ((res.nombre ?? 0) > 0) {
         toast.success(
-          `Fichier chargé : ${res.nombre.toLocaleString("fr-FR")} ligne(s) · vérifiez l'aperçu puis validez l'import.`,
+          `Fichier chargé : ${res.nombre.toLocaleString("fr-FR")} ligne(s) · vérifiez le modèle puis l'aperçu.`,
         );
       }
+      await ouvrirModalModele(file);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Import Excel impossible.");
     } finally {
@@ -567,22 +594,20 @@ export default function ReglementsTvaDc() {
                 <span className="text-[12.5px] font-semibold text-[#334155]">
                   Période du
                 </span>
-                <input
-                  type="date"
+                <SofDateInput
                   value={dateDebut}
-                  onChange={(e) => setDateDebut(e.target.value)}
-                  className={champIn}
+                  onChange={setDateDebut}
+                  aria-label="Période du"
                 />
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="text-[12.5px] font-semibold text-[#334155]">
                   Au
                 </span>
-                <input
-                  type="date"
+                <SofDateInput
                   value={dateFin}
-                  onChange={(e) => setDateFin(e.target.value)}
-                  className={champIn}
+                  onChange={setDateFin}
+                  aria-label="Au"
                 />
               </label>
               <label className="flex flex-col gap-1.5">
@@ -986,6 +1011,16 @@ export default function ReglementsTvaDc() {
           </CardShell>
         </>
       )}
+
+      <ModalModeleFichierImport
+        open={modalModele}
+        onOpenChange={setModalModele}
+        titre="Modèle · Règlements TVA (DC)"
+        fichierNom={fichierModele}
+        colonnes={colonnesModele}
+        nbLignes={etat?.nombre ?? null}
+        nbAnomalies={etat?.anomalies?.length ?? null}
+      />
     </div>
   );
 }

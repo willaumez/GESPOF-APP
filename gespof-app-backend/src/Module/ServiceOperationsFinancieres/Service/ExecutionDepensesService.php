@@ -7,13 +7,15 @@ namespace App\Module\ServiceOperationsFinancieres\Service;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\DcReglement;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
-use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
 use App\Module\ServiceOperationsFinancieres\Repository\DcReglementRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LoiFinancesRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
+use App\Module\ServiceOperationsFinancieres\Repository\MontantMensuelRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RapAnterieurLotRepository;
+use App\Module\ServiceOperationsFinancieres\Support\ExecutionDotations;
 use App\Module\ServiceOperationsFinancieres\Support\ExecutionRapCalcul;
+use App\Module\ServiceOperationsFinancieres\Support\SrotAgregats;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**
@@ -37,6 +39,7 @@ class ExecutionDepensesService
         private readonly LoiFinancesRepository $loiFinancesRepository,
         private readonly RapAnterieurLotRepository $rapAnterieurLotRepository,
         private readonly ExecutionRapService $executionRapService,
+        private readonly MontantMensuelRepository $montantMensuelRepository,
     ) {
     }
 
@@ -80,6 +83,7 @@ class ExecutionDepensesService
             $mt = $r->getMRegl() ?? '0.00';
             $totalRegl = bcadd($totalRegl, $mt, 2);
             $ordo = trim((string) $r->getOrdonnance());
+            // Réf. ORDOS (XLOP) absente → RAP antérieurs (E-10). Dès XLOP : union ORDOS ∪ RAP.
             if ($ordo !== '' && isset($ordosRap[$ordo])) {
                 continue;
             }
@@ -174,7 +178,14 @@ class ExecutionDepensesService
     {
         [$periode, $reglements, $ordosRap] = $this->chargerContexte($periodeId);
         $annee = $periode->getExercice()->getAnnee();
-        $dotations = $this->indexDotations($annee);
+        $dotIndex = ExecutionDotations::indexer(
+            $this->loiFinancesRepository->listerParExercice($annee),
+        );
+        $dotations = match ($mode) {
+            'titre_nature' => $dotIndex['par_titre_nature'],
+            'mission_prog' => $dotIndex['par_mission_prog'],
+            default => $dotIndex['par_titre'],
+        };
         $rapAntParCle = $this->indexRapAntieur($annee, $mode);
 
         /** @var array<string, array<string, mixed>> $agg */
@@ -183,7 +194,7 @@ class ExecutionDepensesService
             if (!$this->estReglementBudgetaire($r, $annee)) {
                 continue;
             }
-            $titre = $this->normaliserTitre($r->getTitre());
+            $titre = ExecutionDotations::normaliserTitre($r->getTitre());
             $gNat = ExecutionRapCalcul::grandeNature($r->getNat());
             $mission = trim((string) $r->getMission());
             $prog = trim((string) $r->getProg());
@@ -205,6 +216,7 @@ class ExecutionDepensesService
                     'regl_ex' => '0.00',
                     'regl_ant' => '0.00',
                     'instances_ant' => '0.00',
+                    'bloc' => 'budget',
                 ];
             }
             $mt = $r->getMRegl() ?? '0.00';
@@ -216,7 +228,7 @@ class ExecutionDepensesService
             } else {
                 $agg[$cle]['regl_ex'] = bcadd($agg[$cle]['regl_ex'], $mt, 2);
             }
-            // Ordonnancé approx : règlements hors RAP antérieur (STATUT_RAP faux)
+            // Ordonnancé : M_BRUT XLOP absent → règlements hors RAP ant. et hors ordo déjà listée.
             $ordo = trim((string) $r->getOrdonnance());
             $statutRap = $ordo !== '' && isset($ordosRap[$ordo]);
             if (!$statutRap) {
@@ -225,33 +237,37 @@ class ExecutionDepensesService
         }
 
         foreach ($dotations as $dCle => $mt) {
-            if ($mode === 'titre') {
-                $titre = explode('|', $dCle)[0];
-                if (!isset($agg[$titre])) {
-                    $agg[$titre] = [
-                        'cle' => $titre,
-                        'titre' => $titre,
-                        'g_nat' => null,
-                        'mission' => '',
-                        'prog' => '',
-                        'libelle' => self::TITRES[$titre] ?? ('Titre '.$titre),
-                        'dotation' => '0.00',
-                        'ordonne' => '0.00',
-                        'regl_ex' => '0.00',
-                        'regl_ant' => '0.00',
-                        'instances_ant' => '0.00',
-                    ];
-                }
-                $agg[$titre]['dotation'] = bcadd($agg[$titre]['dotation'], $mt, 2);
-            } elseif ($mode === 'titre_nature' && isset($agg[$dCle])) {
-                $agg[$dCle]['dotation'] = bcadd($agg[$dCle]['dotation'], $mt, 2);
+            if (!isset($agg[$dCle])) {
+                $titre = $mode === 'titre' ? (string) $dCle : explode('|', (string) $dCle)[0];
+                $agg[$dCle] = [
+                    'cle' => $dCle,
+                    'titre' => $titre,
+                    'g_nat' => $mode === 'titre_nature' ? (int) (explode('|', (string) $dCle)[1] ?? 0) : null,
+                    'mission' => '',
+                    'prog' => '',
+                    'libelle' => $mode === 'titre'
+                        ? (self::TITRES[$titre] ?? ('Titre '.$titre))
+                        : (string) $dCle,
+                    'dotation' => '0.00',
+                    'ordonne' => '0.00',
+                    'regl_ex' => '0.00',
+                    'regl_ant' => '0.00',
+                    'instances_ant' => '0.00',
+                    'bloc' => 'budget',
+                ];
             }
+            $agg[$dCle]['dotation'] = bcadd($agg[$dCle]['dotation'], $mt, 2);
         }
 
         foreach ($rapAntParCle as $cle => $mt) {
             if (isset($agg[$cle])) {
                 $agg[$cle]['instances_ant'] = bcadd($agg[$cle]['instances_ant'], $mt, 2);
             }
+        }
+
+        // Blocs complémentaires (SPEC §10.2) — montants SROT / RD Model.
+        if ($mode === 'titre') {
+            $this->ajouterBlocsComplementaires($agg, $annee, $periode->getMois());
         }
 
         $lignes = [];
@@ -270,6 +286,7 @@ class ExecutionDepensesService
                 'code' => $row['cle'],
                 'libelle' => $row['libelle'],
                 'titre' => $row['titre'],
+                'bloc' => $row['bloc'] ?? 'budget',
                 'dotation' => $dot,
                 'ordonne' => $ordo,
                 'pct_ord' => $pctOrd,
@@ -280,7 +297,7 @@ class ExecutionDepensesService
                 'restes_ant' => $restesAnt,
                 'total_reglements' => bcadd($reglEx, $reglAnt, 2),
                 'reste_negatif' => bccomp($restesAnt, '0', 2) < 0 || bccomp($restesEx, '0', 2) < 0,
-                '_fw' => 1,
+                '_fw' => ($row['bloc'] ?? 'budget') === 'budget' ? 1 : 0,
             ];
         }
         usort($lignes, static fn (array $a, array $b): int => strcmp((string) $a['code'], (string) $b['code']));
@@ -290,11 +307,70 @@ class ExecutionDepensesService
         return [
             'periode' => $this->metaPeriode($periode),
             'mode' => $mode,
+            'loi_en_vigueur' => $dotIndex['loi_type'],
             'blocage_publication' => $blocage > 0,
             'nb_restes_negatifs' => $blocage,
-            'note' => 'Ordonnancé approximé via règlements hors RAP antérieurs (XLOP à brancher).',
+            'note' => sprintf(
+                'Loi %s. Ordonnancé approx. règlements hors RAP (XLOP M_BRUT à brancher). Blocs avances/CDEL/agences/ajustements inclus.',
+                $dotIndex['loi_type'] ?? 'absente',
+            ),
             'lignes' => $lignes,
         ];
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $agg
+     */
+    private function ajouterBlocsComplementaires(array &$agg, int $annee, int $mois): void
+    {
+        $index = [];
+        foreach ($this->montantMensuelRepository->listerParExercice($annee) as $m) {
+            if ($m->getOrigine() === \App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel::N1) {
+                continue;
+            }
+            $code = $m->getRubriqueCode();
+            $index[$code][$m->getMois()] = bcadd($index[$code][$m->getMois()] ?? '0.00', $m->getMontant(), 2);
+        }
+        $cumul = static fn (array $codes): string => SrotAgregats::somme($index, $codes, $mois, true);
+
+        $blocs = [
+            'AVANCES' => [
+                'libelle' => 'Avances au budget (IG)',
+                'codes' => [], // alimenté par imports ig-avances — placeholder si codes manuels
+                'montant' => '0.00',
+            ],
+            'CDEL' => [
+                'libelle' => 'Crédits délégués (AI)',
+                'codes' => SrotAgregats::codesCreditsDeleguesCourant(),
+            ],
+            'AGC' => [
+                'libelle' => 'Agences comptables (AJ)',
+                'codes' => SrotAgregats::codesAgencesCourantTotaux(),
+            ],
+            'AJUST' => [
+                'libelle' => 'Ajustements (AK1/AK2)',
+                'codes' => SrotAgregats::codesAutresCourant(),
+            ],
+        ];
+        foreach ($blocs as $code => $bloc) {
+            $mt = isset($bloc['montant'])
+                ? (string) $bloc['montant']
+                : $cumul($bloc['codes']);
+            $agg[$code] = [
+                'cle' => $code,
+                'titre' => $code,
+                'g_nat' => null,
+                'mission' => '',
+                'prog' => '',
+                'libelle' => $bloc['libelle'],
+                'dotation' => '0.00',
+                'ordonne' => $mt,
+                'regl_ex' => $mt,
+                'regl_ant' => '0.00',
+                'instances_ant' => '0.00',
+                'bloc' => 'complement',
+            ];
+        }
     }
 
     /**
@@ -329,7 +405,7 @@ class ExecutionDepensesService
         if ($categ !== '' && $categ !== 'REG') {
             return false;
         }
-        $titre = $this->normaliserTitre($r->getTitre());
+        $titre = ExecutionDotations::normaliserTitre($r->getTitre());
         $type = strtoupper(trim((string) ($r->getType() ?? '')));
         $estAnt = str_contains($type, 'ANT');
         // Retirer titre 2 exercice courant
@@ -344,32 +420,6 @@ class ExecutionDepensesService
     }
 
     /**
-     * @return array<string, string> cle titre|g_nat → montant
-     */
-    private function indexDotations(int $annee): array
-    {
-        $out = [];
-        foreach ($this->loiFinancesRepository->listerParExercice($annee) as $loi) {
-            if ($loi->getType() !== TypeLoiFinances::LFR && $loi->getType() !== TypeLoiFinances::LFI) {
-                continue;
-            }
-            foreach ($loi->getDepenses() as $d) {
-                $titre = $this->normaliserTitre($d->getTitre());
-                $gNat = ExecutionRapCalcul::grandeNature($d->getNat());
-                $cle = $titre.'|'.($gNat ?? '0');
-                $out[$cle] = bcadd($out[$cle] ?? '0.00', $d->getMontant(), 2);
-                $out[$titre.'|0'] = bcadd($out[$titre.'|0'] ?? '0.00', $d->getMontant(), 2);
-            }
-            // Prefer LFR if present
-            if ($loi->getType() === TypeLoiFinances::LFR) {
-                break;
-            }
-        }
-
-        return $out;
-    }
-
-    /**
      * @return array<string, string>
      */
     private function indexRapAntieur(int $annee, string $mode): array
@@ -380,7 +430,7 @@ class ExecutionDepensesService
             return $out;
         }
         foreach ($lot->getLignes() as $l) {
-            $titre = $this->normaliserTitre($l->getTitre());
+            $titre = ExecutionDotations::normaliserTitre($l->getTitre());
             $gNat = ExecutionRapCalcul::grandeNature($l->getNature());
             $cle = match ($mode) {
                 'titre_nature' => $titre.'|'.($gNat ?? '0'),
@@ -394,14 +444,6 @@ class ExecutionDepensesService
         }
 
         return $out;
-    }
-
-    private function normaliserTitre(?string $titre): string
-    {
-        $t = trim((string) $titre);
-        $t = ltrim($t, '0');
-
-        return $t !== '' ? $t : '?';
     }
 
     private function libelleCle(

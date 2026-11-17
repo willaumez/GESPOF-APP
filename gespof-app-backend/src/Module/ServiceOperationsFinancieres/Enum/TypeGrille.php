@@ -12,6 +12,15 @@ enum TypeGrille: string
     case PLAN_DETTE = 'PLAN_DETTE';
     case PLAN_TITRES = 'PLAN_TITRES';
 
+    /** Dépenses manuelles — SPEC §6.5 / ECARTS E-05. */
+    case DETTE_BRUTE = 'DETTE_BRUTE';
+    case RECAP_BTA_OTA = 'RECAP_BTA_OTA';
+    case FACILITES_AGIOS = 'FACILITES_AGIOS';
+    case FONDS_COVID = 'FONDS_COVID';
+    case PERSONNEL = 'PERSONNEL';
+    case RETENUES = 'RETENUES';
+    case IMPUTATIONS = 'IMPUTATIONS';
+
     public function libelle(): string
     {
         return match ($this) {
@@ -20,6 +29,13 @@ enum TypeGrille: string
             self::PLAN_DGDDI => 'Plan de trésorerie DGDDI',
             self::PLAN_DETTE => 'Service de la dette (DGD)',
             self::PLAN_TITRES => 'Programme d\'émission des titres',
+            self::DETTE_BRUTE => 'Dette publique (Dette Brute)',
+            self::RECAP_BTA_OTA => 'Récap BTA / OTA',
+            self::FACILITES_AGIOS => 'Facilités et agios',
+            self::FONDS_COVID => 'Fonds COVID-19 (Riposte / Solidarité)',
+            self::PERSONNEL => 'Solde, MONP et pensions',
+            self::RETENUES => 'Retenues pension et CNAMGS',
+            self::IMPUTATIONS => 'Imputations dépenses',
         };
     }
 
@@ -29,6 +45,8 @@ enum TypeGrille: string
         return match ($this) {
             self::PLAN_DGI, self::PLAN_DGH, self::PLAN_DETTE, self::PLAN_TITRES => 'MILLIONS',
             self::PLAN_DGDDI => 'FCFA',
+            self::DETTE_BRUTE, self::RECAP_BTA_OTA, self::FACILITES_AGIOS,
+            self::FONDS_COVID, self::PERSONNEL, self::RETENUES, self::IMPUTATIONS => 'FCFA',
         };
     }
 }

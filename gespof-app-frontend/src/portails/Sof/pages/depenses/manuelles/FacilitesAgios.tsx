@@ -1,18 +1,22 @@
 ﻿import { SofGrilleMensuellePage } from "@/portails/Sof/components/SofGrilleMensuellePage";
+import { useDepensesManuellesPage } from "./useDepensesManuellesPage";
 
 export default function Page() {
+  const { lignes, lectureSeule, chargement, enCours, onEnregistrer } =
+    useDepensesManuellesPage("FACILITES_AGIOS");
+
   return (
     <SofGrilleMensuellePage
       config={{
         titre: "Facilités et agios",
-        description: "Import SCR, complété à la main.",
+        description: "Import SCR, complété à la main — AAE2, AAC, T.",
         remplace: "Principal facilités / Agios",
         importLabel: "Importer",
-        lignes: [
-    { id: "f1", libelle: "Tirages facilités", mois: [0,0,0,0,0,0,0,0,0,0,0,0] },
-    { id: "f2", libelle: "Remboursements facilités", mois: [0,0,0,0,0,0,0,0,0,0,0,0] },
-    { id: "f3", libelle: "Agios et intérêts", mois: [0,0,0,0,0,0,0,0,0,0,0,0] },
-        ],
+        lignes,
+        editable: !lectureSeule,
+        chargement,
+        enCours,
+        onEnregistrer,
       }}
     />
   );

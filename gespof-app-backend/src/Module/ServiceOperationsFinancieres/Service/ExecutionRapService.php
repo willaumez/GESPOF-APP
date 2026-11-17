@@ -17,9 +17,13 @@ use App\Module\ServiceOperationsFinancieres\Support\ExecutionRapCalcul;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**
- * Situation des RAP — SPEC §10.1 (Lot 8).
- * Sources actuelles : RAP antérieurs (paramétrage) + CDEL (ig-cdel).
- * XRAV / RAP avant BOP : branchés dès lots dc-rap-bop disponibles.
+ * Situation des RAP — SPEC §10.1 (Lot 8 / E-08).
+ *
+ * Sources attendues : XRAV (dc-rap-bop), RAP avant BOP, CDEL (dc-cdel, colonne RESTE_A_PAYER).
+ * Tant que les lots DC / requêtes Oracle manquent :
+ *  - RAP antérieurs = proxy mode BOP (+ heuristique avant BOP) ;
+ *  - ig-cdel (M_REGL) = proxy CDEL (pas un vrai reste à payer).
+ * Les RAP négatifs XRAV / avant BOP sont conservés et signalés (KPI + validation).
  */
 class ExecutionRapService
 {
@@ -45,20 +49,34 @@ class ExecutionRapService
 
         $lignes = [];
         $exclus = ['rap_negatif' => 0, 'filtre' => 0];
+        $sourcesActives = [];
 
-        // 1. RAP antérieurs (proxy situation jusqu'à XRAV)
+        $aLotXrav = $this->aLotSource($periode->getId(), 'dc-rap-bop');
+        $aLotAvantBop = $this->aLotSource($periode->getId(), 'dc-rap-avant-bop');
+        $aLotDcCdel = $this->aLotSource($periode->getId(), 'dc-cdel');
+
+        // 1. RAP antérieurs — proxy XRAV / avant BOP (E-08)
+        //    Quand un vrai lot dc-rap-bop / dc-rap-avant-bop existera avec entité dédiée,
+        //    cette branche sera remplacée. Pour l'instant on conserve les négatifs.
         $lotRap = $this->rapAnterieurLotRepository->trouverDernier($annee);
         if ($lotRap !== null) {
+            $sourcesActives[] = $aLotXrav || $aLotAvantBop
+                ? 'rap_anterieur (proxy — lots DC présents mais non branchés en lecture)'
+                : 'rap_anterieur (proxy XRAV / avant BOP)';
             foreach ($lotRap->getLignes() as $l) {
                 if (!$l instanceof RapAnterieurLigne) {
                     continue;
                 }
-                $avantBop = strtoupper((string) $l->getCCateg()) === 'ENT'
-                    && $l->getExercice() < $annee; // heuristique
+                $payload = $l->getPayload() ?? [];
+                $avantBopExplicite = ($payload['avant_bop'] ?? null) === true
+                    || strcasecmp((string) ($payload['source'] ?? ''), 'avant_bop') === 0
+                    || strcasecmp((string) ($payload['source'] ?? ''), 'dc-rap-avant-bop') === 0;
+                $avantBop = $avantBopExplicite
+                    || (strtoupper((string) $l->getCCateg()) === 'ENT' && $l->getExercice() < $annee);
                 $filtre = $this->calculRapService->filtrer([
                     'nature' => $l->getNature(),
                     'c_categ' => $l->getCCateg(),
-                    'mdr' => $l->getPayload()['mdr'] ?? null,
+                    'mdr' => $payload['mdr'] ?? null,
                     'ordonnance' => $l->getOrdonnance(),
                     'exercice' => $l->getExercice(),
                     'rap' => $l->getRap(),
@@ -67,12 +85,9 @@ class ExecutionRapService
                     ++$exclus['filtre'];
                     continue;
                 }
-                if (bccomp($l->getRap(), '0.00', 2) < 0) {
-                    ++$exclus['rap_negatif'];
-                    continue;
-                }
+                // E-08 : ne plus écarter les RAP négatifs (signalés en KPI).
                 $lignes[] = $this->normaliserLigneRap(
-                    source: 'rap_anterieur',
+                    source: $avantBop ? 'avant_bop' : 'xrav_proxy',
                     ordonnance: $l->getOrdonnance(),
                     nLig: $l->getNLig(),
                     echeance: $l->getEcheance(),
@@ -92,8 +107,15 @@ class ExecutionRapService
             }
         }
 
-        // 2. CDEL (ig-cdel) — RAP > 0
-        foreach ($this->lignesCdel($periode) as $op) {
+        // 2. CDEL — DC (dc-cdel) prioritaire dès qu'une lecture dédiée existera ;
+        //    sinon proxy ig-cdel (M_REGL), filtre RAP > 0 (SPEC §10.1).
+        $opsCdel = $this->lignesCdel($periode, prefererDc: $aLotDcCdel);
+        if ($opsCdel !== []) {
+            $sourcesActives[] = $aLotDcCdel
+                ? 'ig-cdel (proxy — lot dc-cdel présent mais sans RESTE_A_PAYER)'
+                : 'ig-cdel (proxy CDEL)';
+        }
+        foreach ($opsCdel as $op) {
             $montant = $op->getMRegl() ?? '0.00';
             $filtre = $this->calculRapService->filtrer([
                 'nature' => $op->getCNat(),
@@ -169,6 +191,13 @@ class ExecutionRapService
             }
         }
 
+        $note = $sourcesActives === []
+            ? 'Aucune source RAP. Importez RAP antérieurs et/ou ig-cdel. SPEC §10.1.'
+            : sprintf(
+                'Sources : %s. XRAV/CDEL Oracle encore stubs (E-15). SPEC §10.1.',
+                implode(' · ', $sourcesActives),
+            );
+
         return [
             'periode' => [
                 'id' => $periode->getId(),
@@ -177,7 +206,13 @@ class ExecutionRapService
                 'date_valeur' => $dateValeur->format('Y-m-d'),
                 'delai_arriere_jours' => $delai,
             ],
-            'note' => 'XRAV (dc-rap-bop) indisponible : RAP antérieurs + CDEL ig-cdel. SPEC §10.1.',
+            'note' => $note,
+            'sources' => [
+                'dc_rap_bop' => $aLotXrav,
+                'dc_rap_avant_bop' => $aLotAvantBop,
+                'dc_cdel' => $aLotDcCdel,
+                'actives' => $sourcesActives,
+            ],
             'kpis' => [
                 'nb_lignes' => count($lignes),
                 'total_rap' => $totalRap,
@@ -195,21 +230,39 @@ class ExecutionRapService
     }
 
     /**
-     * True si un RAP négatif subsiste (blocage validation §9).
+     * True si un RAP négatif subsiste dans la situation (blocage validation §9).
+     * Les exclus CDEL (RAP ≤ 0 filtrés) ne bloquent pas.
      */
     public function aRapNegatif(?int $periodeId = null): bool
     {
         $s = $this->situation($periodeId);
 
-        return ((int) ($s['kpis']['nb_rap_negatifs'] ?? 0)) > 0
-            || ((int) ($s['kpis']['exclus_rap_negatif'] ?? 0)) > 0;
+        return ((int) ($s['kpis']['nb_rap_negatifs'] ?? 0)) > 0;
+    }
+
+    private function aLotSource(?int $periodeId, string $source): bool
+    {
+        if ($periodeId === null || $periodeId <= 0) {
+            return false;
+        }
+        foreach ($this->lotImportRepository->lister($periodeId, StatutLotImport::ACTIF) as $lot) {
+            $src = (string) ($lot->getParametres()['source'] ?? '');
+            if ($src === $source || str_starts_with($src, $source)) {
+                return $lot->getNbLignes() > 0;
+            }
+        }
+
+        return false;
     }
 
     /**
      * @return list<IgOperation>
      */
-    private function lignesCdel(Periode $periode): array
+    private function lignesCdel(Periode $periode, bool $prefererDc = false): array
     {
+        // prefererDc réservé : dès qu'une entité CDEL DC existera, lire RESTE_A_PAYER ici.
+        unset($prefererDc);
+
         $lots = $this->lotImportRepository->lister($periode->getId(), StatutLotImport::ACTIF);
         $ids = [];
         foreach ($lots as $lot) {

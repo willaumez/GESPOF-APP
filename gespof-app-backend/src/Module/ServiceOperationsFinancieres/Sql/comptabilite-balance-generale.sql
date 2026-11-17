@@ -1,24 +1,23 @@
+-- A VERIFIER PAR WILLIAMS
 -- Connexion: Oracle (lecture seule) — Service des Opérations Financières
 --
 -- F13 · Balance générale mensuelle.
 -- Source métier : Comptabilité (cheminement écran à identifier — absent des manuels).
 -- Format d'import maquette : cpt-balance.
 --
--- ⚠ SQL À FOURNIR — colonnes attendues (alias exacts, 11) :
+-- ⚠ STUB VOLONTAIRE — écran / schéma non identifié.
+-- Ne pas inventer de tables. Voie actuelle : dépôt Excel.
+--
+-- Colonnes attendues (alias exacts, 11) :
 --   COMPTE, LIBELLE, SOLDE_ENTREE, SENS, DEBITS_ANT, CREDITS_ANT,
 --   DEBITS_MOIS, CREDITS_MOIS, DEBITS_ARRETES, CREDITS_ARRETES, NOUVEAU_SOLDE
---   (libellés écran : LIBELLÉ, SOLDE ENTRÉE, DÉBITS ANT., CRÉDITS ANT.,
---    DÉBITS MOIS, CRÉDITS MOIS, DÉBITS ARRÊTÉS, CRÉDITS ARRÊTÉS, NOUVEAU SOLDE)
 --
 -- Données d'entrée :
 --   :exercice — année d'exercice
 --   :mois     — mois de la balance (1–12)
 --
--- Résumé : balance générale du mois pour le TOFE / rapports.
 -- Contrôle import : total débits = total crédits.
 -- Montants en FCFA.
---
--- Remplacer le SELECT ci-dessous par la requête réelle une fois l'écran identifié.
 
 SELECT
     CAST(NULL AS VARCHAR2(32))  AS COMPTE,

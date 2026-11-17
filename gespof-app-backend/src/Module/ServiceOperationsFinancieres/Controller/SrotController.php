@@ -55,6 +55,16 @@ final class SrotController extends AbstractController
         ));
     }
 
+    #[Route('/resume', name: 'sof_srot_resume', methods: ['GET'])]
+    public function resume(Request $request): JsonResponse
+    {
+        $periodeId = $this->periodeId($request);
+
+        return $this->run(fn () => new JsonResponse(
+            $this->srotSituationService->resume($periodeId),
+        ));
+    }
+
     #[Route('/depots', name: 'sof_srot_depots_lister', methods: ['GET'])]
     public function depotsLister(Request $request): JsonResponse
     {

@@ -8,6 +8,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
   CardShell,
@@ -28,6 +29,12 @@ import type {
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
+import { ModalModeleFichierImport } from "@/portails/Sof/components/imports/ModalModeleFichierImport";
+import {
+  comparerEntetesModele,
+  lireEntetesFichier,
+  type ColonneModeleImport,
+} from "@/portails/Sof/components/imports/modele-fichier-import";
 
 const PAGE_SIZE = 20;
 
@@ -104,6 +111,11 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
   const [page, setPage] = useState(1);
   const [chargement, setChargement] = useState(true);
   const [importEnCours, setImportEnCours] = useState(false);
+  const [modalModele, setModalModele] = useState(false);
+  const [colonnesModele, setColonnesModele] = useState<ColonneModeleImport[]>(
+    [],
+  );
+  const [fichierModele, setFichierModele] = useState<string | null>(null);
 
   const exercices = useMemo(() => {
     const ans = [...new Set(periodes.map((p) => p.exercice_annee))].sort(
@@ -238,9 +250,28 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
   function toastCharge(res: { nombre?: number }) {
     if ((res.nombre ?? 0) > 0) {
       toast.success(
-        `Fichier chargé : ${(res.nombre ?? 0).toLocaleString("fr-FR")} ligne(s) · vérifiez l'aperçu puis validez l'import.`,
+        `Fichier chargé : ${(res.nombre ?? 0).toLocaleString("fr-FR")} ligne(s) · vérifiez le modèle puis l'aperçu.`,
       );
     }
+  }
+
+  async function ouvrirModalModele(
+    attendus: readonly string[],
+    fichier: File | null,
+    res: { nombre?: number; nb_anomalies?: number; anomalies?: AnomalieImportSof[] },
+  ) {
+    let trouves: string[] | null = null;
+    if (fichier) {
+      try {
+        trouves = await lireEntetesFichier(fichier);
+      } catch {
+        trouves = null;
+      }
+    }
+    setColonnesModele(comparerEntetesModele(attendus, trouves));
+    setFichierModele(fichier?.name ?? null);
+    setModalModele(true);
+    void res;
   }
 
   async function extraireOracle() {
@@ -254,6 +285,10 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
       });
       appliquerEtatImport(res);
       toastCharge(res);
+      if ((res.nombre ?? 0) > 0) {
+        // Oracle : pas de fichier — modèle affiché comme référence (statut N/A).
+        await ouvrirModalModele(colonnesControle, null, res);
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Import impossible.");
     } finally {
@@ -273,6 +308,7 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
       });
       appliquerEtatImport(res);
       toastCharge(res);
+      await ouvrirModalModele(colonnesControle, file, res);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Import Excel impossible.");
     } finally {
@@ -428,22 +464,20 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
                   <span className="text-[12.5px] font-semibold text-[#334155]">
                     {config.labelDateDebut ?? "Période du"}
                   </span>
-                  <input
-                    type="date"
+                  <SofDateInput
                     value={dateDebut}
-                    onChange={(e) => setDateDebut(e.target.value)}
-                    className={champIn}
+                    onChange={setDateDebut}
+                    aria-label={config.labelDateDebut ?? "Période du"}
                   />
                 </label>
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[12.5px] font-semibold text-[#334155]">
                     {config.labelDateFin ?? "Au"}
                   </span>
-                  <input
-                    type="date"
+                  <SofDateInput
                     value={dateFin}
-                    onChange={(e) => setDateFin(e.target.value)}
-                    className={champIn}
+                    onChange={setDateFin}
+                    aria-label={config.labelDateFin ?? "Au"}
                   />
                 </label>
                 {config.filtres.map(([label, valeur]) => (
@@ -796,6 +830,16 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
           </CardShell>
         </>
       )}
+
+      <ModalModeleFichierImport
+        open={modalModele}
+        onOpenChange={setModalModele}
+        titre={`Modèle · ${config.titre}`}
+        fichierNom={fichierModele}
+        colonnes={colonnesModele}
+        nbLignes={etat?.nombre ?? null}
+        nbAnomalies={etat?.anomalies?.length ?? null}
+      />
     </div>
   );
 }

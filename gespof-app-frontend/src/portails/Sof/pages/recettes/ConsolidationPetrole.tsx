@@ -6,7 +6,6 @@ import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import {
   obtenirConsolidation,
-  recalculerConsolidation,
   type ConsolidationPage,
 } from "@/portails/Sof/api/recettes-petrolieres-pages";
 import { listerPeriodes } from "@/portails/Sof/api/referentiel";
@@ -15,16 +14,12 @@ import {
   type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
-import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
 
 const champCls =
   "h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[13px] text-[#0f172a] outline-none";
 
 export default function ConsolidationPetrole() {
-  const { hasAnyRole } = useAuth();
-  const estChef = hasAnyRole(["CHEF_SOF"]);
-
   const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
   const [periodeId, setPeriodeId] = useState<number | "">("");
   const [unite, setUnite] = useState<UniteMontant>("M");
@@ -63,14 +58,21 @@ export default function ConsolidationPetrole() {
   }, [periodeId]);
 
   async function lancerRecalcul() {
-    if (!estChef || periodeId === "") return;
+    if (periodeId === "") return;
     setEnCours(true);
     try {
-      const res = await recalculerConsolidation(periodeId);
+      // GET synchronise BEAC + fléchage automatiquement.
+      const res = await obtenirConsolidation(periodeId);
       setData(res);
-      toast.success("Consolidation recalculée (ligne_flechee · montant_mensuel).");
+      const auto = (res as ConsolidationPage & { nb_auto_qualifiees?: number })
+        .nb_auto_qualifiees;
+      toast.success(
+        typeof auto === "number" && auto > 0
+          ? `Consolidation à jour · ${auto} type(s) auto via OP BEAC.`
+          : "Consolidation à jour.",
+      );
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Recalcul impossible.");
+      toast.error(e instanceof Error ? e.message : "Actualisation impossible.");
     } finally {
       setEnCours(false);
     }
@@ -83,7 +85,7 @@ export default function ConsolidationPetrole() {
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
         title="Consolidation par type"
-        description="Montants pétroliers par type, calculés depuis les imports et la qualification des transferts."
+        description="Montants pétroliers par type — calculés automatiquement (imports, match OP BEAC, qualifications)."
         actions={
           <div className="flex flex-wrap gap-2">
             <Link
@@ -95,12 +97,9 @@ export default function ConsolidationPetrole() {
             <button
               type="button"
               onClick={() => void lancerRecalcul()}
-              disabled={!estChef || enCours || periodeId === ""}
-              title={estChef ? undefined : "Réservé au Chef SOF"}
-              className={cn(
-                "inline-flex h-[38px] items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold text-white",
-                estChef ? "cursor-pointer" : "cursor-not-allowed opacity-50",
-              )}
+              disabled={enCours || periodeId === ""}
+              title="Rafraîchir (déjà automatique à l’ouverture)"
+              className="inline-flex h-[38px] cursor-pointer items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold text-white"
               style={{ background: "#2a7f62", borderColor: "#2a7f62" }}
             >
               {enCours ? (
@@ -108,7 +107,7 @@ export default function ConsolidationPetrole() {
               ) : (
                 <RefreshCw size={16} />
               )}
-              Recalculer
+              Actualiser
             </button>
           </div>
         }

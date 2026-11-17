@@ -7,6 +7,7 @@ namespace App\Module\ServiceOperationsFinancieres\Service;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\HorsSrotValeur;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RapportCommentaire;
+use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
 use App\Module\ServiceOperationsFinancieres\Repository\HorsSrotValeurRepository;
@@ -94,7 +95,7 @@ class RapportsService
                 [StatutPeriode::VALIDEE, StatutPeriode::PUBLIEE, StatutPeriode::OUVERTE, StatutPeriode::EN_CONTROLE],
                 true,
             ),
-            'note' => 'Variables Table Rapport (SPEC §11). Modèle Word À CONFIRMER — export HTML/JSON disponible.',
+            'note' => 'Table Rapport (SPEC §11 / E-17). Modèle Word Fiche [Template].docx À CONFIRMER — export HTML imprimable (PDF) disponible.',
             'variables' => $variables,
             'commentaires' => $commentaires,
             'apercu_html' => $this->apercuFicheHtml($periode, $variables, $commentaires),
@@ -226,12 +227,21 @@ class RapportsService
             $lfr = $lfi;
         }
 
+        $typeLoi = strtoupper($loi) === 'LFI' ? TypeLoiFinances::LFI : TypeLoiFinances::LFR;
+        $indexLf = $this->indexLfRecette($annee, $typeLoi);
+        // Repli LFI si LFR vide.
+        if ($indexLf === [] && $typeLoi === TypeLoiFinances::LFR) {
+            $indexLf = $this->indexLfRecette($annee, TypeLoiFinances::LFI);
+        }
+
         $recettes = [];
         foreach (DgbfipRecettesMapping::articles() as $article => $def) {
             $exec = SrotAgregats::somme($index, $def['codes'], $mois, true);
-            $prev = $loi === 'LFI' ? $lfi : $lfr;
-            // répartition grossière : LFR / nb articles pour taux indicatif
-            $partPrev = bcdiv($prev, (string) max(1, count(DgbfipRecettesMapping::articles())), 2);
+            // E-17 : prévision par article depuis lf_recette (pas LFR ÷ 29).
+            $partPrev = '0.00';
+            foreach ($def['codes'] as $code) {
+                $partPrev = bcadd($partPrev, $indexLf[$code] ?? '0.00', 2);
+            }
             $taux = bccomp($partPrev, '0', 2) === 0
                 ? null
                 : bcmul(bcdiv($exec, $partPrev, 6), '100', 2);
@@ -287,7 +297,8 @@ class RapportsService
                 'mois' => $mois,
                 'colonne_excel' => chr(97 + 2 * $mois), // CHAR(97 + 2×mois)
             ],
-            'note' => 'En-têtes tirés du paramétrage (écart E11 corrigé). Correspondance CSV DGBFiP partielle.',
+            'note' => 'Prévisions par article depuis lf_recette (E-17). Correspondance DGBFiP : sous-ensemble opérationnel + CSV doc.',
+            'totaux_loi' => ['lfi' => $lfi, 'lfr' => $lfr],
             'onglets' => [
                 'recettes' => $recettes,
                 'depenses' => $depenses,
@@ -440,16 +451,32 @@ HTML;
     private function totauxLoi(int $annee, TypeLoiFinances $type): string
     {
         $s = '0.00';
+        foreach ($this->indexLfRecette($annee, $type) as $montant) {
+            $s = bcadd($s, $montant, 2);
+        }
+
+        return $s;
+    }
+
+    /**
+     * Index rubrique_code → montant LF (E-17).
+     *
+     * @return array<string, string>
+     */
+    private function indexLfRecette(int $annee, TypeLoiFinances $type): array
+    {
+        $out = [];
         foreach ($this->loiFinancesRepository->listerParExercice($annee) as $loi) {
             if ($loi->getType() !== $type) {
                 continue;
             }
             foreach ($loi->getRecettes() as $r) {
-                $s = bcadd($s, $r->getMontant(), 2);
+                $code = $r->getRubriqueCode();
+                $out[$code] = bcadd($out[$code] ?? '0.00', $r->getMontant(), 2);
             }
         }
 
-        return $s;
+        return $out;
     }
 
     /**
@@ -459,6 +486,9 @@ HTML;
     {
         $out = [];
         foreach ($this->montantMensuelRepository->listerParExercice($annee) as $m) {
+            if ($m->getOrigine() === OrigineMontantMensuel::N1) {
+                continue;
+            }
             $code = $m->getRubriqueCode();
             $mois = $m->getMois();
             $out[$code][$mois] = bcadd($out[$code][$mois] ?? '0.00', $m->getMontant(), 2);

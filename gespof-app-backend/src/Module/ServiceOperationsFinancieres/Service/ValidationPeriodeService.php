@@ -284,26 +284,25 @@ class ValidationPeriodeService
     {
         $periodeId = (int) $periode->getId();
 
-        // 1. Lots attendus présents (catalogue période en cours)
+        // 1. Lots attendus présents (catalogue période en cours) — E-18 : tous exigés.
         $synthese = $this->periodeEnCoursService->synthetiser($periodeId);
         $imports = $synthese['imports'] ?? [];
         $manquants = array_values(array_filter(
             $imports,
             static fn (array $i): bool => ($i['statut'] ?? '') === 'manquant',
         ));
-        // Tolérance progressive : au moins un lot actif reçu (sinon bloquant total).
         $recus = array_values(array_filter(
             $imports,
             static fn (array $i): bool => ($i['statut'] ?? '') === 'recu',
         ));
-        $lotsOk = $recus !== [] && $manquants === [];
-        // Si catalogue incomplet en prod, accepter si ≥ 1 lot ACTIF sur la période.
-        if (!$lotsOk) {
+        $lotsOk = $imports !== [] && $manquants === [];
+        if ($imports === []) {
+            // Catalogue vide : exiger au moins un lot ACTIF avec lignes.
             $lotsActifs = array_filter(
                 $this->lotImportRepository->lister($periodeId),
                 static fn ($l): bool => $l->getStatut() === StatutLotImport::ACTIF && $l->getNbLignes() > 0,
             );
-            $lotsOk = $lotsActifs !== [] && count($manquants) <= 3; // souple tant que catalogue incomplet
+            $lotsOk = $lotsActifs !== [];
         }
 
         // 2. Écarts pétrole / douanes / TVA commentés
@@ -336,42 +335,60 @@ class ValidationPeriodeService
             $rapDetail = 'Situation RAP indisponible : '.$e->getMessage();
         }
 
-        // 5. Différences de soldes = 0 (ligne J équilibre de trésorerie)
+        // 5. Différences de soldes (SPEC §8.2 / E-07) — pas J=G−H+I (toujours 0).
         $diffOk = true;
-        $diffDetail = 'Équilibre J non calculable.';
+        $diffDetail = 'Différences de soldes non calculables.';
         try {
             $sit = $this->srotSituationService->situation($periodeId);
-            $j = null;
-            foreach ($sit['lignes'] as $l) {
-                if (($l['id'] ?? '') === 'J') {
-                    $j = $l;
-                    break;
+            $eq = $this->srotSituationService->equilibre($periodeId);
+            $tc = $sit['totaux_controles'] ?? [];
+            $eqRes = '0.00';
+            $eqChg = '0.00';
+            $section = null;
+            foreach ($eq['lignes'] as $l) {
+                if (($l['section'] ?? false) === true) {
+                    $section = $l['id'] ?? null;
+                    continue;
+                }
+                if ($section === 'SEC_R' && isset($l['execution_cumulee'])) {
+                    $eqRes = bcadd($eqRes, (string) $l['execution_cumulee'], 2);
+                }
+                if ($section === 'SEC_C' && isset($l['execution_cumulee'])) {
+                    $eqChg = bcadd($eqChg, (string) $l['execution_cumulee'], 2);
                 }
             }
-            if ($j !== null) {
-                $diffOk = bccomp((string) $j['cumul'], '0.00', 2) === 0
-                    && bccomp((string) $j['mois'], '0.00', 2) === 0;
-                $diffDetail = $diffOk
-                    ? 'Différence de soldes = 0.'
-                    : sprintf('J cumul=%s · mois=%s (attendu 0).', $j['cumul'], $j['mois']);
-            }
+            $ctrl = \App\Module\ServiceOperationsFinancieres\Support\ControlesEquilibre::evaluer(
+                (string) ($tc['total_recettes'] ?? '0.00'),
+                (string) ($tc['total_reglements'] ?? '0.00'),
+                $eqRes,
+                $eqChg,
+                (string) ($tc['b'] ?? '0.00'),
+                (string) ($tc['c'] ?? '0.00'),
+                (string) ($tc['d'] ?? '0.00'),
+                (string) ($tc['f'] ?? '0.00'),
+            );
+            $diffOk = $ctrl['ok'];
+            $diffDetail = $ctrl['detail'];
         } catch (\Throwable $e) {
             $diffOk = false;
-            $diffDetail = 'Situation SROT indisponible : '.$e->getMessage();
+            $diffDetail = 'Contrôle soldes indisponible : '.$e->getMessage();
         }
 
-        // 6. Lignes sans code (fléchage) — signalement
+        // 6. Lignes sans code / NONE (E-18) — bloquant tant qu'une justification manque.
         $sansCode = 0;
         foreach ($this->ligneFlecheeRepository->listerParPeriode($periodeId) as $lf) {
-            if (trim($lf->getRubriqueCode()) === '') {
+            $code = trim($lf->getRubriqueCode());
+            if ($code === '' || strtoupper($code) === 'NONE') {
                 ++$sansCode;
             }
         }
-        // Non bloquant si justification via points ; on signale seulement
-        $sansCodeOk = true;
+        $justifieViaPoints = $pointsOk && $ecartsOk;
+        $sansCodeOk = $sansCode === 0 || $justifieViaPoints;
         $sansCodeDetail = $sansCode === 0
-            ? 'Aucune ligne sans code.'
-            : sprintf('%d ligne(s) sans code (justification via points d\'attention).', $sansCode);
+            ? 'Aucune ligne sans code / NONE.'
+            : ($sansCodeOk
+                ? sprintf('%d ligne(s) NONE/vides justifiées (points + écarts).', $sansCode)
+                : sprintf('%d ligne(s) NONE/vides — justification requise (points d\'attention + écarts).', $sansCode));
 
         return [
             [

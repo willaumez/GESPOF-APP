@@ -26,6 +26,12 @@ import {
   type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
 import { useAuth } from "@/shared/hooks/use-auth";
+import { ModalModeleFichierImport } from "@/portails/Sof/components/imports/ModalModeleFichierImport";
+import {
+  comparerEntetesModele,
+  lireEntetesFichier,
+  type ColonneModeleImport,
+} from "@/portails/Sof/components/imports/modele-fichier-import";
 
 /** Colonnes attendues (maquette sof-data.js srv-correspondants). */
 const COLONNES = [
@@ -82,6 +88,11 @@ export default function CorrespondantsDsi() {
   const [etat, setEtat] = useState<EtatCorrespondantsImport | null>(null);
   const [chargement, setChargement] = useState(true);
   const [importEnCours, setImportEnCours] = useState(false);
+  const [modalModele, setModalModele] = useState(false);
+  const [colonnesModele, setColonnesModele] = useState<ColonneModeleImport[]>(
+    [],
+  );
+  const [fichierModele, setFichierModele] = useState<string | null>(null);
 
   const aResultats = aDesDonnees(etat);
   const afficherResultats = vue === "resultats" && aResultats;
@@ -139,6 +150,15 @@ export default function CorrespondantsDsi() {
       });
       setEtat(res);
       const ok = aDesDonnees(res);
+      let trouves: string[] | null = null;
+      try {
+        trouves = await lireEntetesFichier(file);
+      } catch {
+        trouves = null;
+      }
+      setColonnesModele(comparerEntetesModele(COLONNES, trouves));
+      setFichierModele(file.name);
+      setModalModele(true);
       if (ok) {
         setStatut("chargé");
         setVue("resultats");
@@ -147,11 +167,7 @@ export default function CorrespondantsDsi() {
           0,
         );
         toast.success(
-          `Fichier chargé : ${nb.toLocaleString("fr-FR")} ligne(s) · onglets ${Object.keys(
-            res.imports ?? {},
-          )
-            .map((k) => (k === "RECETTE" ? "Recettes" : "Dépenses"))
-            .join(" + ")}.`,
+          `Fichier chargé : ${nb.toLocaleString("fr-FR")} ligne(s) · vérifiez le modèle.`,
         );
       } else {
         setStatut("manquant");
@@ -613,6 +629,14 @@ export default function CorrespondantsDsi() {
           </CardShell>
         </>
       )}
+
+      <ModalModeleFichierImport
+        open={modalModele}
+        onOpenChange={setModalModele}
+        titre="Modèle · Correspondants DSI"
+        fichierNom={fichierModele}
+        colonnes={colonnesModele}
+      />
     </div>
   );
 }

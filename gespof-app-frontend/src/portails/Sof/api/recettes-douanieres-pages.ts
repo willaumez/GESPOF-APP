@@ -51,11 +51,27 @@ export function validerRapprochementDouane(
   });
 }
 
+export interface LigneVueAnnuelleDouane {
+  compte: string;
+  libelle: string;
+  type: string;
+  type_libelle: string;
+  montants: string[];
+}
+
+export interface GroupeVueAnnuelleDouane {
+  type: string;
+  type_libelle: string;
+  libelle_total: string;
+  lignes: LigneVueAnnuelleDouane[];
+}
+
 export interface VueAnnuelleDouanePage {
   exercice_annee: number | null;
   mois_courant: number | null;
   mois_libelles: string[];
-  lignes: Array<{ compte: string; montants: string[] }>;
+  lignes: LigneVueAnnuelleDouane[];
+  groupes: GroupeVueAnnuelleDouane[];
   totaux: string[];
   message: string | null;
 }

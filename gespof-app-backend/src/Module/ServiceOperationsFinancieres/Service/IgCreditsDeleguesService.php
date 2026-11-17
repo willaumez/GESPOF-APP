@@ -43,6 +43,7 @@ class IgCreditsDeleguesService
         private readonly LotImportRepository $lotImportRepository,
         private readonly IgOperationRepository $igOperationRepository,
         private readonly LotImportService $lotImportService,
+        private readonly LotRemplacementService $lotRemplacementService,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
@@ -317,10 +318,7 @@ class IgCreditsDeleguesService
             $derniere,
             $nbAcceptees,
         ): int {
-            foreach ($this->listerLotsActifs($pid) as $ancien) {
-                $ancien->setStatut(StatutLotImport::REMPLACE);
-            }
-            $this->em->flush();
+            $this->lotRemplacementService->remplacerPrecedents($periode, self::SOURCE);
 
             $lot = new LotImport($periode, FormatImport::F1, [
                 'source' => self::SOURCE,

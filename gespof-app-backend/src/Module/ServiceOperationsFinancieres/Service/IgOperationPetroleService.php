@@ -7,13 +7,16 @@ namespace App\Module\ServiceOperationsFinancieres\Service;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\IgOperation;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
+use App\Module\ServiceOperationsFinancieres\Entite\Recette\QualificationTransfert;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
+use App\Module\ServiceOperationsFinancieres\Enum\TypeRecetteTransfert;
 use App\Module\ServiceOperationsFinancieres\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Support\ComptesPetroleReferentiel;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,28 +31,16 @@ class IgOperationPetroleService
     private const SOURCE = 'ig-petrole';
     private const ETAPE = 'ig_operation';
 
+    public const MODE_TOUS = 'tous';
+    public const MODE_1812_201 = '1812-201';
+    public const MODE_COMPTES = 'comptes';
+
     /**
-     * Feuilles F1 (manuel SROT p. 27 + 1812-201).
+     * Alias de {@see ComptesPetroleReferentiel::FEUILLES} (rétrocompat).
      *
      * @var list<array{compte: string, nature: ?string, libelle: string}>
      */
-    public const FEUILLES = [
-        ['compte' => '1812-201', 'nature' => null, 'libelle' => 'Transferts pétroliers'],
-        ['compte' => '1812-219', 'nature' => '1', 'libelle' => 'IS Transferts'],
-        ['compte' => '4781-11', 'nature' => '4', 'libelle' => 'IS Régularisé'],
-        ['compte' => '4781-12', 'nature' => '4', 'libelle' => 'IS Contentieux'],
-        ['compte' => '4783-1', 'nature' => '23', 'libelle' => 'Dividendes'],
-        ['compte' => '4783-2', 'nature' => '23', 'libelle' => 'Dividendes Contentieux'],
-        ['compte' => '4783-1', 'nature' => '1', 'libelle' => 'RMP'],
-        ['compte' => '4751-101', 'nature' => '4', 'libelle' => 'RMP Gaz'],
-        ['compte' => '4783-2', 'nature' => '1', 'libelle' => 'RMP Contentieux'],
-        ['compte' => '4783-1', 'nature' => '6', 'libelle' => 'Redevance Superficiaire'],
-        ['compte' => '4783-2', 'nature' => '6', 'libelle' => 'Redevance Superficiaire Contentieux'],
-        ['compte' => '4751-101', 'nature' => '2', 'libelle' => 'Profit Oil'],
-        ['compte' => '4751-101', 'nature' => '3', 'libelle' => 'Discount et Boni'],
-        ['compte' => '4751-101', 'nature' => '7', 'libelle' => 'Discount et Boni'],
-        ['compte' => '4751-227', 'nature' => '27', 'libelle' => 'Autres recettes pétrolières'],
-    ];
+    public const FEUILLES = ComptesPetroleReferentiel::FEUILLES;
 
     public function __construct(
         private readonly ScriptPoolSof $scriptPoolSof,
@@ -106,13 +97,20 @@ class IgOperationPetroleService
     }
 
     /**
-     * Détail d'une feuille (lot ACTIF + lignes).
+     * Détail d'une feuille (lot ACTIF + lignes), paginé.
      *
      * @return array<string, mixed>
      */
-    public function obtenirFeuille(string $compte, ?string $nature, ?int $periodeId = null): array
-    {
+    public function obtenirFeuille(
+        string $compte,
+        ?string $nature,
+        ?int $periodeId = null,
+        int $page = 1,
+        int $pageSize = 100,
+    ): array {
         $def = $this->trouverDefinition($compte, $nature);
+        $page = max(1, $page);
+        $pageSize = min(200, max(1, $pageSize));
         $periode = $this->resoudrePeriode($periodeId);
         if (!$periode instanceof Periode || $periode->getId() === null) {
             throw new DonneesInvalidesException('Aucune période SROT.');
@@ -132,20 +130,29 @@ class IgOperationPetroleService
                 'lignes' => [],
                 'nombre' => 0,
                 'total' => '0.00',
+                'page' => 1,
+                'page_size' => $pageSize,
+                'pages' => 0,
                 'message' => 'Aucun lot F1 actif pour cette feuille. Lancez une extraction.',
             ];
         }
 
-        return $this->serialiserFeuille($lot, $periode, $def);
+        return $this->serialiserFeuille($lot, $periode, $def, $page, $pageSize);
     }
 
     /**
      * Extraction Oracle → un lot F1 ACTIF par feuille (compte / nature).
      *
+     * @param self::MODE_* $mode  tous | 1812-201 | comptes
+     *
      * @return array<string, mixed>
      */
-    public function importer(string $dateDebut, string $dateFin, ?int $periodeId = null): array
-    {
+    public function importer(
+        string $dateDebut,
+        string $dateFin,
+        ?int $periodeId = null,
+        string $mode = self::MODE_TOUS,
+    ): array {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $periode = $this->resoudrePeriode($periodeId, $fin);
         if (!$periode instanceof Periode || $periode->getId() === null) {
@@ -158,9 +165,10 @@ class IgOperationPetroleService
             );
         }
 
+        $feuillesCibles = $this->feuillesPourMode($mode);
         $comptes = array_values(array_unique(array_map(
             static fn (array $f): string => $f['compte'],
-            self::FEUILLES,
+            $feuillesCibles,
         )));
 
         $dateDeb = $debut->format('d/m/Y');
@@ -176,7 +184,7 @@ class IgOperationPetroleService
 
         /** @var array<string, list<array<string, mixed>>> $parFeuille */
         $parFeuille = [];
-        foreach (self::FEUILLES as $def) {
+        foreach ($feuillesCibles as $def) {
             $parFeuille[$this->cleFeuille($def['compte'], $def['nature'])] = [];
         }
 
@@ -184,10 +192,8 @@ class IgOperationPetroleService
             $normalisee = $this->normaliserLigne($ligne);
             $compte = $normalisee['c_it'] ?? '';
             $nature = $normalisee['c_nat'] ?? null;
-            if ($compte === '1812-201' && $this->estNa($normalisee)) {
-                continue;
-            }
-            foreach (self::FEUILLES as $def) {
+            // N/A 1812-201 : importées (affichage manuel), sans préqualification BEAC.
+            foreach ($feuillesCibles as $def) {
                 if ($def['compte'] !== $compte) {
                     continue;
                 }
@@ -206,7 +212,7 @@ class IgOperationPetroleService
 
         $acteur = $this->acteur();
         $resultats = [];
-        foreach (self::FEUILLES as $def) {
+        foreach ($feuillesCibles as $def) {
             $cle = $this->cleFeuille($def['compte'], $def['nature']);
             $lignes = $parFeuille[$cle] ?? [];
             $lot = $this->creerLotFeuille($periode, $def, $lignes, $debut, $fin, $acteur);
@@ -293,7 +299,15 @@ class IgOperationPetroleService
         $this->em->flush();
 
         foreach ($lignes as $l) {
-            $this->em->persist($this->versEntite($lot, $l));
+            $op = $this->versEntite($lot, $l);
+            $this->em->persist($op);
+            // Marquage N/A à l'import : visibles seulement si « Lignes N/A › Affichées ».
+            if ($def['compte'] === '1812-201' && $this->estNa($l)) {
+                $q = new QualificationTransfert($op);
+                $q->setTypeRecette(TypeRecetteTransfert::NA);
+                $q->setMotif('Import · ligne N/A (hors compagnies contribuables)');
+                $this->em->persist($q);
+            }
         }
         $this->em->flush();
 
@@ -305,16 +319,32 @@ class IgOperationPetroleService
      *
      * @return array<string, mixed>
      */
-    private function serialiserFeuille(LotImport $lot, Periode $periode, array $def): array
-    {
+    private function serialiserFeuille(
+        LotImport $lot,
+        Periode $periode,
+        array $def,
+        int $page = 1,
+        int $pageSize = 100,
+    ): array {
         $lotId = $lot->getId() ?? 0;
-        $entites = $this->igOperationRepository->listerParLot($lotId);
+        $page = max(1, $page);
+        $pageSize = min(200, max(1, $pageSize));
+        $nombre = $this->igOperationRepository->compterParLot($lotId);
+        $pages = $nombre > 0 ? (int) ceil($nombre / $pageSize) : 0;
+        if ($pages > 0 && $page > $pages) {
+            $page = $pages;
+        }
+
         $lignes = [];
-        $total = '0.00';
-        foreach ($entites as $e) {
-            $row = $this->serialiserLigne($e);
-            $lignes[] = $row;
-            $total = bcadd($total, (string) ($row['m_regl'] ?? '0'), 2);
+        if ($nombre > 0) {
+            $entites = $this->igOperationRepository->listerParLot(
+                $lotId,
+                $pageSize,
+                ($page - 1) * $pageSize,
+            );
+            foreach ($entites as $e) {
+                $lignes[] = $this->serialiserLigne($e);
+            }
         }
 
         return [
@@ -327,9 +357,12 @@ class IgOperationPetroleService
             ],
             'lot' => $this->lotImportService->obtenir($lotId),
             'lignes' => $lignes,
-            'nombre' => count($lignes),
-            'total' => $total,
-            'message' => $lignes === [] ? 'Aucune opération pour cette feuille.' : null,
+            'nombre' => $nombre,
+            'total' => $lot->getMontantTotal() ?? '0.00',
+            'page' => $page,
+            'page_size' => $pageSize,
+            'pages' => $pages,
+            'message' => $nombre === 0 ? 'Aucune opération pour cette feuille.' : null,
         ];
     }
 
@@ -442,7 +475,22 @@ class IgOperationPetroleService
 
     private function naturesEgales(?string $a, ?string $b): bool
     {
-        return trim((string) $a) === trim((string) $b);
+        return ComptesPetroleReferentiel::naturesEgales($a, $b);
+    }
+
+    /**
+     * @return list<array{compte: string, nature: ?string, libelle: string}>
+     */
+    private function feuillesPourMode(string $mode): array
+    {
+        return match ($mode) {
+            self::MODE_1812_201 => ComptesPetroleReferentiel::feuille1812201(),
+            self::MODE_COMPTES => ComptesPetroleReferentiel::couplesAutresComptes(),
+            self::MODE_TOUS => ComptesPetroleReferentiel::toutesFeuilles(),
+            default => throw new DonneesInvalidesException(
+                sprintf('Mode d\'import pétrole inconnu : %s.', $mode),
+            ),
+        };
     }
 
     /**
@@ -452,7 +500,7 @@ class IgOperationPetroleService
     {
         $compte = trim($compte);
         $nature = $nature !== null && trim($nature) !== '' ? trim($nature) : null;
-        foreach (self::FEUILLES as $def) {
+        foreach (ComptesPetroleReferentiel::toutesFeuilles() as $def) {
             if ($def['compte'] === $compte && $this->naturesEgales($def['nature'], $nature)) {
                 return $def;
             }

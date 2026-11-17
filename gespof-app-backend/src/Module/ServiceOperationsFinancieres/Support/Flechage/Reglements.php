@@ -71,12 +71,13 @@ final class Reglements
 
     private static function titre2Ant(int $nat, int $nat3): string
     {
+        // VBA : natures B (669101, 661901…) avant nat3 = 661 → A (ECARTS E-02).
+        $natsB = [669101, 664905, 664904, 661905, 661904, 661903, 661902, 661901];
+        if (in_array($nat, $natsB, true)) {
+            return 'B';
+        }
         if ($nat3 === 661) {
             return 'A';
-        }
-        $nats = [669101, 664905, 664904, 661905, 661904, 661903, 661902, 661901];
-        if (in_array($nat, $nats, true)) {
-            return 'B';
         }
 
         return 'B2';

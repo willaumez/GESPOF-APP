@@ -38,6 +38,41 @@ export function listerAnomaliesLot(
   );
 }
 
+export type SyntheseCompteLot = {
+  compte: string;
+  libelle: string;
+  type: string;
+  nb_lignes: number;
+  montant_domf: string;
+  lot_id: number;
+};
+
+export type ApercuLignesLot = {
+  lot_id: number;
+  format: string;
+  format_libelle: string;
+  colonnes: string[];
+  lignes: Array<Record<string, string | number | null>>;
+  total: number;
+  limite: number;
+  tronque: boolean;
+  lot_ids?: number[];
+  lots_agreges?: number;
+  sql_file?: string | null;
+  vue?: "totaux_comptes" | "lignes" | string;
+  synthese_comptes?: SyntheseCompteLot[];
+};
+
+export function obtenirLignesLot(
+  lotId: number,
+  limite = 100,
+): Promise<ApercuLignesLot> {
+  const q = limite !== 100 ? `?limite=${limite}` : "";
+  return requeteApi(
+    `${SERVICE_OPERATIONS_ENDPOINTS.LOTS_IMPORT}/${lotId}/lignes${q}`,
+  );
+}
+
 export function annulerLotImport(
   id: number,
   motif: string,

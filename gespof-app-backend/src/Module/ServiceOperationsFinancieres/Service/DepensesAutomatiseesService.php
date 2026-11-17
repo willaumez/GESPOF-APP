@@ -21,6 +21,7 @@ use App\Module\ServiceOperationsFinancieres\Repository\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RegleFlechageRepository;
+use App\Module\ServiceOperationsFinancieres\Support\LotsCumules;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -206,62 +207,66 @@ class DepensesAutomatiseesService
     private function chargerOrdonnances(Periode $periodeSelectionnee): array
     {
         $lignes = [];
-        foreach ($this->periodesExercice($periodeSelectionnee) as $periode) {
-            $lot = $this->premierLotActif($periode->getId() ?? 0, ['dc-regl'], [FormatImport::F2]);
-            if (!$lot instanceof LotImport || $lot->getId() === null) {
+        // E-03 : un seul lot cumulé — période la plus récente ≤ sélection.
+        [$periode, $lots] = $this->lotsCumulesPeriodeLaPlusRecente(
+            $periodeSelectionnee,
+            ['dc-regl'],
+            [FormatImport::F2],
+        );
+        $lot = $lots[0] ?? null;
+        if (!$periode instanceof Periode || !$lot instanceof LotImport || $lot->getId() === null) {
+            return [];
+        }
+
+        $total = max(1, $this->dcReglementRepository->compterParLot($lot->getId()));
+        foreach ($this->dcReglementRepository->listerTableauParLot($lot->getId(), $total, 0) as $row) {
+            $mois = $this->moisDepuisDate($row['dat_regl'] ?? null)
+                ?? $this->moisDepuisDate($row['d_emis'] ?? null)
+                ?? $periode->getMois();
+            $montant = $this->decimal($row['m_regl'] ?? null);
+            if (0 === bccomp($montant, '0.00', 2)) {
                 continue;
             }
 
-            $total = max(1, $this->dcReglementRepository->compterParLot($lot->getId()));
-            foreach ($this->dcReglementRepository->listerTableauParLot($lot->getId(), $total, 0) as $row) {
-                $mois = $this->moisDepuisDate($row['dat_regl'] ?? null)
-                    ?? $this->moisDepuisDate($row['d_emis'] ?? null)
-                    ?? $periode->getMois();
-                $montant = $this->decimal($row['m_regl'] ?? null);
-                if (0 === bccomp($montant, '0.00', 2)) {
-                    continue;
-                }
+            $nature = $this->texte($row['nature'] ?? null) ?? $this->texte($row['nat'] ?? null);
+            $beneficiaire = $this->texte($row['nom'] ?? null);
+            $objet = $this->texte($row['objet'] ?? null);
 
-                $nature = $this->texte($row['nature'] ?? null) ?? $this->texte($row['nat'] ?? null);
-                $beneficiaire = $this->texte($row['nom'] ?? null);
-                $objet = $this->texte($row['objet'] ?? null);
-
-                $lignes[] = [
-                    'source_id' => (string) ($row['id'] ?? ''),
-                    'periode' => $periode,
-                    'mois' => $mois,
-                    'montant' => $montant,
+            $lignes[] = [
+                'source_id' => (string) ($row['id'] ?? ''),
+                'periode' => $periode,
+                'mois' => $mois,
+                'montant' => $montant,
+                'categorie' => $this->texte($row['categ'] ?? null),
+                'compte' => $this->texte($row['pc'] ?? null),
+                'nature' => $nature,
+                'type_exercice' => $this->texte($row['ex'] ?? null),
+                'titre' => $this->texte($row['titre'] ?? null),
+                'mdr' => $this->texte($row['mdr'] ?? null),
+                'detail' => [
                     'categorie' => $this->texte($row['categ'] ?? null),
-                    'compte' => $this->texte($row['pc'] ?? null),
-                    'nature' => $nature,
-                    'type_exercice' => $this->texte($row['ex'] ?? null),
+                    'type' => $this->texte($row['type'] ?? null) ?? $this->texte($row['type_1'] ?? null),
                     'titre' => $this->texte($row['titre'] ?? null),
-                    'mdr' => $this->texte($row['mdr'] ?? null),
-                    'detail' => [
-                        'categorie' => $this->texte($row['categ'] ?? null),
-                        'type' => $this->texte($row['type'] ?? null) ?? $this->texte($row['type_1'] ?? null),
-                        'titre' => $this->texte($row['titre'] ?? null),
-                        'nature' => $nature,
-                        'mode_reglement' => $this->texte($row['mdr'] ?? null),
-                        'beneficiaire' => $beneficiaire,
-                        'objet' => $objet,
-                        'ordonnance' => $this->texte($row['ordonnance'] ?? null),
-                        'numero_reglement' => $this->texte($row['n_regl'] ?? null),
-                    ],
-                    'search' => $this->searchable([
-                        $row['categ'] ?? null,
-                        $row['type'] ?? null,
-                        $row['type_1'] ?? null,
-                        $row['titre'] ?? null,
-                        $nature,
-                        $row['mdr'] ?? null,
-                        $beneficiaire,
-                        $objet,
-                        $row['ordonnance'] ?? null,
-                        $row['n_regl'] ?? null,
-                    ]),
-                ];
-            }
+                    'nature' => $nature,
+                    'mode_reglement' => $this->texte($row['mdr'] ?? null),
+                    'beneficiaire' => $beneficiaire,
+                    'objet' => $objet,
+                    'ordonnance' => $this->texte($row['ordonnance'] ?? null),
+                    'numero_reglement' => $this->texte($row['n_regl'] ?? null),
+                ],
+                'search' => $this->searchable([
+                    $row['categ'] ?? null,
+                    $row['type'] ?? null,
+                    $row['type_1'] ?? null,
+                    $row['titre'] ?? null,
+                    $nature,
+                    $row['mdr'] ?? null,
+                    $beneficiaire,
+                    $objet,
+                    $row['ordonnance'] ?? null,
+                    $row['n_regl'] ?? null,
+                ]),
+            ];
         }
 
         return $lignes;
@@ -272,68 +277,75 @@ class DepensesAutomatiseesService
      */
     private function chargerCreditsDelegues(Periode $periodeSelectionnee): array
     {
-        $annee = $periodeSelectionnee->getExercice()->getAnnee();
         $lignes = [];
-        foreach ($this->periodesExercice($periodeSelectionnee) as $periode) {
-            foreach ($this->lotsActifs($periode->getId() ?? 0, ['ig-cdel'], null, ['etape' => 'ig_operation']) as $lot) {
-                if ($lot->getId() === null) {
+        [$periode, $lots] = $this->lotsCumulesPeriodeLaPlusRecente(
+            $periodeSelectionnee,
+            ['ig-cdel'],
+            null,
+            ['etape' => 'ig_operation'],
+        );
+        if (!$periode instanceof Periode) {
+            return [];
+        }
+
+        $prefixeAd = $periodeSelectionnee->getExercice()->getPrefixeAd();
+        foreach ($lots as $lot) {
+            if ($lot->getId() === null) {
+                continue;
+            }
+
+            foreach ($this->igOperationRepository->listerParLot($lot->getId(), 50000) as $op) {
+                $montant = $op->getMRegl() ?? '0.00';
+                if (0 === bccomp($montant, '0.00', 2)) {
                     continue;
                 }
 
-                foreach ($this->igOperationRepository->listerParLot($lot->getId(), 50000) as $op) {
-                    $montant = $op->getMRegl() ?? '0.00';
-                    if (0 === bccomp($montant, '0.00', 2)) {
-                        continue;
-                    }
+                $classement = \App\Module\ServiceOperationsFinancieres\Support\ClassementCreditDelegue::classer(
+                    $op->getCRef1(),
+                    $prefixeAd,
+                );
+                $typeExercice = $classement['type_exercice'];
+                $anomalieAd = $classement['anomalie'];
+                $mois = $this->moisDepuisDate($op->getDCpta()) ?? $periode->getMois();
 
-                    $prefixeAd = $periodeSelectionnee->getExercice()->getPrefixeAd();
-                    $classement = \App\Module\ServiceOperationsFinancieres\Support\ClassementCreditDelegue::classer(
-                        $op->getCRef1(),
-                        $prefixeAd,
-                    );
-                    $typeExercice = $classement['type_exercice'];
-                    $anomalieAd = $classement['anomalie'];
-                    $mois = $this->moisDepuisDate($op->getDCpta()) ?? $periode->getMois();
-
-                    $lignes[] = [
-                        'source_id' => (string) ($op->getId() ?? ''),
-                        'periode' => $periode,
-                        'mois' => $mois,
-                        'montant' => $montant,
-                        'categorie' => null,
-                        'compte' => $op->getCIt(),
-                        'nature' => $op->getCNat(),
+                $lignes[] = [
+                    'source_id' => (string) ($op->getId() ?? ''),
+                    'periode' => $periode,
+                    'mois' => $mois,
+                    'montant' => $montant,
+                    'categorie' => null,
+                    'compte' => $op->getCIt(),
+                    'nature' => $op->getCNat(),
+                    'type_exercice' => $typeExercice,
+                    'titre' => $op->getCRef2() ?? $op->getCRef1(),
+                    'mdr' => $op->getCMdr(),
+                    'c_nop' => $op->getCNop(),
+                    'c_ref1' => $op->getCRef1(),
+                    'c_ref2' => $op->getCRef2(),
+                    'detail' => [
+                        'exercice' => $op->getCRef1(),
                         'type_exercice' => $typeExercice,
-                        'titre' => $op->getCRef2() ?? $op->getCRef1(),
+                        'anomalie' => $anomalieAd,
+                        'mode' => $op->getCNop(),
                         'mdr' => $op->getCMdr(),
-                        'c_nop' => $op->getCNop(),
-                        'c_ref1' => $op->getCRef1(),
-                        'c_ref2' => $op->getCRef2(),
-                        'detail' => [
-                            'exercice' => $op->getCRef1(),
-                            'type_exercice' => $typeExercice,
-                            'anomalie' => $anomalieAd,
-                            'mode' => $op->getCNop(),
-                            'mdr' => $op->getCMdr(),
-                            'nature' => $op->getCNat(),
-                            'titre' => $op->getCRef2() ?? $op->getCRef1(),
-                            'libelle' => $op->getLNp(),
-                            'numero_reglement' => $op->getNRegl(),
-                        ],
-                        'search' => $this->searchable([
-                            $op->getCRef1(),
-                            $op->getCRef2(),
-                            $op->getCMdr(),
-                            $op->getCNat(),
-                            $op->getLNp(),
-                            $op->getNRegl(),
-                            $op->getCIt(),
-                            $op->getCNop(),
-                            $typeExercice,
-                            $anomalieAd,
-                        ]),
-                    ];
-                }
+                        'nature' => $op->getCNat(),
+                        'titre' => $op->getCRef2() ?? $op->getCRef1(),
+                        'libelle' => $op->getLNp(),
+                        'numero_reglement' => $op->getNRegl(),
+                    ],
+                    'search' => $this->searchable([
+                        $op->getCRef1(),
+                        $op->getCRef2(),
+                        $op->getCMdr(),
+                        $op->getCNat(),
+                        $op->getLNp(),
+                        $op->getNRegl(),
+                        $op->getCIt(),
+                        $op->getCNop(),
+                        $typeExercice,
+                        $anomalieAd,
+                    ]),
+                ];
             }
         }
 
@@ -346,51 +358,59 @@ class DepensesAutomatiseesService
     private function chargerAvances(Periode $periodeSelectionnee): array
     {
         $lignes = [];
-        foreach ($this->periodesExercice($periodeSelectionnee) as $periode) {
-            foreach ($this->lotsActifs($periode->getId() ?? 0, ['ig-avances-4701', 'ig-avances-4706', 'ig-avances'], null, ['etape' => 'ig_operation']) as $lot) {
-                if ($lot->getId() === null) {
+        [$periode, $lots] = $this->lotsCumulesPeriodeLaPlusRecente(
+            $periodeSelectionnee,
+            ['ig-avances-4701', 'ig-avances-4706', 'ig-avances'],
+            null,
+            ['etape' => 'ig_operation'],
+        );
+        if (!$periode instanceof Periode) {
+            return [];
+        }
+
+        foreach ($lots as $lot) {
+            if ($lot->getId() === null) {
+                continue;
+            }
+
+            foreach ($this->igOperationRepository->listerParLot($lot->getId(), 50000) as $op) {
+                $montant = $op->getMRegl() ?? '0.00';
+                if (0 === bccomp($montant, '0.00', 2)) {
                     continue;
                 }
 
-                foreach ($this->igOperationRepository->listerParLot($lot->getId(), 50000) as $op) {
-                    $montant = $op->getMRegl() ?? '0.00';
-                    if (0 === bccomp($montant, '0.00', 2)) {
-                        continue;
-                    }
-
-                    $mois = $this->moisDepuisDate($op->getDCpta()) ?? $periode->getMois();
-                    $lignes[] = [
-                        'source_id' => (string) ($op->getId() ?? ''),
-                        'periode' => $periode,
-                        'mois' => $mois,
-                        'montant' => $montant,
-                        'categorie' => null,
+                $mois = $this->moisDepuisDate($op->getDCpta()) ?? $periode->getMois();
+                $lignes[] = [
+                    'source_id' => (string) ($op->getId() ?? ''),
+                    'periode' => $periode,
+                    'mois' => $mois,
+                    'montant' => $montant,
+                    'categorie' => null,
+                    'compte' => $op->getCIt(),
+                    'nature' => $op->getCNat(),
+                    'type_exercice' => $op->getCRef1(),
+                    'titre' => $op->getCRef2(),
+                    'mdr' => $op->getCMdr(),
+                    'c_nop' => $op->getCNop(),
+                    'detail' => [
                         'compte' => $op->getCIt(),
+                        'mode' => $op->getCMdr(),
                         'nature' => $op->getCNat(),
-                        'type_exercice' => $op->getCRef1(),
-                        'titre' => $op->getCRef2(),
-                        'mdr' => $op->getCMdr(),
+                        'exercice' => $op->getCRef1(),
+                        'titre_budgetaire' => $op->getCRef2(),
+                        'libelle' => $op->getLNp(),
                         'c_nop' => $op->getCNop(),
-                        'detail' => [
-                            'compte' => $op->getCIt(),
-                            'mode' => $op->getCMdr(),
-                            'nature' => $op->getCNat(),
-                            'exercice' => $op->getCRef1(),
-                            'titre_budgetaire' => $op->getCRef2(),
-                            'libelle' => $op->getLNp(),
-                            'c_nop' => $op->getCNop(),
-                        ],
-                        'search' => $this->searchable([
-                            $op->getCIt(),
-                            $op->getCMdr(),
-                            $op->getCNat(),
-                            $op->getCRef1(),
-                            $op->getCRef2(),
-                            $op->getLNp(),
-                            $op->getCNop(),
-                        ]),
-                    ];
-                }
+                    ],
+                    'search' => $this->searchable([
+                        $op->getCIt(),
+                        $op->getCMdr(),
+                        $op->getCNat(),
+                        $op->getCRef1(),
+                        $op->getCRef2(),
+                        $op->getLNp(),
+                        $op->getCNop(),
+                    ]),
+                ];
             }
         }
 
@@ -404,12 +424,13 @@ class DepensesAutomatiseesService
     {
         $lignes = [];
         $periodeId = $periodeSelectionnee->getId() ?? 0;
-        $lot = $this->premierLotActif(
-            $periodeId,
+        [, $lotsCorr] = $this->lotsCumulesPeriodeLaPlusRecente(
+            $periodeSelectionnee,
             ['srv-correspondants'],
             [FormatImport::F10],
             ['sens' => SensMontantCompte::DEPENSE->value],
         );
+        $lot = $lotsCorr[0] ?? null;
         if (!$lot instanceof LotImport || $lot->getId() === null) {
             return [];
         }
@@ -878,11 +899,52 @@ class DepensesAutomatiseesService
     }
 
     /**
+     * Périodes de l'exercice jusqu'à la période choisie (mois ≤), ordre mois ASC.
+     *
      * @return list<Periode>
      */
     private function periodesExercice(Periode $periode): array
     {
-        return $this->periodeRepository->listerParExercice($periode->getExercice()->getAnnee());
+        $moisMax = $periode->getMois();
+
+        return array_values(array_filter(
+            $this->periodeRepository->listerParExercice($periode->getExercice()->getAnnee()),
+            static fn (Periode $p): bool => $p->getMois() <= $moisMax,
+        ));
+    }
+
+    /**
+     * Lots actifs de la période la plus récente ≤ sélection (cumul exercice à date).
+     *
+     * @param list<string>              $sources
+     * @param list<FormatImport>|null   $formats
+     * @param array<string, mixed>      $paramFiltres
+     *
+     * @return array{0: ?Periode, 1: list<LotImport>}
+     */
+    private function lotsCumulesPeriodeLaPlusRecente(
+        Periode $periodeSelectionnee,
+        array $sources,
+        ?array $formats = null,
+        array $paramFiltres = [],
+    ): array {
+        $periodes = $this->periodesExercice($periodeSelectionnee);
+        $mois = [];
+        $nbLots = [];
+        $lotsParPeriode = [];
+        foreach ($periodes as $i => $periode) {
+            $lots = $this->lotsActifs($periode->getId() ?? 0, $sources, $formats, $paramFiltres);
+            $mois[$i] = $periode->getMois();
+            $nbLots[$i] = count($lots);
+            $lotsParPeriode[$i] = $lots;
+        }
+
+        $idx = LotsCumules::indexPeriodeRetenue($mois, $nbLots);
+        if ($idx === null) {
+            return [null, []];
+        }
+
+        return [$periodes[$idx], $lotsParPeriode[$idx]];
     }
 
     private function resoudrePeriode(?int $periodeId): ?Periode

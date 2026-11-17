@@ -53,10 +53,56 @@ final class RecettesPetrolieresPagesController extends AbstractController
         $periode = $request->query->get('periode_id');
         $periodeId = $periode !== null && $periode !== '' ? (int) $periode : null;
         $afficherNa = filter_var($request->query->get('afficher_na', false), FILTER_VALIDATE_BOOLEAN);
+        $page = max(1, (int) $request->query->get('page', 1));
+        $pageSize = max(1, (int) $request->query->get('page_size', 100));
 
         return $this->run(fn () => new JsonResponse(
-            $this->qualificationTransfertService->lister($periodeId, $afficherNa),
+            $this->qualificationTransfertService->lister($periodeId, $afficherNa, $page, $pageSize),
         ));
+    }
+
+    #[Route('/transferts/{id}/beac', name: 'sof_pages_pet_transferts_beac', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function detailBeacTransfert(int $id): JsonResponse
+    {
+        set_time_limit(180);
+
+        return $this->run(fn () => new JsonResponse(
+            $this->qualificationTransfertService->detailBeac($id),
+        ));
+    }
+
+    #[Route('/transferts/qualifier', name: 'sof_pages_pet_transferts_qualifier', methods: ['POST'])]
+    #[IsGranted('ROLE_CHEF_SOF')]
+    public function qualifierTransferts(Request $request): JsonResponse
+    {
+        return $this->run(function () use ($request) {
+            $payload = $this->payload($request);
+            $periode = $payload['periode_id'] ?? null;
+            $periodeId = is_numeric($periode) ? (int) $periode : null;
+            /** @var list<array<string, mixed>> $lignes */
+            $lignes = is_array($payload['lignes'] ?? null) ? $payload['lignes'] : [];
+
+            $enregistrees = [];
+            foreach ($lignes as $ligne) {
+                if (!is_array($ligne)) {
+                    continue;
+                }
+                $id = isset($ligne['ig_operation_id']) ? (int) $ligne['ig_operation_id'] : 0;
+                if ($id <= 0) {
+                    continue;
+                }
+                $enregistrees[] = $this->qualificationTransfertService->enregistrer($id, $ligne);
+            }
+
+            $consolidation = $this->consolidationPetroleService->recalculer($periodeId);
+
+            return new JsonResponse([
+                'nb_qualifiees' => count($enregistrees),
+                'qualifications' => $enregistrees,
+                'consolidation' => $consolidation,
+                'message' => 'Qualification enregistrée · consolidation recalculée.',
+            ], Response::HTTP_OK);
+        });
     }
 
     #[Route('/transferts/{id}', name: 'sof_pages_pet_transferts_enregistrer', methods: ['PUT'], requirements: ['id' => '\d+'])]

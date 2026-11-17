@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Database, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
   CardShell,
@@ -30,6 +31,12 @@ import type { AnomalieImportSof } from "@/portails/Sof/api/import-extraction";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
+import { ModalModeleFichierImport } from "@/portails/Sof/components/imports/ModalModeleFichierImport";
+import {
+  comparerEntetesModele,
+  lireEntetesFichier,
+  type ColonneModeleImport,
+} from "@/portails/Sof/components/imports/modele-fichier-import";
 
 const PAGE_SIZE = 20;
 const COMPTE_ETAT: CompteAvanceBudget = "4701-5";
@@ -62,6 +69,11 @@ export default function AvancesBudgetIg() {
   const [etat, setEtat] = useState<EtatIgAvancesBudget | null>(null);
   const [page, setPage] = useState(1);
   const [chargement, setChargement] = useState(true);
+  const [modalModele, setModalModele] = useState(false);
+  const [colonnesModele, setColonnesModele] = useState<ColonneModeleImport[]>(
+    [],
+  );
+  const [fichierModele, setFichierModele] = useState<string | null>(null);
   const [importEnCours, setImportEnCours] = useState<CompteAvanceBudget | null>(
     null,
   );
@@ -193,8 +205,17 @@ export default function AvancesBudgetIg() {
       setVue("resultats");
       const resume =
         res.comptes.find((c) => c.compte === compte) ?? resumeVide(compte);
+      let trouves: string[] | null = null;
+      try {
+        trouves = await lireEntetesFichier(fichier);
+      } catch {
+        trouves = null;
+      }
+      setColonnesModele(comparerEntetesModele(COLS_VIDR, trouves));
+      setFichierModele(fichier.name);
+      setModalModele(true);
       toast.success(
-        `${resume.label} importé : ${resume.nombre.toLocaleString("fr-FR")} ligne(s).`,
+        `${resume.label} importé : ${resume.nombre.toLocaleString("fr-FR")} ligne(s) · vérifiez le modèle.`,
       );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Import Excel impossible.");
@@ -310,22 +331,20 @@ export default function AvancesBudgetIg() {
                   <span className="text-[12.5px] font-semibold text-[#334155]">
                     Période du
                   </span>
-                  <input
-                    type="date"
+                  <SofDateInput
                     value={dateDebut}
-                    onChange={(e) => setDateDebut(e.target.value)}
-                    className={champIn}
+                    onChange={setDateDebut}
+                    aria-label="Période du"
                   />
                 </label>
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[12.5px] font-semibold text-[#334155]">
                     Au
                   </span>
-                  <input
-                    type="date"
+                  <SofDateInput
                     value={dateFin}
-                    onChange={(e) => setDateFin(e.target.value)}
-                    className={champIn}
+                    onChange={setDateFin}
+                    aria-label="Au"
                   />
                 </label>
                 <label className="flex flex-col gap-1.5">
@@ -692,6 +711,18 @@ export default function AvancesBudgetIg() {
           </CardShell>
         </>
       )}
+
+      <ModalModeleFichierImport
+        open={modalModele}
+        onOpenChange={setModalModele}
+        titre="Modèle · Avances au budget (IG)"
+        fichierNom={fichierModele}
+        colonnes={colonnesModele}
+        nbLignes={
+          etat?.comptes.find((c) => c.compte === compteActif)?.nombre ?? null
+        }
+        nbAnomalies={etat?.anomalies?.length ?? null}
+      />
     </div>
   );
 }

@@ -24,6 +24,7 @@ class ExerciceService
     public function __construct(
         private readonly ExerciceRepository $exerciceRepository,
         private readonly PeriodeRepository $periodeRepository,
+        private readonly FicheDepotsService $ficheDepotsService,
         private readonly EntityManagerInterface $em,
     ) {
     }
@@ -72,14 +73,11 @@ class ExerciceService
             );
         }
 
-        if (array_key_exists('balance_initiale', $donnees)) {
-            $brut = $this->normaliserMontantSaisi((string) $donnees['balance_initiale']);
-            try {
-                $exercice->setBalanceInitiale($brut);
-            } catch (\InvalidArgumentException $e) {
-                throw new DonneesInvalidesException($e->getMessage(), 0, $e);
-            }
-        }
+        // E-13 : balance initiale calculée depuis Fiche de dépôts (lecture seule).
+        // Ignorer toute saisie manuelle ; resynchroniser depuis les montants 01/01.
+        $exercice->setBalanceInitiale(
+            $this->ficheDepotsService->balanceInitialeCalculee($annee),
+        );
 
         if (array_key_exists('loi_en_vigueur', $donnees)) {
             $exercice->setLoiEnVigueur($this->parserLoi((string) $donnees['loi_en_vigueur']));
@@ -222,9 +220,18 @@ class ExerciceService
         usort($validees, static fn (Periode $a, Periode $b): int => $b->getMois() <=> $a->getMois());
         $dernierValide = $validees[0] ?? null;
 
+        $balanceCalculee = $this->ficheDepotsService->balanceInitialeCalculee($e->getAnnee());
+        // Resync silencieuse si la fiche a bougé hors enregistrer().
+        if (bccomp($balanceCalculee, $e->getBalanceInitiale(), 2) !== 0) {
+            $e->setBalanceInitiale($balanceCalculee);
+            $this->em->flush();
+        }
+
         return [
             'annee' => $e->getAnnee(),
-            'balance_initiale' => $e->getBalanceInitiale(),
+            'balance_initiale' => $balanceCalculee,
+            'balance_initiale_lecture_seule' => true,
+            'balance_initiale_source' => 'fiche_depots',
             'loi_en_vigueur' => $loi?->value,
             'loi_en_vigueur_libelle' => $loi?->libelle($e->getAnnee()),
             'prefixe_ad' => $e->getPrefixeAd(),

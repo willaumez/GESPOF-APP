@@ -64,7 +64,8 @@ final class ExecutionRapCalcul
         \DateTimeInterface $dateValeur,
         int $delaiJours,
     ): array {
-        $rap = bccomp($rap, '0', 2) < 0 ? '0.00' : $rap;
+        // E-08 : conserver le signe du RAP (les négatifs sont signalés en KPI).
+        $rap = bcadd($rap, '0', 2);
         if ($echeance === null) {
             return [
                 'arrieres' => '0.00',

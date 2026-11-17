@@ -118,14 +118,20 @@ class IgOperationDouanesService
     }
 
     /**
-     * Détail opérations d'un compte (lot F1 ACTIF).
+     * Détail opérations d'un compte (lot F1 ACTIF), paginé.
      *
      * @return array<string, mixed>
      */
-    public function obtenirCompte(string $compte, ?int $periodeId = null): array
-    {
+    public function obtenirCompte(
+        string $compte,
+        ?int $periodeId = null,
+        int $page = 1,
+        int $pageSize = 100,
+    ): array {
         $compte = trim($compte);
         $def = $this->exigerCompteHorsRusid($compte);
+        $page = max(1, $page);
+        $pageSize = min(200, max(1, $pageSize));
         $periode = $this->resoudrePeriode($periodeId);
         if (!$periode instanceof Periode || $periode->getId() === null) {
             throw new DonneesInvalidesException('Aucune période SROT.');
@@ -141,17 +147,29 @@ class IgOperationDouanesService
                 'lignes' => [],
                 'nombre' => 0,
                 'total' => '0.00',
+                'page' => 1,
+                'page_size' => $pageSize,
+                'pages' => 0,
                 'message' => 'Aucun lot F1 actif. Lancez une extraction.',
             ];
         }
 
-        $entites = $this->igOperationRepository->listerParLot($lot->getId());
+        $nombre = $this->igOperationRepository->compterParLot($lot->getId());
+        $pages = $nombre > 0 ? (int) ceil($nombre / $pageSize) : 0;
+        if ($pages > 0 && $page > $pages) {
+            $page = $pages;
+        }
+
         $lignes = [];
-        $total = '0.00';
-        foreach ($entites as $e) {
-            $row = $this->serialiserLigne($e);
-            $lignes[] = $row;
-            $total = bcadd($total, (string) ($row['m_regl'] ?? '0'), 2);
+        if ($nombre > 0) {
+            $entites = $this->igOperationRepository->listerParLot(
+                $lot->getId(),
+                $pageSize,
+                ($page - 1) * $pageSize,
+            );
+            foreach ($entites as $e) {
+                $lignes[] = $this->serialiserLigne($e);
+            }
         }
 
         return [
@@ -160,9 +178,12 @@ class IgOperationDouanesService
             'libelle' => $def->getLibelleCompte(),
             'lot' => $this->lotImportService->obtenir($lot->getId()),
             'lignes' => $lignes,
-            'nombre' => count($lignes),
-            'total' => $total,
-            'message' => $lignes === [] ? 'Aucune opération.' : null,
+            'nombre' => $nombre,
+            'total' => $lot->getMontantTotal() ?? '0.00',
+            'page' => $page,
+            'page_size' => $pageSize,
+            'pages' => $pages,
+            'message' => $nombre === 0 ? 'Aucune opération.' : null,
         ];
     }
 

@@ -95,6 +95,13 @@ class FicheDepotsService
         }
         $this->em->flush();
 
+        // E-13 : synchroniser la balance initiale de l'exercice.
+        $exercice = $this->exerciceRepository->find($exerciceAnnee);
+        if ($exercice !== null) {
+            $exercice->setBalanceInitiale($this->balanceInitialeCalculee($exerciceAnnee));
+            $this->em->flush();
+        }
+
         return $this->lister(null, $exerciceAnnee);
     }
 
@@ -113,6 +120,33 @@ class FicheDepotsService
      */
     public function disponibilites(int $exerciceAnnee): array
     {
+        return $this->agregatsParChamp($exerciceAnnee, 'situation');
+    }
+
+    /**
+     * Balance initiale = CUT + postes + chèques + Citi au 01/01 (E-13).
+     * Référence : 278 446 964 848.
+     */
+    public function balanceInitialeCalculee(int $exerciceAnnee): string
+    {
+        $a = $this->agregatsParChamp($exerciceAnnee, '01_01');
+
+        return $a['total_disponibilites'];
+    }
+
+    /**
+     * @return array{
+     *   cut: string,
+     *   postes: string,
+     *   cheques: string,
+     *   citi: string,
+     *   bgfi: string,
+     *   tresorerie_oisive: string,
+     *   total_disponibilites: string
+     * }
+     */
+    private function agregatsParChamp(int $exerciceAnnee, string $champ): array
+    {
         $cut = '0.00';
         $postes = '0.00';
         $cheques = '0.00';
@@ -120,7 +154,7 @@ class FicheDepotsService
         $bgfi = '0.00';
         $oisive = '0.00';
         foreach ($this->ficheDepotLigneRepository->listerParExercice($exerciceAnnee) as $l) {
-            $m = $l->getMontantSituation();
+            $m = $champ === '01_01' ? $l->getMontant0101() : $l->getMontantSituation();
             $cat = $l->getCategorie();
             $dom = strtoupper((string) $l->getDomiciliation());
             if ($cat === 'compte') {
@@ -139,6 +173,7 @@ class FicheDepotsService
                 $oisive = bcadd($oisive, $m, 2);
             }
         }
+        // Balance / dispo = CUT (hors BGFI oisive) + postes + chèques + Citi.
         $dispo = bcadd(bcadd(bcadd($cut, $postes, 2), $cheques, 2), $citi, 2);
 
         return [

@@ -56,12 +56,17 @@ export function obtenirFeuilleIgPetrole(params: {
   compte: string;
   nature?: string | null;
   periode_id?: number;
+  page?: number;
+  page_size?: number;
 }): Promise<{
   feuille: { compte: string; nature: string | null; libelle: string; cle: string };
   lot: LotImportSof | null;
   lignes: LigneIgOperation[];
   nombre: number;
   total: string;
+  page: number;
+  page_size: number;
+  pages: number;
   message: string | null;
 }> {
   const q = new URLSearchParams();
@@ -72,6 +77,8 @@ export function obtenirFeuilleIgPetrole(params: {
   if (params.periode_id != null) {
     q.set("periode_id", String(params.periode_id));
   }
+  if (params.page != null) q.set("page", String(params.page));
+  if (params.page_size != null) q.set("page_size", String(params.page_size));
   return requeteApi(
     `${SERVICE_OPERATIONS_ENDPOINTS.IG_OPERATIONS_PETROLE}/feuille?${q}`,
   );

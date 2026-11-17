@@ -1,12 +1,12 @@
+-- A VERIFIER PAR WILLIAMS
 -- Connexion: Oracle (lecture seule) — Service des Opérations Financières
 --
 -- Recettes pétrolières — étape B : extraction du compte 1812-201
 -- (numéraire et bancaire — lignes détaillées DOPE).
 --
--- Les lignes N/A (transactions hors compagnies contribuables) sont exclues.
--- Les lignes conservées correspondent en pratique à des « Transferts » :
--- chaque montant doit ensuite être rapproché d’OP BEAC pour en déterminer
--- le type (IS, Dividendes, etc.).
+-- Les lignes N/A (hors compagnies contribuables) sont incluses :
+-- marquées type N/A à l’import (affichage manuel, sans rapprochement BEAC),
+-- masquables dans l’UI. Les autres « Transferts » sont rapprochés d’OP BEAC.
 --
 -- Tables: GTR.DOPE, GTR.NATU
 -- Compte figé: 1812-201
@@ -41,8 +41,4 @@ WHERE  d.c_typ_det IN ('X', 'S')
 AND    d.c_it = '1812-201'
 AND    d.d_cpta >= TO_DATE(:date_debut, 'DD/MM/YYYY')
 AND    d.d_cpta <  TO_DATE(:date_fin, 'DD/MM/YYYY') + 1
-AND    (d.c_nat IS NULL OR UPPER(TRIM(d.c_nat)) <> 'N/A')
-AND    (n.l_nat IS NULL OR UPPER(TRIM(n.l_nat)) <> 'N/A')
-AND    (d.c_ref1 IS NULL OR UPPER(TRIM(d.c_ref1)) <> 'N/A')
-AND    (d.c_ref2 IS NULL OR UPPER(TRIM(d.c_ref2)) <> 'N/A')
 ORDER  BY d.d_cpta, d.n_op, d.n_lig_op;

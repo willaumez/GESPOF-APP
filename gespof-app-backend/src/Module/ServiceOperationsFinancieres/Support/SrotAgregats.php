@@ -25,10 +25,21 @@ final class SrotAgregats
     /** @return list<string> */
     public static function codesFiscalesHorsDouanes(): array
     {
+        // E-06 : 400/401 (remboursements TVA) exclus — retranchés de B, pas additionnés.
         return [
-            '184', '185', '400', '401', '187', '186', '188', '163', '192', '191', '156',
-            '119', '104', '105', '121', '124', '128', '127', '139',
-            '147', '140', '138', '199',
+            '184', '185', '187', '186', '188', '163', '192', '191', '156',
+            '119', '104', '105', '121', '122', '123', '124', '125', '126', '128', '127', '139',
+            '147', '140', '138', '141', '142', '143', '144', '145', '146', '199',
+            '193', '194', '195', '196', '197', '198',
+        ];
+    }
+
+    /** Code 200 + recettes affectées 310–319 (hors cotisations déjà dans codesCotisationsSociales). */
+    public static function codesAutresRecettesBudgetaires(): array
+    {
+        return [
+            '200',
+            '310', '311', '312', '313', '314', '314A', '315', '315A', '316', '319',
         ];
     }
 
@@ -68,7 +79,17 @@ final class SrotAgregats
     /** Dépenses exercices antérieurs (codes feuille RD Model). */
     public static function codesDepensesAnt(): array
     {
-        return ['A', 'B', 'B2', 'C', 'D', 'D1', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'];
+        return ['A', 'B', 'B2', 'C', 'D', 'D1', 'D5', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'];
+    }
+
+    /**
+     * Total antérieurs pour C — sans « dont » J/K (E-06, évite double comptage).
+     *
+     * @return list<string>
+     */
+    public static function codesDepensesAntTotaux(): array
+    {
+        return ['A', 'B', 'B2', 'C', 'D', 'D1', 'D5', 'E', 'F', 'G', 'H', 'I', 'L', 'M'];
     }
 
     /** Personnel courant. */
@@ -89,12 +110,14 @@ final class SrotAgregats
 
     public static function codesTransfertsCourant(): array
     {
-        return ['AA', 'AB', 'AC', 'AD', 'AE', 'AF', 'AG'];
+        // D6–D8 / Db / F2 : ajustements E-14 (Cabinet P.R., souveraineté, primes…).
+        return ['AA', 'AB', 'AC', 'AD', 'AE', 'AF', 'AG', 'D6', 'D7', 'D8', 'Db', 'F2'];
     }
 
     public static function codesInvestissementCourant(): array
     {
-        return ['AH'];
+        // B5 : bons d'équipement (ajustement E-14).
+        return ['AH', 'B5'];
     }
 
     public static function codesAgencesCourant(): array
@@ -109,7 +132,8 @@ final class SrotAgregats
 
     public static function codesAutresCourant(): array
     {
-        return ['AK1', 'AK2'];
+        // I3 : virements divers (ajustement E-14).
+        return ['AK1', 'AK2', 'I3'];
     }
 
     /** Dépenses budgétaires courant (hors sans ordonnancement). */
@@ -122,9 +146,46 @@ final class SrotAgregats
             self::codesTransfertsCourant(),
             self::codesInvestissementCourant(),
             self::codesCreditsDeleguesCourant(),
-            self::codesAgencesCourant(),
+            self::codesAgencesCourantTotaux(),
             self::codesAutresCourant(),
         );
+    }
+
+    /**
+     * Agences courant pour total C — sans « dont » AK (E-06).
+     *
+     * @return list<string>
+     */
+    public static function codesAgencesCourantTotaux(): array
+    {
+        return ['AJ'];
+    }
+
+    /**
+     * D85 hors D107–D109 (AAB/AAC/AAD) — capital + hors budget (E-06).
+     *
+     * @return list<string>
+     */
+    public static function codesDepensesNettesBase(): array
+    {
+        return array_merge(
+            self::codesCapitalDetteExt(),
+            self::codesCapitalDetteInt(),
+            [
+                'AL', 'AM', 'AN', 'AO', 'AO1', 'AO2', 'AO3',
+                'AP', 'AQ', 'AR', 'AS', 'AT', 'AU', 'AV', 'AW', 'AX', 'AY',
+            ],
+        );
+    }
+
+    /**
+     * Recettes non budgétaires (R91) — CorrespondantsR AZ…AAG.
+     *
+     * @return list<string>
+     */
+    public static function codesRecettesNonBudgetaires(): array
+    {
+        return ['AZ', 'AAA', 'AAB', 'AAC', 'AAD', 'AAE', 'AAF', 'AAG'];
     }
 
     public static function codesCapitalDetteExt(): array

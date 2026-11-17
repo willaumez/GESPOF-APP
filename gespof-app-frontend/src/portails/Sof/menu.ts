@@ -1,6 +1,6 @@
 import {
   FileText, History, LayoutDashboard, ScrollText, User, UserCog, Users,
-  FolderInput, Database, Building2, BookOpen, Landmark, Fuel, Ship,
+  FolderInput, Database, BookOpen, Landmark, Fuel, Ship,
   Receipt, Percent, Coins, Wallet, Banknote, PenLine, Scale, TrendingUp,
   ClipboardList, Gauge, Settings, Circle, Shield,
 } from "lucide-react";
@@ -82,22 +82,10 @@ export const MENU_SOF: MenuPortal = {
         group("sof-imports", "Imports", "/sof/imports", FolderInput, [
           {
             id: "sof-imports-extractions",
-            label: "Extractions DC / IG",
+            label: "Extractions et dépôts",
             path: "/sof/imports/extractions",
             icon: Database,
           },
-          group("sof-imports-services", "Données des autres services", "/sof/imports/services", Building2, [
-            leaf("sof-srv-correspondants", "Correspondants (DSI)", "/sof/imports/services/correspondants"),
-            leaf("sof-srv-dette", "Exécution de la dette (TDP)", "/sof/imports/services/dette"),
-            leaf("sof-srv-titres", "Émissions BTA / OTA (SMC)", "/sof/imports/services/titres"),
-            leaf("sof-srv-facilites", "Facilités et agios (SCR)", "/sof/imports/services/facilites"),
-            leaf("sof-srv-covid", "Fonds COVID-19", "/sof/imports/services/covid"),
-            leaf("sof-srv-liquidatifs", "États liquidatifs (solde, MONP, pension)", "/sof/imports/services/liquidatifs"),
-            leaf("sof-srv-fiches-comptes", "Fiches de comptes (CAS Pensions, CNAMGS)", "/sof/imports/services/fiches-comptes"),
-          ]),
-          group("sof-imports-compta", "Comptabilité", "/sof/imports/comptabilite", BookOpen, [
-            leaf("sof-cpt-balance", "Balance générale mensuelle", "/sof/imports/comptabilite/balance"),
-          ]),
           {
             id: "sof-imports-lots",
             label: "Historique des lots",

@@ -79,6 +79,17 @@ export function obtenirEquilibreSrot(periodeId?: number | null): Promise<{
   );
 }
 
+/** Résumé SROT §8.3 — lettres A–J. */
+export function obtenirResumeSrot(periodeId?: number | null): Promise<{
+  periode: { id: number; exercice_annee: number; mois: number };
+  lignes: LigneSituation[];
+  note?: string;
+}> {
+  return requeteApi(
+    `${SERVICE_OPERATIONS_ENDPOINTS.SROT}/resume${qPeriode(periodeId)}`,
+  );
+}
+
 export function listerFicheDepots(periodeId?: number | null): Promise<{
   exercice: number;
   lignes: LigneFicheDepot[];

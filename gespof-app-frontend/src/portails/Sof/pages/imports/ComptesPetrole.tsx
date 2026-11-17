@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Loader2, RefreshCw } from "lucide-react";
+import { ChevronRight, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
   importerRecapBeac,
@@ -23,6 +24,8 @@ import { formatMontant } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
 type Onglet = "beac" | "operations";
+
+const PAGE_SIZE_OP = 100;
 
 const GRILLE_BEAC = "90px minmax(240px, 2fr) 130px 160px";
 const GRILLE_OP =
@@ -80,6 +83,9 @@ export default function ComptesPetrole() {
   const [feuilleCle, setFeuilleCle] = useState<string>("");
   const [lignesOp, setLignesOp] = useState<LigneIgOperation[]>([]);
   const [totalOp, setTotalOp] = useState("0");
+  const [nombreOp, setNombreOp] = useState(0);
+  const [pageOp, setPageOp] = useState(1);
+  const [pagesOp, setPagesOp] = useState(0);
   const [msgOp, setMsgOp] = useState<string | null>(null);
 
   const [chargement, setChargement] = useState(true);
@@ -148,10 +154,13 @@ export default function ComptesPetrole() {
     if (cle && premiere) {
       const f =
         res.feuilles.find((x) => x.cle === cle) ?? premiere;
-      await chargerDetailFeuille(pid, f.compte, f.nature);
+      await chargerDetailFeuille(pid, f.compte, f.nature, 1);
     } else {
       setLignesOp([]);
       setTotalOp("0");
+      setNombreOp(0);
+      setPageOp(1);
+      setPagesOp(0);
       setMsgOp(res.message);
     }
   }
@@ -160,15 +169,38 @@ export default function ComptesPetrole() {
     pid: number,
     compte: string,
     nature: string | null,
+    pageCible = 1,
   ) {
     const res = await obtenirFeuilleIgPetrole({
       compte,
       nature,
       periode_id: pid,
+      page: pageCible,
+      page_size: PAGE_SIZE_OP,
     });
     setLignesOp(res.lignes ?? []);
     setTotalOp(res.total ?? "0");
+    setNombreOp(res.nombre ?? 0);
+    setPageOp(res.page || pageCible);
+    setPagesOp(res.pages ?? 0);
     setMsgOp(res.message);
+  }
+
+  async function allerPageOp(pageCible: number) {
+    if (periodeId === "" || !feuilleSel) return;
+    setChargement(true);
+    try {
+      await chargerDetailFeuille(
+        periodeId,
+        feuilleSel.compte,
+        feuilleSel.nature,
+        pageCible,
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Chargement impossible.");
+    } finally {
+      setChargement(false);
+    }
   }
 
   async function recharger(pid: number | "") {
@@ -261,7 +293,7 @@ export default function ComptesPetrole() {
     if (!f || periodeId === "") return;
     setChargement(true);
     try {
-      await chargerDetailFeuille(periodeId, f.compte, f.nature);
+      await chargerDetailFeuille(periodeId, f.compte, f.nature, 1);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Chargement impossible.");
     } finally {
@@ -337,20 +369,18 @@ export default function ComptesPetrole() {
         </label>
         <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
           Du
-          <input
-            type="date"
+          <SofDateInput
             value={dateDebut}
-            onChange={(e) => setDateDebut(e.target.value)}
-            className={champCls}
+            onChange={setDateDebut}
+            aria-label="Du"
           />
         </label>
         <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
           Au
-          <input
-            type="date"
+          <SofDateInput
             value={dateFin}
-            onChange={(e) => setDateFin(e.target.value)}
-            className={champCls}
+            onChange={setDateFin}
+            aria-label="Au"
           />
         </label>
         {periodeSel?.date_situation ? (
@@ -569,10 +599,38 @@ export default function ComptesPetrole() {
                     : "Opérations IG"}
                 </span>
                 <span className="text-[12.5px] text-[#64748b]">
-                  {lignesOp.length} ligne(s) · format F1 / VIDR · table
-                  ig_operation
+                  {nombreOp.toLocaleString("fr-FR")} ligne(s)
+                  {pagesOp > 1
+                    ? ` · page ${pageOp}/${pagesOp} (${lignesOp.length} affichées)`
+                    : ""}{" "}
+                  · format F1 / VIDR
                 </span>
               </div>
+              {pagesOp > 1 ? (
+                <div className="flex items-center gap-2.5 text-[13px] text-[#475569]">
+                  <button
+                    type="button"
+                    disabled={pageOp <= 1 || chargement}
+                    onClick={() => void allerPageOp(pageOp - 1)}
+                    className="grid size-8 place-items-center rounded-md border border-[#cbd5e1] bg-white disabled:opacity-40"
+                    aria-label="Page précédente"
+                  >
+                    <ChevronRight size={16} className="rotate-180" />
+                  </button>
+                  <span className="min-w-[110px] text-center">
+                    Page {pageOp} / {pagesOp}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={pageOp >= pagesOp || chargement}
+                    onClick={() => void allerPageOp(pageOp + 1)}
+                    className="grid size-8 place-items-center rounded-md border border-[#cbd5e1] bg-white disabled:opacity-40"
+                    aria-label="Page suivante"
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              ) : null}
             </div>
 
             {chargement ? (

@@ -3,6 +3,7 @@ import { Check, Minus, X } from "lucide-react";
 import { toast } from "sonner";
 import { listerPeriodes } from "@/portails/Sof/api/referentiel";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
+import { formaterDateIsoFr } from "@/shared/lib/format-date-heure";
 import { cn } from "@/shared/lib/utils";
 
 /** Éléments d'UI partagés des pages SOF Phase 2 (maquette SOF v2). */
@@ -45,10 +46,7 @@ export const NOMS_MOIS = [
 ] as const;
 
 export function dateFr(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const [y, m, d] = iso.split("-");
-  if (!y || !m || !d) return iso;
-  return `${d}/${m}/${y}`;
+  return formaterDateIsoFr(iso);
 }
 
 export function moisPeriodeLibelle(p: PeriodeSof | undefined): string {

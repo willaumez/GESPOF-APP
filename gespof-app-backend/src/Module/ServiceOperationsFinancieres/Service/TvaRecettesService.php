@@ -63,6 +63,7 @@ class TvaRecettesService
         private readonly LigneFlecheeRepository $ligneFlecheeRepository,
         private readonly LotImportService $lotImportService,
         private readonly RdModelCumulService $rdModelCumulService,
+        private readonly FlechageDeterministeService $flechageDeterministe,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
@@ -359,6 +360,10 @@ class TvaRecettesService
     }
 
     /**
+     * Appariement DC ↔ IG — E-12 / SPEC B8.
+     * compat_excel=true : montant seul (classeur).
+     * compat_excel=false : montant + matricule (jamais un montant différent).
+     *
      * @param array<string, list<IgOperation>> $parRegl
      * @param array<string, list<IgOperation>> $parMattir
      * @param array<int, true>                 $utilises
@@ -370,21 +375,41 @@ class TvaRecettesService
             $liste,
             static fn (IgOperation $o): bool => $o->getId() !== null && !isset($utilises[$o->getId()]),
         ));
+        $memeMontant = static fn (IgOperation $op): bool => bccomp($op->getMRegl() ?? '0.00', $montant, 2) === 0;
 
-        $candidats = $dc->getNRegl() !== null ? $libres($parRegl[$dc->getNRegl()] ?? []) : [];
-        foreach ($candidats as $op) {
-            if (bccomp($op->getMRegl() ?? '0.00', $montant, 2) === 0) {
-                return $op;
+        if ($this->flechageDeterministe->compatExcel()) {
+            // Classeur : montant seul, tous candidats libres.
+            foreach ($parRegl as $liste) {
+                foreach ($libres($liste) as $op) {
+                    if ($memeMontant($op)) {
+                        return $op;
+                    }
+                }
+            }
+            foreach ($parMattir as $liste) {
+                foreach ($libres($liste) as $op) {
+                    if ($memeMontant($op)) {
+                        return $op;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        // Mode strict : jamais de montant différent.
+        if ($dc->getMatric() !== null) {
+            foreach ($libres($parMattir[$dc->getMatric()] ?? []) as $op) {
+                if ($memeMontant($op)) {
+                    return $op;
+                }
             }
         }
-        if ($candidats !== []) {
-            return $candidats[0];
-        }
-
-        $candidats = $dc->getMatric() !== null ? $libres($parMattir[$dc->getMatric()] ?? []) : [];
-        foreach ($candidats as $op) {
-            if (bccomp($op->getMRegl() ?? '0.00', $montant, 2) === 0) {
-                return $op;
+        if ($dc->getNRegl() !== null) {
+            foreach ($libres($parRegl[$dc->getNRegl()] ?? []) as $op) {
+                if ($memeMontant($op)) {
+                    return $op;
+                }
             }
         }
 

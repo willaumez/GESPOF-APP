@@ -108,7 +108,7 @@ class GrilleService
         $t = TypeGrille::tryFrom(strtoupper(trim($type)));
         if (!$t instanceof TypeGrille) {
             throw new DonneesInvalidesException(
-                'Type de grille invalide (PLAN_DGI, PLAN_DGH, PLAN_DGDDI, PLAN_DETTE, PLAN_TITRES).',
+                'Type de grille invalide (PLAN_* ou grilles dépenses manuelles).',
             );
         }
 

@@ -36,6 +36,17 @@ class DcReglementsOrdonnancesService
         'BOP', 'UO', 'PC', 'NAT', 'MDR', 'M_REGL', 'M_NET',
     ];
 
+    /**
+     * Clé de doublon VBA (20 colonnes) — ECARTS E-20.
+     *
+     * @var list<string>
+     */
+    private const COLS_CLE_DOUBLON = [
+        'type', 'type_1', 'categ', 'ex', 'dat_regl', 'ordonnance', 'n_regl',
+        'd_emis', 'min', 'mission', 'prog', 'titre', 'bop', 'uo', 'pc', 'nat',
+        'mdr', 'm_regl', 'm_net', 'matric',
+    ];
+
     /** Colonnes attendues export XRGV (F2). */
     private const COLS_F2 = [
         'TYPE', 'TYPE_1', 'CATEG', 'EX', 'DAT_REGL', 'ORDONNANCE', 'N_REGL',
@@ -52,6 +63,7 @@ class DcReglementsOrdonnancesService
         private readonly LotImportRepository $lotImportRepository,
         private readonly DcReglementRepository $dcReglementRepository,
         private readonly LotImportService $lotImportService,
+        private readonly LotRemplacementService $lotRemplacementService,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
@@ -141,6 +153,8 @@ class DcReglementsOrdonnancesService
         $offset = ($page - 1) * $pageSize;
         $lignes = $this->dcReglementRepository->listerTableauParLot($lot->getId(), $pageSize, $offset);
         $params = $lot->getParametres();
+        /** @var array<string, true> $clesDoublon */
+        $clesDoublon = \is_array($params['cles_doublon'] ?? null) ? array_fill_keys($params['cles_doublon'], true) : [];
 
         return [
             'format' => FormatImport::F2->value,
@@ -151,12 +165,19 @@ class DcReglementsOrdonnancesService
             'colonnes' => self::COLS_APERCU,
             'colonnes_attendues' => self::COLS_F2,
             'lot' => $this->lotImportService->obtenir($lot->getId()),
-            'lignes' => array_map(fn (array $ligne): array => $this->serialiserLigne($ligne), $lignes),
+            'lignes' => array_map(function (array $ligne) use ($clesDoublon): array {
+                $s = $this->serialiserLigne($ligne);
+                $cle = $this->cleDoublon($s);
+                $s['doublon'] = $cle !== null && isset($clesDoublon[$cle]);
+
+                return $s;
+            }, $lignes),
             'anomalies' => $this->lotImportService->listerAnomalies($lot->getId()),
             'nombre' => $nombre,
             'total' => $lot->getMontantTotal(),
             'premiere_date' => $params['premiere_date'] ?? null,
             'derniere_date' => $params['derniere_date'] ?? null,
+            'nb_doublons' => (int) ($params['nb_doublons'] ?? 0),
             'vs_precedent' => $this->vsPrecedent($periode->getId(), $nombre),
             'page' => $page,
             'page_size' => $pageSize,
@@ -380,32 +401,35 @@ class DcReglementsOrdonnancesService
         $acceptees = [];
         $anomalies = [];
         $vus = [];
+        $clesDoublon = [];
+        $nbDoublons = 0;
         $total = '0.00';
         $premiere = null;
         $derniere = null;
 
         foreach ($lignes as $i => $ligne) {
             $numLigne = (int) ($ligne['_ligne_source'] ?? ($i + 2));
-            $ordonnance = trim((string) ($ligne['ordonnance'] ?? ''));
-            $nRegl = trim((string) ($ligne['n_regl'] ?? ''));
-
-            if ($ordonnance !== '' && $nRegl !== '') {
-                $cle = mb_strtoupper($ordonnance).'|'.mb_strtoupper($nRegl);
+            // E-20 : clé 20 colonnes ; doublons gardés avec indicateur (pas retirés).
+            $cle = $this->cleDoublon($ligne);
+            $estDoublon = false;
+            if ($cle !== null) {
                 if (isset($vus[$cle])) {
+                    $estDoublon = true;
+                    ++$nbDoublons;
+                    $clesDoublon[$cle] = true;
                     $anomalies[] = [
                         'ligne' => $numLigne,
-                        'colonne' => 'ORDONNANCE + N_REGL',
+                        'colonne' => 'CLE_20_COLS',
                         'motif' => sprintf(
-                            'Doublon ordonnance + règlement (%s / %s) : première occurrence conservée (ligne %d).',
-                            $ordonnance,
-                            $nRegl,
+                            'Doublon (20 colonnes) — ligne conservée, première occurrence ligne %d.',
                             (int) $vus[$cle],
                         ),
                     ];
-                    continue;
+                } else {
+                    $vus[$cle] = $numLigne;
                 }
-                $vus[$cle] = $numLigne;
             }
+            $ligne['doublon'] = $estDoublon;
 
             $montant = $this->montantOuZero($ligne['m_regl'] ?? null);
             $ligne['m_regl'] = $montant;
@@ -443,10 +467,10 @@ class DcReglementsOrdonnancesService
             $premiere,
             $derniere,
             $nbAcceptees,
+            $nbDoublons,
+            $clesDoublon,
         ): int {
-            foreach ($this->listerLotsActifs($pid) as $ancien) {
-                $ancien->setStatut(StatutLotImport::REMPLACE);
-            }
+            $this->lotRemplacementService->remplacerPrecedents($periode, self::SOURCE);
             $this->em->flush();
 
             $lot = new LotImport($periode, FormatImport::F2, [
@@ -458,6 +482,8 @@ class DcReglementsOrdonnancesService
                 'date_fin' => $fin->format('Y-m-d'),
                 'premiere_date' => $premiere?->format('Y-m-d'),
                 'derniere_date' => $derniere?->format('Y-m-d'),
+                'nb_doublons' => $nbDoublons,
+                'cles_doublon' => array_keys($clesDoublon),
             ]);
             $lot->setNbLignes(0);
             $lot->setMontantTotal($total);
@@ -652,6 +678,34 @@ class DcReglementsOrdonnancesService
         }
 
         return mb_strlen($value) > $max ? mb_substr($value, 0, $max) : $value;
+    }
+
+    /**
+     * Clé de doublon sur 20 colonnes (ECARTS E-20).
+     *
+     * @param array<string, mixed> $ligne
+     */
+    private function cleDoublon(array $ligne): ?string
+    {
+        $parts = [];
+        $vide = true;
+        foreach (self::COLS_CLE_DOUBLON as $col) {
+            $valeur = $ligne[$col] ?? null;
+            if ($valeur instanceof \DateTimeInterface) {
+                $valeur = $valeur->format('Y-m-d');
+            } elseif ($col === 'dat_regl' && isset($ligne['dat_regl_obj']) && $ligne['dat_regl_obj'] instanceof \DateTimeInterface) {
+                $valeur = $ligne['dat_regl_obj']->format('Y-m-d');
+            } elseif ($col === 'd_emis' && isset($ligne['d_emis_obj']) && $ligne['d_emis_obj'] instanceof \DateTimeInterface) {
+                $valeur = $ligne['d_emis_obj']->format('Y-m-d');
+            }
+            $texte = mb_strtoupper(trim((string) ($valeur ?? '')));
+            if ($texte !== '') {
+                $vide = false;
+            }
+            $parts[] = $texte;
+        }
+
+        return $vide ? null : implode('|', $parts);
     }
 
     /**
