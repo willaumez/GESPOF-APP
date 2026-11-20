@@ -6,6 +6,8 @@ export type TypeDepensesManuelles =
   | "DETTE_BRUTE"
   | "RECAP_BTA_OTA"
   | "FACILITES_AGIOS"
+  | "FACILITES"
+  | "AGIOS"
   | "FONDS_COVID"
   | "PERSONNEL"
   | "RETENUES"

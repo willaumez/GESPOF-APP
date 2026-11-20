@@ -37,6 +37,8 @@ export type PresetDefinition = {
   periode_par_defaut: string;
   disponible: boolean;
   depot_excel_uniquement: boolean;
+  oracle_disponible?: boolean;
+  requete_a_verifier?: boolean;
   motif_indisponible: string;
   ref_manuel: string | null;
   source_lot: string;

@@ -340,7 +340,7 @@ class IgAvancesBudgetService
             $derniere,
             $nbAcceptees,
         ): int {
-            $this->lotRemplacementService->remplacerPrecedents($periode, $cfg['source']);
+            $this->lotRemplacementService->remplacerPrecedents($periode, $cfg['source'], $nbAcceptees);
             $this->em->flush();
 
             $lot = new LotImport($periode, FormatImport::F1, [

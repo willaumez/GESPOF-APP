@@ -17,7 +17,9 @@ const SofProfile = lazy(() => import("@/portails/Sof/pages/Profile"));
 const SofRubriquesBudgetaires = lazy(() => import("@/portails/Sof/pages/referentiels/RubriquesBudgetaires"));
 const SofCodesTofe = lazy(() => import("@/portails/Sof/pages/referentiels/CodesTofe"));
 const SofReglesFlechage = lazy(() => import("@/portails/Sof/pages/referentiels/ReglesFlechage"));
-const SofComptesSuivi = lazy(() => import("@/portails/Sof/pages/referentiels/ComptesSuivi"));
+const SofComptesExtraction = lazy(
+  () => import("@/portails/Sof/pages/referentiels/ComptesExtraction"),
+);
 const SofSocietesPetrolieres = lazy(() => import("@/portails/Sof/pages/referentiels/SocietesPetrolieres"));
 const SofPostesComptables = lazy(() => import("@/portails/Sof/pages/referentiels/PostesComptables"));
 const SofTablesFiscales = lazy(() => import("@/portails/Sof/pages/referentiels/TablesFiscales"));
@@ -117,6 +119,9 @@ const SofManDette = lazy(() => import("@/portails/Sof/pages/depenses/manuelles/D
 const SofManTitres = lazy(() => import("@/portails/Sof/pages/depenses/manuelles/BtaOta"));
 const SofManFacilites = lazy(
   () => import("@/portails/Sof/pages/depenses/manuelles/FacilitesAgios"),
+);
+const SofManAgios = lazy(
+  () => import("@/portails/Sof/pages/depenses/manuelles/Agios"),
 );
 const SofManCovid = lazy(() => import("@/portails/Sof/pages/depenses/manuelles/FondsCovid"));
 const SofManPersonnel = lazy(() => import("@/portails/Sof/pages/depenses/manuelles/Personnel"));
@@ -251,7 +256,15 @@ export function AppRoutes() {
           <Route path="referentiels/nomenclature/rubriques-budgetaires" element={<SofRubriquesBudgetaires />} />
           <Route path="referentiels/codes-tofe" element={<SofCodesTofe />} />
           <Route path="referentiels/regles-flechage" element={<SofReglesFlechage />} />
-          <Route path="referentiels/comptes" element={<SofComptesSuivi />} />
+          <Route
+            path="referentiels/comptes"
+            element={<Navigate to="/sof/referentiels/comptes-extraction" replace />}
+          />
+          <Route path="referentiels/comptes-extraction" element={<SofComptesExtraction />} />
+          <Route
+            path="referentiels/comptes-douanes-petrole"
+            element={<Navigate to="/sof/referentiels/comptes-extraction" replace />}
+          />
           <Route path="referentiels/societes-petrolieres" element={<SofSocietesPetrolieres />} />
           <Route path="referentiels/postes-comptables" element={<SofPostesComptables />} />
           <Route path="referentiels/tables-fiscales" element={<SofTablesFiscales />} />
@@ -425,6 +438,7 @@ export function AppRoutes() {
             path="recettes/appuis-avances-emprunts"
             element={<SofAppuisAvancesEmprunts />}
           />
+          <Route path="recettes/retenues" element={<SofManRetenues />} />
           <Route path="recettes/petrolieres/beac" element={<SofRecapBeac />} />
           <Route
             path="recettes/petrolieres/transferts"
@@ -468,17 +482,33 @@ export function AppRoutes() {
           <Route path="ajustements-manuels" element={<SofAjustementsManuels />} />
           <Route path="srot-recettes/douanieres" element={<SofRecettesDouanieres />} />
           <Route path="srot-recettes/petrolieres" element={<SofRecettesPetrolieres />} />
-          <Route path="srot-depenses/avances" element={<SofAvancesBudget />} />
+          <Route path="depenses/reglements" element={<SofReglementsOrdonnances />} />
+          <Route path="depenses/credits-delegues" element={<SofCreditsDelegues />} />
+          <Route path="depenses/avances" element={<SofAvancesBudget />} />
+          <Route
+            path="srot-depenses/avances"
+            element={<Navigate to="/sof/depenses/avances" replace />}
+          />
           <Route path="srot-depenses/etats-liquidation" element={<SofEtatsLiquidation />} />
-          <Route path="srot-depenses/reglements" element={<SofReglementsOrdonnances />} />
-          <Route path="srot-depenses/credits" element={<SofCreditsDelegues />} />
+          <Route
+            path="srot-depenses/reglements"
+            element={<Navigate to="/sof/depenses/reglements" replace />}
+          />
+          <Route
+            path="srot-depenses/credits"
+            element={<Navigate to="/sof/depenses/credits-delegues" replace />}
+          />
           <Route path="depenses/correspondants" element={<SofDepensesCorrespondants />} />
           <Route path="depenses/manuelles/dette" element={<SofManDette />} />
           <Route path="depenses/manuelles/titres" element={<SofManTitres />} />
           <Route path="depenses/manuelles/facilites" element={<SofManFacilites />} />
+          <Route path="depenses/manuelles/agios" element={<SofManAgios />} />
           <Route path="depenses/manuelles/covid" element={<SofManCovid />} />
           <Route path="depenses/manuelles/personnel" element={<SofManPersonnel />} />
-          <Route path="depenses/manuelles/retenues" element={<SofManRetenues />} />
+          <Route
+            path="depenses/manuelles/retenues"
+            element={<Navigate to="/sof/recettes/retenues" replace />}
+          />
           <Route path="depenses/manuelles/imputations" element={<SofManImputations />} />
           <Route path="srot-tva/rap" element={<SofRapTva />} />
           <Route path="srot-tva/remboursements-dc" element={<SofRemboursementsTvaDc />} />

@@ -11,7 +11,7 @@ const LIGNES = [
   { code: "RF36", libelle: "IS pétrolier", montant: 22.0e9 },
   { code: "RF76", libelle: "RMP", montant: 9.8e9 },
   { code: "RF80", libelle: "Redevance superficiaire", montant: 1.4e9 },
-  { code: "RF137", libelle: "À répartir", montant: 2.124e8, _fw: 1 },
+  { code: "RF137", libelle: "À répartir", montant: 2.124e8 },
 ];
 
 /**

@@ -323,7 +323,7 @@ class IgReglementsTvaService
             $derniere,
             $nbAcceptees,
         ): int {
-            $this->lotRemplacementService->remplacerPrecedents($periode, self::SOURCE);
+            $this->lotRemplacementService->remplacerPrecedents($periode, self::SOURCE, $nbAcceptees);
             $this->em->flush();
 
             $lot = new LotImport($periode, FormatImport::F1, [

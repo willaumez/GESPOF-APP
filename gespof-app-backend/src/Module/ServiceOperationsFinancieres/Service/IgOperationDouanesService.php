@@ -9,6 +9,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\MontantSaisiCompte;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\CompteDouane;
+use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
@@ -47,6 +48,7 @@ class IgOperationDouanesService
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
+        private readonly ComptesExtractionProvider $comptesExtractionProvider,
     ) {
     }
 
@@ -73,7 +75,7 @@ class IgOperationDouanesService
             $nb = $lot?->getId() !== null
                 ? $this->igOperationRepository->compterParLot($lot->getId())
                 : 0;
-            $bancaireSeulement = str_starts_with($c->getCompte(), '4784-1');
+            $bancaireSeulement = $this->estBancaireSeulement($c);
             $lignes[] = [
                 'compte' => $c->getCompte(),
                 'libelle' => $c->getLibelleCompte(),
@@ -389,10 +391,17 @@ class IgOperationDouanesService
             'date_fin' => $fin->format('Y-m-d'),
         ];
 
-        foreach ($this->listerLotsActifsCompte($periode->getId() ?? 0, $def->getCompte()) as $ancien) {
+        $anciens = $this->listerLotsActifsCompte($periode->getId() ?? 0, $def->getCompte());
+        // Ne jamais remplacer un lot ACTIF par un lot vide (conserve le précédent).
+        if ($lignes === [] && $anciens !== []) {
+            return $anciens[0];
+        }
+        foreach ($anciens as $ancien) {
             $ancien->setStatut(StatutLotImport::REMPLACE);
         }
-        $this->em->flush();
+        if ($anciens !== []) {
+            $this->em->flush();
+        }
 
         $total = '0.00';
         foreach ($lignes as $l) {
@@ -427,10 +436,43 @@ class IgOperationDouanesService
      */
     private function comptesHorsRusid(): array
     {
+        $date = new \DateTimeImmutable();
+        $refs = $this->comptesExtractionProvider->actifs(FamilleCompteExtraction::DOUANE, $date);
+        if ($refs !== []) {
+            $out = [];
+            foreach ($refs as $ref) {
+                if ($ref->getCompte() === self::COMPTE_RUSID
+                    || $ref->getType() === TypeCompteDouane::RUSID->value) {
+                    continue;
+                }
+                $c = $this->compteDouaneRepository->trouverParCompte($ref->getCompte());
+                if ($c instanceof CompteDouane) {
+                    $out[] = $c;
+                    continue;
+                }
+                $type = TypeCompteDouane::tryFrom($ref->getType()) ?? TypeCompteDouane::DOUANE_AU_COMPTANT;
+                $out[] = new CompteDouane($type, $ref->getCompte(), $ref->getLibelle());
+            }
+
+            return $out;
+        }
+
         return array_values(array_filter(
             $this->compteDouaneRepository->listerTous(),
             static fn (CompteDouane $c): bool => $c->getType() !== TypeCompteDouane::RUSID,
         ));
+    }
+
+    private function estBancaireSeulement(CompteDouane $c): bool
+    {
+        $date = new \DateTimeImmutable();
+        foreach ($this->comptesExtractionProvider->actifs(FamilleCompteExtraction::DOUANE, $date) as $ref) {
+            if ($ref->getCompte() === $c->getCompte()) {
+                return $ref->isBancaireSeulement();
+            }
+        }
+
+        return str_starts_with($c->getCompte(), '4784-1');
     }
 
     private function exigerCompteHorsRusid(string $compte): CompteDouane

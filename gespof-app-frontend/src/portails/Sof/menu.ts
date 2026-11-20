@@ -38,6 +38,10 @@ const group = (
 });
 
 /**
+ * Ordre du « Cycle mensuel » = processus de l'annexe 5.1 des Procédures SOF :
+ * données → rapprochement des recettes → SROT → exécution des dépenses
+ * → analyse des RAP → tableau de bord → fiche SROT → impression et transmission.
+ *
  * Menu SOF — libellés et arborescence alignés sur
  * `GESPOF SOF v2.dc.html` / `sof-data.js`
  * (Cycle mensuel · Configuration · Administration).
@@ -128,20 +132,23 @@ export const MENU_SOF: MenuPortal = {
             path: "/sof/recettes/appuis-avances-emprunts",
             icon: Coins,
           },
+          // Recettes affectées (annexe SROT, G : « Pensions », « Retenues assurance maladie »).
+          // La saisie reste la grille RETENUES des dépenses manuelles.
+          leaf("sof-rec-retenues", "Retenues pension et CNAMGS", "/sof/recettes/retenues"),
         ]),
         group("sof-depenses", "Dépenses", "/sof/depenses", Wallet, [
-          leaf("sof-dep-ordonnances", "Règlements sur ordonnances", "/sof/srot-depenses/reglements"),
-          leaf("sof-dep-cdel", "Crédits délégués", "/sof/srot-depenses/credits"),
-          leaf("sof-dep-avances", "Avances au budget", "/sof/srot-depenses/avances"),
+          leaf("sof-dep-ordonnances", "Règlements sur ordonnances", "/sof/depenses/reglements"),
+          leaf("sof-dep-cdel", "Crédits délégués", "/sof/depenses/credits-delegues"),
+          leaf("sof-dep-avances", "Avances au budget", "/sof/depenses/avances"),
           leaf("sof-dep-correspondants", "Correspondants", "/sof/depenses/correspondants"),
           group("sof-dep-manuelles", "Dépenses manuelles", "/sof/depenses/manuelles", Banknote, [
             leaf("sof-man-dette", "Dette publique", "/sof/depenses/manuelles/dette"),
             leaf("sof-man-titres", "BTA / OTA", "/sof/depenses/manuelles/titres"),
-            leaf("sof-man-facilites", "Facilités et agios", "/sof/depenses/manuelles/facilites"),
+            leaf("sof-man-facilites", "Facilités", "/sof/depenses/manuelles/facilites"),
+            leaf("sof-man-agios", "Agios et frais bancaires", "/sof/depenses/manuelles/agios"),
             leaf("sof-man-covid", "Fonds COVID-19", "/sof/depenses/manuelles/covid"),
             leaf("sof-man-personnel", "Solde, MONP et pensions", "/sof/depenses/manuelles/personnel"),
-            leaf("sof-man-retenues", "Retenues pension et CNAMGS", "/sof/depenses/manuelles/retenues"),
-            leaf("sof-man-imputations", "Imputations", "/sof/depenses/manuelles/imputations"),
+            leaf("sof-man-imputations", "Récapitulatif des imputations", "/sof/depenses/manuelles/imputations"),
           ]),
         ]),
         {
@@ -197,7 +204,7 @@ export const MENU_SOF: MenuPortal = {
           leaf("sof-rpt-dgbfip", "Exécution au format DGBFiP", "/sof/rapports/dgbfip"),
           {
             id: "sof-rpt-publications",
-            label: "Publications",
+            label: "Publications et transmission",
             path: "/sof/rapports/publications",
             icon: History,
           },
@@ -235,7 +242,7 @@ export const MENU_SOF: MenuPortal = {
             leaf("sof-ref-flechage", "Règles de fléchage", "/sof/referentiels/regles-flechage"),
             leaf("sof-ref-fiscal", "Tables des recettes fiscales", "/sof/referentiels/tables-fiscales"),
             leaf("sof-ref-societes", "Sociétés pétrolières", "/sof/referentiels/societes-petrolieres"),
-            leaf("sof-ref-comptes", "Comptes douanes et pétrole", "/sof/referentiels/comptes"),
+            leaf("sof-ref-comptes", "Comptes d'extraction", "/sof/referentiels/comptes-extraction"),
             leaf("sof-ref-postes", "Postes comptables", "/sof/referentiels/postes-comptables"),
             leaf("sof-ref-exclusions", "Exclusions RAP", "/sof/referentiels/exclusions-rap"),
           ],

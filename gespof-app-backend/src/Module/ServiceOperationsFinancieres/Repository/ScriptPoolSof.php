@@ -135,7 +135,7 @@ class ScriptPoolSof
     }
 
     /**
-     * Recettes pétrolières — étape B (compte 1812-201, hors N/A).
+     * Recettes pétrolières — étape B (compte 1812-201, N/A inclus).
      *
      * @return list<array<string, mixed>>
      */
@@ -327,6 +327,59 @@ class ScriptPoolSof
             'd_debut' => $dateDebut,
             'd_fin' => $dateFin,
             'compte' => $compteLike,
+        ]);
+    }
+
+    /**
+     * RAP mode BOP (F14 · XRAV) — :d_debut (souvent 2014-01-01) → :d_fin.
+     * Requête à vérifier par Williams.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireDcRapModeBop(string $dateDebut, string $dateFin): array
+    {
+        return $this->extraireDepensesPeriode(
+            'dc-rap-mode-bop-xrav.sql',
+            $dateDebut,
+            $dateFin,
+        );
+    }
+
+    /**
+     * Ordonnances visées (F3 · XLOP) — :d_debut, :d_fin, :ex.
+     * Requête à vérifier par Williams.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireDcOrdonnancesVisees(
+        string $dateDebut,
+        string $dateFin,
+        int $exercice,
+    ): array {
+        $sql = $this->chargerSql('dc-ordonnances-visees-xlop.sql');
+
+        return $this->databaseReader->executeQuery($sql, [
+            'd_debut' => $dateDebut,
+            'd_fin' => $dateFin,
+            'ex' => $exercice,
+        ]);
+    }
+
+    /**
+     * Situation des crédits délégués (F6 · CDEL) — :exercice, :pc (NULL = tous).
+     * Requête à vérifier par Williams.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireDcSituationCreditsDelegues(
+        int $exercice,
+        ?string $posteComptable = null,
+    ): array {
+        $sql = $this->chargerSql('dc-situation-credits-delegues-cdel.sql');
+
+        return $this->databaseReader->executeQuery($sql, [
+            'exercice' => $exercice,
+            'pc' => $posteComptable,
         ]);
     }
 

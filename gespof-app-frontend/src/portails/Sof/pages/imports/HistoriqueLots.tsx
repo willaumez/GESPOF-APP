@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Columns2, Eye, Loader2, Search } from "lucide-react";
+import { ChevronRight, Columns2, Eye, Loader2, Search } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
@@ -15,8 +15,10 @@ import type {
   LotImportSof,
 } from "@/portails/Sof/types/imports.interface";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
+import { PAGINATION } from "@/shared/config/app";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
+import { optionsTaillePagination } from "@/shared/lib/pagination";
 import { cn } from "@/shared/lib/utils";
 import {
   Dialog,
@@ -29,6 +31,8 @@ import {
 
 const GRILLE =
   "44px 160px minmax(200px, 1.6fr) 120px 140px 150px 80px 150px 110px 100px";
+
+const PAGE_SIZE_OPTIONS = optionsTaillePagination();
 
 type LotDetail = LotImportSof & { anomalies?: AnomalieImportSof[] };
 
@@ -68,6 +72,8 @@ export default function HistoriqueLots() {
   const [periodeId, setPeriodeId] = useState<number | "toutes">("toutes");
   const [chargement, setChargement] = useState(true);
   const [recherche, setRecherche] = useState("");
+  const [page, setPage] = useState(PAGINATION.PAGE_PAR_DEFAUT);
+  const [pageSize, setPageSize] = useState(String(PAGINATION.TAILLE_PAR_DEFAUT));
   const [selection, setSelection] = useState<Record<number, boolean>>({});
   const [enCours, setEnCours] = useState(false);
 
@@ -209,6 +215,25 @@ export default function HistoriqueLots() {
     );
   }, [lots, recherche]);
 
+  const totalFiltre = filtrees.length;
+  const taillePage =
+    pageSize === "all" ? Math.max(totalFiltre, 1) : Number(pageSize) || PAGINATION.TAILLE_PAR_DEFAUT;
+  const totalPages = Math.max(1, Math.ceil(totalFiltre / taillePage));
+  const pageCourante = Math.min(page, totalPages);
+  const lotsPage = useMemo(() => {
+    if (pageSize === "all") return filtrees;
+    const debut = (pageCourante - 1) * taillePage;
+    return filtrees.slice(debut, debut + taillePage);
+  }, [filtrees, pageCourante, pageSize, taillePage]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [periodeId, recherche, pageSize]);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
   const idsSelectionnes = useMemo(
     () =>
       Object.entries(selection)
@@ -340,8 +365,53 @@ export default function HistoriqueLots() {
             <span className="text-[15px] font-semibold text-[#0f172a]">Lots</span>
             <span className="text-[12.5px] text-[#64748b]">
               Le plus récent en haut
+              {totalFiltre > 0
+                ? ` · ${totalFiltre.toLocaleString("fr-FR")} lot${totalFiltre > 1 ? "s" : ""}`
+                : ""}
             </span>
           </div>
+          {!chargement && totalFiltre > 0 ? (
+            <div className="flex flex-wrap items-center gap-3 text-[13px] text-[#475569]">
+              <label className="flex items-center gap-2">
+                <span className="text-[#64748b]">Par page</span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => setPageSize(e.target.value)}
+                  className="h-8 rounded-md border border-[#cbd5e1] bg-white px-2 text-[13px] text-[#0f172a] outline-none"
+                  aria-label="Nombre de lots par page"
+                >
+                  {PAGE_SIZE_OPTIONS.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={pageCourante <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="grid size-8 place-items-center rounded-md border border-[#cbd5e1] bg-white disabled:opacity-40"
+                  aria-label="Page précédente"
+                >
+                  <ChevronRight size={16} className="rotate-180" />
+                </button>
+                <span className="min-w-[110px] text-center tabular-nums">
+                  Page {pageCourante} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={pageCourante >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="grid size-8 place-items-center rounded-md border border-[#cbd5e1] bg-white disabled:opacity-40"
+                  aria-label="Page suivante"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {chargement ? (
@@ -384,14 +454,14 @@ export default function HistoriqueLots() {
                 ))}
               </div>
 
-              {filtrees.length === 0 ? (
+              {totalFiltre === 0 ? (
                 <div className="px-4 py-6 text-center text-[13.5px] text-[#64748b]">
                   {recherche.trim()
                     ? `Aucune ligne ne correspond à « ${recherche.trim()} ».`
                     : "Aucun lot pour cette période."}
                 </div>
               ) : (
-                filtrees.map((lot) => {
+                lotsPage.map((lot) => {
                   const remplace = lot.statut === "REMPLACE";
                   const fg = remplace ? "#64748b" : undefined;
                   return (
@@ -521,6 +591,43 @@ export default function HistoriqueLots() {
             </div>
           </div>
         )}
+        {!chargement && totalFiltre > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e2e8f0] px-4 py-3 text-[13px] text-[#64748b]">
+            <span>
+              {pageSize === "all"
+                ? `${totalFiltre.toLocaleString("fr-FR")} lot${totalFiltre > 1 ? "s" : ""}`
+                : `Lots ${(
+                    (pageCourante - 1) * taillePage + 1
+                  ).toLocaleString("fr-FR")}–${Math.min(
+                    pageCourante * taillePage,
+                    totalFiltre,
+                  ).toLocaleString("fr-FR")} sur ${totalFiltre.toLocaleString("fr-FR")}`}
+            </span>
+            <div className="flex items-center gap-2.5 text-[#475569]">
+              <button
+                type="button"
+                disabled={pageCourante <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="grid size-8 place-items-center rounded-md border border-[#cbd5e1] bg-white disabled:opacity-40"
+                aria-label="Page précédente"
+              >
+                <ChevronRight size={16} className="rotate-180" />
+              </button>
+              <span className="min-w-[110px] text-center tabular-nums">
+                Page {pageCourante} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={pageCourante >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="grid size-8 place-items-center rounded-md border border-[#cbd5e1] bg-white disabled:opacity-40"
+                aria-label="Page suivante"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          </div>
+        ) : null}
       </section>
 
       <Dialog

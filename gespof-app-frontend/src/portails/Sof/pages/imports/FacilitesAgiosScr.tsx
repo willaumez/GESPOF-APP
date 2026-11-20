@@ -16,6 +16,8 @@ const DEPOT_FACILITES_SCR: ConfigImportDepot = {
     ", ",
   ),
   controles: ["Tirages et remboursements du principal."],
+  sourceCode: "facilites-scr",
+  formatCode: "G-FACILITES",
 };
 
 const DEPOT_AGIOS_SCR: ConfigImportDepot = {
@@ -32,6 +34,8 @@ const DEPOT_AGIOS_SCR: ConfigImportDepot = {
     ", ",
   ),
   controles: ["Agios et frais bancaires mensuels."],
+  sourceCode: "agios-scr",
+  formatCode: "G-AGIOS",
 };
 
 /**

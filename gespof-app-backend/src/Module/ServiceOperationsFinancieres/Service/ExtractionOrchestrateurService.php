@@ -42,6 +42,12 @@ class ExtractionOrchestrateurService
         private readonly RecapBeacService $recapBeacService,
         private readonly DcReglementsOrdonnancesService $dcReglementsOrdonnancesService,
         private readonly DcReglementsTvaService $dcReglementsTvaService,
+        private readonly DcOrdonnancesViseesService $dcOrdonnancesViseesService,
+        private readonly DcRapService $dcRapService,
+        private readonly DcCdelService $dcCdelService,
+        private readonly IgDeversementsService $igDeversementsService,
+        private readonly IgRecettesFiscalesService $igRecettesFiscalesService,
+        private readonly IgMouvementsFondsService $igMouvementsFondsService,
     ) {
     }
 
@@ -473,6 +479,12 @@ class ExtractionOrchestrateurService
                 $periodeId,
                 \App\Module\ServiceOperationsFinancieres\Enum\TypeDcMandat::RAP,
             ),
+            'dc-xlop' => $this->dcOrdonnancesViseesService->importerOracle($dDebut, $dFin, $periodeId),
+            'dc-xrav' => $this->dcRapService->importerOracleModeBop($dDebut, $dFin, $periodeId),
+            'dc-cdel' => $this->dcCdelService->importerOracle($dDebut, $dFin, $periodeId),
+            'ig-rcdd' => $this->igDeversementsService->importerOracle($dDebut, $dFin, $periodeId),
+            'ig-recettes-fiscales' => $this->igRecettesFiscalesService->importerOracle($dDebut, $dFin, $periodeId),
+            'ig-mvm-fe' => $this->igMouvementsFondsService->importerOracle($dDebut, $dFin, $periodeId),
             default => throw new DonneesInvalidesException(
                 sprintf('Exécution unifiée non encore branchée pour « %s » — utilisez la page dédiée ou le dépôt Excel.', $def->libelle),
             ),

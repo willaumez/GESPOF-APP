@@ -217,7 +217,7 @@ class DepensesManuellesService
         $t = TypeGrille::tryFrom(strtoupper(trim($type)));
         if (!$t instanceof TypeGrille || !DepensesManuellesDefinition::estTypeManuel($t)) {
             throw new DonneesInvalidesException(
-                'Type invalide (DETTE_BRUTE, RECAP_BTA_OTA, FACILITES_AGIOS, FONDS_COVID, PERSONNEL, RETENUES, IMPUTATIONS).',
+                'Type invalide (DETTE_BRUTE, RECAP_BTA_OTA, FACILITES, AGIOS, FONDS_COVID, PERSONNEL, RETENUES, IMPUTATIONS).',
             );
         }
 

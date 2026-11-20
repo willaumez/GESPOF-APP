@@ -54,5 +54,5 @@ LEFT JOIN GTR.CONT cont ON cont.n_mattir = oper.n_mattir
 WHERE  dope.c_typ_det IN ('X', 'S')
 AND    (dope.c_it LIKE '1812%' OR dope.c_it LIKE '4781%' OR dope.c_it LIKE '4783%')
 AND    dope.d_cpta BETWEEN TO_DATE(:d_debut, 'DD/MM/YYYY') AND TO_DATE(:d_fin, 'DD/MM/YYYY')
-AND    regl.c_nop IN ('N', 'B')
+AND    (regl.c_nop IN ('N', 'B') OR dope.c_it = '1812-211')
 ORDER  BY regl.c_pca, dope.d_cpta, regl.n_regl, lreg.n_lig;

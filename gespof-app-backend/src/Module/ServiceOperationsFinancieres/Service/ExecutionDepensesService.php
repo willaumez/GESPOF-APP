@@ -7,6 +7,7 @@ namespace App\Module\ServiceOperationsFinancieres\Service;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\DcReglement;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
+use App\Module\ServiceOperationsFinancieres\Repository\DcOrdonnanceViseeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\DcReglementRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LoiFinancesRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
@@ -36,6 +37,7 @@ class ExecutionDepensesService
         private readonly PeriodeRepository $periodeRepository,
         private readonly LotImportRepository $lotImportRepository,
         private readonly DcReglementRepository $dcReglementRepository,
+        private readonly DcOrdonnanceViseeRepository $dcOrdonnanceViseeRepository,
         private readonly LoiFinancesRepository $loiFinancesRepository,
         private readonly RapAnterieurLotRepository $rapAnterieurLotRepository,
         private readonly ExecutionRapService $executionRapService,
@@ -176,8 +178,9 @@ class ExecutionDepensesService
      */
     private function tableau(?int $periodeId, string $mode): array
     {
-        [$periode, $reglements, $ordosRap] = $this->chargerContexte($periodeId);
+        [$periode, $reglements, $ordosRap, $ordosVisees] = $this->chargerContexte($periodeId);
         $annee = $periode->getExercice()->getAnnee();
+        $aXlop = $ordosVisees !== [];
         $dotIndex = ExecutionDotations::indexer(
             $this->loiFinancesRepository->listerParExercice($annee),
         );
@@ -228,11 +231,42 @@ class ExecutionDepensesService
             } else {
                 $agg[$cle]['regl_ex'] = bcadd($agg[$cle]['regl_ex'], $mt, 2);
             }
-            // Ordonnancé : M_BRUT XLOP absent → règlements hors RAP ant. et hors ordo déjà listée.
-            $ordo = trim((string) $r->getOrdonnance());
-            $statutRap = $ordo !== '' && isset($ordosRap[$ordo]);
-            if (!$statutRap) {
-                $agg[$cle]['ordonne'] = bcadd($agg[$cle]['ordonne'], $mt, 2);
+            if (!$aXlop) {
+                // Ordonnancé approximatif si lot XLOP absent.
+                $ordo = trim((string) $r->getOrdonnance());
+                $statutRap = $ordo !== '' && isset($ordosRap[$ordo]);
+                if (!$statutRap) {
+                    $agg[$cle]['ordonne'] = bcadd($agg[$cle]['ordonne'], $mt, 2);
+                }
+            }
+        }
+
+        if ($aXlop) {
+            foreach ($ordosVisees as $ov) {
+                $titre = ExecutionDotations::normaliserTitre($ov->getTit());
+                $gNat = ExecutionRapCalcul::grandeNature($ov->getNat());
+                $cle = match ($mode) {
+                    'titre_nature' => $titre.'|'.($gNat ?? '0'),
+                    'mission_prog' => '?',
+                    default => $titre,
+                };
+                if (!isset($agg[$cle])) {
+                    $agg[$cle] = [
+                        'cle' => $cle,
+                        'titre' => $titre,
+                        'g_nat' => $gNat,
+                        'mission' => '',
+                        'prog' => '',
+                        'libelle' => $this->libelleCle($mode, $titre, $gNat, '', '', null),
+                        'dotation' => '0.00',
+                        'ordonne' => '0.00',
+                        'regl_ex' => '0.00',
+                        'regl_ant' => '0.00',
+                        'instances_ant' => '0.00',
+                        'bloc' => 'budget',
+                    ];
+                }
+                $agg[$cle]['ordonne'] = bcadd($agg[$cle]['ordonne'], $ov->getMBrut(), 2);
             }
         }
 
@@ -311,8 +345,9 @@ class ExecutionDepensesService
             'blocage_publication' => $blocage > 0,
             'nb_restes_negatifs' => $blocage,
             'note' => sprintf(
-                'Loi %s. Ordonnancé approx. règlements hors RAP (XLOP M_BRUT à brancher). Blocs avances/CDEL/agences/ajustements inclus.',
+                'Loi %s. Ordonnancé %s. Blocs avances/CDEL/agences/ajustements inclus.',
                 $dotIndex['loi_type'] ?? 'absente',
+                $aXlop ? 'depuis XLOP (M_BRUT · lot dc-ordos)' : 'approximatif (règlements hors RAP tant que XLOP absent)',
             ),
             'lignes' => $lignes,
         ];
@@ -374,29 +409,40 @@ class ExecutionDepensesService
     }
 
     /**
-     * @return array{0: Periode, 1: list<DcReglement>, 2: array<string, true>}
+     * @return array{0: Periode, 1: list<DcReglement>, 2: array<string, true>, 3: list<\App\Module\ServiceOperationsFinancieres\Entite\Import\DcOrdonnanceVisee>}
      */
     private function chargerContexte(?int $periodeId): array
     {
         $periode = $this->exigerPeriode($periodeId);
         $lots = $this->lotImportRepository->lister($periode->getId(), StatutLotImport::ACTIF);
         $ids = [];
+        $idsOrdos = [];
         foreach ($lots as $lot) {
             $source = (string) ($lot->getParametres()['source'] ?? '');
             if ($source === 'dc-regl' || str_starts_with($source, 'dc-regl') || $lot->getFormat()->value === 'F2') {
                 $ids[] = (int) $lot->getId();
             }
+            if ($source === 'dc-ordos') {
+                $idsOrdos[] = (int) $lot->getId();
+            }
         }
         $reglements = $this->dcReglementRepository->listerParLots($ids);
+        $ordosVisees = $this->dcOrdonnanceViseeRepository->listerParLots($idsOrdos);
         $ordosRap = [];
+        foreach ($ordosVisees as $ov) {
+            $ordo = trim((string) $ov->getOrdonnance());
+            if ($ordo !== '') {
+                $ordosRap[$ordo] = true;
+            }
+        }
         $lotRap = $this->rapAnterieurLotRepository->trouverDernier($periode->getExercice()->getAnnee());
-        if ($lotRap !== null) {
+        if ($ordosRap === [] && $lotRap !== null) {
             foreach ($lotRap->getLignes() as $l) {
                 $ordosRap[trim($l->getOrdonnance())] = true;
             }
         }
 
-        return [$periode, $reglements, $ordosRap];
+        return [$periode, $reglements, $ordosRap, $ordosVisees];
     }
 
     private function estReglementBudgetaire(DcReglement $r, int $annee): bool

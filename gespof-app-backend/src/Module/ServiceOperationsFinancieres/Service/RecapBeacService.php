@@ -14,6 +14,7 @@ use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RecapBeacRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Service\LotRemplacementService;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -132,8 +133,9 @@ class RecapBeacService
             'date_debut' => $debut->format('Y-m-d'),
             'date_fin' => $fin->format('Y-m-d'),
         ]);
-        // Remplacer tous les lots ACTIF F7 / étape de la période
+        // Remplacer tous les lots ACTIF F7 / étape de la période (jamais par un lot vide).
         $anciens = $this->listerLotsActifsEtape($periode->getId());
+        LotRemplacementService::assertRemplacementAutorise(count($lignes));
         $ancien = $anciens[0] ?? null;
         foreach ($anciens as $lotActif) {
             $lotActif->setStatut(StatutLotImport::REMPLACE);

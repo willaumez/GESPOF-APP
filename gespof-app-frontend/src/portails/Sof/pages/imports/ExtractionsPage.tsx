@@ -374,6 +374,7 @@ export default function ExtractionsPage() {
   const [presets, setPresets] = useState<PresetDefinition[]>([]);
   const [statuts, setStatuts] = useState<StatutPreset[]>([]);
   const [resume, setResume] = useState<ResumeCategorie[]>([]);
+  const [dateDebut, setDateDebut] = useState("");
   const [dateSituation, setDateSituation] = useState("");
   const [exercice, setExercice] = useState<number>(new Date().getFullYear());
   const [filtreSource, setFiltreSource] = useState<
@@ -414,9 +415,15 @@ export default function ExtractionsPage() {
   );
   const datesTouchees = useRef<Set<string>>(new Set());
   const dateSituationInit = useRef(false);
+  const dateDebutTouchee = useRef(false);
+  const dateDebutRef = useRef("");
   const dateSituationServeur = useRef<string>("");
   const avancerLock = useRef(false);
   const statutLancementPrec = useRef<string | null>(null);
+
+  useEffect(() => {
+    dateDebutRef.current = dateDebut;
+  }, [dateDebut]);
 
   const periodeId = periodeSof?.id ?? null;
 
@@ -433,14 +440,15 @@ export default function ExtractionsPage() {
   function appliquerPeriodesCalculees(
     lignes: StatutPreset[],
     forcer = false,
+    plage?: { debut?: string; fin?: string },
   ) {
     setSurcharges((prev) => {
       const next = { ...prev };
       for (const p of lignes) {
         if (!forcer && datesTouchees.current.has(p.code)) continue;
         next[p.code] = {
-          date_debut: p.periode_calculee.debut ?? "",
-          date_fin: p.periode_calculee.fin ?? "",
+          date_debut: plage?.debut || p.periode_calculee.debut || "",
+          date_fin: plage?.fin || p.periode_calculee.fin || "",
         };
       }
       return next;
@@ -467,15 +475,28 @@ export default function ExtractionsPage() {
         setStatuts(st.presets);
         setResume(st.resume ?? []);
         setExercice(st.exercice);
+        const debutExercice = `${st.exercice}-01-01`;
+        const finActive = opts?.dateSituation ?? st.date_situation;
         if (!opts?.garderDate || !dateSituationInit.current) {
           dateSituationServeur.current = st.date_situation;
           setDateSituation(st.date_situation);
+          if (!dateDebutTouchee.current) {
+            setDateDebut(debutExercice);
+            dateDebutRef.current = debutExercice;
+          }
           dateSituationInit.current = true;
         }
-        appliquerPeriodesCalculees(
-          st.presets,
-          Boolean(opts?.dateSituation) || opts?.forcerDates === true,
-        );
+        const forcer =
+          Boolean(opts?.dateSituation) || opts?.forcerDates === true;
+        if (dateDebutTouchee.current && dateDebutRef.current) {
+          for (const p of st.presets) datesTouchees.current.add(p.code);
+          appliquerPeriodesCalculees(st.presets, true, {
+            debut: dateDebutRef.current,
+            fin: finActive,
+          });
+        } else {
+          appliquerPeriodesCalculees(st.presets, forcer);
+        }
         if (st.lancement_en_cours_id) {
           const lanc = await obtenirLancement(st.lancement_en_cours_id);
           setLancement(lanc);
@@ -492,6 +513,7 @@ export default function ExtractionsPage() {
 
   useEffect(() => {
     dateSituationInit.current = false;
+    dateDebutTouchee.current = false;
     datesTouchees.current.clear();
     void charger();
   }, [charger]);
@@ -514,7 +536,9 @@ export default function ExtractionsPage() {
     if (!dateSituationInit.current || !dateSituation) return;
     if (dateSituation === dateSituationServeur.current) return;
     const t = window.setTimeout(() => {
-      datesTouchees.current.clear();
+      if (!dateDebutTouchee.current) {
+        datesTouchees.current.clear();
+      }
       dateSituationServeur.current = dateSituation;
       void charger({
         dateSituation,
@@ -524,6 +548,46 @@ export default function ExtractionsPage() {
     }, 400);
     return () => window.clearTimeout(t);
   }, [dateSituation, charger]);
+
+  function appliquerDateDebutGlobale(iso: string) {
+    dateDebutTouchee.current = true;
+    dateDebutRef.current = iso;
+    setDateDebut(iso);
+    setSurcharges((prev) => {
+      const next = { ...prev };
+      const codes = new Set([
+        ...Object.keys(prev),
+        ...presets.map((p) => p.code),
+      ]);
+      for (const code of codes) {
+        datesTouchees.current.add(code);
+        next[code] = {
+          date_debut: iso,
+          date_fin: prev[code]?.date_fin || dateSituation || "",
+        };
+      }
+      return next;
+    });
+  }
+
+  function appliquerDateFinGlobale(iso: string) {
+    setDateSituation(iso);
+    setSurcharges((prev) => {
+      const next = { ...prev };
+      const codes = new Set([
+        ...Object.keys(prev),
+        ...presets.map((p) => p.code),
+      ]);
+      for (const code of codes) {
+        datesTouchees.current.add(code);
+        next[code] = {
+          date_debut: prev[code]?.date_debut || dateDebut || "",
+          date_fin: iso,
+        };
+      }
+      return next;
+    });
+  }
 
   const pastillesPeriodes = useMemo(() => {
     if (!dateSituation) {
@@ -1158,9 +1222,16 @@ export default function ExtractionsPage() {
   }
 
   function estOracleExtractable(p: PresetDefinition): boolean {
+    if (p.oracle_disponible !== undefined) {
+      return p.disponible && p.oracle_disponible;
+    }
     return (
       p.source !== "FICHIER" && p.disponible && !p.depot_excel_uniquement
     );
+  }
+
+  function peutDeposerExcel(p: PresetDefinition): boolean {
+    return p.disponible && (p.page_depot != null || p.depot_excel_uniquement);
   }
 
   return (
@@ -1220,11 +1291,19 @@ export default function ExtractionsPage() {
             />
           </label>
           <label className="flex flex-col gap-1 text-[12px] font-medium text-[#64748b]">
-            Date de situation
+            Date début
+            <SofDateInput
+              value={dateDebut}
+              onChange={appliquerDateDebutGlobale}
+              aria-label="Date début"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-[12px] font-medium text-[#64748b]">
+            Date fin
             <SofDateInput
               value={dateSituation}
-              onChange={setDateSituation}
-              aria-label="Date de situation"
+              onChange={appliquerDateFinGlobale}
+              aria-label="Date fin"
             />
           </label>
           <div className="flex flex-col gap-1 text-[12px] font-medium text-[#64748b]">
@@ -1283,91 +1362,114 @@ export default function ExtractionsPage() {
       {extractionActive && lancement ? (
         <div className="overflow-hidden rounded-[14px] border border-[#b7dccb] bg-white shadow-[0_1px_3px_rgba(15,23,42,.06)]">
           <div
-            className="flex flex-wrap items-start justify-between gap-4 border-b border-[#d8eee4] px-5 py-4"
+            className="flex flex-col gap-3 border-b border-[#d8eee4] px-5 py-4"
             style={{ background: "linear-gradient(180deg, #f4faf7 0%, #fff 100%)" }}
           >
-            <div className="min-w-0 flex-1">
-              <div
-                className="text-[18px] font-semibold tracking-[-0.01em] text-[#0f172a]"
-                style={{ fontFamily: '"IBM Plex Serif", "IBM Plex Sans", serif' }}
-              >
-                Extraction{" "}
-                {lancement.statut === "EN_COURS"
-                  ? "en cours"
-                  : lancement.statut === "ANNULE"
-                    ? "annulée"
-                    : "terminée"}
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div
+                    className="text-[18px] font-semibold tracking-[-0.01em] text-[#0f172a]"
+                    style={{ fontFamily: '"IBM Plex Serif", "IBM Plex Sans", serif' }}
+                  >
+                    Extraction{" "}
+                    {lancement.statut === "EN_COURS"
+                      ? "en cours"
+                      : lancement.statut === "ANNULE"
+                        ? "annulée"
+                        : "terminée"}
+                  </div>
+                  {lancement.statut === "EN_COURS" ? (
+                    <span
+                      className="inline-flex h-8 items-center gap-2 rounded-full border border-[#b7dccb] bg-white px-3 text-[12.5px] font-semibold text-[#1e6650]"
+                      aria-live="polite"
+                      aria-busy="true"
+                    >
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Lecture Oracle…
+                    </span>
+                  ) : null}
+                </div>
+                <div className="mt-1 text-[13.5px] text-[#475569]">
+                  Situation au {formaterDateIsoFr(lancement.date_situation)} · exercice{" "}
+                  {lancement.exercice}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-[#334155]">
+                  <span
+                    className="font-semibold text-[#1e6650]"
+                    style={{ fontFamily: MONO }}
+                  >
+                    {lancement.pourcentage} %
+                  </span>
+                  <span>
+                    {nbTermines} / {elementsTop.length} éléments
+                  </span>
+                  <span>{fmtDuree(lancement.temps_ecoule_s)}</span>
+                </div>
               </div>
-              <div className="mt-1 text-[13.5px] text-[#475569]">
-                Situation au {formaterDateIsoFr(lancement.date_situation)} · exercice{" "}
-                {lancement.exercice}
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-[#334155]">
-                <span
-                  className="font-semibold text-[#1e6650]"
-                  style={{ fontFamily: MONO }}
-                >
-                  {lancement.pourcentage} %
-                </span>
-                <span>
-                  {nbTermines} / {elementsTop.length} éléments
-                </span>
-                <span>{fmtDuree(lancement.temps_ecoule_s)}</span>
-              </div>
-              <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[#dceee5]">
-                <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${lancement.pourcentage}%`,
-                    background: ACCENT,
-                  }}
-                />
+              <div className="flex shrink-0 items-center gap-2">
+                {lancement.statut === "EN_COURS" ? (
+                  <div
+                    className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-[#b7dccb] bg-white"
+                    title="Extraction en cours"
+                    aria-hidden
+                  >
+                    <Loader2 className="h-5 w-5 animate-spin text-[#1e6650]" />
+                  </div>
+                ) : null}
+                {lancement.statut === "EN_COURS" && estChef ? (
+                  <button
+                    type="button"
+                    onClick={() => void onAnnuler()}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#fecaca] bg-white px-4 text-[13px] font-semibold text-rose-700"
+                  >
+                    Annuler
+                  </button>
+                ) : null}
+                {lancement.statut !== "EN_COURS" ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDialogResultatOuvert(true)}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#cce3d8] bg-white px-4 text-[13px] font-semibold text-[#1e6650]"
+                    >
+                      <ClipboardList className="h-3.5 w-3.5" />
+                      Voir le résultat
+                    </button>
+                    <Link
+                      to="/sof/imports/historique-lots"
+                      className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#cce3d8] bg-white px-4 text-[13px] font-semibold text-[#1e6650]"
+                    >
+                      <History className="h-3.5 w-3.5" />
+                      Voir les lots
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDialogResultatOuvert(false);
+                        setLoaderOuvert(false);
+                        void charger({
+                          garderDate: true,
+                          dateSituation: dateSituation || undefined,
+                        });
+                      }}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-[10px] px-4 text-[13px] font-semibold text-white"
+                      style={{ background: ACCENT }}
+                    >
+                      Revenir aux catégories
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {lancement.statut === "EN_COURS" && estChef ? (
-                <button
-                  type="button"
-                  onClick={() => void onAnnuler()}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#fecaca] bg-white px-4 text-[13px] font-semibold text-rose-700"
-                >
-                  Annuler
-                </button>
-              ) : null}
-              {lancement.statut !== "EN_COURS" ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDialogResultatOuvert(true)}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#cce3d8] bg-white px-4 text-[13px] font-semibold text-[#1e6650]"
-                  >
-                    <ClipboardList className="h-3.5 w-3.5" />
-                    Voir le résultat
-                  </button>
-                  <Link
-                    to="/sof/imports/historique-lots"
-                    className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#cce3d8] bg-white px-4 text-[13px] font-semibold text-[#1e6650]"
-                  >
-                    <History className="h-3.5 w-3.5" />
-                    Voir les lots
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDialogResultatOuvert(false);
-                      setLoaderOuvert(false);
-                      void charger({
-                        garderDate: true,
-                        dateSituation: dateSituation || undefined,
-                      });
-                    }}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-[10px] px-4 text-[13px] font-semibold text-white"
-                    style={{ background: ACCENT }}
-                  >
-                    Revenir aux catégories
-                  </button>
-                </div>
-              ) : null}
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#dceee5]">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{
+                  width: `${lancement.pourcentage}%`,
+                  background: ACCENT,
+                }}
+              />
             </div>
           </div>
           <ul className="flex flex-col divide-y divide-[#eef2f0] px-2 py-1">
@@ -1492,9 +1594,11 @@ export default function ExtractionsPage() {
                         {aBoutonComptes(groupe.id) ? (
                           <button
                             type="button"
-                            onClick={() => void ouvrirDialogComptes(groupe.id)}
+                            onClick={() =>
+                              void ouvrirDialogComptes(groupe.id as DialogComptesId)
+                            }
                             className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#cbd5e1] bg-white px-3 text-[12px] font-semibold text-[#334155] hover:bg-[#f8fafc]"
-                            title={titresDialogComptes(groupe.id).description}
+                            title={titresDialogComptes(groupe.id as DialogComptesId).description}
                           >
                             <List className="h-3.5 w-3.5 text-[#64748b]" />
                             Comptes
@@ -1690,28 +1794,42 @@ export default function ExtractionsPage() {
                                   )}
                                 </td>
                                 <td className="px-3 py-2.5 align-middle">
-                                  {extractable && estChef ? (
-                                    <button
-                                      type="button"
-                                      disabled={enCoursLancement}
-                                      onClick={() => void lancer([p.code])}
-                                      className="inline-flex h-8 items-center rounded-[8px] px-2.5 text-[12px] font-semibold text-white disabled:opacity-50"
-                                      style={{ background: ACCENT }}
-                                    >
-                                      Extraire
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {extractable && estChef ? (
+                                      <button
+                                        type="button"
+                                        disabled={enCoursLancement}
+                                        onClick={() => void lancer([p.code])}
+                                        className="inline-flex h-8 items-center rounded-[8px] px-2.5 text-[12px] font-semibold text-white disabled:opacity-50"
+                                        style={{ background: ACCENT }}
+                                      >
+                                        Extraire
               </button>
-                                  ) : p.page_depot &&
-                                    (p.source === "FICHIER" ||
-                                      p.depot_excel_uniquement) &&
+                                    ) : null}
+                                    {peutDeposerExcel(p) &&
+                                    p.page_depot &&
                                     statut !== "indisponible" ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => navigate(p.page_depot!)}
-                                      className="inline-flex h-8 items-center rounded-[8px] border border-[#e2e8f0] bg-white px-2.5 text-[12px] font-semibold text-[#0f172a]"
-                                    >
-                                      Déposer un fichier
-                                    </button>
-                                  ) : null}
+                                      <button
+                                        type="button"
+                                        onClick={() => navigate(p.page_depot!)}
+                                        className="inline-flex h-8 items-center rounded-[8px] border border-[#e2e8f0] bg-white px-2.5 text-[12px] font-semibold text-[#0f172a]"
+                                      >
+                                        Déposer un fichier
+                                      </button>
+                                    ) : null}
+                                    {p.requete_a_verifier ? (
+                                      <span
+                                        className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                                        style={{
+                                          background: "#fffbeb",
+                                          color: "#b45309",
+                                        }}
+                                        title={p.motif_indisponible || "Requête à vérifier"}
+                                      >
+                                        Requête à vérifier
+                                      </span>
+                                    ) : null}
+                                  </div>
                                 </td>
                               </tr>
                             );
@@ -1932,7 +2050,7 @@ export default function ExtractionsPage() {
                 </div>
               )}
             </section>
-          </div>
+      </div>
           <DialogFooter className="border-t border-[#e2e8f0] bg-[#f8fafc] px-6 py-3.5 sm:justify-end">
             <button
               type="button"
@@ -2045,7 +2163,7 @@ export default function ExtractionsPage() {
             "flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0",
             estResultatDouanes
               ? "sm:max-w-[min(1320px,96vw)]"
-              : "sm:max-w-[1100px]",
+              : "sm:max-w-[min(1280px,96vw)]",
           )}
         >
           {lancement ? (
@@ -2068,49 +2186,48 @@ export default function ExtractionsPage() {
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="flex min-h-0 flex-1 flex-col border-b border-[#e2e8f0] sm:flex-row">
+              <div className="flex min-h-0 flex-1 flex-col border-b border-[#e2e8f0]">
                 {!estResultatDouanes ? (
-                  <aside className="max-h-[180px] shrink-0 overflow-auto border-b border-[#e2e8f0] bg-[#f8fafc] sm:max-h-none sm:w-[260px] sm:border-b-0 sm:border-r">
-                    <div className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-[#64748b]">
+                  <div className="shrink-0 border-b border-[#e2e8f0] bg-[#f8fafc] px-4 py-3">
+                    <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-[#64748b]">
                       Extractions
-    </div>
+                    </div>
                     {lotsRecuperes.length === 0 ? (
-                      <p className="px-4 py-6 text-[13px] text-[#64748b]">
+                      <p className="text-[13px] text-[#64748b]">
                         Aucun lot récupéré.
                       </p>
                     ) : (
-                      <ul className="pb-2">
+                      <div className="-mx-1 flex gap-2 overflow-x-auto pb-0.5">
                         {lotsRecuperes.map((item) => {
                           const actif = item.lot.id === lotApercuId;
                           return (
-                            <li key={item.lot.id}>
-                              <button
-                                type="button"
-                                onClick={() => setLotApercuId(item.lot.id)}
-                                className={cn(
-                                  "flex w-full flex-col gap-0.5 border-l-[3px] px-3 py-2.5 text-left transition-colors",
-                                  actif
-                                    ? "border-l-[#1e6650] bg-white"
-                                    : "border-l-transparent hover:bg-white/70",
-                                )}
+                            <button
+                              key={item.lot.id}
+                              type="button"
+                              onClick={() => setLotApercuId(item.lot.id)}
+                              className={cn(
+                                "min-w-0 shrink-0 rounded-[10px] border px-3 py-2 text-left transition-colors",
+                                actif
+                                  ? "border-[#1e6650] bg-white shadow-[0_0_0_1px_#1e6650]"
+                                  : "border-[#e2e8f0] bg-white hover:border-[#cbd5e1]",
+                              )}
+                            >
+                              <span className="block max-w-[280px] truncate text-[13px] font-medium leading-snug text-[#0f172a]">
+                                {item.titre}
+                              </span>
+                              <span
+                                className="mt-0.5 block text-[11.5px] text-[#64748b]"
+                                style={{ fontFamily: MONO }}
                               >
-                                <span className="text-[13px] font-medium leading-snug text-[#0f172a]">
-                                  {item.titre}
-                                </span>
-                                <span
-                                  className="text-[11.5px] text-[#64748b]"
-                                  style={{ fontFamily: MONO }}
-                                >
-                                  Lot #{item.lot.id} ·{" "}
-                                  {item.nbLignes.toLocaleString("fr-FR")} lignes
-                                </span>
-                              </button>
-                            </li>
+                                Lot #{item.lot.id} ·{" "}
+                                {item.nbLignes.toLocaleString("fr-FR")} lignes
+                              </span>
+                            </button>
                           );
                         })}
-                      </ul>
+                      </div>
                     )}
-                  </aside>
+                  </div>
                 ) : null}
 
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">

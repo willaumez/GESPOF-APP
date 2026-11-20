@@ -494,7 +494,7 @@ class DcReglementsTvaService
             $derniere,
             $nbAcceptees,
         ): int {
-            $this->lotRemplacementService->remplacerPrecedents($periode, $this->sourcePour($type));
+            $this->lotRemplacementService->remplacerPrecedents($periode, $this->sourcePour($type), $nbAcceptees);
 
             $lot = new LotImport($periode, $this->formatPour($type), [
                 'source' => $this->sourcePour($type),

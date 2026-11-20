@@ -138,6 +138,7 @@ export default function ExercicePage() {
     setEnregistrement(true);
     try {
       const { exercice: maj } = await enregistrerExercice(exercice.annee, {
+        balance_initiale: exercice.balance_initiale,
         loi_en_vigueur: loi,
         prefixe_ad: Number(prefixe.replace(/\D/g, "").slice(-2) || exercice.annee % 100),
         delai_arriere_jours: Number(delai) || 0,

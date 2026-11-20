@@ -24,6 +24,8 @@ export const DEPOT_ORDONNANCES_VISEES: ConfigImportDepot = {
   controles: [
     "Alerte si le nombre de lignes chute fortement par rapport à l'import précédent.",
   ],
+  sourceCode: "dc-xlop",
+  formatCode: "F3",
 };
 
 export const DEPOT_RAP_BOP: ConfigImportDepot = {
@@ -43,6 +45,8 @@ export const DEPOT_RAP_BOP: ConfigImportDepot = {
       ", ",
     ),
   controles: ["Catégorie hors TPG, AGC, ENT signalée."],
+  sourceCode: "dc-xrav",
+  formatCode: "F14-BOP",
 };
 
 export const DEPOT_RAP_AVANT_BOP: ConfigImportDepot = {
@@ -60,6 +64,8 @@ export const DEPOT_RAP_AVANT_BOP: ConfigImportDepot = {
     ),
   controles: ["Format différent du BOP signalé."],
   note: "Format à définir — dépôt Excel uniquement jusqu'à confirmation d'un écran Oracle.",
+  sourceCode: "dc-rap-avant-bop",
+  formatCode: "F14-AVANT",
 };
 
 export const DEPOT_CDEL_DC: ConfigImportDepot = {
@@ -79,6 +85,8 @@ export const DEPOT_CDEL_DC: ConfigImportDepot = {
       ", ",
     ),
   controles: ["Reste à payer négatif signalé."],
+  sourceCode: "dc-cdel",
+  formatCode: "F6",
 };
 
 export const DEPOT_FISCALES_IG: ConfigImportDepot = {
@@ -96,6 +104,8 @@ export const DEPOT_FISCALES_IG: ConfigImportDepot = {
   ],
   colonnes: VIDR.split(", "),
   controles: ["Prises en charge sans nature signalées.", "Colonnes VIDR."],
+  sourceCode: "ig-recettes-fiscales",
+  formatCode: "F1",
 };
 
 export const DEPOT_DEVERSEMENTS: ConfigImportDepot = {
@@ -115,6 +125,8 @@ export const DEPOT_DEVERSEMENTS: ConfigImportDepot = {
       ", ",
     ),
   controles: ["Colonnes RCDD.", "Probable équivalent de depenses-etats-liquidation.sql — à confirmer."],
+  sourceCode: "ig-rcdd",
+  formatCode: "F9",
 };
 
 export const DEPOT_MVM_FE: ConfigImportDepot = {
@@ -135,6 +147,8 @@ export const DEPOT_MVM_FE: ConfigImportDepot = {
     "Regroupements attendus : 181, 582, 583, 584.",
     "Comptes exacts à confirmer avec le Chef SOF.",
   ],
+  sourceCode: "ig-mvm-fe",
+  formatCode: "F1",
 };
 
 export const DEPOT_DETTE: ConfigImportDepot = {
@@ -146,6 +160,8 @@ export const DEPOT_DETTE: ConfigImportDepot = {
   filtres: [["Source", "Trésorerie de la Dette Publique"]],
   colonnes: "CRÉANCIER, TYPE, NATURE, M01 … M12".split(", "),
   controles: ["Principal et intérêts, intérieure et extérieure."],
+  sourceCode: "dette-tdp",
+  formatCode: "G-DETTE",
 };
 
 export const DEPOT_TITRES: ConfigImportDepot = {
@@ -159,6 +175,8 @@ export const DEPOT_TITRES: ConfigImportDepot = {
   controles: [
     "Lignes : émissions, remboursements, intérêts précomptés, intérêts courus.",
   ],
+  sourceCode: "titres-smc",
+  formatCode: "G-TITRES",
 };
 
 export const DEPOT_FACILITES: ConfigImportDepot = {
@@ -181,6 +199,8 @@ export const DEPOT_COVID: ConfigImportDepot = {
   filtres: [["Source", "Agent comptable des fonds"]],
   colonnes: "FONDS, RUBRIQUE, M01 … M12".split(", "),
   controles: ["Une grille par fonds."],
+  sourceCode: "covid",
+  formatCode: "G-COVID",
 };
 
 export const DEPOT_LIQUIDATIFS: ConfigImportDepot = {
@@ -193,6 +213,8 @@ export const DEPOT_LIQUIDATIFS: ConfigImportDepot = {
   colonnes: "SOLDE PERMANENTE, MONP, PENSION (BRUT, NET)".split(", "),
   controles: ["Écart avec les déversements IG."],
   note: "Format non confirmé : états non reçus.",
+  sourceCode: "liquidatifs",
+  formatCode: "G-PERSONNEL",
 };
 
 export const DEPOT_FICHES_COMPTES: ConfigImportDepot = {
@@ -205,6 +227,8 @@ export const DEPOT_FICHES_COMPTES: ConfigImportDepot = {
   colonnes: "7251-1, 7251-2, 7251-3, 4663-317".split(", "),
   controles: ["Formulaire de 4 lignes."],
   note: "Format non confirmé : fiches non reçues.",
+  sourceCode: "fiches-comptes",
+  formatCode: "FICHE-COMPTE",
 };
 
 export const DEPOT_BALANCE: ConfigImportDepot = {
@@ -225,4 +249,6 @@ export const DEPOT_BALANCE: ConfigImportDepot = {
     ),
   controles: ["Total débits = total crédits."],
   note: "Cheminement écran absent des manuels.",
+  sourceCode: "balance",
+  formatCode: "F13",
 };

@@ -3,14 +3,14 @@ import { useDepensesManuellesPage } from "./useDepensesManuellesPage";
 
 export default function Page() {
   const { lignes, lectureSeule, chargement, enCours, onEnregistrer } =
-    useDepensesManuellesPage("FACILITES_AGIOS");
+    useDepensesManuellesPage("FACILITES");
 
   return (
     <SofGrilleMensuellePage
       config={{
-        titre: "Facilités et agios",
-        description: "Import SCR, complété à la main — AAE2, AAC, T.",
-        remplace: "Principal facilités / Agios",
+        titre: "Facilités",
+        description: "Tirages et remboursements (principal / intérêts) — AAE2, AAC, T.",
+        remplace: "Principal facilités",
         importLabel: "Importer",
         lignes,
         editable: !lectureSeule,

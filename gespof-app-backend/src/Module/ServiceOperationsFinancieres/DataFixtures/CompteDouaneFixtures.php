@@ -13,6 +13,14 @@ use Doctrine\Persistence\ObjectManager;
  */
 final class CompteDouaneFixtures
 {
+    /**
+     * @return list<array{0: TypeCompteDouane, 1: string, 2: string}>
+     */
+    public static function listerDefaut(): array
+    {
+        return self::COMPTES;
+    }
+
     /** @var list<array{0: TypeCompteDouane, 1: string, 2: string}> */
     private const COMPTES = [
         [TypeCompteDouane::DOUANE_A_CREDIT, '4784-101', 'REC DOUANE A CRD OWENDO'],

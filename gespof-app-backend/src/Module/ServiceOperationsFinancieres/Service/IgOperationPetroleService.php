@@ -16,6 +16,7 @@ use App\Module\ServiceOperationsFinancieres\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Repository\SocietePetroliereRepository;
 use App\Module\ServiceOperationsFinancieres\Support\ComptesPetroleReferentiel;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
@@ -51,6 +52,8 @@ class IgOperationPetroleService
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
+        private readonly ComptesExtractionProvider $comptesExtractionProvider,
+        private readonly SocietePetroliereRepository $societePetroliereRepository,
     ) {
     }
 
@@ -71,7 +74,7 @@ class IgOperationPetroleService
         }
 
         $feuilles = [];
-        foreach (self::FEUILLES as $def) {
+        foreach ($this->feuillesActives() as $def) {
             $lot = $this->trouverLotActif($periode->getId(), $def['compte'], $def['nature']);
             $nb = $lot?->getId() !== null
                 ? $this->igOperationRepository->compterParLot($lot->getId())
@@ -272,10 +275,17 @@ class IgOperationPetroleService
             'date_fin' => $fin->format('Y-m-d'),
         ];
 
-        foreach ($this->listerLotsActifsFeuille($periode->getId(), $def['compte'], $def['nature']) as $ancien) {
+        $anciens = $this->listerLotsActifsFeuille($periode->getId(), $def['compte'], $def['nature']);
+        // Ne jamais remplacer un lot ACTIF par un lot vide (conserve le précédent).
+        if ($lignes === [] && $anciens !== []) {
+            return $anciens[0];
+        }
+        foreach ($anciens as $ancien) {
             $ancien->setStatut(StatutLotImport::REMPLACE);
         }
-        $this->em->flush();
+        if ($anciens !== []) {
+            $this->em->flush();
+        }
 
         $total = '0.00';
         foreach ($lignes as $l) {
@@ -298,11 +308,14 @@ class IgOperationPetroleService
         $this->em->persist($lot);
         $this->em->flush();
 
+        $contribuables = $def['compte'] === '1812-201'
+            ? $this->societePetroliereRepository->indexerMatriculesContribuables()
+            : [];
         foreach ($lignes as $l) {
             $op = $this->versEntite($lot, $l);
             $this->em->persist($op);
             // Marquage N/A à l'import : visibles seulement si « Lignes N/A › Affichées ».
-            if ($def['compte'] === '1812-201' && $this->estNa($l)) {
+            if ($def['compte'] === '1812-201' && $this->estNa($l, $contribuables)) {
                 $q = new QualificationTransfert($op);
                 $q->setTypeRecette(TypeRecetteTransfert::NA);
                 $q->setMotif('Import · ligne N/A (hors compagnies contribuables)');
@@ -459,18 +472,23 @@ class IgOperationPetroleService
     }
 
     /**
+     * Ligne N/A = marqueur littéral, ou matricule hors compagnies contribuables.
+     *
      * @param array<string, mixed> $l
+     * @param array<string, true>  $contribuables
      */
-    private function estNa(array $l): bool
+    private function estNa(array $l, array $contribuables): bool
     {
-        foreach (['c_nat', 'c_ref1', 'c_ref2', 'l_np'] as $cle) {
+        foreach (['c_nat', 'c_ref1', 'c_ref2', 'l_np', 'n_mattir', 'l_tiers'] as $cle) {
             $v = strtoupper(trim((string) ($l[$cle] ?? '')));
             if ($v === 'N/A' || $v === 'NA') {
                 return true;
             }
         }
 
-        return false;
+        $matricule = trim((string) ($l['n_mattir'] ?? ''));
+
+        return $matricule === '' || !isset($contribuables[$matricule]);
     }
 
     private function naturesEgales(?string $a, ?string $b): bool
@@ -481,12 +499,28 @@ class IgOperationPetroleService
     /**
      * @return list<array{compte: string, nature: ?string, libelle: string}>
      */
+    private function feuillesActives(): array
+    {
+        return $this->comptesExtractionProvider->feuillesPetrole(new \DateTimeImmutable());
+    }
+
+    /**
+     * @return list<array{compte: string, nature: ?string, libelle: string}>
+     */
     private function feuillesPourMode(string $mode): array
     {
+        $feuilles = $this->feuillesActives();
+
         return match ($mode) {
-            self::MODE_1812_201 => ComptesPetroleReferentiel::feuille1812201(),
-            self::MODE_COMPTES => ComptesPetroleReferentiel::couplesAutresComptes(),
-            self::MODE_TOUS => ComptesPetroleReferentiel::toutesFeuilles(),
+            self::MODE_1812_201 => array_values(array_filter(
+                $feuilles,
+                static fn (array $f): bool => $f['compte'] === '1812-201' && $f['nature'] === null,
+            )),
+            self::MODE_COMPTES => array_values(array_filter(
+                $feuilles,
+                static fn (array $f): bool => !($f['compte'] === '1812-201' && $f['nature'] === null),
+            )),
+            self::MODE_TOUS => $feuilles,
             default => throw new DonneesInvalidesException(
                 sprintf('Mode d\'import pétrole inconnu : %s.', $mode),
             ),
@@ -500,7 +534,7 @@ class IgOperationPetroleService
     {
         $compte = trim($compte);
         $nature = $nature !== null && trim($nature) !== '' ? trim($nature) : null;
-        foreach (ComptesPetroleReferentiel::toutesFeuilles() as $def) {
+        foreach ($this->feuillesActives() as $def) {
             if ($def['compte'] === $compte && $this->naturesEgales($def['nature'], $nature)) {
                 return $def;
             }

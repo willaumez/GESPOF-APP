@@ -15,7 +15,10 @@ enum TypeGrille: string
     /** Dépenses manuelles — SPEC §6.5 / ECARTS E-05. */
     case DETTE_BRUTE = 'DETTE_BRUTE';
     case RECAP_BTA_OTA = 'RECAP_BTA_OTA';
+    /** @deprecated Conservé pour migration / lots historiques — préférer FACILITES ou AGIOS. */
     case FACILITES_AGIOS = 'FACILITES_AGIOS';
+    case FACILITES = 'FACILITES';
+    case AGIOS = 'AGIOS';
     case FONDS_COVID = 'FONDS_COVID';
     case PERSONNEL = 'PERSONNEL';
     case RETENUES = 'RETENUES';
@@ -31,7 +34,9 @@ enum TypeGrille: string
             self::PLAN_TITRES => 'Programme d\'émission des titres',
             self::DETTE_BRUTE => 'Dette publique (Dette Brute)',
             self::RECAP_BTA_OTA => 'Récap BTA / OTA',
-            self::FACILITES_AGIOS => 'Facilités et agios',
+            self::FACILITES_AGIOS => 'Facilités et agios (legacy)',
+            self::FACILITES => 'Facilités',
+            self::AGIOS => 'Agios et frais bancaires',
             self::FONDS_COVID => 'Fonds COVID-19 (Riposte / Solidarité)',
             self::PERSONNEL => 'Solde, MONP et pensions',
             self::RETENUES => 'Retenues pension et CNAMGS',
@@ -46,6 +51,7 @@ enum TypeGrille: string
             self::PLAN_DGI, self::PLAN_DGH, self::PLAN_DETTE, self::PLAN_TITRES => 'MILLIONS',
             self::PLAN_DGDDI => 'FCFA',
             self::DETTE_BRUTE, self::RECAP_BTA_OTA, self::FACILITES_AGIOS,
+            self::FACILITES, self::AGIOS,
             self::FONDS_COVID, self::PERSONNEL, self::RETENUES, self::IMPUTATIONS => 'FCFA',
         };
     }

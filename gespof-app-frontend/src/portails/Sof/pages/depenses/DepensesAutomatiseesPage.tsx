@@ -74,7 +74,7 @@ function valeurColonne(
   ligne: LigneDetailDepenseAutomatisee,
   cle: string,
 ): string | null | undefined {
-  const valeur = (ligne as Record<string, unknown>)[cle];
+  const valeur = (ligne as unknown as Record<string, unknown>)[cle];
   return valeur == null ? null : String(valeur);
 }
 

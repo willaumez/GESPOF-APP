@@ -318,7 +318,7 @@ class IgCreditsDeleguesService
             $derniere,
             $nbAcceptees,
         ): int {
-            $this->lotRemplacementService->remplacerPrecedents($periode, self::SOURCE);
+            $this->lotRemplacementService->remplacerPrecedents($periode, self::SOURCE, $nbAcceptees);
 
             $lot = new LotImport($periode, FormatImport::F1, [
                 'source' => self::SOURCE,

@@ -37,6 +37,7 @@ class QualificationTransfertService
         private readonly RecettesPetrolieresService $recettesPetrolieresService,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
+        private readonly ComptesExtractionProvider $comptesExtractionProvider,
     ) {
     }
 
@@ -67,9 +68,9 @@ class QualificationTransfertService
         }
 
         $lotId = $lot->getId();
-        /** @var list<int|string> $idsBruts */
-        $idsBruts = $this->em->createQueryBuilder()
-            ->select('o.id')
+        /** @var list<array{id: int|string, nMattir: ?string}> $opsMeta */
+        $opsMeta = $this->em->createQueryBuilder()
+            ->select('o.id AS id, o.nMattir AS nMattir')
             ->from(IgOperation::class, 'o')
             ->andWhere('o.lot = :lotId')
             ->setParameter('lotId', $lotId)
@@ -77,18 +78,24 @@ class QualificationTransfertService
             ->addOrderBy('o.nRegl', 'ASC')
             ->addOrderBy('o.id', 'ASC')
             ->getQuery()
-            ->getSingleColumnResult();
-        /** @var list<int> $ids */
-        $ids = array_map(static fn ($id): int => (int) $id, $idsBruts);
+            ->getArrayResult();
 
+        /** @var list<int> $ids */
+        $ids = array_map(static fn (array $row): int => (int) $row['id'], $opsMeta);
         $qualifs = $this->qualificationRepository->indexerParOperations($ids);
+        $contribuables = $this->societeRepository->indexerMatriculesContribuables();
 
         $idsVisibles = [];
         $nonQual = 0;
         $bgfi = 0;
-        foreach ($ids as $id) {
+        foreach ($opsMeta as $row) {
+            $id = (int) $row['id'];
             $q = $qualifs[$id] ?? null;
-            $type = $q?->getTypeRecette() ?? TypeRecetteTransfert::NON_QUALIFIE;
+            $type = $this->typeEffectif(
+                $q?->getTypeRecette(),
+                $q?->getSocieteMatricule() ?? (isset($row['nMattir']) ? (string) $row['nMattir'] : null),
+                $contribuables,
+            );
             if (!$afficherNa && $type === TypeRecetteTransfert::NA) {
                 continue;
             }
@@ -137,9 +144,13 @@ class QualificationTransfertService
                 continue;
             }
             $q = $qualifs[$id] ?? null;
-            $type = $q?->getTypeRecette() ?? TypeRecetteTransfert::NON_QUALIFIE;
             $matricule = $q?->getSocieteMatricule() ?? $op->getNMattir();
-            $societe = $matricule !== null
+            $type = $this->typeEffectif(
+                $q?->getTypeRecette(),
+                $matricule,
+                $contribuables,
+            );
+            $societe = $matricule !== null && $matricule !== ''
                 ? $this->societeRepository->trouverParMatricule($matricule)
                 : null;
 
@@ -167,7 +178,10 @@ class QualificationTransfertService
                 'est_na' => $type === TypeRecetteTransfert::NA,
                 'verifie_bgfi' => $q?->isVerifieBgfi() ?? false,
                 'exclu' => $q?->isExclu() ?? false,
-                'motif' => $q?->getMotif(),
+                'motif' => $q?->getMotif()
+                    ?? ($type === TypeRecetteTransfert::NA
+                        ? 'Hors compagnies contribuables (référentiel sociétés pétrolières)'
+                        : null),
                 'par' => $q?->getPar(),
                 'le' => $q?->getLe()?->format(\DateTimeInterface::ATOM),
             ];
@@ -214,7 +228,12 @@ class QualificationTransfertService
         }
 
         $qExistante = $this->qualificationRepository->trouverParOperation($igOperationId);
-        if ($qExistante?->getTypeRecette() === TypeRecetteTransfert::NA) {
+        $typeEffectif = $this->typeEffectif(
+            $qExistante?->getTypeRecette(),
+            $qExistante?->getSocieteMatricule() ?? $op->getNMattir(),
+            $this->societeRepository->indexerMatriculesContribuables(),
+        );
+        if ($typeEffectif === TypeRecetteTransfert::NA) {
             return [
                 'ig_operation_id' => $igOperationId,
                 'operation' => [
@@ -541,7 +560,7 @@ class QualificationTransfertService
         $motif = isset($ligne['motif_etax']) ? (string) $ligne['motif_etax'] : '';
         if ($motif !== '') {
             return ComptesPetroleReferentiel::typePourLibelle($motif)
-                ?? ComptesPetroleReferentiel::typeDepuisCodeBeac($motif);
+                ?? $this->comptesExtractionProvider->typeDepuisCodeBeac($motif);
         }
 
         return null;
@@ -627,6 +646,30 @@ class QualificationTransfertService
             'N' => 'Numéraire',
             default => $nop ?? '—',
         };
+    }
+
+    /**
+     * Type affiché / filtré : N/A explicite, ou non qualifié hors compagnies contribuables.
+     *
+     * @param array<string, true> $contribuables
+     */
+    private function typeEffectif(
+        ?TypeRecetteTransfert $typeEnregistre,
+        ?string $matricule,
+        array $contribuables,
+    ): TypeRecetteTransfert {
+        $type = $typeEnregistre ?? TypeRecetteTransfert::NON_QUALIFIE;
+        if ($type === TypeRecetteTransfert::NA) {
+            return TypeRecetteTransfert::NA;
+        }
+        if ($type !== TypeRecetteTransfert::NON_QUALIFIE) {
+            return $type;
+        }
+        $m = trim((string) $matricule);
+
+        return ($m === '' || !isset($contribuables[$m]))
+            ? TypeRecetteTransfert::NA
+            : TypeRecetteTransfert::NON_QUALIFIE;
     }
 
     private function resoudrePeriode(?int $periodeId): ?Periode

@@ -42,7 +42,23 @@ final class ExtractionDefinition
         public readonly array $couplesCompteNature = [],
         /** Code source LotImport (parametres.source) pour rattacher le dernier lot. */
         public readonly ?string $sourceLot = null,
+        /**
+         * Affiche le bouton « Extraire » (Oracle).
+         * Null = dérivé : sqlFile non null et pas dépôt Excel seul.
+         */
+        public readonly ?bool $oracleDisponible = null,
+        /** Badge « Requête à vérifier » (SQL Williams non validé). */
+        public readonly bool $requeteAVerifier = false,
     ) {
+    }
+
+    public function oracleDisponible(): bool
+    {
+        if ($this->oracleDisponible !== null) {
+            return $this->oracleDisponible;
+        }
+
+        return $this->sqlFile !== null && !$this->depotExcelUniquement;
     }
 
     public function portee(): PorteeExtraction
@@ -79,6 +95,8 @@ final class ExtractionDefinition
             'ref_manuel' => $this->refManuel,
             'disponible' => $this->disponible,
             'depot_excel_uniquement' => $this->depotExcelUniquement,
+            'oracle_disponible' => $this->oracleDisponible(),
+            'requete_a_verifier' => $this->requeteAVerifier,
             'motif_indisponible' => $this->motifIndisponible,
             'comptes' => $this->comptes,
             'natures' => $this->natures,

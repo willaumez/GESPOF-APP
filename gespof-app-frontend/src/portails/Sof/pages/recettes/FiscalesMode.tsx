@@ -53,7 +53,7 @@ const MOIS_ABR = [
   "Déc.",
 ] as const;
 
-const GRILLE = "minmax(240px, 2fr) repeat(12, minmax(92px, 1fr)) 130px";
+const GRILLE = "minmax(420px, 2.8fr) repeat(12, minmax(92px, 1fr)) 130px";
 
 const MODES_CODES: ModeRecouvrement[] = [
   "ETAX",
@@ -431,7 +431,7 @@ export default function FiscalesMode() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <div style={{ minWidth: 1560 }}>
+            <div style={{ minWidth: 1740 }}>
               <div
                 className="grid border-b border-[#e2e8f0] bg-[#f8fafc]"
                 style={{ gridTemplateColumns: GRILLE }}
@@ -561,7 +561,7 @@ export default function FiscalesMode() {
                       }}
                     >
                       <div
-                        className="flex min-w-0 items-center"
+                        className="flex items-center"
                         style={{
                           paddingLeft: 10 + Math.max(0, l.niveau - 1) * 14,
                         }}
@@ -575,8 +575,9 @@ export default function FiscalesMode() {
                                 [l.rubrique_code]: !p[l.rubrique_code],
                               }))
                             }
-                            className="flex min-w-0 items-center gap-1.5 px-2.5 py-2 text-left select-none"
+                            className="flex items-center gap-1.5 px-2.5 py-2 text-left select-none"
                             aria-expanded={!ferme}
+                            title={l.libelle}
                           >
                             <span className="grid size-5 flex-none place-items-center text-[#64748b]">
                               {ferme ? (
@@ -585,12 +586,19 @@ export default function FiscalesMode() {
                                 <ChevronDown size={14} />
                               )}
                             </span>
-                            <span className="truncate">{l.libelle}</span>
+                            <span className="leading-snug whitespace-normal">
+                              {l.libelle}
+                            </span>
                           </button>
                         ) : (
-                          <span className="flex min-w-0 items-center gap-1.5 px-2.5 py-2">
+                          <span
+                            className="flex items-center gap-1.5 px-2.5 py-2"
+                            title={l.libelle}
+                          >
                             <span className="size-5 flex-none" />
-                            <span className="truncate">{l.libelle}</span>
+                            <span className="leading-snug whitespace-normal">
+                              {l.libelle}
+                            </span>
                           </span>
                         )}
                       </div>

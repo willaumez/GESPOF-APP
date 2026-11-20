@@ -198,7 +198,7 @@ class CorrespondantsService
         string $fichierNom,
         ?string $sha,
     ): LotImport {
-        $this->lotRemplacementService->remplacerPrecedents($periode, self::SOURCE);
+        $this->lotRemplacementService->remplacerPrecedents($periode, self::SOURCE, count($lignes));
 
         $total = '0.00';
         foreach ($lignes as $l) {

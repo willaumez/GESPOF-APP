@@ -10,13 +10,17 @@ use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Extraction\ExtractionRegistry;
 use App\Module\ServiceOperationsFinancieres\Extraction\PorteeExtraction;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
+use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * E-03 : remplacement des lots actifs selon la portée (Mois / Cumul / Une fois).
+ * Refuse de remplacer un lot plein par une extraction / un import vide.
  */
 class LotRemplacementService
 {
+    public const MESSAGE_LOT_VIDE = 'Extraction vide : le lot précédent est conservé';
+
     public function __construct(
         private readonly LotImportRepository $lotImportRepository,
         private readonly ExtractionRegistry $registry,
@@ -26,9 +30,20 @@ class LotRemplacementService
 
     /**
      * Marque REMPLACE les lots actifs de la même source, selon la portée du preset.
+     *
+     * @param int         $nbLignesAcceptees Nombre de lignes du nouveau lot (0 = vide)
+     * @param bool        $forcerLotVide    Contournement CHEF_SOF (motif obligatoire)
+     * @param string|null $motifForce       Motif du contournement
      */
-    public function remplacerPrecedents(Periode $periode, string $sourceLot): void
-    {
+    public function remplacerPrecedents(
+        Periode $periode,
+        string $sourceLot,
+        int $nbLignesAcceptees = 0,
+        bool $forcerLotVide = false,
+        ?string $motifForce = null,
+    ): void {
+        self::assertRemplacementAutorise($nbLignesAcceptees, $forcerLotVide, $motifForce);
+
         $portee = $this->porteePourSource($sourceLot);
 
         if ($portee === PorteeExtraction::CUMUL || $portee === PorteeExtraction::UNE_FOIS) {
@@ -36,6 +51,31 @@ class LotRemplacementService
         } else {
             $this->remplacerDansPeriode($periode, $sourceLot);
         }
+    }
+
+    /**
+     * Garde-fou central : un lot vide ne remplace jamais un précédent sans force explicite.
+     */
+    public static function assertRemplacementAutorise(
+        int $nbLignesAcceptees,
+        bool $forcerLotVide = false,
+        ?string $motifForce = null,
+    ): void {
+        if ($nbLignesAcceptees > 0) {
+            return;
+        }
+
+        if ($forcerLotVide) {
+            if ($motifForce === null || trim($motifForce) === '') {
+                throw new DonneesInvalidesException(
+                    'Motif obligatoire pour forcer un lot vide (forcer_lot_vide).',
+                );
+            }
+
+            return;
+        }
+
+        throw new DonneesInvalidesException(self::MESSAGE_LOT_VIDE);
     }
 
     /**
