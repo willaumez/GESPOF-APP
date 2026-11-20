@@ -1,0 +1,9 @@
+priorite;variante;C_NAT;CODE;TITRE;CODE_RENSEIGNE;TITRE_BUD;motif
+10;TOUTES;;;;faux;0;Pas de code SROT
+20;TOUTES;;;!0;;=TITRE;Titre déjà connu
+100;TOUTES;44|41;;;;2;
+110;TOUTES;54|55|57|59|56|51|53;;;;3;
+120;TOUTES;63|61;;;;4;
+130;TOUTES;71|72|79;;;;5;
+140;TOUTES;52|58|67|69|12;;;;6;
+900;TOUTES;;;;;0;Défaut

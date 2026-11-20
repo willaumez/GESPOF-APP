@@ -65,5 +65,8 @@ services:
     # A transformer en collection de services tagges si un 2e module en a besoin un jour.
     App\Shared\Service\UtilisateurActiviteVerifierInterface: '@App\Module\ServiceReglement\Service\UtilisateurActiviteVerifier'
 
+    App\Module\ServiceOperationsFinancieres\Support\Parametrable\LecteurCsvParametrable:
+        factory: ['App\Module\ServiceOperationsFinancieres\Support\Parametrable\LecteurCsvParametrable', 'depuisRacineProjet']
+
     # Le dossier des fiches generees passe desormais par Shared/Config/AppConfig
     # (injecte automatiquement, plus besoin de bind explicite ici).
