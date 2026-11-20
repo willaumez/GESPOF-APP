@@ -47,6 +47,21 @@ final class AjustementsController extends AbstractController
         ));
     }
 
+    #[Route('/impact', name: 'sof_ajustements_impact', methods: ['GET'])]
+    public function impact(Request $request): JsonResponse
+    {
+        $periode = $request->query->get('periode_id');
+        $periodeId = $periode !== null && $periode !== '' ? (int) $periode : null;
+        $nature = $request->query->get('nature');
+
+        return $this->run(fn () => new JsonResponse(
+            $this->ajustementsService->impact(
+                $periodeId,
+                $nature !== null && $nature !== '' ? (string) $nature : null,
+            ),
+        ));
+    }
+
     #[Route('', name: 'sof_ajustements_creer', methods: ['POST'])]
     #[IsGranted('ROLE_AGENT_SOF')]
     public function creer(Request $request): JsonResponse

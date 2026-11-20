@@ -1,4 +1,5 @@
 import { API_CONFIG } from "@/shared/config/app";
+import { lirePeriodeActiveHeader } from "@/portails/Sof/lib/periode-active";
 import { lireJeton } from "./auth-stockage";
 
 export type OptionsRequete = {
@@ -85,6 +86,10 @@ export async function requeteApi<T>(chemin: string, options: OptionsRequete = {}
 
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (token) headers["Authorization"] = `Bearer ${token}`;
+  const periodeSof = lirePeriodeActiveHeader();
+  if (periodeSof && chemin.startsWith("/api/v1/sof/")) {
+    headers["X-SOF-Periode"] = periodeSof;
+  }
 
   const controller = new AbortController();
   const delai = timeoutMs ?? API_CONFIG.TIMEOUT;
@@ -151,6 +156,10 @@ export async function envoyerFichier<T>(
 
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
+  const periodeSof = lirePeriodeActiveHeader();
+  if (periodeSof && chemin.startsWith("/api/v1/sof/")) {
+    headers["X-SOF-Periode"] = periodeSof;
+  }
 
   const controller = new AbortController();
   const delai = options.timeoutMs ?? API_CONFIG.TIMEOUT;
@@ -200,6 +209,10 @@ export async function requeteApiBlob(
   const token = lireJeton();
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
+  const periodeSof = lirePeriodeActiveHeader();
+  if (periodeSof && chemin.startsWith("/api/v1/sof/")) {
+    headers["X-SOF-Periode"] = periodeSof;
+  }
 
   const controller = new AbortController();
   const delai = options.timeoutMs ?? API_CONFIG.TIMEOUT;

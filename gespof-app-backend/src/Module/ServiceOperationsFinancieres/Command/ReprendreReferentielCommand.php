@@ -29,8 +29,8 @@ final class ReprendreReferentielCommand extends Command
     protected function configure(): void
     {
         $this
-            ->addArgument('nom', InputArgument::REQUIRED, 'codes-tofe|nomenclature-recettes|nomenclature-depenses|comptes|societes-petrolieres|postes-comptables')
-            ->addArgument('fichier', InputArgument::OPTIONAL, 'Chemin CSV (défaut : resources/sof/referentiel/<nom>.csv)')
+            ->addArgument('nom', InputArgument::REQUIRED, 'codes-tofe|nomenclature-recettes|nomenclature-depenses|comptes|comptes-petrole|societes-petrolieres|postes-comptables')
+            ->addArgument('fichier', InputArgument::OPTIONAL, 'Chemin CSV (défaut : resources/sof/referentiel/<fichier>.csv)')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Affiche créés / modifiés / ignorés sans écrire');
     }
 
@@ -73,12 +73,13 @@ final class ReprendreReferentielCommand extends Command
     private function fichierParDefaut(string $nom): string
     {
         $map = [
-            'codes-tofe' => 'nomenclature-recettes.csv', // codes embarqués ; fichier ignoré
-            'nomenclature-recettes' => 'nomenclature-recettes.csv',
-            'nomenclature-depenses' => 'nomenclature-depenses.csv',
-            'comptes' => 'comptes-douanes-petrole.csv',
-            'societes-petrolieres' => 'societes-petrolieres.csv',
-            'postes-comptables' => 'postes-comptables.csv',
+            'codes-tofe' => '10-nomenclature-srot-recettes.csv', // codes embarqués ; fichier ignoré
+            'nomenclature-recettes' => '10-nomenclature-srot-recettes.csv',
+            'nomenclature-depenses' => '11-nomenclature-srot-depenses.csv',
+            'comptes' => '23-comptes-douanes-rd-model.csv',
+            'comptes-petrole' => '20-comptes-petrole-suivis.csv',
+            'societes-petrolieres' => '22-societes-petrolieres.csv',
+            'postes-comptables' => '31-postes-comptables-oracle.csv',
         ];
 
         return $map[$nom] ?? $nom.'.csv';

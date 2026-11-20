@@ -38,3 +38,11 @@ config/jwt/private.pem
 **/config/jwt/private.pem
 *.pem
 !**/config/jwt/public.pem
+
+# Classeurs SOF de référence 2025 (tests, non versionnés)
+gespof-app-backend/var/sof-reference-2025/
+
+# Fixtures brutes recette SOF (volumineux — garder le README)
+gespof-app-backend/tests/fixtures/sof/2025/**
+!gespof-app-backend/tests/fixtures/sof/2025/README.md
+

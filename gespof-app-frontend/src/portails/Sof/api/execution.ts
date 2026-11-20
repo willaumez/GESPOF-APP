@@ -30,7 +30,16 @@ export function obtenirSituationRap(
       exercice: string;
       rap: string;
     }>;
+    matrice?: Array<{
+      bloc: string;
+      c_categ: string;
+      libelle: string;
+      fct: string;
+      inv: string;
+      total: string;
+    }>;
     totaux: { antérieurs: string; exercice: string; total: string };
+    reference?: { antérieurs: string; exercice: string; total: string };
   };
   lignes: Array<Record<string, string | number | null>>;
   note?: string;
@@ -51,7 +60,16 @@ export function obtenirRapSynthese(periodeId?: number | null): Promise<{
       exercice: string;
       rap: string;
     }>;
+    matrice?: Array<{
+      bloc: string;
+      c_categ: string;
+      libelle: string;
+      fct: string;
+      inv: string;
+      total: string;
+    }>;
     totaux: { antérieurs: string; exercice: string; total: string };
+    reference?: { antérieurs: string; exercice: string; total: string };
   };
   kpis: Record<string, string | number>;
 }> {

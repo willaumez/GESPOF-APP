@@ -66,22 +66,6 @@ function dateSituationFr(iso: string | null): string {
   return formaterDateIsoFr(iso);
 }
 
-function finDeMois(annee: number, mois: number): Date {
-  return new Date(annee, mois, 0);
-}
-
-function periodeVersRange(p: PeriodeSof) {
-  const from = new Date(p.exercice_annee, p.mois - 1, 1);
-  let to: Date;
-  if (p.date_situation) {
-    const [y, m, d] = p.date_situation.slice(0, 10).split("-").map(Number);
-    to = new Date(y, m - 1, d);
-  } else {
-    to = finDeMois(p.exercice_annee, p.mois);
-  }
-  return { from, to };
-}
-
 function libelleStatut(p: PeriodeSof): string {
   return p.statut_libelle || LIB_STATUT[p.statut];
 }
@@ -92,7 +76,8 @@ function libelleStatut(p: PeriodeSof): string {
  */
 export function SofPeriodeMoisPicker() {
   const theme = getPortalMenu("sof").theme;
-  const { setPeriode, setPeriodeSof, periodeSof } = usePeriode();
+  /** La plage de dates est portée par l’exercice (dev) — ce picker ne gère que le mois SROT. */
+  const { setPeriodeSof, periodeSof, exerciceSof } = usePeriode();
   const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
   const [ouvert, setOuvert] = useState(false);
   const [chargement, setChargement] = useState(true);
@@ -108,9 +93,13 @@ export function SofPeriodeMoisPicker() {
             b.exercice_annee - a.exercice_annee || b.mois - a.mois,
         );
         setPeriodes(liste);
-        if (liste[0] && !periodeSof) {
-          setPeriodeSof(liste[0]);
-          setPeriode(periodeVersRange(liste[0]));
+        if (!periodeSof && liste.length > 0) {
+          const anneeCible = exerciceSof?.annee;
+          const initiale =
+            (anneeCible != null
+              ? liste.find((p) => p.exercice_annee === anneeCible)
+              : null) ?? liste[0];
+          setPeriodeSof(initiale);
         }
       })
       .catch((e) =>
@@ -128,6 +117,7 @@ export function SofPeriodeMoisPicker() {
   }, []);
 
   const exercice =
+    exerciceSof?.annee ??
     periodeSof?.exercice_annee ??
     periodes[0]?.exercice_annee ??
     new Date().getFullYear();
@@ -137,9 +127,17 @@ export function SofPeriodeMoisPicker() {
     [periodes, exercice],
   );
 
+  /** Aligner le mois SROT sur l’exercice sans toucher à la plage de dates. */
+  useEffect(() => {
+    if (!exerciceSof || periodes.length === 0) return;
+    if (periodeSof?.exercice_annee === exerciceSof.annee) return;
+    const cible =
+      periodes.find((p) => p.exercice_annee === exerciceSof.annee) ?? null;
+    setPeriodeSof(cible);
+  }, [exerciceSof, periodes, periodeSof, setPeriodeSof]);
+
   function choisir(p: PeriodeSof) {
     setPeriodeSof(p);
-    setPeriode(periodeVersRange(p));
     setOuvert(false);
   }
 
@@ -155,7 +153,7 @@ export function SofPeriodeMoisPicker() {
         <Button
           type="button"
           variant="outline"
-          className="h-9 w-full min-w-0 max-w-full justify-start gap-1.5 rounded-xl border-2 bg-card px-1.5 pr-2 font-normal shadow-sm hover:bg-card hover:shadow-md aria-expanded:bg-card aria-expanded:shadow-md @md/topbar:h-10 @md/topbar:gap-2 @md/topbar:px-2 @md/topbar:pr-2.5 @2xl/topbar:gap-2.5 @4xl/topbar:max-w-[22rem] @5xl/topbar:max-w-[26rem] @6xl/topbar:max-w-[28rem]"
+          className="h-9 w-auto min-w-0 max-w-[18rem] shrink-0 justify-start gap-1.5 rounded-xl border-2 bg-card px-1.5 pr-2 font-normal shadow-sm hover:bg-card hover:shadow-md aria-expanded:bg-card aria-expanded:shadow-md @md/topbar:h-10 @md/topbar:gap-2 @md/topbar:px-2 @md/topbar:pr-2.5 @5xl/topbar:max-w-[22rem]"
           style={{
             borderColor: ouvert ? theme.topColor : `${theme.topColor}33`,
             boxShadow: ouvert ? `0 0 0 3px ${theme.topColor}22` : undefined,

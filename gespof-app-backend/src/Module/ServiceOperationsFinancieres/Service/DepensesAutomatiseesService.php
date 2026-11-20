@@ -228,12 +228,14 @@ class DepensesAutomatiseesService
             $nature = $this->texte($row['nature'] ?? null) ?? $this->texte($row['nat'] ?? null);
             $beneficiaire = $this->texte($row['nom'] ?? null);
             $objet = $this->texte($row['objet'] ?? null);
+            $estDoublon = (bool) ($row['est_doublon'] ?? false);
 
             $lignes[] = [
                 'source_id' => (string) ($row['id'] ?? ''),
                 'periode' => $periode,
                 'mois' => $mois,
                 'montant' => $montant,
+                'doublon' => $estDoublon,
                 'categorie' => $this->texte($row['categ'] ?? null),
                 'compte' => $this->texte($row['pc'] ?? null),
                 'nature' => $nature,
@@ -250,6 +252,7 @@ class DepensesAutomatiseesService
                     'objet' => $objet,
                     'ordonnance' => $this->texte($row['ordonnance'] ?? null),
                     'numero_reglement' => $this->texte($row['n_regl'] ?? null),
+                    'doublon' => $estDoublon,
                 ],
                 'search' => $this->searchable([
                     $row['categ'] ?? null,
@@ -540,6 +543,10 @@ class DepensesAutomatiseesService
         }
 
         foreach ($lignes as $ligne) {
+            // E-20 : doublons XRGV exclus du calcul agrégé.
+            if (!empty($ligne['doublon'])) {
+                continue;
+            }
             $code = (string) ($ligne['rubrique_code'] ?? self::NONE);
             $mois = (int) ($ligne['mois'] ?? 0);
             if ($mois < 1 || $mois > 12 || !isset($agreges[$code])) {
@@ -633,12 +640,25 @@ class DepensesAutomatiseesService
         return array_values(array_filter(
             $lignes,
             function (array $ligne) use ($lignesFiltre, $recherche, $code, $titre, $page): bool {
+                $estDoublon = !empty($ligne['doublon']);
+                if ('ordonnances' === $page) {
+                    if ('doublons' === $lignesFiltre) {
+                        if (!$estDoublon) {
+                            return false;
+                        }
+                    } elseif ($estDoublon) {
+                        // E-20 : hors onglet « Doublons écartés », exclus du détail calculé.
+                        return false;
+                    }
+                }
+
                 $isNone = ($ligne['rubrique_code'] ?? self::NONE) === self::NONE;
                 if ('non-flechees' === $lignesFiltre && !$isNone) {
                     return false;
                 }
-                if ('toutes' !== $lignesFiltre && 'non-flechees' !== $lignesFiltre && $lignesFiltre !== '') {
-                    throw new DonneesInvalidesException('Filtre lignes invalide (toutes, non-flechees).');
+                $filtresOk = ['', 'toutes', 'non-flechees', 'doublons'];
+                if (!\in_array($lignesFiltre, $filtresOk, true)) {
+                    throw new DonneesInvalidesException('Filtre lignes invalide (toutes, non-flechees, doublons).');
                 }
                 if ('' !== $recherche && !str_contains((string) ($ligne['search'] ?? ''), $recherche)) {
                     return false;
@@ -685,6 +705,7 @@ class DepensesAutomatiseesService
                 'objet' => $ligne['detail']['objet'] ?? null,
                 'ordonnance' => $ligne['detail']['ordonnance'] ?? null,
                 'numero_reglement' => $ligne['detail']['numero_reglement'] ?? null,
+                'doublon' => !empty($ligne['doublon']),
             ],
             'credits-delegues' => $base + [
                 'exercice' => $ligne['detail']['exercice'] ?? null,
@@ -729,6 +750,9 @@ class DepensesAutomatiseesService
         $this->em->flush();
 
         foreach ($lignes as $ligne) {
+            if (!empty($ligne['doublon'])) {
+                continue;
+            }
             $periode = $ligne['periode'] ?? null;
             if (!$periode instanceof Periode || null === $periode->getId()) {
                 continue;

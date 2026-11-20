@@ -8,6 +8,7 @@
     "prod": "tsc -b && vite build --mode prod",
     "build": "tsc -b && vite build --mode prod",
     "lint": "eslint .",
+    "test": "vitest run",
     "preview": "vite preview --mode prod"
   },
   "dependencies": {

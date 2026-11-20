@@ -150,7 +150,7 @@ const CONFIG: ConfigImportExtraction<LigneDcReglementOrdonnance> = {
   colonnes: COLS_APERCU,
   colonnesControle: COLS_F2,
   controles: [
-    "Doublons sur le couple ORDONNANCE + N_REGL : la première occurrence est conservée, les suivantes passent en anomalie.",
+    "Doublons E-20 (20 colonnes) : lignes conservées avec indicateur, écartées du calcul et listées dans Dépenses › Doublons écartés.",
   ],
   libelleMontant: "Montant réglé total",
   messageVide: "Aucune ligne importée sur la période sélectionnée.",

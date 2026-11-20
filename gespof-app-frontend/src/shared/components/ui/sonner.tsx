@@ -53,6 +53,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme="light"
+      richColors
       className="toaster group"
       position="bottom-right"
       duration={TOAST_DURATION_MS}
@@ -66,16 +67,32 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       style={
         {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
+          /* Hex opaques : var(--popover) = "0 0% 100%" sans hsl() → fond invalide/transparent */
+          "--normal-bg": "#ffffff",
+          "--normal-text": "#0f172a",
+          "--normal-border": "#e2e8f0",
+          "--success-bg": "#ecfdf5",
+          "--success-text": "#047857",
+          "--success-border": "#a7f3d0",
+          "--error-bg": "#fef2f2",
+          "--error-text": "#b91c1c",
+          "--error-border": "#fecaca",
+          "--warning-bg": "#fffbeb",
+          "--warning-text": "#b45309",
+          "--warning-border": "#fde68a",
+          "--info-bg": "#eff6ff",
+          "--info-text": "#1d4ed8",
+          "--info-border": "#bfdbfe",
+          "--border-radius": "10px",
         } as React.CSSProperties
       }
       toastOptions={{
         duration: TOAST_DURATION_MS,
         classNames: {
           toast: "cn-toast",
+          title: "cn-toast-title",
+          description: "cn-toast-description",
+          closeButton: "cn-toast-close",
         },
       }}
       {...props}

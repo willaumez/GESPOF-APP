@@ -299,13 +299,14 @@ class ReprendreListesService
     /** @return list<array{cle: string, valeurs: array<string, mixed>}> */
     private function lignesSources(): array
     {
+        // PAGE = id page cycle mensuel ; MODE_CUMUL = CUMUL_EXERCICE | MENSUEL (lot 5 / E-03).
         $sources = [
-            ['SOURCE' => 'DC_REGLEMENTS', 'FORMAT' => 'F2', 'SERVICE_FOURNISSEUR' => 'DC', 'OBLIGATOIRE' => 'vrai', 'PERIODICITE' => 'mensuelle'],
-            ['SOURCE' => 'IG_AVANCES', 'FORMAT' => 'F1', 'SERVICE_FOURNISSEUR' => 'IG', 'OBLIGATOIRE' => 'vrai', 'PERIODICITE' => 'mensuelle'],
-            ['SOURCE' => 'IG_CREDITS_DELEGUES', 'FORMAT' => 'F1', 'SERVICE_FOURNISSEUR' => 'IG', 'OBLIGATOIRE' => 'vrai', 'PERIODICITE' => 'mensuelle'],
-            ['SOURCE' => 'CORRESPONDANTS', 'FORMAT' => 'F10', 'SERVICE_FOURNISSEUR' => 'DSI', 'OBLIGATOIRE' => 'faux', 'PERIODICITE' => 'mensuelle'],
-            ['SOURCE' => 'DOUANES', 'FORMAT' => 'F1', 'SERVICE_FOURNISSEUR' => 'IG', 'OBLIGATOIRE' => 'vrai', 'PERIODICITE' => 'mensuelle'],
-            ['SOURCE' => 'PETROLE', 'FORMAT' => 'F1', 'SERVICE_FOURNISSEUR' => 'IG', 'OBLIGATOIRE' => 'vrai', 'PERIODICITE' => 'mensuelle'],
+            ['SOURCE' => 'DC_REGLEMENTS', 'FORMAT' => 'F2', 'PAGE' => 'depenses-reglements', 'MODE_CUMUL' => 'CUMUL_EXERCICE', 'SERVICE_FOURNISSEUR' => 'DC', 'OBLIGATOIRE' => 'vrai', 'PERIODICITE' => 'mensuelle'],
+            ['SOURCE' => 'IG_AVANCES', 'FORMAT' => 'F1', 'PAGE' => 'depenses-avances', 'MODE_CUMUL' => 'CUMUL_EXERCICE', 'SERVICE_FOURNISSEUR' => 'IG', 'OBLIGATOIRE' => 'vrai', 'PERIODICITE' => 'mensuelle'],
+            ['SOURCE' => 'IG_CREDITS_DELEGUES', 'FORMAT' => 'F1', 'PAGE' => 'depenses-credits-delegues', 'MODE_CUMUL' => 'CUMUL_EXERCICE', 'SERVICE_FOURNISSEUR' => 'IG', 'OBLIGATOIRE' => 'vrai', 'PERIODICITE' => 'mensuelle'],
+            ['SOURCE' => 'CORRESPONDANTS', 'FORMAT' => 'F10', 'PAGE' => 'correspondants', 'MODE_CUMUL' => 'MENSUEL', 'SERVICE_FOURNISSEUR' => 'DSI', 'OBLIGATOIRE' => 'faux', 'PERIODICITE' => 'mensuelle'],
+            ['SOURCE' => 'DOUANES', 'FORMAT' => 'F1', 'PAGE' => 'recettes-douanieres', 'MODE_CUMUL' => 'MENSUEL', 'SERVICE_FOURNISSEUR' => 'IG', 'OBLIGATOIRE' => 'vrai', 'PERIODICITE' => 'mensuelle'],
+            ['SOURCE' => 'PETROLE', 'FORMAT' => 'F1', 'PAGE' => 'recettes-petrolieres', 'MODE_CUMUL' => 'MENSUEL', 'SERVICE_FOURNISSEUR' => 'IG', 'OBLIGATOIRE' => 'vrai', 'PERIODICITE' => 'mensuelle'],
         ];
 
         return array_map(static fn (array $v): array => ['cle' => $v['SOURCE'], 'valeurs' => $v], $sources);

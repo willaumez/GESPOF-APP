@@ -66,6 +66,13 @@ enum TypeRecetteTransfert: string
         if (str_contains($u, 'RMP') && str_contains($u, 'GAZ')) {
             return self::RMP_GAZ;
         }
+        // Vente État gaz → code SROT 266 (PIPES), pas 265
+        if (str_contains($u, 'VENTE') && str_contains($u, 'GAZ')) {
+            return self::PIPES;
+        }
+        if (str_contains($u, 'CONTROLE') && str_contains($u, 'RMP')) {
+            return null;
+        }
         if (str_contains($u, 'GAZ') && !str_contains($u, 'RMP')) {
             return self::GAZ;
         }

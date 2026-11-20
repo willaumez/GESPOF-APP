@@ -17,6 +17,9 @@ export type DepensesAutomatiseesPageConfig = {
   description: string;
   detailColumns: DetailColumn[];
   showTitreFilter?: boolean;
+  /** Code source ImportSource (lot 5) — ex. dc-xrgv. */
+  importSourceCode?: string;
+  showDoublonsFilter?: boolean;
 };
 
 export const DEPENSES_AUTOMATISEES_CONFIG: Record<
@@ -29,6 +32,8 @@ export const DEPENSES_AUTOMATISEES_CONFIG: Record<
     description:
       "Dépenses calculées à partir des imports DC et des règles de fléchage. Les lignes NONE restent à traiter.",
     showTitreFilter: true,
+    importSourceCode: "dc-xrgv",
+    showDoublonsFilter: true,
     detailColumns: [
       { key: "categorie", label: "Catégorie" },
       { key: "type", label: "Type" },
@@ -45,6 +50,7 @@ export const DEPENSES_AUTOMATISEES_CONFIG: Record<
     title: "Crédits délégués",
     description:
       "Dépenses calculées à partir des imports IG crédits délégués et des règles de fléchage. Anomalie AD_FORMAT_ANORMAL si C_REF1 ≠ 10 chiffres (à confirmer).",
+    importSourceCode: "ig-cdel-4742",
     detailColumns: [
       {
         key: "exercice",
@@ -70,6 +76,7 @@ export const DEPENSES_AUTOMATISEES_CONFIG: Record<
     title: "Avances au budget",
     description:
       "Dépenses calculées à partir des imports IG avances et des règles de fléchage.",
+    importSourceCode: "ig-avances-etat",
     detailColumns: [
       { key: "compte", label: "Compte", mono: true },
       { key: "mode", label: "Mode", mono: true },
@@ -86,6 +93,7 @@ export const DEPENSES_AUTOMATISEES_CONFIG: Record<
     title: "Correspondants",
     description:
       "Dépenses des correspondants calculées à partir des imports DSI et des règles de fléchage.",
+    importSourceCode: "correspondants",
     detailColumns: [
       { key: "categorie", label: "Catégorie" },
       { key: "compte", label: "Compte", mono: true },

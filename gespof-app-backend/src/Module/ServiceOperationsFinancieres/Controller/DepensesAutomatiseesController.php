@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
+use App\Module\ServiceOperationsFinancieres\Attribute\PeriodeActive;
+use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Service\DepensesAutomatiseesService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -24,15 +26,12 @@ final class DepensesAutomatiseesController extends AbstractController
     }
 
     #[Route('/{page}', name: 'sof_depenses_automatisees_page', methods: ['GET'], requirements: ['page' => 'ordonnances|credits-delegues|avances|correspondants'])]
-    public function index(string $page, Request $request): JsonResponse
+    public function index(string $page, Request $request, #[PeriodeActive] ?Periode $periode = null): JsonResponse
     {
-        $periode = $request->query->get('periode_id');
-        $periodeId = $periode !== null && $periode !== '' ? (int) $periode : null;
-
         return $this->run(fn () => new JsonResponse(
             $this->depensesAutomatiseesService->obtenir(
                 $page,
-                $periodeId,
+                $periode?->getId(),
                 (string) $request->query->get('vue', 'agregee'),
                 (string) $request->query->get('affichage', 'mois'),
                 [
@@ -47,16 +46,15 @@ final class DepensesAutomatiseesController extends AbstractController
 
     #[Route('/{page}/recalculer', name: 'sof_depenses_automatisees_recalculer', methods: ['POST'], requirements: ['page' => 'ordonnances|credits-delegues|avances|correspondants'])]
     #[IsGranted('ROLE_CHEF_SOF')]
-    public function recalculer(string $page, Request $request): JsonResponse
+    public function recalculer(string $page, Request $request, #[PeriodeActive] ?Periode $periode = null): JsonResponse
     {
-        return $this->run(function () use ($page, $request) {
+        return $this->run(function () use ($page, $request, $periode) {
             $payload = $this->payload($request);
-            $periode = $payload['periode_id'] ?? null;
 
             return new JsonResponse(
                 $this->depensesAutomatiseesService->recalculer(
                     $page,
-                    is_numeric($periode) ? (int) $periode : null,
+                    $periode?->getId(),
                     (string) ($payload['vue'] ?? 'agregee'),
                     (string) ($payload['affichage'] ?? 'mois'),
                     [

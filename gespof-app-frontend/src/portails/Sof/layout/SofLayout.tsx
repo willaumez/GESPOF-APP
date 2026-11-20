@@ -1,17 +1,25 @@
 import { useState } from "react";
+import { CalendarDays, X } from "lucide-react";
 import { Outlet } from "react-router-dom";
 import { useIsMobile } from "@/shared/hooks/use-mobile";
 import { AppShell } from "@/shared/components/layout/AppShell";
 import { TopBarPageActions } from "@/shared/components/layout/TopBarPageActions";
-import { PeriodeProvider } from "@/portails/Sof/hooks/PeriodeContext";
+import { Button } from "@/shared/components/ui/button";
+import { PeriodeProvider, usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
+import { SofExercicePicker } from "@/portails/Sof/components/layout/SofExercicePicker";
 import { SofPeriodeMoisPicker } from "@/portails/Sof/components/layout/SofPeriodeMoisPicker";
+import { getPortalMenu } from "@/shared/config/menu";
 
 const PORTAL = "sof" as const;
 
 function SofShell() {
   const isMobile = useIsMobile();
+  const theme = getPortalMenu("sof").theme;
+  const { exerciceSof } = usePeriode();
   const [collapsedManuel, setCollapsedManuel] = useState(false);
+  const [moisVisible, setMoisVisible] = useState(false);
   const collapsed = isMobile || collapsedManuel;
+  const provisoire = exerciceSof?.statut === "cloture_provisoire";
 
   return (
     <AppShell
@@ -21,7 +29,42 @@ function SofShell() {
       hideToggle={isMobile}
     >
       <TopBarPageActions>
-        <SofPeriodeMoisPicker />
+        <div className="flex min-w-0 max-w-full shrink-0 items-center gap-1.5 @md/topbar:gap-2">
+          <SofExercicePicker />
+          {moisVisible ? (
+            <>
+              <SofPeriodeMoisPicker />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setMoisVisible(false)}
+                className="size-9 shrink-0 rounded-xl border-2 bg-card p-0 shadow-sm hover:bg-card @md/topbar:size-10"
+                style={{ borderColor: `${theme.topColor}33` }}
+                aria-label="Masquer le sélecteur de mois"
+                title="Masquer le mois"
+              >
+                <X className="size-3.5 text-muted-foreground" />
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setMoisVisible(true)}
+              className="size-9 shrink-0 rounded-xl border-2 bg-card p-0 shadow-sm hover:bg-card @md/topbar:size-10"
+              style={{ borderColor: `${theme.topColor}33` }}
+              aria-label="Afficher le sélecteur de mois"
+              title="Afficher le mois SROT"
+            >
+              <span
+                className="flex size-6 items-center justify-center rounded-lg @md/topbar:size-7"
+                style={{ background: theme.iconBg, color: theme.iconColor }}
+              >
+                <CalendarDays className="size-3.5" />
+              </span>
+            </Button>
+          )}
+        </div>
       </TopBarPageActions>
       <main
         className="min-h-0 min-w-0 flex-1 overflow-y-auto"
@@ -31,6 +74,20 @@ function SofShell() {
         }}
       >
         <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-[18px]">
+          {provisoire ? (
+            <div
+              className="rounded-[10px] border px-3.5 py-2.5 text-[13px] font-semibold"
+              style={{
+                background: "#fff7ed",
+                borderColor: "#fdba74",
+                color: "#9a3412",
+              }}
+              role="status"
+            >
+              Exercice {exerciceSof?.annee} clôturé à titre provisoire — décembre
+              non publié. Imports et ajustements refusés jusqu’à réouverture.
+            </div>
+          ) : null}
           <Outlet />
         </div>
       </main>

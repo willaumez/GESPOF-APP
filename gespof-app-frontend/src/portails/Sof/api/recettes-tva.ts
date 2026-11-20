@@ -272,3 +272,13 @@ export function enregistrerTauxChange(donnees: {
     body: JSON.stringify(donnees),
   });
 }
+
+export function enregistrerRmpAssala(donnees: {
+  periode_id?: number;
+  rmp_assala_usd: string;
+}): Promise<TofeTvaPage> {
+  return requeteApi(`${BASE}/rmp-assala`, {
+    method: "PUT",
+    body: JSON.stringify(donnees),
+  });
+}

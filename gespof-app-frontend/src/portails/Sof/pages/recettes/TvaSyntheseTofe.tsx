@@ -18,6 +18,7 @@ import {
   usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
 import {
+  enregistrerRmpAssala,
   enregistrerTauxChange,
   obtenirTofeTva,
   type TofeTvaPage,
@@ -77,6 +78,13 @@ export default function TvaSyntheseTofe() {
     setTaux(tauxServeur.replace(".", ","));
   }, [tauxServeur]);
 
+  useEffect(() => {
+    const usd = data?.conversion?.rmp_assala_usd;
+    if (usd != null && usd !== "") {
+      setRmpUsd(String(Number(usd)));
+    }
+  }, [data?.conversion?.rmp_assala_usd]);
+
   const montantXaf = parseMontant(rmpUsd) * parseMontant(taux);
 
   async function enregistrerTaux() {
@@ -92,7 +100,13 @@ export default function TvaSyntheseTofe() {
         exercice_annee: periode.exercice_annee,
         taux: [{ mois: periode.mois, devise: DEVISE, taux: String(t) }],
       });
-      toast.success("Taux de change enregistré.");
+      if (rmpUsd.trim()) {
+        await enregistrerRmpAssala({
+          periode_id: typeof periodeId === "number" ? periodeId : undefined,
+          rmp_assala_usd: String(parseMontant(rmpUsd)),
+        });
+      }
+      toast.success("Taux et RMP Assala enregistrés.");
       if (periodeId !== "") await charger(periodeId);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Enregistrement impossible.");
@@ -103,7 +117,16 @@ export default function TvaSyntheseTofe() {
 
   const lignes = (data?.lignes ?? []).map((l) =>
     l.code === "TVA-RMP-ASSALA"
-      ? { ...l, montant: montantXaf > 0 ? String(Math.round(montantXaf)) : "0" }
+      ? {
+          ...l,
+          montant:
+            data?.conversion?.rmp_assala_xaf &&
+            Number(data.conversion.rmp_assala_xaf) > 0
+              ? data.conversion.rmp_assala_xaf
+              : montantXaf > 0
+                ? String(Math.round(montantXaf))
+                : "0",
+        }
       : l,
   );
 

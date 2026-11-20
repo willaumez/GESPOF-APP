@@ -35,6 +35,8 @@ class ValidationPeriodeService
         private readonly SrotSituationService $srotSituationService,
         private readonly PeriodeEnCoursService $periodeEnCoursService,
         private readonly ExecutionRapService $executionRapService,
+        private readonly ControlesValidationService $controlesValidationService,
+        private readonly PublicationDocumentService $publicationDocumentService,
         private readonly JournalAuditService $journalAuditService,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
@@ -49,8 +51,9 @@ class ValidationPeriodeService
     public function controles(?int $periodeId = null): array
     {
         $periode = $this->exigerPeriode($periodeId);
-        $items = $this->evaluerControles($periode);
-        $ok = !in_array(false, array_column($items, 'ok'), true);
+        $items = $this->controlesValidationService->evaluer($periode);
+        $bloquants = $this->controlesValidationService->bloquants($periode);
+        $ok = $bloquants === [];
 
         return [
             'periode' => $this->serialiserPeriode($periode),
@@ -66,6 +69,7 @@ class ValidationPeriodeService
                 true,
             ),
             'controles' => $items,
+            'bloquants' => $bloquants,
         ];
     }
 
@@ -81,8 +85,7 @@ class ValidationPeriodeService
             );
         }
 
-        $ctrl = $this->evaluerControles($periode);
-        $bloquants = array_values(array_filter($ctrl, static fn (array $c): bool => !$c['ok']));
+        $bloquants = $this->controlesValidationService->bloquants($periode);
         if ($bloquants !== []) {
             throw new DonneesInvalidesException(
                 'Validation refusée : '.implode(' · ', array_map(
@@ -92,11 +95,26 @@ class ValidationPeriodeService
             );
         }
 
-        $situation = $this->srotSituationService->situation($periode->getId());
-        $this->ecrireArchive($periode, $situation['lignes'] ?? []);
+        $this->em->beginTransaction();
+        try {
+            $situation = $this->srotSituationService->situation($periode->getId());
+            $rdRecettes = $this->srotSituationService->etatRdPourArchive($periode->getId(), 'RECETTE');
+            $rdDepenses = $this->srotSituationService->etatRdPourArchive($periode->getId(), 'DEPENSE');
+            $version = $this->ecrireArchiveVersionnee(
+                $periode,
+                $situation['lignes'] ?? [],
+                $rdRecettes,
+                $rdDepenses,
+            );
 
-        $periode->setStatut(StatutPeriode::VALIDEE);
-        $this->em->flush();
+            $empreinteLots = $this->empreinteLots($periode);
+            $periode->setStatut(StatutPeriode::VALIDEE);
+            $this->em->flush();
+            $this->em->commit();
+        } catch (\Throwable $e) {
+            $this->em->rollback();
+            throw $e;
+        }
 
         $this->journalAuditService->enregistrer(
             'VALIDER',
@@ -104,7 +122,12 @@ class ValidationPeriodeService
             (string) $periode->getId(),
             $this->acteur(),
             null,
-            ['mois' => $periode->getMois(), 'exercice' => $periode->getExercice()->getAnnee()],
+            [
+                'mois' => $periode->getMois(),
+                'exercice' => $periode->getExercice()->getAnnee(),
+                'archive_version' => $version,
+                'empreinte_lots' => $empreinteLots,
+            ],
         );
 
         return [
@@ -112,9 +135,14 @@ class ValidationPeriodeService
             'archive' => [
                 'exercice' => $periode->getExercice()->getAnnee(),
                 'mois' => $periode->getMois(),
+                'version' => $version,
                 'nb_lignes' => count($situation['lignes'] ?? []),
+                'empreinte_lots' => $empreinteLots,
             ],
-            'message' => 'Mois validé. Archive SROT écrite. Période en lecture seule.',
+            'message' => sprintf(
+                'Mois validé. Archive SROT v%d écrite. Période en lecture seule.',
+                $version,
+            ),
         ];
     }
 
@@ -237,12 +265,32 @@ class ValidationPeriodeService
             ];
         }
 
-        // pdf → HTML A4 paysage imprimable (pas de moteur PDF natif dans le projet).
+        if ($format === 'pdf') {
+            $pdf = $this->publicationDocumentService->genererPdfSrot($periode, $composition);
+
+            return [
+                'content_type' => 'application/pdf',
+                'filename' => $base.'.pdf',
+                'body' => $pdf,
+                'empreinte' => hash('sha256', $pdf),
+            ];
+        }
+
+        if ($format === 'xlsx') {
+            $xlsx = $this->publicationDocumentService->genererXlsxSrot($periode, $composition);
+
+            return [
+                'content_type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'filename' => $base.'.xlsx',
+                'body' => $xlsx,
+            ];
+        }
+
         $html = $this->rendreHtml($periode, $composition);
 
         return [
             'content_type' => 'text/html; charset=UTF-8',
-            'filename' => $base.($format === 'pdf' ? '.pdf.html' : '.html'),
+            'filename' => $base.'.html',
             'body' => $html,
         ];
     }
@@ -433,34 +481,74 @@ class ValidationPeriodeService
     }
 
     /**
-     * @param list<array<string, mixed>> $lignes
+     * Écrit une nouvelle version d'archive (ne supprime pas les versions antérieures).
+     *
+     * @param list<array<string, mixed>> $lignesSituation
+     * @param list<array<string, mixed>> $rdRecettes
+     * @param list<array<string, mixed>> $rdDepenses
      */
-    private function ecrireArchive(Periode $periode, array $lignes): void
-    {
+    private function ecrireArchiveVersionnee(
+        Periode $periode,
+        array $lignesSituation,
+        array $rdRecettes,
+        array $rdDepenses,
+    ): int {
         $annee = $periode->getExercice()->getAnnee();
         $mois = $periode->getMois();
-        $this->srotArchiveRepository->supprimerParExerciceMois($annee, $mois);
+        $version = $this->srotArchiveRepository->derniereVersion($annee, $mois) + 1;
+
+        $persister = function (array $lignes) use ($annee, $mois, $version): void {
+            foreach ($lignes as $l) {
+                $id = (string) ($l['id'] ?? '');
+                if ($id === '') {
+                    continue;
+                }
+                $cumul = (string) ($l['cumul'] ?? '0.00');
+                $moisMt = (string) ($l['mois'] ?? '0.00');
+                $this->em->persist(new SrotArchive(
+                    $annee,
+                    $mois,
+                    $id,
+                    (string) ($l['libelle'] ?? $id),
+                    (string) ($l['millions_cumul'] ?? SrotAgregats::enMillions($cumul)),
+                    $cumul,
+                    $moisMt,
+                    (int) ($l['niveau'] ?? 0),
+                    $version,
+                ));
+            }
+        };
+
+        $persister($lignesSituation);
+        $persister($rdRecettes);
+        $persister($rdDepenses);
         $this->em->flush();
 
-        foreach ($lignes as $l) {
-            $id = (string) ($l['id'] ?? '');
-            if ($id === '') {
+        return $version;
+    }
+
+    /**
+     * Empreinte des lots ACTIFS de la période (traçabilité validation).
+     *
+     * @return list<array{id: int|null, format: string, fichier: string|null, sha256: string|null, nb_lignes: int}>
+     */
+    private function empreinteLots(Periode $periode): array
+    {
+        $out = [];
+        foreach ($this->lotImportRepository->lister((int) $periode->getId()) as $lot) {
+            if ($lot->getStatut() !== StatutLotImport::ACTIF) {
                 continue;
             }
-            $cumul = (string) ($l['cumul'] ?? '0.00');
-            $moisMt = (string) ($l['mois'] ?? '0.00');
-            $this->em->persist(new SrotArchive(
-                $annee,
-                $mois,
-                $id,
-                (string) ($l['libelle'] ?? $id),
-                (string) ($l['millions_cumul'] ?? SrotAgregats::enMillions($cumul)),
-                $cumul,
-                $moisMt,
-                (int) ($l['niveau'] ?? 0),
-            ));
+            $out[] = [
+                'id' => $lot->getId(),
+                'format' => $lot->getFormat()->value,
+                'fichier' => $lot->getFichierNom(),
+                'sha256' => $lot->getFichierSha256(),
+                'nb_lignes' => $lot->getNbLignes(),
+            ];
         }
-        $this->em->flush();
+
+        return $out;
     }
 
     /**

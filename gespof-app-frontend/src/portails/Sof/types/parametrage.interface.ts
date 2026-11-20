@@ -80,6 +80,9 @@ export interface GrilleSof {
   type_libelle: string;
   unite_saisie: string;
   lignes: GrilleLigneSof[];
+  lecture_seule?: boolean;
+  saisie_partielle?: boolean;
+  message?: string | null;
 }
 
 export interface ExecutionN1LigneSof {

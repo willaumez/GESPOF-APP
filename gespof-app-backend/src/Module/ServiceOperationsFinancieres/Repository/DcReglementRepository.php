@@ -64,6 +64,7 @@ class DcReglementRepository extends ServiceEntityRepository
                 'r.numBv AS num_bv',
                 'r.nCbanq AS n_cbanq',
                 'r.dEche AS d_eche',
+                'r.estDoublon AS est_doublon',
             )
             ->andWhere('r.lot = :lid')
             ->setParameter('lid', $lotId)

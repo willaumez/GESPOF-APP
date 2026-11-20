@@ -34,6 +34,10 @@ const MOIS_FR = [
 export default function Page() {
   const { periodeSof } = usePeriode();
   const [srot, setSrot] = useState<Record<string, string>>({});
+  const [tableaux, setTableaux] = useState<{
+    recettes: Array<{ libelle: string; valeur: string }>;
+    depenses: Array<{ libelle: string; valeur: string }>;
+  }>({ recettes: [], depenses: [] });
   const [cours, setCours] = useState<
     Array<{ mois: number; brent: string; usd_xaf: string; prevision_lf: string }>
   >([]);
@@ -47,6 +51,10 @@ export default function Page() {
     obtenirTableauDeBord(periodeSof?.id ?? null)
       .then((data) => {
         setSrot(data.srot);
+        setTableaux({
+          recettes: data.tableaux?.recettes ?? [],
+          depenses: data.tableaux?.depenses ?? [],
+        });
         setCours(data.hors_srot.cours);
         setExercice(data.periode.exercice_annee);
         setScalars({
@@ -132,6 +140,45 @@ export default function Page() {
           ))}
         </div>
       </CardShell>
+
+      {(tableaux.recettes.length > 0 || tableaux.depenses.length > 0) && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <CardShell title="Recettes (réf. CSV 66)" sub="Situation 30/11">
+            <table className="w-full border-collapse">
+              <tbody>
+                {tableaux.recettes.map((l) => (
+                  <tr key={l.libelle} className="border-b border-[#f1f5f9]">
+                    <td className={tdCls}>{l.libelle}</td>
+                    <td
+                      className={tdCls}
+                      style={{ textAlign: "right", fontFamily: MONO }}
+                    >
+                      {formatMontant(Number(l.valeur) || 0)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardShell>
+          <CardShell title="Dépenses (réf. CSV 67)" sub="Situation 30/11">
+            <table className="w-full border-collapse">
+              <tbody>
+                {tableaux.depenses.slice(0, 12).map((l) => (
+                  <tr key={l.libelle} className="border-b border-[#f1f5f9]">
+                    <td className={tdCls}>{l.libelle}</td>
+                    <td
+                      className={tdCls}
+                      style={{ textAlign: "right", fontFamily: MONO }}
+                    >
+                      {formatMontant(Number(l.valeur) || 0)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </CardShell>
+        </div>
+      )}
 
       <CardShell title="Cours du Brent et USD / XAF" sub="6 derniers mois">
         <table className="w-full border-collapse">

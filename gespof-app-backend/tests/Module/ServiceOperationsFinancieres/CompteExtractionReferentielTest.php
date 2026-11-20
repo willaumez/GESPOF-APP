@@ -13,18 +13,19 @@ use App\Module\ServiceOperationsFinancieres\Support\ComptesPetroleReferentiel;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Référentiel comptes d'extraction — non-régression seed / repli (§6.3).
+ * Référentiel comptes d'extraction — non-régression seed / repli (§6).
  */
 final class CompteExtractionReferentielTest extends TestCase
 {
     public function testSeedPetroleAligneSurFeuilles(): void
     {
         $seed = ComptesExtractionSeed::petrole();
-        self::assertCount(15, $seed);
-        self::assertCount(15, ComptesPetroleReferentiel::FEUILLES);
+        self::assertCount(39, $seed);
+        self::assertCount(39, ComptesPetroleReferentiel::FEUILLES);
         foreach (ComptesPetroleReferentiel::FEUILLES as $i => $attendu) {
             self::assertSame($attendu['compte'], $seed[$i]['compte']);
             self::assertSame($attendu['nature'], $seed[$i]['nature']);
+            self::assertSame($attendu['actif'], $seed[$i]['actif']);
             self::assertSame(FamilleCompteExtraction::PETROLE, $seed[$i]['famille']);
         }
     }
@@ -37,8 +38,8 @@ final class CompteExtractionReferentielTest extends TestCase
 
         $provider = new ComptesExtractionProvider($repo, $codes);
         $feuilles = $provider->feuillesPetrole(new \DateTimeImmutable());
-        self::assertCount(15, $feuilles);
-        self::assertSame('1812-201', $feuilles[0]['compte']);
+        self::assertCount(31, $feuilles, 'repli = couples actifs 2025 seulement');
+        self::assertSame('1812-219', $feuilles[0]['compte']);
     }
 
     public function testSeedCodesBeacNonVide(): void

@@ -9,7 +9,8 @@ export default function Page() {
     <SofGrilleMensuellePage
       config={{
         titre: "Fonds COVID-19",
-        description: "Riposte (AO2) et Solidarité (AO3).",
+        description:
+          "Cellules Riposte C55/C30 et Solidarité C28/C36 → codes AO2 / AO3.",
         remplace: "« Riposte », « Solidarité »",
         importLabel: "Importer",
         lignes,

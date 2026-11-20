@@ -13,12 +13,14 @@ import { obtenirDgbfip, telechargerDgbfip } from "@/portails/Sof/api/rapports";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { formatMontant } from "@/shared/lib/format";
 
-type Onglet = "recettes" | "depenses" | "tresorerie";
+type Onglet = "recettes" | "depenses" | "tresorerie" | "cas" | "adp";
 
 const TABS: Array<{ id: Onglet; label: string }> = [
   { id: "recettes", label: "Recettes" },
   { id: "depenses", label: "Dépenses" },
   { id: "tresorerie", label: "Trésorerie" },
+  { id: "cas", label: "CAS" },
+  { id: "adp", label: "ADP" },
 ];
 
 export default function Page() {
@@ -30,6 +32,8 @@ export default function Page() {
     recettes: Array<Record<string, string | number | null | string[]>>;
     depenses: Array<Record<string, string | number | null>>;
     tresorerie: Array<Record<string, string>>;
+    cas?: Array<Record<string, string | number | null>>;
+    adp?: Array<Record<string, string | number | null>>;
   } | null>(null);
   const [chargement, setChargement] = useState(true);
 
@@ -159,6 +163,33 @@ export default function Page() {
                     </th>
                   </>
                 )}
+                {onglet === "cas" && (
+                  <>
+                    <th className={thCls}>Libellé</th>
+                    <th className={thCls} style={{ textAlign: "right" }}>
+                      LFI
+                    </th>
+                    <th className={thCls} style={{ textAlign: "right" }}>
+                      Exécution
+                    </th>
+                    <th className={thCls} style={{ textAlign: "right" }}>
+                      Taux
+                    </th>
+                  </>
+                )}
+                {onglet === "adp" && (
+                  <>
+                    <th className={thCls}>Article</th>
+                    <th className={thCls}>Bénéficiaires</th>
+                    <th className={thCls}>Nature</th>
+                    <th className={thCls} style={{ textAlign: "right" }}>
+                      LFI
+                    </th>
+                    <th className={thCls} style={{ textAlign: "right" }}>
+                      Exécution
+                    </th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -223,6 +254,52 @@ export default function Page() {
                 (data?.tresorerie ?? []).map((r, i) => (
                   <tr key={i} className="border-b border-[#f1f5f9]">
                     <td className={tdCls}>{String(r.libelle ?? "")}</td>
+                    <td
+                      className={tdCls}
+                      style={{ textAlign: "right", fontFamily: MONO }}
+                    >
+                      {formatMontant(Number(r.execution) || 0)}
+                    </td>
+                  </tr>
+                ))}
+              {onglet === "cas" &&
+                (data?.cas ?? []).map((r, i) => (
+                  <tr key={i} className="border-b border-[#f1f5f9]">
+                    <td className={tdCls}>{String(r.libelle ?? "")}</td>
+                    <td
+                      className={tdCls}
+                      style={{ textAlign: "right", fontFamily: MONO }}
+                    >
+                      {formatMontant(Number(r.lfi) || 0)}
+                    </td>
+                    <td
+                      className={tdCls}
+                      style={{ textAlign: "right", fontFamily: MONO }}
+                    >
+                      {formatMontant(Number(r.execution) || 0)}
+                    </td>
+                    <td
+                      className={tdCls}
+                      style={{ textAlign: "right", fontFamily: MONO }}
+                    >
+                      {r.taux != null ? `${r.taux}` : "—"}
+                    </td>
+                  </tr>
+                ))}
+              {onglet === "adp" &&
+                (data?.adp ?? []).map((r, i) => (
+                  <tr key={i} className="border-b border-[#f1f5f9]">
+                    <td className={tdCls} style={{ fontFamily: MONO }}>
+                      {String(r.article ?? "")}
+                    </td>
+                    <td className={tdCls}>{String(r.beneficiaires ?? "")}</td>
+                    <td className={tdCls}>{String(r.nature ?? "")}</td>
+                    <td
+                      className={tdCls}
+                      style={{ textAlign: "right", fontFamily: MONO }}
+                    >
+                      {formatMontant(Number(r.lfi) || 0)}
+                    </td>
                     <td
                       className={tdCls}
                       style={{ textAlign: "right", fontFamily: MONO }}

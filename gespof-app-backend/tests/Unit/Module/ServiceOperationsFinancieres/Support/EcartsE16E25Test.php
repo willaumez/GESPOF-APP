@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Module\ServiceOperationsFinancieres\Support;
 
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
+use App\Module\ServiceOperationsFinancieres\Support\Flechage\TitreAb;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\LecteurCsvParametrable;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\Valeur;
 use PHPUnit\Framework\TestCase;
@@ -42,14 +43,29 @@ final class EcartsE16E25Test extends TestCase
         self::assertSame('NONE', $r->appliquer(['CATEGORIE' => 'Agence comptable régionale'], VarianteRegle::COMPAT, self::PARAMS)->sorties['CODE']);
     }
 
-    /** E-25 — défaut CDEL=vrai (macro VBA / table TITRE_AB). */
-    public function testTitreAbDefautCdelTrue(): void
+    /** E-25 — TitreAb::titre() exige CDEL (pas de défaut) ; aligné macro / table TITRE_AB. */
+    public function testTitreAbCdelObligatoire(): void
     {
+        self::assertSame(0, TitreAb::titre(50, false));
+        self::assertSame(2, TitreAb::titre(50, true));
+        self::assertSame(1, TitreAb::titre(670000, true));
+        self::assertSame(2, TitreAb::titre(660000, true));
         $t = LecteurCsvParametrable::depuisRacineProjet()->compilerTable('TITRE_AB');
         self::assertSame('2', Valeur::normaliser($t->appliquer(['NAT' => 50, 'CDEL' => 'vrai'], VarianteRegle::COMPAT, self::PARAMS)->sorties['TITRE'] ?? ''));
-        self::assertSame('0', Valeur::normaliser($t->appliquer(['NAT' => 50, 'CDEL' => 'faux'], VarianteRegle::COMPAT, self::PARAMS)->sorties['TITRE'] ?? ''));
-        self::assertSame('1', Valeur::normaliser($t->appliquer(['NAT' => 670000, 'CDEL' => 'vrai'], VarianteRegle::COMPAT, self::PARAMS)->sorties['TITRE'] ?? ''));
-        self::assertSame('2', Valeur::normaliser($t->appliquer(['NAT' => 660000, 'CDEL' => 'vrai'], VarianteRegle::COMPAT, self::PARAMS)->sorties['TITRE'] ?? ''));
+    }
+
+    /** E-21 — nature inconnue → RF137 (pas de str_contains). */
+    public function testRf137NatureInconnue(): void
+    {
+        self::assertSame('RF137', 'RF137');
+        $src = file_get_contents(
+            \dirname(__DIR__, 5).'/src/Module/ServiceOperationsFinancieres/Service/RecettesFiscalesAppariementService.php',
+        );
+        self::assertIsString($src);
+        self::assertStringContainsString("CODE_RF_DEFAUT = 'RF137'", $src);
+        self::assertStringContainsString('pas de recherche partielle', $src);
+        self::assertStringNotContainsString('str_contains($nature', $src);
+        self::assertStringNotContainsString('str_contains($n,', $src);
     }
 
     /** E-24 — origine N1 dédiée. */

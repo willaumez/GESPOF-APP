@@ -90,8 +90,8 @@ export default function ValidationCloture() {
   async function onExport() {
     if (!data?.periode.id) return;
     try {
-      await telechargerExportPeriode(data.periode.id, "html");
-      toast.success("Export HTML téléchargé (impression → PDF).");
+      await telechargerExportPeriode(data.periode.id, "pdf");
+      toast.success("PDF Dompdf téléchargé.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Export impossible.");
     }
@@ -155,7 +155,7 @@ export default function ValidationCloture() {
 
       <CardShell
         title="Contrôles de clôture"
-        sub="Tous les points doivent être verts pour valider"
+        sub="Aucun BLOQUANT pour valider · AVERTISSEMENT non bloquant"
       >
         {chargement ? (
           <div className="flex min-h-[120px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
@@ -163,28 +163,45 @@ export default function ValidationCloture() {
           </div>
         ) : (
           <ul className="m-0 space-y-0 p-0">
-            {(data?.controles ?? []).map((e) => (
-              <li
-                key={e.code}
-                className="flex items-center justify-between gap-4 border-b border-[#f1f5f9] px-4 py-3 text-sm"
-              >
-                <div>
-                  <div className="text-[#0f172a]">{e.libelle}</div>
-                  <div className="mt-0.5 text-[12px] text-[#64748b]">
-                    {e.detail}
-                  </div>
-                </div>
-                <span
-                  className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-                  style={{
-                    background: e.ok ? "#ecfdf5" : "#fff1f2",
-                    color: e.ok ? "#047857" : "#be123c",
-                  }}
+            {(data?.controles ?? []).map((e) => {
+              const statut = e.statut ?? (e.ok ? "OK" : "BLOQUANT");
+              const ton =
+                statut === "OK"
+                  ? { bg: "#ecfdf5", fg: "#047857", label: "OK" }
+                  : statut === "AVERTISSEMENT"
+                    ? { bg: "#fffbeb", fg: "#b45309", label: "Avert." }
+                    : { bg: "#fff1f2", fg: "#be123c", label: "Bloquant" };
+              return (
+                <li
+                  key={e.code}
+                  className="flex items-center justify-between gap-4 border-b border-[#f1f5f9] px-4 py-3 text-sm"
                 >
-                  {e.ok ? "OK" : "À faire"}
-                </span>
-              </li>
-            ))}
+                  <div>
+                    <div className="text-[#0f172a]">{e.libelle}</div>
+                    <div className="mt-0.5 text-[12px] text-[#64748b]">
+                      {e.detail}
+                      {e.lien ? (
+                        <>
+                          {" · "}
+                          <a
+                            href={e.lien}
+                            className="font-medium text-[#1e6650] underline-offset-2 hover:underline"
+                          >
+                            ouvrir
+                          </a>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
+                  <span
+                    className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                    style={{ background: ton.bg, color: ton.fg }}
+                  >
+                    {ton.label}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </CardShell>

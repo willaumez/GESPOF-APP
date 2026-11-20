@@ -8,6 +8,16 @@ export type CodeAjustementNomenclature = {
   libelle: string;
   niveau: number | null;
   code_srot: string | null;
+  est_regroupement?: boolean;
+  parent?: string | null;
+};
+
+export type LigneImpactAjustement = {
+  code_srot: string;
+  nature: NatureAjustement;
+  nature_libelle: string;
+  montant: string;
+  nb: number;
 };
 
 export type OperationAjustement = {
@@ -77,5 +87,28 @@ export function contrePasserAjustement(
       method: "POST",
       body: JSON.stringify(motif ? { motif } : {}),
     },
+  );
+}
+
+export function obtenirImpactAjustements(
+  periodeId?: number,
+  nature?: NatureAjustement,
+): Promise<{
+  periode: {
+    id: number;
+    exercice_annee: number;
+    mois: number;
+    statut: string;
+  } | null;
+  lignes: LigneImpactAjustement[];
+  totaux: { recettes: string; depenses: string; solde: string };
+  message: string | null;
+}> {
+  const params = new URLSearchParams();
+  if (periodeId != null) params.set("periode_id", String(periodeId));
+  if (nature) params.set("nature", nature);
+  const q = params.toString();
+  return requeteApi(
+    `${SERVICE_OPERATIONS_ENDPOINTS.AJUSTEMENTS}/impact${q ? `?${q}` : ""}`,
   );
 }

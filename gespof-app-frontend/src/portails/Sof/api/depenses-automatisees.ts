@@ -10,7 +10,7 @@ export type DepenseAutomatiseeSlug =
 
 export type VueDepensesAutomatisees = "agregee" | "detail";
 export type AffichageDepensesAutomatisees = "mois" | "cumul";
-export type FiltreLignesDepenses = "toutes" | "non-flechees";
+export type FiltreLignesDepenses = "toutes" | "non-flechees" | "doublons";
 
 export interface CodeDepenseAutomatisee {
   code: string;
@@ -50,6 +50,7 @@ export interface LigneDetailDepenseAutomatisee {
   objet?: string | null;
   ordonnance?: string | null;
   numero_reglement?: string | null;
+  doublon?: boolean;
   exercice?: string | null;
   type_exercice?: string | null;
   anomalie?: string | null;

@@ -179,10 +179,29 @@ class Exercice
         return $this->statut === StatutExercice::OUVERT;
     }
 
-    public function cloturer(?\DateTimeImmutable $date = null): static
+    public function estVerrouillePourImport(): bool
     {
-        $this->statut = StatutExercice::CLOTURE;
+        return $this->statut->estVerrouille();
+    }
+
+    public function estClotureProvisoire(): bool
+    {
+        return $this->statut === StatutExercice::CLOTURE_PROVISOIRE;
+    }
+
+    public function cloturer(?\DateTimeImmutable $date = null, bool $provisoire = false): static
+    {
+        $this->statut = $provisoire ? StatutExercice::CLOTURE_PROVISOIRE : StatutExercice::CLOTURE;
         $this->dateCloture = $date ?? new \DateTimeImmutable('today');
+
+        return $this;
+    }
+
+    public function rouvrir(?\DateTimeImmutable $date = null): static
+    {
+        $this->statut = StatutExercice::OUVERT;
+        $this->dateCloture = null;
+        $this->dateOuverture = $date ?? $this->dateOuverture ?? new \DateTimeImmutable('today');
 
         return $this;
     }
@@ -224,6 +243,11 @@ class Exercice
     /** Libellé statut maquette : « Ouvert depuis le 02/01/2026 ». */
     public function libelleStatut(): string
     {
+        if ($this->statut === StatutExercice::CLOTURE_PROVISOIRE) {
+            $date = $this->dateCloture?->format('d/m/Y');
+
+            return $date ? sprintf('Clôturé (provisoire) le %s', $date) : 'Clôturé (provisoire)';
+        }
         if ($this->statut === StatutExercice::CLOTURE) {
             $date = $this->dateCloture?->format('d/m/Y');
 

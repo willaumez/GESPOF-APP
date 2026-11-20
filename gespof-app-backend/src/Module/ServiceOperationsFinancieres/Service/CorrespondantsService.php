@@ -159,14 +159,25 @@ class CorrespondantsService
         $sha = hash_file('sha256', $fichier->getPathname()) ?: null;
         $nom = $fichier->getClientOriginalName() ?: 'correspondants.xlsx';
         $resultats = [];
+        $categoriesInconnues = [];
         foreach ($parSens as $sensValeur => $data) {
             $s = SensMontantCompte::from($sensValeur);
             $lot = $this->persisterLot($periode, $s, $data['lignes'], $data['anomalies'], $nom, $sha);
+            $catsSens = [];
+            foreach ($data['anomalies'] as $a) {
+                if (isset($a['categorie']) && \is_string($a['categorie']) && $a['categorie'] !== '') {
+                    $catsSens[$a['categorie']] = true;
+                    $categoriesInconnues[$a['categorie']] = true;
+                }
+            }
+            $listeCats = array_keys($catsSens);
+            sort($listeCats);
             $resultats[$sensValeur] = [
                 'lot_id' => $lot->getId(),
                 'nb_lignes' => $lot->getNbLignes(),
                 'montant_total' => $lot->getMontantTotal(),
                 'nb_anomalies' => count($data['anomalies']),
+                'categories_inconnues' => $listeCats,
             ];
         }
 
@@ -181,6 +192,15 @@ class CorrespondantsService
 
         $etat = $this->obtenirEtat($periode->getId());
         $etat['imports'] = $resultats;
+        $listeInconnues = array_keys($categoriesInconnues);
+        sort($listeInconnues);
+        $etat['categories_inconnues'] = $listeInconnues;
+        if ($listeInconnues !== []) {
+            $etat['alerte_categories'] = sprintf(
+                'Catégorie(s) inconnue(s) des tables CORR_* : %s.',
+                implode(', ', $listeInconnues),
+            );
+        }
 
         return $etat;
     }
@@ -278,11 +298,13 @@ class CorrespondantsService
 
             if ($categorie === null) {
                 $anomalies[] = ['ligne' => $numLigne, 'colonne' => 'CATÉGORIE', 'motif' => 'Catégorie vide'];
-            } elseif ($connues !== [] && !isset($connues[mb_strtolower($categorie)])) {
+            } elseif ($connues !== [] && !isset($connues[$categorie])) {
+                // E-22 : égalité exacte du libellé ; alerte à l'import.
                 $anomalies[] = [
                     'ligne' => $numLigne,
                     'colonne' => 'CATÉGORIE',
-                    'motif' => 'Catégorie non retenue « '.$categorie.' »',
+                    'motif' => 'Catégorie inconnue « '.$categorie.' »',
+                    'categorie' => $categorie,
                 ];
             }
 
@@ -381,7 +403,8 @@ class CorrespondantsService
                 foreach (explode('|', $cell) as $partie) {
                     $p = trim($partie);
                     if ($p !== '') {
-                        $out[mb_strtolower($p)] = true;
+                        // E-22 : égalité exacte (casse et accents conservés).
+                        $out[$p] = true;
                     }
                 }
             }

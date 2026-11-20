@@ -11,6 +11,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\RubriqueRecette;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\SocietePetroliere;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\TvaRapprochement;
+use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\HorsSrotValeur;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LigneFlechee;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\TauxChange;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
@@ -19,6 +20,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutTvaRapprochement;
 use App\Module\ServiceOperationsFinancieres\Repository\CodeTofeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\DcMandatRepository;
+use App\Module\ServiceOperationsFinancieres\Repository\HorsSrotValeurRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
@@ -27,6 +29,7 @@ use App\Module\ServiceOperationsFinancieres\Repository\RubriqueRecetteRepository
 use App\Module\ServiceOperationsFinancieres\Repository\SocietePetroliereRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\TauxChangeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\TvaRapprochementRepository;
+use App\Module\ServiceOperationsFinancieres\Support\Montant;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -50,6 +53,12 @@ class TvaRecettesService
     /** Devises gérées par défaut côté taux de change. */
     public const DEVISES = ['USD', 'EUR'];
 
+    /** Hors SROT : montant RMP Assala saisi en USD (SPEC §5.4 / lot 7). */
+    public const CODE_RMP_ASSALA_USD = 'RMP_ASSALA_USD';
+
+    /** Défaut paramètre PARAMETRES_EXERCICE.rmp_assala_usd. */
+    private const RMP_ASSALA_USD_DEFAUT = '3000000';
+
     public function __construct(
         private readonly PeriodeRepository $periodeRepository,
         private readonly LotImportRepository $lotImportRepository,
@@ -60,6 +69,7 @@ class TvaRecettesService
         private readonly RubriqueRecetteRepository $rubriqueRecetteRepository,
         private readonly CodeTofeRepository $codeTofeRepository,
         private readonly TauxChangeRepository $tauxChangeRepository,
+        private readonly HorsSrotValeurRepository $horsSrotValeurRepository,
         private readonly LigneFlecheeRepository $ligneFlecheeRepository,
         private readonly LotImportService $lotImportService,
         private readonly RdModelCumulService $rdModelCumulService,
@@ -735,6 +745,7 @@ class TvaRecettesService
 
         // Lignes maquette tva-tofe : rubrique × nature (Pétrole / Hors pétrole).
         $tauxUsd = $taux[$moisCourant]['USD'] ?? '0';
+        [$usdAssala, $xafAssala] = $this->rmpAssala($annee, $moisCourant, $tauxUsd);
         $lignes = [
             [
                 'code' => 'TVA-RAP-PET',
@@ -776,7 +787,7 @@ class TvaRecettesService
                 'code' => 'TVA-RMP-ASSALA',
                 'libelle' => 'RMP Assala (convertie en XAF)',
                 'nature' => 'Pétrole',
-                'montant' => '0.00',
+                'montant' => $xafAssala,
                 'saisie' => true,
             ],
         ];
@@ -809,12 +820,68 @@ class TvaRecettesService
             'conversion' => [
                 'devise' => 'USD',
                 'taux_usd_xaf' => $tauxUsd,
-                'rmp_assala_usd' => null,
-                'rmp_assala_xaf' => null,
-                'note' => 'Saisir le montant RMP Assala en USD ; le taux moyen du mois est enregistré via taux_change.',
+                'rmp_assala_usd' => $usdAssala,
+                'rmp_assala_xaf' => $xafAssala,
+                'note' => 'RMP Assala = USD × taux moyen USD/XAF du mois (paramètre rmp_assala_usd = 3 000 000 par défaut).',
             ],
             'message' => null,
         ];
+    }
+
+    /**
+     * Persiste le montant RMP Assala en USD pour le mois de la période.
+     *
+     * @return array<string, mixed>
+     */
+    public function enregistrerRmpAssala(?int $periodeId, string $montantUsd): array
+    {
+        $periode = $this->resoudrePeriode($periodeId);
+        if (!$periode instanceof Periode || $periode->getId() === null) {
+            throw new DonneesInvalidesException('Aucune période SROT.');
+        }
+        $usd = str_replace([' ', "\u{00A0}", ','], ['', '', '.'], trim($montantUsd));
+        if ($usd === '' || !is_numeric($usd) || bccomp($usd, '0', 2) < 0) {
+            throw new DonneesInvalidesException('Montant USD Assala invalide.');
+        }
+        $usd = Montant::normaliser($usd);
+        $annee = $periode->getExercice()->getAnnee();
+        $mois = $periode->getMois();
+
+        $row = $this->horsSrotValeurRepository->trouver($annee, $mois, self::CODE_RMP_ASSALA_USD);
+        if ($row instanceof HorsSrotValeur) {
+            $row->setValeur($usd);
+        } else {
+            $this->em->persist(new HorsSrotValeur($annee, $mois, self::CODE_RMP_ASSALA_USD, $usd));
+        }
+        $this->em->flush();
+
+        $this->journalAuditService->enregistrer(
+            'MODIFIER',
+            'hors_srot_valeur',
+            self::CODE_RMP_ASSALA_USD.'/'.$annee.'/'.$mois,
+            $this->acteur(),
+            null,
+            ['usd' => $usd],
+        );
+
+        return $this->obtenirTofe($periode->getId());
+    }
+
+    /**
+     * @return array{0: string, 1: string} [usd, xaf]
+     */
+    private function rmpAssala(int $annee, int $mois, string $tauxUsd): array
+    {
+        $row = $this->horsSrotValeurRepository->trouver($annee, $mois, self::CODE_RMP_ASSALA_USD);
+        $usd = $row instanceof HorsSrotValeur && $row->getValeur() !== ''
+            ? Montant::normaliser($row->getValeur())
+            : Montant::normaliser(self::RMP_ASSALA_USD_DEFAUT);
+        $xaf = '0.00';
+        if (bccomp($tauxUsd, '0', 6) > 0) {
+            $xaf = bcmul($usd, $tauxUsd, 2);
+        }
+
+        return [$usd, $xaf];
     }
 
     // ------------------------------------------------------------------

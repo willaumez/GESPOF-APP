@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
+use App\Module\ServiceOperationsFinancieres\Attribute\PeriodeActive;
+use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Import\FormatImportRegistry;
 use App\Module\ServiceOperationsFinancieres\Import\ImportExcelMoteur;
 use App\Module\ServiceOperationsFinancieres\Import\ModeleExcelGenerateur;
@@ -58,22 +60,21 @@ final class ImportFormatController extends AbstractController
     }
 
     #[Route('/{source}/apercu', name: 'sof_imports_source_apercu', methods: ['POST'], requirements: ['source' => '(?!lots$)[a-z0-9\-]+'])]
-    public function apercu(string $source, Request $request): JsonResponse
+    public function apercu(string $source, Request $request, #[PeriodeActive] ?Periode $periode = null): JsonResponse
     {
         set_time_limit(300);
 
-        return $this->run(function () use ($source, $request) {
+        return $this->run(function () use ($source, $request, $periode) {
             $fichier = $request->files->get('fichier');
             if (!$fichier instanceof UploadedFile) {
                 throw new DonneesInvalidesException('Fichier Excel requis (champ « fichier »).');
             }
-            $periode = $request->request->get('periode_id');
 
             return new JsonResponse(
                 $this->importExcelMoteur->apercu(
                     $source,
                     $fichier,
-                    is_numeric($periode) ? (int) $periode : null,
+                    $periode?->getId(),
                 ),
             );
         });
@@ -81,17 +82,16 @@ final class ImportFormatController extends AbstractController
 
     #[Route('/{source}/valider', name: 'sof_imports_source_valider', methods: ['POST'], requirements: ['source' => '(?!lots$)[a-z0-9\-]+'])]
     #[IsGranted('ROLE_CHEF_SOF')]
-    public function valider(string $source, Request $request): JsonResponse
+    public function valider(string $source, Request $request, #[PeriodeActive] ?Periode $periode = null): JsonResponse
     {
         set_time_limit(300);
 
-        return $this->run(function () use ($source, $request) {
+        return $this->run(function () use ($source, $request, $periode) {
             $payload = $this->payload($request);
             $jeton = (string) ($payload['jeton'] ?? $request->request->getString('jeton'));
             if ($jeton === '') {
                 throw new DonneesInvalidesException('Jeton d\'aperçu requis.');
             }
-            $periode = $payload['periode_id'] ?? $request->request->get('periode_id');
 
             $dateDebut = isset($payload['date_debut'])
                 ? (string) $payload['date_debut']
@@ -107,7 +107,7 @@ final class ImportFormatController extends AbstractController
                 $this->importExcelMoteur->valider(
                     $source,
                     $jeton,
-                    is_numeric($periode) ? (int) $periode : null,
+                    $periode?->getId(),
                     $dateDebut,
                     $dateFin,
                     $sens,

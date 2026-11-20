@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
+use App\Module\ServiceOperationsFinancieres\Attribute\PeriodeActive;
+use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Service\CorrespondantsService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use App\Shared\Exception\DonneesInvalidesException;
@@ -30,35 +32,32 @@ final class ServiceCorrespondantsController extends AbstractController
     }
 
     #[Route('', name: 'sof_srv_correspondants_etat', methods: ['GET'])]
-    public function etat(Request $request): JsonResponse
+    public function etat(Request $request, #[PeriodeActive] ?Periode $periode = null): JsonResponse
     {
-        $periode = $request->query->get('periode_id');
-        $periodeId = $periode !== null && $periode !== '' ? (int) $periode : null;
         $sens = $request->query->getString('sens');
 
         return $this->run(fn () => new JsonResponse(
-            $this->correspondantsService->obtenirEtat($periodeId, $sens !== '' ? $sens : null),
+            $this->correspondantsService->obtenirEtat($periode?->getId(), $sens !== '' ? $sens : null),
         ));
     }
 
     #[Route('/importer-excel', name: 'sof_srv_correspondants_importer_excel', methods: ['POST'])]
     #[IsGranted('ROLE_CHEF_SOF')]
-    public function importerExcel(Request $request): JsonResponse
+    public function importerExcel(Request $request, #[PeriodeActive] ?Periode $periode = null): JsonResponse
     {
         set_time_limit(180);
 
-        return $this->run(function () use ($request) {
+        return $this->run(function () use ($request, $periode) {
             $fichier = $request->files->get('fichier');
             if (!$fichier instanceof UploadedFile) {
                 throw new DonneesInvalidesException('Fichier Excel requis (champ « fichier »).');
             }
-            $periode = $request->request->get('periode_id');
             $sens = $request->request->getString('sens');
 
             return new JsonResponse(
                 $this->correspondantsService->importerExcel(
                     $fichier,
-                    is_numeric($periode) ? (int) $periode : null,
+                    $periode?->getId(),
                     $sens !== '' ? $sens : null,
                 ),
                 Response::HTTP_CREATED,

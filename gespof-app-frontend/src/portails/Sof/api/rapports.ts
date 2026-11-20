@@ -12,7 +12,19 @@ function q(periodeId?: number | null, extra?: Record<string, string>): string {
 export function obtenirFicheSrot(periodeId?: number | null) {
   return requeteApi<{
     periode: { id: number; exercice_annee: number; mois: number; statut: string };
-    variables: Array<{ nom: string; valeur: string; source: string }>;
+    variables: Array<{
+      nom: string;
+      valeur: string;
+      source: string;
+      document?: string;
+    }>;
+    variables_table?: Array<{
+      nom: string;
+      valeur: string;
+      source: string;
+      document?: string;
+    }>;
+    nb_variables_table?: number;
     commentaires: Record<string, string>;
     note?: string;
   }>(`${SERVICE_OPERATIONS_ENDPOINTS.RAPPORTS}/fiche-srot${q(periodeId)}`);
@@ -44,6 +56,12 @@ export function obtenirTableauDeBord(periodeId?: number | null) {
   return requeteApi<{
     periode: { id: number; exercice_annee: number; mois: number };
     srot: Record<string, string>;
+    tableaux?: {
+      recettes: Array<{ libelle: string; valeur: string; section?: string }>;
+      depenses: Array<{ libelle: string; valeur: string; section?: string }>;
+      financement: Array<{ libelle: string; valeur: string; section?: string }>;
+      complements: Array<{ libelle: string; valeur: string; section?: string }>;
+    };
     hors_srot: {
       cours: Array<{
         mois: number;
@@ -60,6 +78,7 @@ export function obtenirTableauDeBord(periodeId?: number | null) {
       debits_t2: string;
       debits_t3: string;
     };
+    note?: string;
   }>(`${SERVICE_OPERATIONS_ENDPOINTS.RAPPORTS}/tableau-de-bord${q(periodeId)}`);
 }
 
@@ -80,6 +99,8 @@ export function obtenirDgbfip(periodeId?: number | null, loi = "LFR") {
       recettes: Array<Record<string, string | number | null | string[]>>;
       depenses: Array<Record<string, string | number | null>>;
       tresorerie: Array<Record<string, string>>;
+      cas?: Array<Record<string, string | number | null>>;
+      adp?: Array<Record<string, string | number | null>>;
     };
     note?: string;
   }>(

@@ -169,6 +169,12 @@ export default function CorrespondantsDsi() {
         toast.success(
           `Fichier chargé : ${nb.toLocaleString("fr-FR")} ligne(s) · vérifiez le modèle.`,
         );
+        if (res.alerte_categories || (res.categories_inconnues?.length ?? 0) > 0) {
+          toast.warning(
+            res.alerte_categories ??
+              `Catégorie(s) inconnue(s) : ${res.categories_inconnues?.join(", ")}.`,
+          );
+        }
       } else {
         setStatut("manquant");
         setVue("extraction");

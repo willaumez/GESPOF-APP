@@ -46,7 +46,8 @@ export function useDepensesManuellesPage(type: TypeDepensesManuelles) {
     try {
       const { grille } = await obtenirDepensesManuelles(annee, type);
       setLignes(apiVersLignes(grille));
-      setLectureSeule(Boolean(grille.lecture_seule) || type === "IMPUTATIONS");
+      // Imputations : saisie partielle (lignes non calculables) — plus lecture seule totale.
+      setLectureSeule(Boolean(grille.lecture_seule) && !grille.saisie_partielle);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Chargement impossible.");
       setLignes([]);
@@ -83,5 +84,6 @@ export function useDepensesManuellesPage(type: TypeDepensesManuelles) {
     chargement: chargementAnnee || chargement,
     enCours,
     onEnregistrer,
+    recharger: charger,
   };
 }

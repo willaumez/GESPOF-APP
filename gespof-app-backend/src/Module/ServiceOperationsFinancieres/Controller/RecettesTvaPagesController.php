@@ -130,6 +130,24 @@ final class RecettesTvaPagesController extends AbstractController
         });
     }
 
+    #[Route('/rmp-assala', name: 'sof_recettes_tva_rmp_assala', methods: ['PUT'])]
+    #[IsGranted('ROLE_CHEF_SOF')]
+    public function enregistrerRmpAssala(Request $request): JsonResponse
+    {
+        return $this->run(function () use ($request) {
+            $payload = $this->payload($request);
+            $periode = $payload['periode_id'] ?? $request->query->get('periode_id');
+            $usd = (string) ($payload['rmp_assala_usd'] ?? $payload['montant_usd'] ?? '');
+
+            return new JsonResponse(
+                $this->tvaRecettesService->enregistrerRmpAssala(
+                    is_numeric($periode) ? (int) $periode : null,
+                    $usd,
+                ),
+            );
+        });
+    }
+
     private function periodeId(Request $request): ?int
     {
         $periode = $request->query->get('periode_id');

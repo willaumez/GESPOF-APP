@@ -20,6 +20,11 @@
     <testsuites>
         <testsuite name="Project Test Suite">
             <directory>tests</directory>
+            <!-- Lot 16 : exclu de la suite rapide (phpunit testsuite=recette). -->
+            <exclude>tests/Module/ServiceOperationsFinancieres/RecetteLot16Test.php</exclude>
+        </testsuite>
+        <testsuite name="recette">
+            <file>tests/Module/ServiceOperationsFinancieres/RecetteLot16Test.php</file>
         </testsuite>
     </testsuites>
 

@@ -1,0 +1,22 @@
+Contrôle                                       Lignes Identiques
+Règlements sur ordonnances · CODE                2338       2338  OK
+Avances au budget · TITRE                          70         70  OK
+Avances au budget · CODE                           70         70  OK
+Avances au budget · Titre_Bud                      70         70  OK
+Crédits délégués · Code                          1899       1899  OK
+Crédits délégués · Titre                         1899       1899  OK
+Recettes Correspondants · Code                    360        360  OK
+Dépenses Correspondants · Code                    441        441  OK
+
+REGLEMENTS: 32 règles ; règles jamais déclenchées sur 2025 : 20, 100, 220, 300, 340, 900
+ABCD: 19 règles ; règles jamais déclenchées sur 2025 : 10, 100, 110, 120, 130, 140, 150, 160, 170, 180, 200, 210, 220, 230, 240, 250, 260, 270
+TITRE_AB: 9 règles ; règles jamais déclenchées sur 2025 : 10, 100, 160
+TITRE_AVANCES: 8 règles ; règles jamais déclenchées sur 2025 : 100, 110, 120, 130, 140, 900
+CORR_RECETTES: 8 règles ; règles jamais déclenchées sur 2025 : aucune
+CORR_DEPENSES: 19 règles ; règles jamais déclenchées sur 2025 : 110, 140, 270
+CDEL_EXERCICE: 2 règles ; règles jamais déclenchées sur 2025 : 100, 900
+CDEL_CODE: 3 règles ; règles jamais déclenchées sur 2025 : 10
+REGLEMENTS       25344 cas, écarts 0
+ABCD              1056 cas, écarts 0
+TITRE_AB          1538 cas, écarts 0
+TITRE_AVANCES     1386 cas, écarts 0

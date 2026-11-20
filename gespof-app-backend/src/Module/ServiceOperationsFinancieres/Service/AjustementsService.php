@@ -44,18 +44,108 @@ class AjustementsService
             if ($nature !== null && strtoupper($nature) !== $n->value && !str_starts_with(strtoupper((string) $nature), substr($n->value, 0, 3))) {
                 continue;
             }
+            $codesConnus = array_column(AjustementsNomenclature::nomenclature($n), 'code');
+            $codesSet = array_fill_keys($codesConnus, true);
             $out[$n->value] = array_map(
                 static fn (array $l): array => [
                     'code' => $l['code'],
                     'libelle' => $l['libelle'],
                     'niveau' => $l['niveau'],
                     'code_srot' => AjustementsNomenclature::codeSrot($n, $l['code']),
+                    'est_regroupement' => AjustementsNomenclature::estRegroupement($n, $l['code']),
+                    'parent' => self::parentCodeCascade($l['code'], $codesSet),
                 ],
                 AjustementsNomenclature::nomenclature($n),
             );
         }
 
         return ['nomenclature' => $out];
+    }
+
+    /**
+     * Impact SROT de la période : Σ AJUSTEMENT par code_srot (panel Reporting).
+     *
+     * @return array<string, mixed>
+     */
+    public function impact(?int $periodeId = null, ?string $nature = null): array
+    {
+        $periode = $this->resoudrePeriode($periodeId);
+        if (!$periode instanceof Periode || $periode->getId() === null) {
+            return [
+                'periode' => null,
+                'lignes' => [],
+                'totaux' => ['recettes' => '0.00', 'depenses' => '0.00', 'solde' => '0.00'],
+                'message' => 'Aucune période SROT.',
+            ];
+        }
+
+        $filtreNature = null;
+        if ($nature !== null && $nature !== '') {
+            $filtreNature = $this->parserNature($nature);
+        }
+
+        /** @var array<string, array{code_srot: string, nature: string, montant: string, nb: int}> $agg */
+        $agg = [];
+        $totalRec = '0.00';
+        $totalDep = '0.00';
+        foreach ($this->operationAjustementRepository->listerParPeriode($periode->getId()) as $op) {
+            if ($filtreNature instanceof NatureAjustement && $op->getNature() !== $filtreNature) {
+                continue;
+            }
+            $codeSrot = $op->getCodeSrot();
+            if ($codeSrot === null || $codeSrot === '') {
+                continue;
+            }
+            $cle = $op->getNature()->value.'|'.$codeSrot;
+            if (!isset($agg[$cle])) {
+                $agg[$cle] = [
+                    'code_srot' => $codeSrot,
+                    'nature' => $op->getNature()->value,
+                    'nature_libelle' => $op->getNature()->libelle(),
+                    'montant' => '0.00',
+                    'nb' => 0,
+                ];
+            }
+            $agg[$cle]['montant'] = bcadd($agg[$cle]['montant'], $op->getMontant(), 2);
+            ++$agg[$cle]['nb'];
+            if ($op->getNature() === NatureAjustement::RECETTE) {
+                $totalRec = bcadd($totalRec, $op->getMontant(), 2);
+            } else {
+                $totalDep = bcadd($totalDep, $op->getMontant(), 2);
+            }
+        }
+
+        $lignes = array_values($agg);
+        usort($lignes, static fn (array $a, array $b): int => [$a['nature'], $a['code_srot']] <=> [$b['nature'], $b['code_srot']]);
+
+        return [
+            'periode' => $this->serialiserPeriode($periode),
+            'lignes' => $lignes,
+            'totaux' => [
+                'recettes' => $totalRec,
+                'depenses' => $totalDep,
+                'solde' => bcsub($totalRec, $totalDep, 2),
+            ],
+            'message' => null,
+        ];
+    }
+
+    /**
+     * Parent cascade (CODE1 & CODE2 & …) : plus long préfixe présent dans la nomenclature.
+     *
+     * @param array<string, true> $codesSet
+     */
+    private static function parentCodeCascade(string $code, array $codesSet): ?string
+    {
+        $code = trim($code);
+        for ($i = \strlen($code) - 1; $i >= 1; --$i) {
+            $candidate = substr($code, 0, $i);
+            if (isset($codesSet[$candidate])) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 
     /**

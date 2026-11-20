@@ -1,13 +1,21 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
 import type { DateRange } from "react-day-picker";
 import { isoLocal } from "@/shared/components/date/PeriodDatePicker";
-import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
+import {
+  ecrirePeriodeActiveHeader,
+  formatPeriodeActiveHeader,
+} from "@/portails/Sof/lib/periode-active";
+import type {
+  ExerciceSof,
+  PeriodeSof,
+} from "@/portails/Sof/types/referentiel.interface";
 
 function debutMois(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), 1);
@@ -25,6 +33,9 @@ interface PeriodeContextValue {
   /** Période SROT sélectionnée (API sof_periode). */
   periodeSof: PeriodeSof | null;
   setPeriodeSof: (p: PeriodeSof | null) => void;
+  /** Exercice de travail (année globale du shell SOF). */
+  exerciceSof: ExerciceSof | null;
+  setExerciceSof: (e: ExerciceSof | null) => void;
   dateDebutIso: string | null;
   dateFinIso: string | null;
 }
@@ -35,18 +46,33 @@ const PeriodeContext = createContext<PeriodeContextValue | null>(null);
 export function PeriodeProvider({ children }: { children: ReactNode }) {
   const [periode, setPeriode] = useState<DateRange | undefined>(periodeParDefaut);
   const [periodeSof, setPeriodeSof] = useState<PeriodeSof | null>(null);
+  const [exerciceSof, setExerciceSof] = useState<ExerciceSof | null>(null);
   const dateDebutIso = periode?.from ? isoLocal(periode.from) : null;
   const dateFinIso = periode?.to ? isoLocal(periode.to) : null;
+
+  // Lot 5 : mémorise AAAA-MM pour que chaque appel API SOF envoie X-SOF-Periode.
+  useEffect(() => {
+    if (periodeSof?.exercice_annee && periodeSof?.mois) {
+      ecrirePeriodeActiveHeader(
+        formatPeriodeActiveHeader(periodeSof.exercice_annee, periodeSof.mois),
+      );
+    } else {
+      ecrirePeriodeActiveHeader(null);
+    }
+  }, [periodeSof]);
+
   const value = useMemo(
     () => ({
       periode,
       setPeriode,
       periodeSof,
       setPeriodeSof,
+      exerciceSof,
+      setExerciceSof,
       dateDebutIso,
       dateFinIso,
     }),
-    [periode, periodeSof, dateDebutIso, dateFinIso],
+    [periode, periodeSof, exerciceSof, dateDebutIso, dateFinIso],
   );
 
   return (

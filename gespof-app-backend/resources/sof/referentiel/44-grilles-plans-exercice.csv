@@ -1,0 +1,73 @@
+feuille;ligne;libelle;role;formule_janvier
+Tirages;1;RESUME TIRAGES SUR FINANCEMENTS EXTERIEURS ET INTERIEURS;TITRE/SAISIE;
+Tirages;3;Exécution des tirages sur financement;CALCUL;Janvier
+Tirages;4;G.TOTAL;TITRE/SAISIE;
+Tirages;5;EXTERIEURE;TITRE/SAISIE;
+Tirages;6;PRETS PROJETS;TITRE/SAISIE;
+Tirages;7;BILATERALE;TITRE/SAISIE;
+Tirages;8;COMMERCIALE;TITRE/SAISIE;
+Tirages;9;MULTILATERALE;TITRE/SAISIE;
+Tirages;10;PRETS PROGRAMMES;TITRE/SAISIE;
+Tirages;11;BILATERALE;TITRE/SAISIE;
+Tirages;12;MULTILATERALE;TITRE/SAISIE;
+Tirages;13;MARCHE FINANCIER INTERNATIONAL;TITRE/SAISIE;
+Tirages;14;INTERIEURE;TITRE/SAISIE;
+Tirages;15;MARCHE FINANCIER REGIONAL;TITRE/SAISIE;
+Tirages;18;Tirages sur prêts programmes;CALCUL;=+'[2]Avance Appuis et Emprunts'!E17
+Tirages;19;BAD;CALCUL;=+'[2]Avance Appuis et Emprunts'!E18
+Tirages;20;Banque Mondiale;CALCUL;=+'[2]Avance Appuis et Emprunts'!E19
+Tirages;21;BADEA;CALCUL;=+'[2]Avance Appuis et Emprunts'!E20
+Tirages;22;BDEAC;CALCUL;=+'[2]Avance Appuis et Emprunts'!E21
+Tirages;23;FMI;CALCUL;=+'[2]Avance Appuis et Emprunts'!E22
+Tirages;24;AFD;CALCUL;=+'[2]Avance Appuis et Emprunts'!E23
+Tirages;26;Prévisions des tirages sur financement;CALCUL;Janvier
+Tirages;27;G.TOTAL;CALCUL;=+C28+C37
+Tirages;28;EXTERIEURE;TITRE/SAISIE;
+Tirages;29;PRETS PROJETS;TITRE/SAISIE;
+Tirages;30;BILATERALE;TITRE/SAISIE;
+Tirages;31;COMMERCIALE;TITRE/SAISIE;
+Tirages;32;MULTILATERALE;TITRE/SAISIE;
+Tirages;33;PRETS PROGRAMMES;TITRE/SAISIE;
+Tirages;34;BILATERALE;TITRE/SAISIE;
+Tirages;35;MULTILATERALE;TITRE/SAISIE;
+Tirages;36;MARCHE FINANCIER INTERNATIONAL;TITRE/SAISIE;
+Tirages;37;INTERIEURE;CALCUL;=+C38
+Tirages;38;MARCHE FINANCIER REGIONAL;CALCUL;=+C49
+Tirages;47;En millions de Francs CFA;CALCUL;Janvier
+Tirages;48;Prévisions sur tirage BTA;SAISIE;
+Tirages;49;Prévisions sur tirage OTA;SAISIE;
+Tirages;50;Prévisions sur Remboursement BTA;SAISIE;
+Tirages;51;Prévisions sur Remboursement OTA;SAISIE;
+Tirages;52;Prévision des tirages nets de BTA;CALCUL;=+C48-C50
+Tirages;54;Service Prévisionnel DGD;CALCUL;=+SUM(C55:C58)
+Tirages;55;Prévisions Principal Dette Intérieure;SAISIE;
+Tirages;56;Prévisions Principal Dette Extérieure;SAISIE;
+Tirages;57;Prévisions Intérêts Dette Intérieure;SAISIE;
+Tirages;58;Prévisions Intérêts Dette Extérieure;SAISIE;
+Tirages;60;Prévision des tirages nets sur facilités;CALCUL;=+C61-C62
+Tirages;61;Tirages;TITRE/SAISIE;
+Tirages;62;Remboursements;TITRE/SAISIE;
+Prévisions Dépenses;2;CUMUL DES DEPENSES BUDGETAIRES ORDONNANCEES;TITRE/SAISIE;
+Prévisions Dépenses;4;TITRE;CALCUL;=+Tirages!C47
+Prévisions Dépenses;11;TOTAL;CALCUL;=+SUM(B5:B10)
+Autres recettes;2;EXECUTION DES AUTRES RECETTES A INSCRIRE;TITRE/SAISIE;
+Autres recettes;4;NATURE;CALCUL;=+Tirages!C47
+Autres recettes;5;Dons legs et fonds de concours;TITRE/SAISIE;
+Autres recettes;6;Cessions d'actifs;TITRE/SAISIE;
+Autres recettes;7;Autres recettes;TITRE/SAISIE;
+Autres recettes;8;TOTAL;CALCUL;=+SUM(B5:B7)
+Titrisation-charges;4;BTA;CALCUL;Emissions 
+Titrisation-charges;13;OTA;CALCUL;Emissions
+Titrisation-charges;24;FLUX NET;TITRE/SAISIE;
+Titrisation-charges;25;BTA;TITRE/SAISIE;
+Titrisation-charges;27;Titrisation et repro;CALCUL;Titrisation
+Titrisation-charges;29;Hors titrisation et Repro;CALCUL;Net normal
+Titrisation-charges;35;OTA;TITRE/SAISIE;
+Titrisation-charges;47;Titrisation et Reprofilage;CALCUL;janvier
+Titrisation-charges;48;Ammortissement de la dette;SAISIE;
+Titrisation-charges;49;Extérieure conventionnée;SAISIE;
+Titrisation-charges;50;Intérieure conventionnée;SAISIE;
+Titrisation-charges;51;Charge financière de la dette;SAISIE;
+Titrisation-charges;52;intérêt extérieur;SAISIE;
+Titrisation-charges;53;Intérêt intérieur;SAISIE;
+Titrisation-charges;54;Total général;CALCUL;=B48+B51

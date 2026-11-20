@@ -1,0 +1,119 @@
+table;nature;libelle_nature;ligne_feuille_impots;libelle_ligne;code_srot;confiance;a_confirmer
+52;2;PRECOMPTE IS FORESTIER;36;Precompte IS forestier;119;1.0;non
+52;3;I.S HORS MINE ET PETROLE;35;Impot sur sociétés hors minet et petrole;119;0.73;oui
+52;4;I.S SOCIETES PETROLIERES;39;IS Pétrole;;0.61;oui
+52;5;I.S SOCIETES MINIERES;86;Autres produits miniers;270;0.65;oui
+52;6;RETENUE A LA SOURCE;38;Retenue à la source;105;1.0;non
+52;7;P.E.S. ENTREPRISES;48;P.E.S. Salaires;124;0.58;oui
+52;8;P.E.S. ENTREPRISES CONVENTION;95;Recette Diverses (Forêt);290;0.44;oui
+52;11;I.R.P.P;49;IFR;128;0.57;oui
+52;12;I.R.P.P  SUR CARTES DE SEJOUR;44;IRPP Precompte titre de sejour;121;0.69;oui
+52;13;TAXE VICINALE;130;Taxe vicinale;315A;1.0;non
+52;14;IRPP/FONCIER PRECOMPTE DM;44;IRPP Precompte titre de sejour;121;0.58;oui
+52;15;IRPP/ACOMPTE DOUANIER;44;IRPP Precompte titre de sejour;121;0.63;oui
+52;16;I.R.P.P (SALARIES);48;P.E.S. Salaires;124;0.67;oui
+52;17;P.E.S. SALARIES;48;P.E.S. Salaires;124;0.93;non
+52;18;PRECOMPTE IRPP FORESTIERS;43;precompte IRPP forestier;121;0.98;non
+52;19;IRPP/PRECOMPTE M/SES A BUT COM;44;IRPP Precompte titre de sejour;121;0.63;oui
+52;21;CONTRIB. ORDURES MENAGERES;131;Contribution aux ordures ménagères;319;0.85;oui
+52;22;TAXE CONSOMMATION GAZ BUTANE;23;Taxe de consommation sur le gaz butane;156;0.85;oui
+52;23;REDEV. MINIERE PROPORT. GAZ;99;Zone de chemin de fer (foret);290;0.5;oui
+52;24;PROFIT OIL GAZ;55;Mutation propriété mobilière;147;0.43;oui
+52;30;TAXE FORFAITAIRE D HABITATION;129;Taxe forfaitaire d'habitation;315;1.0;non
+52;32;TAXE S / TABACS;102;Taxe sur les terrains;250;0.59;oui
+52;33;TAXE S / CARBURANTS;14;Taxe municipale sur les carburants;316;0.67;oui
+52;34;TAXE MUNICIPALE S / CARBURANTS;14;Taxe municipale sur les carburants;316;0.9;non
+52;35;TAXE S / ALCOOLS;31;Taxe sur les véhicules neufs;156;0.52;oui
+52;36;TAXE SPEC. REEVALUATION BILANS;59;Acte/opérations sociétés;147;0.53;oui
+52;37;TAXE SUR VEHICULE DE LUXE;31;Taxe sur les véhicules neufs;156;0.75;oui
+52;38;TAXE/IMMATRIC PERSONNALISEES;133;Taxe de formation professionnelle;130;0.59;oui
+52;39;AMENDE FISCALE S/ TABACS;94;Taxe de sciage (Forêt);290;0.51;oui
+52;41;PATENTES;121;Patentes;310;1.0;non
+52;42;LICENCES;123;Licences;312;1.0;non
+52;43;IMPOT SYNTHETIQUE LIBERATOIRE;122;Impot Synthétique Libératoire (ISL);311;0.94;non
+52;51;FONCIER BATI;124;Contributions foncières bâties;313;0.57;oui
+52;52;FONCIER NON BATI;125;Contributions foncières non bâties;314;0.64;oui
+52;53;TAXE SUR LES TERRAINS;102;Taxe sur les terrains;250;1.0;non
+52;54;TAXE SUR BIENS DE MAIN-MORTE;73;Taxe sur les biens de mainmorte;199;0.92;non
+52;55;CONTRIBUTION FONCIERE UNIQUE (CFU);126;Contribution Foncière Uniques;314A;0.92;non
+52;61;TAXE SUR LES LOYERS (T.S.I.L.);102;Taxe sur les terrains;250;0.67;oui
+52;71;VERSEMENT FORFAIT.EMPLOYEUR;74;Versement forfaitaire à la charge employeurs;199;0.76;oui
+52;74;I.C.A.I TAUX NORMAL;130;Taxe vicinale;315A;0.44;oui
+52;75;I.C.A.I TAUX MAJORE;94;Taxe de sciage (Forêt);290;0.41;oui
+52;76;I.C.A.I TAUX REDUIT;42;IRPP (AUTRES REVENUS);121;0.42;oui
+52;77;PENALITES;121;Patentes;310;0.71;oui
+52;78;I.C.A.I. PRECOMPTE ETAT;36;Precompte IS forestier;119;0.55;oui
+52;80;REDEVANCE PASSAGER;25;Redevance passager;156;1.0;non
+52;81;TAXE SUR LA VALEUR AJOUTEE;69;Pénalités taxe sur la valeur ajoutée;138;0.84;oui
+52;82;TVA DIFFEREE;94;Taxe de sciage (Forêt);290;0.5;oui
+52;83;TAXE / TRANSFERTS DE FONDS;19;Taxe sur les transferts de fonds;189;0.86;oui
+52;84;TAXE SPECIALE ACTIVITES FINANC;12;Taxe spéciale immobilière sur les loyers;163;0.54;oui
+52;85;DROITS D'ACCISE;10;Droits d'accises;186;0.97;non
+52;86;TAXE SUR LES JEUX DE HASARD;11;Taxes sur les jeux de hasard;188;0.98;non
+52;87;PENALITES TVA;70;Pénalités d'assiette;138;0.67;oui
+52;88;REDEVANCE USURE DE LA ROUTE;21;Redevance d'usure de la route (RUR);181;0.9;non
+52;89;REDEVANCE ASSURANCE MALADIE;17;ROAM (Redevance Assurance Maladie);190;0.92;non
+52;90;TAXE SOLIDARITE BILLETS AVION;27;Taxe de solidarité sur les billets;156;0.73;oui
+52;91;CONTR. SPEC. DE SOLIDARITE;16;Contribution spéciale de solidarité;190;0.81;oui
+52;92;T.C. S/TRAITEMENTS ET SALAIRES;48;P.E.S. Salaires;124;0.56;oui
+52;93;I.F.R SUR LES PATENTES;102;Taxe sur les terrains;250;0.6;oui
+52;94;TAXE SUR LES TRANSACTIONS;102;Taxe sur les terrains;250;0.78;oui
+52;95;F.G.I BENEFICES;37;IS Mines;104;0.43;oui
+52;96;REDEVANCE AUDIOVISUELLE;13;Redevance audivisuelle et cinématographique;191;0.67;oui
+52;97;CONTR. FORMAT. PROFESSIONNELLE;134;Contribution à la formation professionnelle;130;0.79;oui
+52;98;FONDS NATIONAL DE L'HABITAT;128;Fonds National de l'habitat;315;1.0;non
+53;1;REDEVANCE PETROLIERE;83;Redevance pétrolière;;1.0;non
+53;2;DOMAINE MINIER (MANGANESE);85;Domaines miniers (Manganèse);270;0.96;non
+53;3;DOMAINE MINIER (URANIUM);89;Domaines miniers (Uranium);270;0.96;non
+53;4;AUTRES PRODUITS MINIERS;86;Autres produits miniers;270;1.0;non
+53;6;REDEVANCE SUPERFICIAIRE;87;Redevance superficiaire;270;1.0;non
+53;7;TAXE DE FERMAGE DG FORET;94;Taxe de sciage (Forêt);290;0.77;oui
+53;8;TAXE DE TRANSFERT FORESTIER;94;Taxe de sciage (Forêt);290;0.68;oui
+53;9;AMENDES DG FORETS;94;Taxe de sciage (Forêt);290;0.65;oui
+53;11;QUOTE-PART INTERET PRET P.I.D;78;Quote part interet prêt PID;213;0.96;non
+53;21;R.C.M (DIVID,JETONS,TANTIEMES);66;RCM (Divid, jetons, tantieme);140;0.98;non
+53;22;R.C.M ASSIMILE (REDRESSEMENT);67;RCM assimiliie (Redressement);140;0.96;non
+53;23;R.C.M PARTICIPATION PETROLE;79;RCM Participations pétrole;;0.98;non
+53;24;R.C.M AUTRES PARTICIPATIONS;80;RCM autres participations;213;1.0;non
+53;31;MUTATION PROPRIETE IMMOBILIER;54;Mutation propriété immobilière;147;0.98;non
+53;32;MUTATION PROPRIETE MOBILIER;55;Mutation propriété mobilière;147;0.98;non
+53;33;MUTATION JOUISSANCE DE BIENS;56;Mutation jouissance des biens;147;0.98;non
+53;34;DROITS (SUCCESSION, DONATION);57;Droits (succession, donation);147;1.0;non
+53;35;PARTAGE (DONATION, LICITATION);58;Partage (donation, licitation;147;1.0;non
+53;36;PRECOMPTE MARCHES 1 POUR CENT;7;Precompte TVA Tresor;185;0.65;oui
+53;37;ACTE JUDICIAIRE/ADMINISTRATIF;60;Acte/judiciaire/administratif;147;1.0;non
+53;38;ACTE SOUMIS AUX DROITS FIXES;61;Acte soumis aux droits fixes;147;1.0;non
+53;39;TRANSFERT TERRAIN / IMMEUBLE;103;Transfert terrain/immeuble;250;1.0;non
+53;41;TAXE/REDEVANCE/LICENCE(CHASSE);91;Taxe/Redevance/Licence (CHASSE);290;1.0;non
+53;42;TRANSACTION 9/10EME (CHASSE);92;Transaction 9/10eme (Chasse);290;1.0;non
+53;43;TAXE DE SUPERFICIE (FORET);93;Taxe de superficie (Forêt);290;1.0;non
+53;44;REDEVANCE D'ATTRIBUTION(FORET);100;Redevance d'attribution forêt;290;1.0;non
+53;45;TAXE DE SCIAGE (FORET);94;Taxe de sciage (Forêt);290;1.0;non
+53;46;ZONE DE CHEMIN DE FER (FORET);99;Zone de chemin de fer (foret);290;1.0;non
+53;47;RECETTES DIVERSES (FORET);95;Recette Diverses (Forêt);290;0.98;non
+53;48;TRANSACTION 9/10EME (FORET);96;Transaction 9/10eme (Forêt);290;1.0;non
+53;49;CHARGES FORESTIERES (FORET);97;Charge Forestières (Forêt);290;0.98;non
+53;51;CESSION PROV. PERMIS D'OCCUPER;112;Cession provi. Permis d'occuper;317;0.98;non
+53;52;LOCATION D'IMMEUBLES;104;Location d'immeubles;250;1.0;non
+53;53;LOCATION DOMAINE PUBLIC/PRIVE;105;Location domaine public/privé;250;1.0;non
+53;61;VENTE DE TERRAINS COMMUNAUX;106;Vente de terrains communaux;250;1.0;non
+53;62;VENTE DE TERRAINS AVEC T.F.;107;Vente de terrains avec TF;250;0.98;non
+53;63;VENTE D'IMMEUBLES;108;Vente d'immeubles;250;1.0;non
+53;64;VENTE VEHICULES ADMINISTRATIFS;113;Vente véhicules administratifs;317;1.0;non
+53;65;VENTE D'AUTRES EQUIPEMENTS;114;Vente d'autres équipements;317;1.0;non
+53;66;CESSION PART GABON RABI;81;Cession part Gabon Rabi;;1.0;non
+53;67;AUTRES VENTES AVEC RISTOURNES;115;Autres ventes avec ristournes;317;1.0;non
+53;68;VENTE VEHIC.SERV. OUTILLAGE T.P;116;Vente vehic serv outillage TP;317;0.98;non
+53;70;TAXE SUR CONTROLE ASSURANCES;28;Taxe sur les contrats d'assurance;156;0.79;oui
+53;71;TAXE PRINCIPALE   / ASSURANCE;28;Taxe sur les contrats d'assurance;156;0.62;oui
+53;72;REDEV. S/ AGREMENT COMMERCE;63;Prelevement liber/succession;147;0.53;oui
+53;73;TAXE SUR BATEAUX DE PLAISANCE;29;Taxe sur les bateau de plaisance;156;0.92;non
+53;74;TAXE SUR LES CARRIERES;88;Taxe sur les carrières;270;1.0;non
+53;75;DROITS DE TIMBRE;62;Droits de timbre;147;1.0;non
+53;76;REDEV. 1% C.A. ETABL.TOURISTIQ;13;Redevance audivisuelle et cinématographique;191;0.49;oui
+53;77;PRELVMENT LIBER./SUCCESSIONS;63;Prelevement liber/succession;147;0.95;non
+53;78;DR.TIMBRE/CARTE COMMERCANT;50;Taxe complémentaire;127;0.49;oui
+53;79;AUTRES PRODUITS ET TAXES;75;Autres produits et taxes;199;1.0;non
+53;81;PENALITES DOMAINES < 300.000 F;118;Penalités domaines > 300.000;317;0.96;non
+53;82;PENALITES DOMAINES > 300.000 F;118;Penalités domaines > 300.000;317;0.96;non
+53;83;PENALITES DES PARTICIPATIONS;119;Pénalités de participations;317;0.98;non

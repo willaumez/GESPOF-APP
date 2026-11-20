@@ -58,8 +58,25 @@ alwaysApply: true
       - Lot 1 : socle `sof_referentiel*` + tables de décision
       - Lot 2 : fléchage via tables publiées (`feature/sof-flechage-moteur`)
       - Lot 3 : `resources/sof/parametrable/listes/` + `sof:referentiel:parametrable:reprendre --listes` (17 LISTE/GRILLE) ; composition signée (348 contrôles) ; gate taux=1 ; API `periode-courante` ; `compat_excel` via `PARAMETRES_EXERCICE` (repli env) ; `sof_fiche_depot_valeur` ; entités legacy comptes conservées
+      - Lot 4 (front) : menu Configuration › Référentiels sur les pages métier existantes (design inchangé) ; éditeur générique sous `/sof/referentiels/parametrables` ; API `GET …/versions` + filtre `?nature=`
+      - Lot 5 (`feature/sof-sources-periode`) : période unique, E-03, ImportSource, CleDoublonXrgv
+      - Lot 6 (`feature/sof-depenses-manuelles`) : imputations CSV42 + grilles MANUEL
+      - Lot 7 (`feature/sof-recettes-restantes`) : Assala RMP, impôts SOURCE=IMPOTS, pétrole détail, TVA TOFE
+      - Lot 8 (`feature/sof-rd-model-synthese`) : totaux via composition signée ; `mode=auto|srot` ; drill AUTO/MANUEL/AJUSTEMENT ; impact ajustements + cascade FE ; tests CSV 50/51
+      - Lot 9 (`feature/sof-situation-equilibre`) : situation §8.2 enrichie + A.mois=0 en janv. ; résumé CSV 55 ; soldes CSV 56 ; page `/sof/srot/resume` ; identités E/J + gates soldes E-07 ; tests CSV 55/56
+      - Lot 10 (`feature/sof-validation-publication`) : `ControlesValidationService` (OK/BLOQUANT/AVERTISSEMENT) ; POINTS_ATTENTION ; archive versionnée ; PDF Dompdf + xlsx ; page Publications ; refs RAP corrigées ; listes 60–76 + manuels `docs/sof/`
+      - Lot 11 (`feature/sof-execution-budgetaire`) : RAP §10.1 (XRAV/avant BOP/CDEL + AAGEST CRN/ANT, négatifs gardés) ; `RapSyntheseBuilder` / CSV 60 ; exécution Titre / Titre_Nature (% ord./régl., restes) ; SQL XRAV/XLOP/CDEL marquées Williams
+      - Lot 12 (`feature/sof-rapports`) : Table Rapport CSV 65 + INDEX Résumé_0 (76) ; TDB CSV 66–69 ; DGBFiP CAS/ADP + mapping 75 ; export HTML fiche / xlsx 5 feuilles ; Word template à brancher
+      - Lot 13 (`feature/sof-analyses-srot`) : 8 analyses SPEC §8.5 ; `AnalysesService` + seed ANALYSE_LIGNES ; API `/api/v1/sof/analyses/{id}` ; pages FE branchées ; tests CSV 51
+      - Lot 14 (`feature/sof-dgi-versement`) : DRHP → code 200 ; `RapprochementDgiMoteur` ; CSV 77 (inactives) ; ventilation off sans Suivi xlsm ; page `/sof/recettes/dgi/drhp`
+      - Lot 15 (`chore/sof-finitions`) : E-16 bootstrap mig. ; E-21 RF137 ; E-22 exact ; E-23 RecettePetroliere ; E-25 TitreAb cdel ; SQL `_obsolete` retiré ; menu Imports/Historique retirés ; période = topbar
+      - Lot 16 (`test/sof-recette-2025`) : `sof:recette:rejouer` + comparateur + page Admin › Recette ; mode `criteres` vert (37 OK) ; imports bruts dès fixtures
+      - Lot 17 (`feature/sof-cloture-ouverture`) : `sof:exercice:cloturer|ouvrir` ; provisoire + bandeau ; 409 import ; 12 périodes + N1 ; assistant FE
     - Pages métier existantes conservées ; nouvelles pages à la demande
 
 ## Prochaines parties (à la demande)
 
-SOF : Lot 4 front Configuration · bascule services sur `ReferentielLecteur` (suppression progressive legacy) · LF/TOFE · SP : plans, libellés, profil · Admin.
+Lot 16 mode `complet` (fixtures brutes) ; ventilation DGI quand Suivi xlsm ; Word Fiche PhpWord ; valider migrate base neuve CI.
+Docs : `docs/sof/` (SPEC, ECARTS, PARAMETRAGE, manuels). Listes : `resources/sof/parametrable/listes/` (50–77, 80). Refs : `var/sof-reference-2025/` (non commit).
+RAP Synthèse 30/11 : ant. 980 432 108 973 · cour. 454 344 874 915 · total 1 434 776 983 888.
+Configuration › Référentiels : pages métier maquette conservées ; éditeur générique sous `/sof/referentiels/parametrables`.

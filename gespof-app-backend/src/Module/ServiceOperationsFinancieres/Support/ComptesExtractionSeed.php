@@ -8,7 +8,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 
 /**
  * Valeurs de départ du référentiel comptes d'extraction (constantes migrées).
- * Non-régression : 15 couples pétrole = ComptesPetroleReferentiel::FEUILLES.
+ * Non-régression : 39 couples pétrole = ComptesPetroleReferentiel::FEUILLES (CSV 20).
  *
  * @phpstan-type LigneSeed array{
  *   famille: FamilleCompteExtraction,
@@ -43,24 +43,24 @@ final class ComptesExtractionSeed
     }
 
     /**
-     * 15 couples — miroir exact de ComptesPetroleReferentiel::FEUILLES.
+     * 39 couples — miroir exact de ComptesPetroleReferentiel::FEUILLES (31 actifs 2025).
      *
      * @return list<LigneSeed>
      */
     public static function petrole(): array
     {
         $out = [];
-        $ordre = 0;
         foreach (ComptesPetroleReferentiel::FEUILLES as $f) {
-            $type = ComptesPetroleReferentiel::typePourLibelle($f['libelle']);
+            $type = ComptesPetroleReferentiel::typePourTypeCsv($f['type']);
             $out[] = [
                 'famille' => FamilleCompteExtraction::PETROLE,
                 'compte' => $f['compte'],
                 'nature' => $f['nature'],
                 'libelle' => $f['libelle'],
-                'type' => $type?->value,
-                'code_srot' => $f['compte'] === '1812-201' ? '103' : null,
-                'ordre' => $ordre++,
+                'type' => $type?->value ?? ($f['type'] !== '' ? $f['type'] : null),
+                'code_srot' => ComptesPetroleReferentiel::codeSrotPourTypeCsv($f['type']),
+                'actif' => $f['actif'],
+                'ordre' => $f['ordre'],
             ];
         }
 

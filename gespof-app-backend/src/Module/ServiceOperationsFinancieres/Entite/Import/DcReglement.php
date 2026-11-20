@@ -139,9 +139,25 @@ class DcReglement
     #[ORM\Column(name: 'd_eche', type: Types::DATE_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $dEche = null;
 
+    /** Doublon E-20 (occurrence suivante écartée du calcul, conservée en base). */
+    #[ORM\Column(name: 'est_doublon', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $estDoublon = false;
+
     public function __construct(LotImport $lot)
     {
         $this->lot = $lot;
+    }
+
+    public function isEstDoublon(): bool
+    {
+        return $this->estDoublon;
+    }
+
+    public function setEstDoublon(bool $estDoublon): self
+    {
+        $this->estDoublon = $estDoublon;
+
+        return $this;
     }
 
     public function getId(): ?int

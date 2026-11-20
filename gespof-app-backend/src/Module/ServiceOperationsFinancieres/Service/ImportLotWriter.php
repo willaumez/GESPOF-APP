@@ -21,6 +21,7 @@ final class ImportLotWriter
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly LotRemplacementService $lotRemplacementService,
+        private readonly ExerciceClotureOuvertureService $exerciceClotureOuvertureService,
         private readonly Security $security,
     ) {
     }
@@ -45,6 +46,9 @@ final class ImportLotWriter
         if ($nbLignesAcceptees <= 0) {
             throw new DonneesInvalidesException(LotRemplacementService::MESSAGE_LOT_VIDE);
         }
+
+        // Lot 17 : exercice clôturé → HTTP 409.
+        $this->exerciceClotureOuvertureService->assertImportAutorise($periode);
 
         $parametres = array_merge($parametres, [
             'source' => $sourceLot,
@@ -72,6 +76,15 @@ final class ImportLotWriter
             if ($fichierSha !== null) {
                 $lot->setFichierSha256($fichierSha);
             }
+            // Lot 5 : dates métier (situation / extraction) — hors JSON parametres.
+            $lot->setDateValeur(
+                $this->dateDepuisParametres($parametres, ['date_valeur', 'date_fin', 'derniere_date'])
+                    ?? $periode->getDateSituation(),
+            );
+            $lot->setDateExtraction(
+                $this->dateDepuisParametres($parametres, ['date_extraction', 'date_import'])
+                    ?? new \DateTimeImmutable('today'),
+            );
             $acteur = $this->security->getUser();
             if ($acteur instanceof Utilisateur) {
                 $lot->setImportePar($acteur);
@@ -112,5 +125,26 @@ final class ImportLotWriter
             @ini_set('memory_limit', '512M');
         }
         @set_time_limit(300);
+    }
+
+    /**
+     * @param array<string, mixed> $parametres
+     * @param list<string>         $cles
+     */
+    private function dateDepuisParametres(array $parametres, array $cles): ?\DateTimeImmutable
+    {
+        foreach ($cles as $cle) {
+            $brut = $parametres[$cle] ?? null;
+            if (!\is_string($brut) || trim($brut) === '') {
+                continue;
+            }
+            try {
+                return new \DateTimeImmutable(trim($brut));
+            } catch (\Exception) {
+                continue;
+            }
+        }
+
+        return null;
     }
 }

@@ -9,7 +9,8 @@ export default function Page() {
     <SofGrilleMensuellePage
       config={{
         titre: "BTA / OTA",
-        description: "Import SMC, complété à la main — codes AAE / AAB / U…",
+        description:
+          "Récap BTA/OTA en FCFA (C3–C12) — formules Imputations (intérêts, tirages, émissions).",
         remplace: "« Récap BTA OTA »",
         importLabel: "Importer",
         lignes,

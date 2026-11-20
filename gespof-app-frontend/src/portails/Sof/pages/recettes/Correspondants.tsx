@@ -23,6 +23,7 @@ import {
   formaterSelonUnite,
   type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
+import { ImportSource } from "@/portails/Sof/components/imports/ImportSource";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
 
@@ -74,6 +75,7 @@ export default function Correspondants() {
   const [data, setData] = useState<RecettesCorrespondantsPage | null>(null);
   const [chargement, setChargement] = useState(false);
   const [recalc, setRecalc] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const cumul = affichage === "cumul";
 
   useEffect(() => {
@@ -85,7 +87,7 @@ export default function Correspondants() {
         toast.error(e instanceof Error ? e.message : "Chargement impossible."),
       )
       .finally(() => setChargement(false));
-  }, [periodeId]);
+  }, [periodeId, reloadTick]);
 
   const lignes = useMemo(() => data?.lignes ?? [], [data]);
   const options = useMemo(
@@ -184,6 +186,13 @@ export default function Correspondants() {
         <span className="flex-1" />
         <SofUniteSeg value={unite} onChange={setUnite} />
       </SofBarreFiltres>
+
+      <ImportSource
+        sourceCode="correspondants"
+        periodeId={typeof periodeId === "number" ? periodeId : null}
+        label="Importer Correspondants (DSI)"
+        onValide={() => setReloadTick((n) => n + 1)}
+      />
 
       <CardShell
         title="Correspondants · recettes"

@@ -39,6 +39,8 @@ import {
 } from "@/shared/components/ui/dialog";
 
 type Feuille = "Recettes" | "Dépenses";
+/** Liste = colonnes Code / Libellé sans décalage · Arbre = Code+Libellé indentés, parents repliables */
+type ModeVue = "liste" | "arbre";
 
 interface LigneRubrique {
   code: string;
@@ -51,12 +53,17 @@ interface LigneRubrique {
   parent_libelle: string | null;
   section?: SectionRecette;
   nature?: NatureDepense;
-  repliable: boolean;
-  racine_code: string | null;
+  a_enfants: boolean;
+  /** Codes des ancêtres (racine → parent), pour le repli en vue arbre. */
+  chemin_parents: string[];
 }
 
-/** Code assez large pour l’indentation arbre + codes type REC-G0x sans retour à la ligne. */
-const GRILLE = "minmax(220px, max-content) minmax(280px, 2fr) 70px minmax(100px, max-content) 88px";
+/** Liste : Code | Libellé | Niveau | TOFE | Actif */
+const GRILLE_LISTE =
+  "minmax(140px, max-content) minmax(280px, 2fr) 70px minmax(100px, max-content) 88px";
+/** Arbre : Code · Libellé (indenté) | Niveau | TOFE | Actif */
+const GRILLE_ARBRE =
+  "minmax(360px, 2.4fr) 70px minmax(100px, max-content) 88px";
 const TAG_OK = { bg: "#e3f1ea", fg: "#1e6650" };
 const TAG_NEU = { bg: "#f1f5f9", fg: "#475569" };
 
@@ -82,12 +89,10 @@ const champRoCls =
 
 function aplatir(
   noeuds: Array<RubriqueRecetteNoeud | RubriqueDepenseNoeud>,
-  racineCode: string | null = null,
+  cheminParents: string[] = [],
 ): LigneRubrique[] {
   const lignes: LigneRubrique[] = [];
   for (const n of noeuds) {
-    const estRacine = n.niveau <= 1 || n.parent_code == null;
-    const racine = estRacine ? n.code : racineCode;
     const enfants = n.enfants ?? [];
     const ligne: LigneRubrique = {
       code: n.code,
@@ -98,13 +103,15 @@ function aplatir(
       actif: n.actif,
       parent_code: n.parent_code,
       parent_libelle: n.parent_libelle ?? null,
-      repliable: estRacine && enfants.length > 0,
-      racine_code: estRacine ? null : racine,
+      a_enfants: enfants.length > 0,
+      chemin_parents: cheminParents,
     };
     if ("section" in n) ligne.section = n.section;
     if ("nature" in n) ligne.nature = n.nature;
     lignes.push(ligne);
-    if (enfants.length) lignes.push(...aplatir(enfants, racine ?? n.code));
+    if (enfants.length) {
+      lignes.push(...aplatir(enfants, [...cheminParents, n.code]));
+    }
   }
   return lignes;
 }
@@ -204,6 +211,7 @@ export default function RubriquesBudgetaires() {
   const estChef = hasAnyRole(["CHEF_SOF"]);
 
   const [feuille, setFeuille] = useState<Feuille>("Recettes");
+  const [modeVue, setModeVue] = useState<ModeVue>("arbre");
   const [recettes, setRecettes] = useState<LigneRubrique[]>([]);
   const [depenses, setDepenses] = useState<LigneRubrique[]>([]);
   const [chargement, setChargement] = useState(true);
@@ -270,13 +278,14 @@ export default function RubriquesBudgetaires() {
   }, [feuille]);
 
   const source = feuille === "Recettes" ? recettes : depenses;
+  const grille = modeVue === "liste" ? GRILLE_LISTE : GRILLE_ARBRE;
 
   const lignesVisibles = useMemo(() => {
-    return source.filter((l) => {
-      if (!l.racine_code) return true;
-      return !replies[l.racine_code];
-    });
-  }, [source, replies]);
+    if (modeVue === "liste") return source;
+    return source.filter(
+      (l) => !l.chemin_parents.some((ancetre) => replies[ancetre]),
+    );
+  }, [source, replies, modeVue]);
 
   const courante = useMemo(
     () => source.find((l) => l.code === selection) ?? null,
@@ -553,6 +562,36 @@ export default function RubriquesBudgetaires() {
             <span className="text-[15px] font-semibold text-[#0f172a]">
               {titreTableau}
             </span>
+            <div className="flex rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-0.5">
+              {(
+                [
+                  { id: "liste" as const, label: "Liste" },
+                  { id: "arbre" as const, label: "Arbre" },
+                ] as const
+              ).map((opt) => {
+                const on = modeVue === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setModeVue(opt.id)}
+                    title={
+                      opt.id === "liste"
+                        ? "Code et libellé séparés, sans décalage"
+                        : "Code et libellé réunis, indentation et repli des parents"
+                    }
+                    className="h-7 rounded px-2.5 text-[12.5px] font-semibold"
+                    style={{
+                      background: on ? "#fff" : "transparent",
+                      color: on ? "#1e6650" : "#475569",
+                      boxShadow: on ? "0 1px 2px rgba(15,23,42,.15)" : "none",
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {chargement ? (
@@ -562,19 +601,25 @@ export default function RubriquesBudgetaires() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <div style={{ minWidth: 780 }}>
+              <div style={{ minWidth: modeVue === "liste" ? 780 : 720 }}>
                 <div
                   className="grid border-b border-[#e2e8f0] bg-[#f8fafc]"
-                  style={{ gridTemplateColumns: GRILLE }}
+                  style={{ gridTemplateColumns: grille }}
                 >
-                  {(
-                    [
-                      ["Code", "flex-start"],
-                      ["Libellé", "flex-start"],
-                      ["Niveau", "center"],
-                      ["Code TOFE", "flex-start"],
-                      ["Actif", "flex-start"],
-                    ] as const
+                  {(modeVue === "liste"
+                    ? ([
+                        ["Code", "flex-start"],
+                        ["Libellé", "flex-start"],
+                        ["Niveau", "center"],
+                        ["Code TOFE", "flex-start"],
+                        ["Actif", "flex-start"],
+                      ] as const)
+                    : ([
+                        ["Code · Libellé", "flex-start"],
+                        ["Niveau", "center"],
+                        ["Code TOFE", "flex-start"],
+                        ["Actif", "flex-start"],
+                      ] as const)
                   ).map(([l, jc]) => (
                     <div
                       key={l}
@@ -598,13 +643,14 @@ export default function RubriquesBudgetaires() {
                   lignesVisibles.map((ligne) => {
                     const sel = ligne.code === selection;
                     const profondeur = Math.max(0, ligne.niveau - 1);
-                    const pad = 10 + profondeur * 18;
+                    const padArbre = 10 + profondeur * 18;
                     const fw = profondeur === 0 ? 600 : 400;
                     const deposable =
                       modeDeplacement &&
                       dragCode !== null &&
                       dragCode !== ligne.code;
                     const survol = deposable && survolCode === ligne.code;
+                    const replie = !!replies[ligne.code];
                     return (
                       <div
                         key={ligne.code}
@@ -653,7 +699,7 @@ export default function RubriquesBudgetaires() {
                           survol && "ring-2 ring-inset ring-[#2a7f62]/40",
                         )}
                         style={{
-                          gridTemplateColumns: GRILLE,
+                          gridTemplateColumns: grille,
                           background: survol
                             ? "#e3f1ea"
                             : sel
@@ -662,60 +708,98 @@ export default function RubriquesBudgetaires() {
                           fontWeight: fw,
                         }}
                       >
-                        <div
-                          className="flex min-w-0 items-center gap-1.5 py-1.5 pr-2.5"
-                          style={{
-                            paddingLeft: pad,
-                            fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
-                            fontWeight: fw,
-                          }}
-                        >
-                          {modeDeplacement ? (
-                            <span
-                              className="shrink-0 text-[#94a3b8]"
-                              aria-hidden
-                            >
-                              <GripVertical size={14} />
-                            </span>
-                          ) : ligne.repliable ? (
-                            <button
-                              type="button"
-                              className="flex shrink-0 text-[#64748b]"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setReplies((s) => ({
-                                  ...s,
-                                  [ligne.code]: !s[ligne.code],
-                                }));
+                        {modeVue === "liste" ? (
+                          <>
+                            <div
+                              className="flex min-w-0 items-center gap-1.5 px-2.5 py-1.5"
+                              style={{
+                                fontFamily:
+                                  '"IBM Plex Mono", ui-monospace, monospace',
+                                fontWeight: fw,
                               }}
-                              aria-label={
-                                replies[ligne.code] ? "Déplier" : "Replier"
-                              }
                             >
-                              {replies[ligne.code] ? (
-                                <ChevronRight size={14} />
-                              ) : (
-                                <ChevronDown size={14} />
-                              )}
-                            </button>
-                          ) : (
-                            <span className="inline-block w-[14px] shrink-0" aria-hidden />
-                          )}
-                          <span className="whitespace-nowrap">
-                            {ligne.code}
-                          </span>
-                        </div>
-                        <div
-                          className="flex min-w-0 items-center px-2.5 py-1.5"
-                          style={{ fontWeight: fw }}
-                        >
-                          <span
-                            className="min-w-0 truncate"
-                            title={ligne.libelle}
+                              {modeDeplacement ? (
+                                <span
+                                  className="shrink-0 text-[#94a3b8]"
+                                  aria-hidden
+                                >
+                                  <GripVertical size={14} />
+                                </span>
+                              ) : null}
+                              <span className="whitespace-nowrap">
+                                {ligne.code}
+                              </span>
+                            </div>
+                            <div
+                              className="flex min-w-0 items-center px-2.5 py-1.5"
+                              style={{ fontWeight: fw }}
+                            >
+                              <span
+                                className="min-w-0 truncate"
+                                title={ligne.libelle}
+                              >
+                                {ligne.libelle}
+                              </span>
+                            </div>
+                          </>
+                        ) : (
+                          <div
+                            className="flex min-w-0 items-center gap-1.5 py-1.5 pr-2.5"
+                            style={{
+                              paddingLeft: padArbre,
+                              fontWeight: fw,
+                            }}
                           >
-                            {ligne.libelle}
-                          </span>
-                        </div>
+                            {modeDeplacement ? (
+                              <span
+                                className="shrink-0 text-[#94a3b8]"
+                                aria-hidden
+                              >
+                                <GripVertical size={14} />
+                              </span>
+                            ) : ligne.a_enfants ? (
+                              <button
+                                type="button"
+                                className="flex shrink-0 text-[#64748b]"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setReplies((s) => ({
+                                    ...s,
+                                    [ligne.code]: !s[ligne.code],
+                                  }));
+                                }}
+                                aria-label={replie ? "Déplier" : "Replier"}
+                              >
+                                {replie ? (
+                                  <ChevronRight size={14} />
+                                ) : (
+                                  <ChevronDown size={14} />
+                                )}
+                              </button>
+                            ) : (
+                              <span
+                                className="inline-block w-[14px] shrink-0"
+                                aria-hidden
+                              />
+                            )}
+                            <span
+                              className="shrink-0 whitespace-nowrap"
+                              style={{
+                                fontFamily:
+                                  '"IBM Plex Mono", ui-monospace, monospace',
+                                fontWeight: fw,
+                              }}
+                            >
+                              {ligne.code}
+                            </span>
+                            <span
+                              className="min-w-0 truncate text-[#334155]"
+                              title={ligne.libelle}
+                            >
+                              {ligne.libelle}
+                            </span>
+                          </div>
+                        )}
                         <div className="flex items-center justify-center px-2.5 py-1.5 tabular-nums">
                           {ligne.niveau}
                         </div>

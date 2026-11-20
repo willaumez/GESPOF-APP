@@ -1,0 +1,43 @@
+ligne;A;B;C;D;E;F;G;H;I;J;K
+1;Situation provisoire au 30 novembre 2025;;;;;;;;;;
+3;1. Recettes globales;;;;;;;;;;
+11;;Exécution au 30 novembre 2025;;;;;;;;;
+12;Douanes;426155.720583;;;;;;;;;
+13;Impôts;890221.463368;;;;;;;;;
+14;Pétrole;622206.620588;;;;;;;;;
+15;Total général;1938583.804539;;;;;;;;;
+25;2. Recettes douanières;;;;;;;;;;
+27;;;;;;;;Prévision à fin novembre 2025;Exécution au 30 novembre 2025;Ecart au 30 novembre 2025;Exécution à fin novembre 2024
+28;;;;;;;Douanes;437536.129655213;426155.720583;-11380.409072213;449029.59467
+45;3. Pétrole;;;;;;;;;;
+47;3.1 Exécution;;;;;;;;;;
+50;;;;;;;;Prévision à fin novembre 2025;Exécution au 30 novembre 2025;Ecart au 30 novembre 2025;Exécution à fin novembre 2024
+51;;;;;;;Pétrole;595085.53356211;622206.620588;27121.08702589;1022749.000874
+67;3.2 Pétrole par nature;;;;;;;;;;
+69;;Prévision à fin novembre 2025;Exécution au 30 novembre 2025;Ecart au 30 novembre 2025;Exécution à fin novembre 2024;;;;;;
+70;Boni/Discount;28652.234097599;22856.589613;-5795.644484599;31953.971478;;;;;;
+71;IS pétrole;165545.93684921;148571.672297;-16974.26455221;281202.537497;;;;;;
+72;Participations aux sociétés pétrolières;58871.19;133118.425556;74247.235556;58367.06292;;;;;;
+73;PIPE;12156.3998012;4281.605314;-7874.7944872;85000;;;;;;
+74;Profit Oil (Gaz);1100;795.297246;-304.702754;24457.147756;;;;;;
+75;Profit Oil (Huile);80000;97337.953089;17337.953089;244126.055068;;;;;;
+76;Redevance Superficiaire;3000;2469.087687;-530.912313;1467.256638;;;;;;
+77;RMP;245759.772814101;212775.989786;-32983.783028101;296174.969517;;;;;;
+78;Total;595085.53356211;622206.620588;27121.08702589;1022749.000874;;;;;;
+104;4. Impôts;;;;;;;;;;
+106;4.1 Exécution;;;;;;;;;;
+110;;;;;;;;Prévision à fin novembre 2025;Exécution au 30 novembre 2025;Ecart au 30 novembre 2025;Exécution à fin novembre 2024
+111;;;;;;;Impôts;896230;890221.463368;-6008.536632;988216.128654
+126;4.2 Impôts par nature;;;;;;;;;;
+128;;Prévision à fin novembre 2025;Exécution au 30 novembre 2025;Ecart au 30 novembre 2025;Exécution à fin novembre 2024;;;;;;
+129;Fiscale;896230;890221.463368;-6008.536632;960104.780719;;;;;;
+130;Non fiscale;0;0;0;28111.347935;;;;;;
+131;Total;896230;890221.463368;-6008.536632;988216.128654;;;;;;
+133;;Prévision à fin novembre 2025;Exécution au 30 novembre 2025;Ecart au 30 novembre 2025;Exécution à fin novembre 2024;;;;;;
+134;Impôts sur les personnes;0;0;0;0;;;;;;
+135;Impôts sur les sociétés;0;0;0;0;;;;;;
+136;Taxes sur les biens et services;896230;0;-896230;0;;;;;;
+137;Autres recettes fiscales;0;890221.463368;890221.463368;960104.780719;;;;;;
+138;Recettes non-fiscales;0;0;0;28111.347935;;;;;;
+139;Total;896230;890221.463368;-6008.536632;988216.128654;;;;;;
+165;* Les prévisions incluent les compensations en plus des encaissements en trésorerie;;;;;;;;;;

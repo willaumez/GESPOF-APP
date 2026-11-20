@@ -42,8 +42,12 @@ export interface EtatCorrespondantsImport {
       nb_lignes: number;
       montant_total: string;
       nb_anomalies: number;
+      categories_inconnues?: string[];
     }
   >;
+  /** E-22 : catégories absentes des tables CORR_* à l'import. */
+  categories_inconnues?: string[];
+  alerte_categories?: string | null;
   message: string | null;
 }
 

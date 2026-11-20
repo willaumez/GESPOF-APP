@@ -71,4 +71,47 @@ final class RdModelCumulController extends AbstractController
             'etat' => $this->rdModelCumulService->etatRecettes($periodeId, $mode),
         ]));
     }
+
+    #[Route('/depenses/drill', name: 'sof_rd_model_depenses_drill', methods: ['GET'])]
+    public function drillDepenses(Request $request): JsonResponse
+    {
+        return $this->run(fn () => new JsonResponse([
+            'drill' => $this->rdModelCumulService->drill(
+                'DEPENSE',
+                (string) $request->query->get('code', ''),
+                $this->periodeId($request),
+                $this->moisOpt($request),
+            ),
+        ]));
+    }
+
+    #[Route('/recettes/drill', name: 'sof_rd_model_recettes_drill', methods: ['GET'])]
+    public function drillRecettes(Request $request): JsonResponse
+    {
+        return $this->run(fn () => new JsonResponse([
+            'drill' => $this->rdModelCumulService->drill(
+                'RECETTE',
+                (string) $request->query->get('code', ''),
+                $this->periodeId($request),
+                $this->moisOpt($request),
+            ),
+        ]));
+    }
+
+    private function periodeId(Request $request): ?int
+    {
+        $periode = $request->query->get('periode_id');
+
+        return $periode !== null && $periode !== '' ? (int) $periode : null;
+    }
+
+    private function moisOpt(Request $request): ?int
+    {
+        $mois = $request->query->get('mois');
+        if ($mois === null || $mois === '') {
+            return null;
+        }
+
+        return (int) $mois;
+    }
 }

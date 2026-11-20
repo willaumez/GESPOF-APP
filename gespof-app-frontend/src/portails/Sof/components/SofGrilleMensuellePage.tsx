@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Check, Download, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
@@ -51,6 +51,8 @@ export type ConfigGrilleMensuelle = {
   onImporter?: () => void;
   /** Bouton secondaire désactivé (ex. Reprendre depuis GESPOF). */
   actionSecondaire?: { label: string; disabled?: boolean; title?: string };
+  /** Actions additionnelles dans l'en-tête (lot 6). */
+  actionsExtra?: ReactNode;
 };
 
 function totalLigne(m: number[]) {
@@ -119,6 +121,7 @@ export function SofGrilleMensuellePage({ config }: { config: ConfigGrilleMensuel
         remplace={config.remplace}
         actions={
           <div className="flex flex-wrap gap-2">
+            {config.actionsExtra}
             {config.actionSecondaire ? (
               <button
                 type="button"

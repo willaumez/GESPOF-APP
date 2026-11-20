@@ -1,20 +1,31 @@
-﻿import { SofEtatTablePage } from "@/portails/Sof/components/SofEtatTablePage";
+﻿import { Loader2 } from "lucide-react";
+import { SofEtatTablePage } from "@/portails/Sof/components/SofEtatTablePage";
+import { useAnalysePage } from "./useAnalysePage";
 
 export default function Page() {
+  const { lignes, sousTitre, chargement } = useAnalysePage("tirages");
+
+  if (chargement) {
+    return (
+      <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
+        <Loader2 size={16} className="animate-spin" /> Chargement…
+      </div>
+    );
+  }
+
   return (
     <SofEtatTablePage
       config={{
         titre: "Tirages",
-        description: "Analyse SROT · Tirages. Lecture seule.",
-        remplace: "RD Synthèse Analyse",
+        description: "Arborescence extérieure / intérieure — 0 tant que codes non branchés.",
+        remplace: "RD Synthèse Analyse · tirages",
+        sousTitre,
         colonnes: [
-          { key: "libelle", label: "Ligne" },
-          { key: "n", label: "N", align: "r", montant: true },
-          { key: "n1", label: "N-1", align: "r", montant: true },
-          { key: "ecart", label: "Écart", align: "r", montant: true },
+          { key: "code", label: "Code", mono: true, width: "100px" },
+          { key: "libelle", label: "Libellé" },
+          { key: "cumul", label: "Total", align: "r", montant: true },
         ],
-        lignes: [],
-        sousTitre: "En attente du calcul SROT (phase 5)",
+        lignes,
       }}
     />
   );

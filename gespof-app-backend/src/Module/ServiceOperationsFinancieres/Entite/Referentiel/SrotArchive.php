@@ -16,7 +16,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Table(name: 'sof_srot_archive')]
 #[ORM\UniqueConstraint(
     name: 'uniq_sof_srot_archive',
-    columns: ['exercice_annee', 'mois', 'ligne_srot'],
+    columns: ['exercice_annee', 'mois', 'version', 'ligne_srot'],
 )]
 #[ORM\Index(name: 'idx_sof_srot_archive_exercice_mois', columns: ['exercice_annee', 'mois'])]
 class SrotArchive
@@ -32,7 +32,11 @@ class SrotArchive
     #[ORM\Column(name: 'mois', type: Types::INTEGER)]
     private int $mois;
 
-    /** Identifiant de ligne situation (A, B, B_PET, … J). */
+    /** Version d'archive (conservée à la réouverture — lot 10). */
+    #[ORM\Column(name: 'version', type: Types::INTEGER, options: ['default' => 1])]
+    private int $version = 1;
+
+    /** Identifiant de ligne situation (A, B, …) ou RD_R{n} / RD_D{n}. */
     #[ORM\Column(name: 'ligne_srot', type: Types::STRING, length: 32)]
     private string $ligneSrot;
 
@@ -66,6 +70,7 @@ class SrotArchive
         string $valeurCumulFcfa,
         string $valeurMoisFcfa,
         int $niveau = 0,
+        int $version = 1,
     ) {
         $this->exerciceAnnee = $exerciceAnnee;
         $this->mois = $mois;
@@ -75,7 +80,13 @@ class SrotArchive
         $this->valeurCumulFcfa = $valeurCumulFcfa;
         $this->valeurMoisFcfa = $valeurMoisFcfa;
         $this->niveau = $niveau;
+        $this->version = max(1, $version);
         $this->archiveLe = new \DateTimeImmutable();
+    }
+
+    public function getVersion(): int
+    {
+        return $this->version;
     }
 
     public function getId(): ?int

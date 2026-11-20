@@ -23,13 +23,28 @@ const CLE_COM = [
   { cle: "commentaire_financement", label: "Commentaire financement" },
 ] as const;
 
+type Variable = {
+  nom: string;
+  valeur: string;
+  source: string;
+  document?: string;
+};
+
+function afficherValeur(v: Variable): string {
+  if (v.document === "KPI") {
+    const n = Number(v.valeur);
+    return Number.isFinite(n) ? formatMontant(n) : v.valeur;
+  }
+  return v.valeur;
+}
+
 export default function Page() {
   const { periodeSof } = usePeriode();
-  const [variables, setVariables] = useState<
-    Array<{ nom: string; valeur: string; source: string }>
-  >([]);
+  const [kpis, setKpis] = useState<Variable[]>([]);
+  const [variables, setVariables] = useState<Variable[]>([]);
   const [coms, setComs] = useState<Record<string, string>>({});
   const [periodeId, setPeriodeId] = useState<number | null>(null);
+  const [note, setNote] = useState<string>();
   const [chargement, setChargement] = useState(true);
   const [enCours, setEnCours] = useState(false);
 
@@ -37,9 +52,15 @@ export default function Page() {
     setChargement(true);
     try {
       const data = await obtenirFicheSrot(periodeSof?.id ?? null);
-      setVariables(data.variables);
+      const all = data.variables ?? [];
+      setKpis(all.filter((v) => v.document === "KPI"));
+      setVariables(
+        data.variables_table ??
+          all.filter((v) => v.document !== "KPI"),
+      );
       setComs(data.commentaires ?? {});
       setPeriodeId(data.periode.id);
+      setNote(data.note);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Chargement impossible.");
     } finally {
@@ -72,7 +93,10 @@ export default function Page() {
     <div className="flex flex-col gap-6">
       <SofPageHeader
         title="Fiche SROT (MBCP)"
-        description="Variables calculées depuis la SROT ; commentaires et export HTML/PDF."
+        description={
+          note ??
+          "Table Rapport (CSV 65) · INDEX Résumé_0 — export HTML/PDF."
+        }
         remplace="Methods.rapportSROT · SPEC §11"
         actions={
           <div className="flex flex-wrap gap-2">
@@ -108,37 +132,77 @@ export default function Page() {
         </div>
       ) : (
         <>
-          <CardShell
-            title="Valeurs calculées"
-            sub="Alimentées par l'équilibre · lecture seule"
-          >
-            <table className="w-full border-collapse">
-              <thead>
-                <tr className="border-b border-[#e2e8f0] bg-[#f8fafc]">
-                  <th className={thCls} style={{ textAlign: "left" }}>
-                    Nom
-                  </th>
-                  <th className={thCls} style={{ textAlign: "right" }}>
-                    Valeur
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {variables.map((v) => (
-                  <tr key={v.nom} className="border-b border-[#f1f5f9]">
-                    <td className={tdCls} style={{ fontFamily: MONO }}>
-                      {v.nom}
-                    </td>
-                    <td
-                      className={tdCls}
-                      style={{ textAlign: "right", fontFamily: MONO }}
-                    >
-                      {formatMontant(Number(v.valeur))}
-                    </td>
+          {kpis.length > 0 && (
+            <CardShell title="Indicateurs situation" sub="SROT live">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr className="border-b border-[#e2e8f0] bg-[#f8fafc]">
+                    <th className={thCls} style={{ textAlign: "left" }}>
+                      Nom
+                    </th>
+                    <th className={thCls} style={{ textAlign: "right" }}>
+                      Valeur
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {kpis.map((v) => (
+                    <tr key={v.nom} className="border-b border-[#f1f5f9]">
+                      <td className={tdCls} style={{ fontFamily: MONO }}>
+                        {v.nom}
+                      </td>
+                      <td
+                        className={tdCls}
+                        style={{ textAlign: "right", fontFamily: MONO }}
+                      >
+                        {afficherValeur(v)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </CardShell>
+          )}
+
+          <CardShell
+            title="Table Rapport"
+            sub={`${variables.length} variables · Résumé_0 INDEX`}
+          >
+            <div className="max-h-[480px] overflow-auto">
+              <table className="w-full border-collapse">
+                <thead className="sticky top-0">
+                  <tr className="border-b border-[#e2e8f0] bg-[#f8fafc]">
+                    <th className={thCls} style={{ textAlign: "left" }}>
+                      Nom
+                    </th>
+                    <th className={thCls} style={{ textAlign: "left" }}>
+                      Doc.
+                    </th>
+                    <th className={thCls} style={{ textAlign: "right" }}>
+                      Valeur
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {variables.map((v) => (
+                    <tr key={v.nom} className="border-b border-[#f1f5f9]">
+                      <td className={tdCls} style={{ fontFamily: MONO }}>
+                        {v.nom}
+                      </td>
+                      <td className={tdCls} style={{ color: "#64748b" }}>
+                        {v.document ?? "—"}
+                      </td>
+                      <td
+                        className={tdCls}
+                        style={{ textAlign: "right", fontFamily: MONO }}
+                      >
+                        {afficherValeur(v)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </CardShell>
 
           <CardShell title="Commentaires" sub="Rédaction libre">

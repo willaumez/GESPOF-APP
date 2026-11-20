@@ -16,6 +16,10 @@ use App\Module\ServiceOperationsFinancieres\Repository\MontantMensuelRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RapportCommentaireRepository;
 use App\Module\ServiceOperationsFinancieres\Support\DgbfipRecettesMapping;
+use App\Module\ServiceOperationsFinancieres\Support\Rapports\DgbfipCsvLoader;
+use App\Module\ServiceOperationsFinancieres\Support\Rapports\Resume0Grille;
+use App\Module\ServiceOperationsFinancieres\Support\Rapports\TableRapportFiche;
+use App\Module\ServiceOperationsFinancieres\Support\Rapports\TdbReferenceLoader;
 use App\Module\ServiceOperationsFinancieres\Support\SrotAgregats;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -23,7 +27,7 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
- * Rapports SOF — SPEC §11 (Lot 9) : Fiche SROT, TDB, DGBFiP.
+ * Rapports SOF — SPEC §11 (Lot 12) : Fiche SROT, TDB, DGBFiP.
  */
 class RapportsService
 {
@@ -47,40 +51,49 @@ class RapportsService
     }
 
     /**
-     * Fiche SROT (MBCP) — variables calculées + commentaires.
+     * Fiche SROT (MBCP) — Table Rapport (CSV 65) + INDEX Résumé_0 (CSV 76 / live).
      *
      * @return array<string, mixed>
      */
     public function ficheSrot(?int $periodeId = null): array
     {
         $periode = $this->exigerPeriode($periodeId);
+        $annee = $periode->getExercice()->getAnnee();
+        $mois = $periode->getMois();
+
+        $dir = $this->dirListes();
+        $table = TableRapportFiche::depuisCsv($dir.'/'.TableRapportFiche::LISTE65);
+        $grille = Resume0Grille::depuisCsv($dir.'/'.TableRapportFiche::LISTE76);
+        $variablesTable = $table->resoudre($grille, $mois, $annee);
+
+        // KPIs situation (compat + bandeau) — conservés en tête.
         $sit = $this->srotSituationService->situation($periode->getId());
         $byId = [];
         foreach ($sit['lignes'] as $l) {
             $byId[$l['id']] = $l;
         }
         $rap = $this->executionRapService->situation($periode->getId());
-
         $get = static fn (string $id, string $col = 'mois'): string => (string) ($byId[$id][$col] ?? '0.00');
-        $index = $this->indexConsolide($periode->getExercice()->getAnnee());
+        $index = $this->indexConsolide($annee);
         $amort = bcadd(
-            SrotAgregats::somme($index, SrotAgregats::codesCapitalDetteExt(), $periode->getMois(), false),
-            SrotAgregats::somme($index, SrotAgregats::codesCapitalDetteInt(), $periode->getMois(), false),
+            SrotAgregats::somme($index, SrotAgregats::codesCapitalDetteExt(), $mois, false),
+            SrotAgregats::somme($index, SrotAgregats::codesCapitalDetteInt(), $mois, false),
             2,
         );
-
-        $variables = [
-            ['nom' => 'RECETTES_BUDGETAIRES', 'valeur' => $get('B'), 'source' => 'situation.B.mois'],
-            ['nom' => 'DEPENSES_TOTALES', 'valeur' => $get('C'), 'source' => 'situation.C.mois'],
-            ['nom' => 'SOLDE_MOIS', 'valeur' => $get('E'), 'source' => 'situation.E.mois'],
-            ['nom' => 'TIRAGES', 'valeur' => $get('F'), 'source' => 'situation.F.mois (financement)'],
-            ['nom' => 'AMORTISSEMENTS', 'valeur' => $amort, 'source' => 'AZ+AAA'],
-            ['nom' => 'RAP_TOTAL', 'valeur' => (string) ($rap['kpis']['total_rap'] ?? '0.00'), 'source' => 'execution.rap'],
-            ['nom' => 'SOLDE_AVEC_FINANCEMENT', 'valeur' => $get('G'), 'source' => 'situation.G.mois'],
-            ['nom' => 'EQUILIBRE_TRESORERIE', 'valeur' => $get('J'), 'source' => 'situation.J.mois'],
-            ['nom' => 'RECETTES_CUMUL', 'valeur' => $get('B', 'cumul'), 'source' => 'situation.B.cumul'],
-            ['nom' => 'DEPENSES_CUMUL', 'valeur' => $get('C', 'cumul'), 'source' => 'situation.C.cumul'],
+        $kpis = [
+            ['nom' => 'RECETTES_BUDGETAIRES', 'valeur' => $get('B'), 'source' => 'situation.B.mois', 'document' => 'KPI'],
+            ['nom' => 'DEPENSES_TOTALES', 'valeur' => $get('C'), 'source' => 'situation.C.mois', 'document' => 'KPI'],
+            ['nom' => 'SOLDE_MOIS', 'valeur' => $get('E'), 'source' => 'situation.E.mois', 'document' => 'KPI'],
+            ['nom' => 'TIRAGES', 'valeur' => $get('F'), 'source' => 'situation.F.mois', 'document' => 'KPI'],
+            ['nom' => 'AMORTISSEMENTS', 'valeur' => $amort, 'source' => 'AZ+AAA', 'document' => 'KPI'],
+            ['nom' => 'RAP_TOTAL', 'valeur' => (string) ($rap['kpis']['total_rap'] ?? '0.00'), 'source' => 'execution.rap', 'document' => 'KPI'],
+            ['nom' => 'SOLDE_AVEC_FINANCEMENT', 'valeur' => $get('G'), 'source' => 'situation.G.mois', 'document' => 'KPI'],
+            ['nom' => 'EQUILIBRE_TRESORERIE', 'valeur' => $get('J'), 'source' => 'situation.J.mois', 'document' => 'KPI'],
+            ['nom' => 'RECETTES_CUMUL', 'valeur' => $get('B', 'cumul'), 'source' => 'situation.B.cumul', 'document' => 'KPI'],
+            ['nom' => 'DEPENSES_CUMUL', 'valeur' => $get('C', 'cumul'), 'source' => 'situation.C.cumul', 'document' => 'KPI'],
         ];
+
+        $variables = array_merge($kpis, $variablesTable);
 
         $commentaires = [];
         foreach (self::COMMENTAIRES as $cle) {
@@ -95,10 +108,15 @@ class RapportsService
                 [StatutPeriode::VALIDEE, StatutPeriode::PUBLIEE, StatutPeriode::OUVERTE, StatutPeriode::EN_CONTROLE],
                 true,
             ),
-            'note' => 'Table Rapport (SPEC §11 / E-17). Modèle Word Fiche [Template].docx À CONFIRMER — export HTML imprimable (PDF) disponible.',
+            'note' => sprintf(
+                'Table Rapport : %d variables (CSV 65) via INDEX Résumé_0. Modèle Word Fiche [Template].docx à brancher (PhpWord) — export HTML/PDF disponible.',
+                $table->count(),
+            ),
+            'nb_variables_table' => $table->count(),
             'variables' => $variables,
+            'variables_table' => $variablesTable,
             'commentaires' => $commentaires,
-            'apercu_html' => $this->apercuFicheHtml($periode, $variables, $commentaires),
+            'apercu_html' => $this->apercuFicheHtml($periode, $variablesTable, $commentaires),
         ];
     }
 
@@ -158,6 +176,8 @@ class RapportsService
             ];
         }
 
+        $ref = TdbReferenceLoader::charger($this->dirListes());
+
         return [
             'periode' => $this->metaPeriode($periode),
             'srot' => [
@@ -167,6 +187,12 @@ class RapportsService
                 'financement' => $byId['F']['mois'] ?? '0.00',
                 'equilibre' => $byId['J']['mois'] ?? '0.00',
                 'mode' => $sit['mode'] ?? 'ouvert',
+            ],
+            'tableaux' => [
+                'recettes' => $ref['recettes'],
+                'depenses' => $ref['depenses'],
+                'financement' => $ref['financement'],
+                'complements' => $ref['complements'],
             ],
             'hors_srot' => [
                 'cours' => $moisBrent,
@@ -179,7 +205,7 @@ class RapportsService
                 'debits_t2' => $hors['debit_t2'][0] ?? '',
                 'debits_t3' => $hors['debit_t3'][0] ?? '',
             ],
-            'note' => 'Données hors SROT saisies par le SCR (SPEC §11).',
+            'note' => 'TDB : KPIs SROT live + tableaux de référence CSV 66–69 ; hors SROT saisis par le SCR (SPEC §11).',
         ];
     }
 
@@ -288,6 +314,22 @@ class RapportsService
         ];
 
         $loiLibelle = sprintf('%s %d', strtoupper($loi), $annee);
+        $dir = $this->dirListes();
+        $mappingRd = DgbfipCsvLoader::mappingArticlesRd($dir.'/75-dgbfip-rd-recettes.csv');
+
+        // Amortissements en millions (SPEC §11 ÷ 1e6).
+        $amortCumul = bcadd(
+            SrotAgregats::somme($index, SrotAgregats::codesCapitalDetteExt(), $mois, true),
+            SrotAgregats::somme($index, SrotAgregats::codesCapitalDetteInt(), $mois, true),
+            2,
+        );
+        $tresorerie[] = [
+            'libelle' => 'Amortissements (M FCFA)',
+            'execution' => bcdiv($amortCumul, '1000000', 2),
+        ];
+
+        $cas = DgbfipCsvLoader::casMai($dir.'/73-dgbfip-cas-mai-2025.csv');
+        $adp = DgbfipCsvLoader::adpMai($dir.'/74-dgbfip-adp-mai-2025.csv');
 
         return [
             'periode' => $this->metaPeriode($periode),
@@ -295,14 +337,20 @@ class RapportsService
                 'annee' => $annee,
                 'loi' => $loiLibelle,
                 'mois' => $mois,
-                'colonne_excel' => chr(97 + 2 * $mois), // CHAR(97 + 2×mois)
+                'colonne_excel' => chr(97 + 2 * $mois),
+                'nb_articles_mapping_rd' => count($mappingRd),
             ],
-            'note' => 'Prévisions par article depuis lf_recette (E-17). Correspondance DGBFiP : sous-ensemble opérationnel + CSV doc.',
+            'note' => sprintf(
+                'Prévisions lf_recette (E-17). Mapping RD CSV 75 : %d articles. CAS/ADP : référence mai 2025 (CSV 73–74) tant que lots CAS absents.',
+                count($mappingRd),
+            ),
             'totaux_loi' => ['lfi' => $lfi, 'lfr' => $lfr],
             'onglets' => [
                 'recettes' => $recettes,
                 'depenses' => $depenses,
                 'tresorerie' => $tresorerie,
+                'cas' => $cas,
+                'adp' => $adp,
             ],
         ];
     }
@@ -357,8 +405,38 @@ class RapportsService
         }
 
         $ws4 = $ss->createSheet();
-        $ws4->setTitle('Parametres');
-        $ws4->fromArray([
+        $ws4->setTitle('CAS');
+        $ws4->fromArray(['Libellé', 'LFI', 'Exécution', 'Taux'], null, 'A1');
+        $r = 2;
+        foreach ($data['onglets']['cas'] ?? [] as $row) {
+            $ws4->fromArray([
+                $row['libelle'] ?? '',
+                $row['lfi'] ?? '',
+                $row['execution'] ?? '',
+                $row['taux'] ?? '',
+            ], null, 'A'.$r);
+            ++$r;
+        }
+
+        $ws5 = $ss->createSheet();
+        $ws5->setTitle('ADP');
+        $ws5->fromArray(['Article', 'Bénéficiaires', 'Nature', 'LFI', 'Exécution', 'Taux'], null, 'A1');
+        $r = 2;
+        foreach ($data['onglets']['adp'] ?? [] as $row) {
+            $ws5->fromArray([
+                $row['article'] ?? '',
+                $row['beneficiaires'] ?? '',
+                $row['nature'] ?? '',
+                $row['lfi'] ?? '',
+                $row['execution'] ?? '',
+                $row['taux'] ?? '',
+            ], null, 'A'.$r);
+            ++$r;
+        }
+
+        $ws6 = $ss->createSheet();
+        $ws6->setTitle('Parametres');
+        $ws6->fromArray([
             ['Année', $data['parametres']['annee']],
             ['Loi', $data['parametres']['loi']],
             ['Mois', $data['parametres']['mois']],
@@ -531,5 +609,10 @@ HTML;
         }
 
         return $periodes[0];
+    }
+
+    private function dirListes(): string
+    {
+        return dirname(__DIR__, 4).'/resources/sof/parametrable/listes';
     }
 }

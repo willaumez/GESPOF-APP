@@ -49,6 +49,22 @@ class ReferentielVersionRepository extends ServiceEntityRepository
         ]);
     }
 
+    /**
+     * @return list<ReferentielVersion>
+     */
+    public function listerPourReferentiel(Referentiel $referentiel): array
+    {
+        /** @var list<ReferentielVersion> $rows */
+        $rows = $this->createQueryBuilder('v')
+            ->where('v.referentiel = :ref')
+            ->setParameter('ref', $referentiel)
+            ->orderBy('v.numero', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return $rows;
+    }
+
     public function prochainNumero(Referentiel $referentiel): int
     {
         $max = $this->createQueryBuilder('v')

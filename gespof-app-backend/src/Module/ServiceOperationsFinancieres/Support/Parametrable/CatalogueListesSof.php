@@ -92,6 +92,7 @@ final class CatalogueListesSof
             self::previsionsRecettes(),
             self::plansExercice(),
             self::exclusionsRap(),
+            self::pointsAttention(),
         ];
     }
 
@@ -127,6 +128,8 @@ final class CatalogueListesSof
             'colonnes' => [
                 self::col('SOURCE', 'Source', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::CLE, true),
                 self::col('FORMAT', 'Format', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT, true),
+                self::col('PAGE', 'Page cycle mensuel', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT, true),
+                self::col('MODE_CUMUL', 'Mode de cumul', TypeColonneReferentiel::LISTE, RoleColonneReferentiel::ATTRIBUT, true, ['CUMUL_EXERCICE', 'MENSUEL']),
                 self::col('SERVICE_FOURNISSEUR', 'Service fournisseur', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
                 self::col('OBLIGATOIRE', 'Obligatoire', TypeColonneReferentiel::BOOLEEN, RoleColonneReferentiel::ATTRIBUT, true),
                 self::col('PERIODICITE', 'Périodicité', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
@@ -439,6 +442,29 @@ final class CatalogueListesSof
                 self::col('TYPE', 'Type', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::CLE, true),
                 self::col('CODE', 'Code', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::CLE, true),
                 self::col('LIBELLE', 'Libellé', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+            ],
+        ];
+    }
+
+    /**
+     * 9 points d'attention du manuel SROT p. 34 — SPEC §9 / lot 10.
+     *
+     * @return RefDef
+     */
+    private static function pointsAttention(): array
+    {
+        return [
+            'code' => 'POINTS_ATTENTION',
+            'libelle' => 'Points d\'attention SROT',
+            'nature' => NatureReferentiel::LISTE,
+            'colonnes_cle' => ['NUMERO'],
+            'par_exercice' => true,
+            'fichier' => '80-points-attention.csv',
+            'lignes_attendues' => 9,
+            'colonnes' => [
+                self::col('NUMERO', 'Numéro', TypeColonneReferentiel::ENTIER, RoleColonneReferentiel::CLE, true),
+                self::col('LIBELLE', 'Libellé', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT, true),
+                self::col('OBLIGATOIRE', 'Obligatoire', TypeColonneReferentiel::BOOLEEN, RoleColonneReferentiel::ATTRIBUT, true),
             ],
         ];
     }

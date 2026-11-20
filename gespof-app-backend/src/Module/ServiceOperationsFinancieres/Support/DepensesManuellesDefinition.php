@@ -7,8 +7,8 @@ namespace App\Module\ServiceOperationsFinancieres\Support;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeGrille;
 
 /**
- * Lignes fixes des grilles dépenses manuelles — SPEC §6.5 / ECARTS E-05.
- * Chaque ligne porte son code SROT (plus de résolution par libellé).
+ * Lignes des grilles auxiliaires — codes = cellules Excel (SPEC §6.5 / lot 6).
+ * Les codes SROT sont portés par le modèle Imputations (CSV 42), pas ici.
  */
 final class DepensesManuellesDefinition
 {
@@ -19,63 +19,81 @@ final class DepensesManuellesDefinition
     {
         return match ($type) {
             TypeGrille::DETTE_BRUTE => [
-                self::l('principal_int', 'Principal · Intérieure', 'AAA'),
-                self::l('principal_ext', 'Principal · Extérieure', 'AZ'),
-                self::l('interets_int', 'Intérêts · Intérieure', 'Q'),
-                self::l('interets_ext', 'Intérêts · Extérieure', 'R'),
+                self::l('d13', 'Principal · Bancaire (D13)'),
+                self::l('d14', 'Principal · Moratoire (D14)'),
+                self::l('d15', 'Principal · Divers (D15)'),
+                self::l('d16', 'Principal · Emprunt obligataire (D16)'),
+                self::l('d19', 'Intérêts · Moratoire / divers (D19)'),
+                self::l('d20', 'Intérêts · DGCP (D20)'),
+                self::l('d21', 'Intérêt bancaire intérieure (D21)'),
+                self::l('d26', 'Principal ext. · PCOD / bilatérale (D26)'),
+                self::l('d27', 'Principal ext. · Multilatérale (D27)'),
+                self::l('d28', 'Principal ext. · Autres bilatéraux (D28)'),
+                self::l('d29', 'Principal ext. · Obligations internationales (D29)'),
+                self::l('d31', 'Intérêts ext. · PCOD / bilatérale (D31)'),
+                self::l('d32', 'Intérêts ext. · Multilatérale (D32)'),
+                self::l('d33', 'Intérêts ext. · Autres bilatéraux (D33)'),
+                self::l('d34', 'Intérêts ext. · Commissions (D34)'),
+                self::l('d35', 'Intérêts ext. · Dette commerciale (D35)'),
             ],
             TypeGrille::RECAP_BTA_OTA => [
-                self::l('bta_tirages', 'BTA tirages', 'AAE1'),
-                self::l('bta_remboursements', 'BTA remboursements', 'AAB'),
-                self::l('ota_emission', 'Émission OTA', 'AAE4'),
-                self::l('ota_capital', 'Capital OTA (remboursement)', 'AAE3'),
-                self::l('interets_bta', 'Intérêts BTA', 'U'),
-                self::l('avance_beac', 'Avance BEAC', 'AAE5'),
-                self::l('emprunts_ext', 'Emprunts extérieurs', 'AAE6'),
-                self::l('emprunts_int', 'Emprunts intérieurs', 'AAE7'),
-                self::l('dts_remboursements', 'DTS remboursements', 'AAD'),
-                self::l('dts_tirages', 'DTS tirages', 'AAE9'),
-                self::l('appuis_budgetaires', 'Appuis budgétaires', 'AAE8'),
+                // Récap en FCFA malgré l'en-tête « millions » (E-10 / SPEC §6.5).
+                self::l('c3', 'BTA tirages courants (C3)'),
+                self::l('c4', 'BTA remboursements (C4)'),
+                self::l('c5', 'Intérêts BTA (C5)'),
+                self::l('c6', 'BTA tirages complémentaires (C6)'),
+                self::l('c7', 'OTA émission (C7)'),
+                self::l('c8', 'OTA capital (C8)'),
+                self::l('c9', 'OTA capital complémentaire (C9)'),
+                self::l('c10', 'OTA émission complémentaire (C10)'),
+                self::l('c11', 'Intérêts OTA (C11)'),
+                self::l('c12', 'Intérêts OTA complémentaires (C12)'),
             ],
             TypeGrille::FACILITES_AGIOS => [
-                self::l('facilites_tirages', 'Tirages facilités', 'AAE2'),
-                self::l('facilites_remboursements', 'Remboursements facilités', 'AAC'),
-                self::l('agios', 'Agios et intérêts', 'T'),
+                self::l('c34', 'Tirages facilités (C34)', 'AAE2'),
+                self::l('c35', 'Remboursements facilités (C35)', 'AAC'),
+                self::l('c36', 'Intérêts facilités (C36)', 'T'),
             ],
             TypeGrille::FACILITES => [
-                self::l('facilites_tirages', 'Tirages facilités', 'AAE2'),
-                self::l('facilites_remboursements', 'Remboursements facilités', 'AAC'),
-                self::l('facilites_interets', 'Intérêts facilités remboursés', 'T'),
+                self::l('c34', 'Tirages facilités (C34)'),
+                self::l('c35', 'Remboursements facilités (C35)'),
+                self::l('c36', 'Intérêts facilités remboursés (C36)'),
             ],
             TypeGrille::AGIOS => [
-                self::l('4701-103', 'Facilités 4701-103', null),
-                self::l('4701-303', 'BTA 4701-303', null),
-                self::l('4701-101', 'Agios 4701-101', null),
-                self::l('4701-104', 'Frais et commissions étrangers', null),
-                self::l('4701-105', 'Frais banques', null),
-                self::l('4701-106', 'Frais CDC', null),
-                self::l('4701-301', 'Intérêts dette flottante', null),
-                self::l('4701-302', 'Intérêts avances de trésorerie', null),
-                self::l('4701-306', 'Intérêts provision PID', null),
-                self::l('4701-201', 'Pertes de change', null),
-                self::l('4754-101', 'Gains de change', null),
-                self::l('dette_tresor', 'Total Dette Trésor', 'T'),
+                self::l('4701-103', 'Facilités 4701-103'),
+                self::l('4701-303', 'BTA 4701-303'),
+                self::l('4701-101', 'Agios 4701-101'),
+                self::l('4701-104', 'Frais et commissions étrangers'),
+                self::l('4701-105', 'Frais banques'),
+                self::l('4701-106', 'Frais CDC'),
+                self::l('4701-301', 'Intérêts dette flottante'),
+                self::l('4701-302', 'Intérêts avances de trésorerie'),
+                self::l('4701-306', 'Intérêts provision PID'),
+                self::l('4701-201', 'Pertes de change'),
+                self::l('4754-101', 'Gains de change'),
+                // C10 = total agios (feuille « Agios et intérêts sur facilités »)
+                self::l('c10', 'Total agios et commissions (C10)'),
             ],
             TypeGrille::FONDS_COVID => [
-                self::l('riposte_ressources', 'Riposte · Ressources', null),
-                self::l('riposte_emplois', 'Riposte · Emplois', 'AO2'),
-                self::l('solidarite_ressources', 'Solidarité · Ressources', null),
-                self::l('solidarite_emplois', 'Solidarité · Emplois', 'AO3'),
+                self::l('riposte_c55', 'Riposte · Fonctionnement (C55)'),
+                self::l('riposte_c30', 'Riposte · Investissement (C30)'),
+                self::l('solidarite_c28', 'Solidarité · Emplois C28'),
+                self::l('solidarite_c36', 'Solidarité · Emplois C36'),
             ],
+            // Pages de saisie directe (miroir des lignes SAISIE Imputations).
             TypeGrille::PERSONNEL => [
-                self::l('solde_permanente', 'Solde permanente', 'N'),
-                self::l('monp', 'MONP', 'P'),
-                self::l('rappel', 'Rappel', 'O'),
-                self::l('pensions', 'Pensions', 'AF'),
+                self::l('l43', 'Solde permanente', 'N'),
+                self::l('l44', 'MONP', 'P'),
+                self::l('l45', 'Rappel', 'O'),
+                self::l('l46', 'Autres dépenses de personnel', null),
+                self::l('l48', 'Pensions', 'AF'),
+                self::l('l49', 'Autres transferts', null),
             ],
             TypeGrille::RETENUES => [
-                self::l('retenues_pension', 'Retenues pension (CAS)', '410'),
-                self::l('retenues_cnamgs', 'Retenues assurance maladie (CNAMGS)', '420'),
+                self::l('l77', 'Régime Général (4311-1)', null),
+                self::l('l78', 'Régime Particulier (4311-2)', null),
+                self::l('l79', 'Régime Contractuel (7251-3)', null),
+                self::l('l80', 'Retenues assurance maladie (4663-317)', '420'),
             ],
             TypeGrille::IMPUTATIONS => self::lignesImputation(),
             default => [],
@@ -102,18 +120,14 @@ final class DepensesManuellesDefinition
     }
 
     /**
-     * Codes SROT produits par les grilles manuelles.
-     *
      * @return list<string>
      */
     public static function codesSrot(): array
     {
         $codes = [];
-        foreach ([...self::typesAuxiliaires(), TypeGrille::IMPUTATIONS] as $type) {
-            foreach (self::lignes($type) as $l) {
-                if (($l['rubrique_code'] ?? null) !== null && $l['rubrique_code'] !== '') {
-                    $codes[] = $l['rubrique_code'];
-                }
+        foreach (ImputationsModele::lignes() as $m) {
+            if (($m['code_srot'] ?? null) !== null && $m['code_srot'] !== '') {
+                $codes[] = $m['code_srot'];
             }
         }
 
@@ -121,43 +135,24 @@ final class DepensesManuellesDefinition
     }
 
     /**
-     * @return list<array{code: string, libelle: string, rubrique_code: ?string, niveau: int, calculable: bool}>
+     * @return list<array{code: string, libelle: string, rubrique_code: ?string, niveau: int, calculable: bool, role?: string, ligne?: int, brute?: ?string}>
      */
     private static function lignesImputation(): array
     {
-        // Une ligne par code SROT §6.5 (vue consolidée, recalculée).
-        $map = [
-            'Q' => 'Intérêts dette intérieure',
-            'R' => 'Intérêts dette extérieure',
-            'U' => 'Intérêts BTA',
-            'T' => 'Facilités et agios',
-            'AAA' => 'Principal intérieur DGD',
-            'AAE3' => 'Principal / capital OTA',
-            'AZ' => 'Principal extérieur',
-            'AAB' => 'BTA remboursements',
-            'AAE1' => 'BTA tirages',
-            'AAC' => 'Facilités remboursements',
-            'AAE2' => 'Facilités tirages',
-            'N' => 'Solde permanente',
-            'P' => 'MONP',
-            'O' => 'Rappel',
-            'AF' => 'Pensions',
-            'AO2' => 'Fonds de riposte',
-            'AO3' => 'Fonds de solidarité',
-            'AAD' => 'DTS remboursements',
-            'AAE4' => 'Émission OTA',
-            'AAE5' => 'Avance BEAC',
-            'AAE6' => 'Emprunts extérieurs',
-            'AAE7' => 'Emprunts intérieurs',
-            'AAE9' => 'DTS tirages',
-            'AAE8' => 'Appuis budgétaires',
-            '410' => 'Retenues pension',
-            '420' => 'Retenues assurance maladie',
-        ];
         $out = [];
-        foreach ($map as $code => $libelle) {
-            $c = (string) $code;
-            $out[] = self::l($c, $libelle, $c, calculable: true);
+        foreach (ImputationsModele::lignes() as $m) {
+            $role = $m['role'];
+            $calculable = $role === 'CALCULEE' || $role === 'AGREGAT';
+            $out[] = [
+                'code' => 'l'.$m['ligne'],
+                'libelle' => $m['libelle'],
+                'rubrique_code' => $m['code_srot'],
+                'niveau' => $role === 'AGREGAT' ? 0 : 1,
+                'calculable' => $calculable,
+                'role' => $role,
+                'ligne' => $m['ligne'],
+                'brute' => $m['brute'],
+            ];
         }
 
         return $out;
@@ -169,7 +164,7 @@ final class DepensesManuellesDefinition
     private static function l(
         string $code,
         string $libelle,
-        ?string $rubrique,
+        ?string $rubrique = null,
         int $niveau = 0,
         bool $calculable = false,
     ): array {

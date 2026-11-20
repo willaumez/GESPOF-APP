@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
+use App\Module\ServiceOperationsFinancieres\Service\ExerciceClotureOuvertureService;
 use App\Module\ServiceOperationsFinancieres\Service\ExerciceService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -75,11 +76,34 @@ final class ExerciceController extends AbstractController
 
     #[Route('/{annee}/cloturer', name: 'sof_exercices_cloturer', methods: ['POST'], requirements: ['annee' => '\d{4}'])]
     #[IsGranted('ROLE_CHEF_SOF')]
-    public function cloturer(int $annee): JsonResponse
+    public function cloturer(int $annee, Request $request): JsonResponse
     {
-        return $this->run(fn () => new JsonResponse([
-            'exercice' => $this->exerciceService->cloturer($annee),
-        ]));
+        return $this->run(function () use ($annee, $request) {
+            $donnees = $this->payload($request);
+            $provisoire = (bool) ($donnees['provisoire'] ?? false);
+
+            return new JsonResponse([
+                'exercice' => $this->exerciceService->cloturer($annee, $provisoire),
+            ]);
+        });
+    }
+
+    #[Route('/{annee}/rouvrir', name: 'sof_exercices_rouvrir', methods: ['POST'], requirements: ['annee' => '\d{4}'])]
+    #[IsGranted('ROLE_CHEF_SOF')]
+    public function rouvrir(int $annee, Request $request, ExerciceClotureOuvertureService $svc): JsonResponse
+    {
+        return $this->run(function () use ($annee, $request, $svc) {
+            $motif = (string) ($this->payload($request)['motif'] ?? '');
+
+            return new JsonResponse($svc->rouvrir($annee, $motif));
+        });
+    }
+
+    #[Route('/{annee}/assistant-ouverture', name: 'sof_exercices_assistant', methods: ['GET'], requirements: ['annee' => '\d{4}'])]
+    #[IsGranted('ROLE_CHEF_SOF')]
+    public function assistant(int $annee, ExerciceClotureOuvertureService $svc): JsonResponse
+    {
+        return $this->run(fn () => new JsonResponse($svc->etatAssistant($annee)));
     }
 
     /**

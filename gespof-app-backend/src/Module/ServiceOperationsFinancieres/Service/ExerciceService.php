@@ -8,7 +8,6 @@ use App\Module\ServiceOperationsFinancieres\Entite\Exercice;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\LoiEnVigueur;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
-use App\Module\ServiceOperationsFinancieres\Enum\StatutExercice;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
 use App\Module\ServiceOperationsFinancieres\Repository\ExerciceRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
@@ -25,6 +24,7 @@ class ExerciceService
         private readonly ExerciceRepository $exerciceRepository,
         private readonly PeriodeRepository $periodeRepository,
         private readonly FicheDepotsService $ficheDepotsService,
+        private readonly ExerciceClotureOuvertureService $clotureOuvertureService,
         private readonly EntityManagerInterface $em,
     ) {
     }
@@ -131,54 +131,25 @@ class ExerciceService
             throw new DonneesInvalidesException('Aucun exercice source pour ouvrir une nouvelle année.');
         }
 
-        $nouvelleAnnee = $source->getAnnee() + 1;
-        if ($this->exerciceRepository->findByAnnee($nouvelleAnnee) instanceof Exercice) {
-            throw new DonneesInvalidesException(
-                sprintf('L\'exercice %d existe déjà.', $nouvelleAnnee),
-            );
-        }
+        $ouvert = $this->clotureOuvertureService->ouvrir($source->getAnnee());
 
-        if ($source->estOuvert()) {
-            throw new DonneesInvalidesException(
-                sprintf(
-                    'Clôturez d\'abord l\'exercice %d avant d\'ouvrir %d.',
-                    $source->getAnnee(),
-                    $nouvelleAnnee,
-                ),
-            );
-        }
-
-        $nouveau = new Exercice(
-            $nouvelleAnnee,
-            '0.00',
-            $source->getLoiEnVigueur() ?? LoiEnVigueur::LFI,
-            sprintf('AD%02d', $nouvelleAnnee % 100),
-            $source->getDelaiArriereJours(),
-            StatutExercice::OUVERT,
-            new \DateTimeImmutable('today'),
+        return array_merge(
+            $this->serialiser($this->exiger((int) $ouvert['exercice']['annee'])),
+            ['ouverture' => $ouvert],
         );
-
-        $this->em->persist($nouveau);
-        $this->em->flush();
-
-        return $this->serialiser($nouveau);
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function cloturer(int $annee): array
+    public function cloturer(int $annee, bool $provisoire = false): array
     {
-        $exercice = $this->exiger($annee);
+        $res = $this->clotureOuvertureService->cloturer($annee, $provisoire);
 
-        if (!$exercice->estOuvert()) {
-            throw new DonneesInvalidesException(sprintf('L\'exercice %d est déjà clôturé.', $annee));
-        }
-
-        $exercice->cloturer();
-        $this->em->flush();
-
-        return $this->serialiser($exercice);
+        return array_merge(
+            $this->serialiser($this->exiger($annee)),
+            ['cloture' => $res],
+        );
     }
 
     private function exiger(int $annee): Exercice
@@ -238,6 +209,8 @@ class ExerciceService
             'delai_arriere_jours' => $e->getDelaiArriereJours(),
             'statut' => $e->getStatut()->value,
             'statut_libelle' => $e->libelleStatut(),
+            'provisoire' => $e->estClotureProvisoire(),
+            'annee2' => $e->getAnnee() % 100,
             'date_ouverture' => $e->getDateOuverture()?->format('Y-m-d'),
             'date_cloture' => $e->getDateCloture()?->format('Y-m-d'),
             'ouvert' => $e->estOuvert(),

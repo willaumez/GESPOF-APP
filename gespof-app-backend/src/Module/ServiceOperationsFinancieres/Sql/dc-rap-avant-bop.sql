@@ -16,6 +16,9 @@
 --
 -- Voie de référence actuelle : dépôt du fichier fixe, pas d'Oracle.
 -- Les RAP négatifs doivent être conservés et signalés (E-08).
+--
+-- Lot 15 : seul fichier SQL autorisé à rester vide (WHERE 1 = 0) —
+-- « fichier fixe à importer », pas d'extraction Oracle.
 
 SELECT
     CAST(NULL AS VARCHAR2(32))  AS ORDONNANCE,

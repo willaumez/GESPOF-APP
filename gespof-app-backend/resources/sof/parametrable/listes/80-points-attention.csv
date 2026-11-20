@@ -1,0 +1,10 @@
+NUMERO;LIBELLE;OBLIGATOIRE
+1;Bourses réglées rapprochées de l'état de la DGBEE;vrai
+2;Fonds divers ventilés par bénéficiaire;vrai
+3;Primes et indemnités imputées en personnel;vrai
+4;Service de la dette conforme à l'état DGD;vrai
+5;Allocations DTS comptabilisées;vrai
+6;Variations > seuil commentées;vrai
+7;Pointage BEAC du compte unique;vrai
+8;Recettes affectées reversées aux bénéficiaires;vrai
+9;Exécution comparée au plan de trésorerie;vrai

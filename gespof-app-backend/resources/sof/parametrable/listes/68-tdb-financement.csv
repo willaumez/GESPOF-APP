@@ -1,0 +1,43 @@
+ligne;A;B;C;D;E
+1;Situation provisoire au 30 novembre 2025;;;;
+3;1. Financement;;;;
+5;1.1 Financement net;;;;
+7;;Tirages au 30 novembre 2025;Remboursements au 30 novembre 2025;Tirages nets;% Ressources propres
+8;Intérieur;1629196.32356;1759670.534975;-130474.211415;-0.06730388
+9;Extérieur;316422.565315;435863.784040891;-119441.218725891;-0.061612616
+10;Total;1945618.888875;2195534.319015891;-249915.430140891;-0.128916495
+28;1.2 Répartition des tirages;;;;
+30;Tirages extérieurs;Tirages au 30 novembre 2025;;;
+31;Emprunt obligataire international;316422.565315;;;
+32;DTS;0;;;
+33;Appuis budgétaires;0;;;
+34;Total;316422.565315;;;
+38;Tirages intérieurs;Tirages au 30 novembre 2025;;;
+39;OTA;1589196.32356;;;
+40;Cession d'actifs;0;;;
+41;Emprunt obligataire sous-régional;40000;;;
+42;Total;1629196.32356;;;
+44;1.3 Répartition des remboursements;;;;
+46;Remboursements extérieurs;Remboursements au 30 novembre 2025;;;
+47;Dette extérieure;334888.826474891;;;
+48;DTS;100974.957566;;;
+49;Total;435863.784040891;;;
+53;Remboursements intérieurs;Remboursements au 30 novembre 2025;;;
+54;Dette intérieure;1141396.074975;;;
+55;OTA;618274.46;;;
+56;Club de LBV;0;;;
+57;Total;1759670.534975;;;
+60;2. Opérations nettes de trésorerie;;;;
+62;;Ressources au 30 novembre 2025;Dépenses au 30 novembre 2025;Ressources nettes;% Ressources propres
+63;BTA;505023.048437222;341955;163068.048437222;0.0841171
+64;Bancaire;1374142.795433;1603893.587771;-229750.792338;-0.118514759
+65;Agences comptables;129235.366368;261276.168385;-132040.802017;-0.068111991
+66;Correspondants;30197.191175;38073.908886;-7876.717711;-0.00406313
+67;Dépôt de cautions;4181.4662;3505.976;675.4902;0.000348445
+68;Consignations;11791.802931;34329.4832;-22537.680269;-0.011625848
+69;Excédents de versement;199.969335;1523.25477;-1323.285435;-0.000682604
+70;Virements a effectuer;0;0;0;0
+71;Fonds communs;1397.325171;124698.714739;-123301.389568;-0.063603848
+72;Fonds divers;0;359235.768915;-359235.768915;-0.185308351
+73;Collectivités Locales;21101.901084;48623.368259;-27521.467175;-0.014196687
+74;Total;2077270.866134222;2817115.230925;-739844.364790777;-0.381641672

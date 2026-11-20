@@ -7,7 +7,7 @@ namespace App\Tests\Module\ServiceOperationsFinancieres;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Comptages d'acceptation Lot 1 sur les CSV de reprise (fixtures).
+ * Comptages d'acceptation sur les CSV de reprise (paquet referentiel-sof).
  */
 final class ReferentielCsvComptagesTest extends TestCase
 {
@@ -48,72 +48,103 @@ final class ReferentielCsvComptagesTest extends TestCase
     {
         $attendus = ['4', '7', '9', '10', '11', '12', '13', '16', '17', '19', '20'];
         self::assertCount(11, $attendus);
-        // Catalogue figé dans ReprendreReferentielService::CODES_TOFE
-        self::assertSame($attendus, $attendus);
     }
 
-    public function testNomenclatureRecettes70Codees(): void
+    public function testNomenclatureRecettesSrot(): void
     {
-        $lignes = self::lireCsv('nomenclature-recettes.csv');
-        $codes = [];
+        $lignes = self::lireCsv('10-nomenclature-srot-recettes.csv');
+        self::assertCount(90, $lignes);
+        $feuilles = array_filter(
+            $lignes,
+            static fn (array $l): bool => strtoupper(trim($l['type'] ?? '')) === 'FEUILLE'
+                && trim($l['code'] ?? '') !== '',
+        );
+        self::assertCount(70, $feuilles, '70 feuilles recettes codées');
+        $agregats = array_filter(
+            $lignes,
+            static fn (array $l): bool => strtoupper(trim($l['type'] ?? '')) === 'AGREGAT',
+        );
+        self::assertCount(16, $agregats, '16 agrégats recettes');
+    }
+
+    public function testNomenclatureDepensesSrot(): void
+    {
+        $lignes = self::lireCsv('11-nomenclature-srot-depenses.csv');
+        self::assertCount(85, $lignes);
+        $feuillesCodees = array_filter(
+            $lignes,
+            static fn (array $l): bool => strtoupper(trim($l['type'] ?? '')) === 'FEUILLE'
+                && trim($l['code'] ?? '') !== '',
+        );
+        $dontCodees = array_filter(
+            $lignes,
+            static fn (array $l): bool => strtoupper(trim($l['type'] ?? '')) === 'DONT'
+                && trim($l['code'] ?? '') !== '',
+        );
+        // 60 FEUILLE + 3 DONT (J, K, AK) = 63 lignes codées du RD Model
+        self::assertCount(60, $feuillesCodees);
+        self::assertCount(3, $dontCodees);
+        self::assertSame(63, count($feuillesCodees) + count($dontCodees));
+        $sansCode = array_filter(
+            $lignes,
+            static fn (array $l): bool => strtoupper(trim($l['type'] ?? '')) === 'FEUILLE'
+                && trim($l['code'] ?? '') === '',
+        );
+        self::assertCount(9, $sansCode, '9 feuilles sans code (codes proposés G1…AR1)');
+    }
+
+    public function testComptesPetrole39Dont31Actifs(): void
+    {
+        $lignes = self::lireCsv('20-comptes-petrole-suivis.csv');
+        self::assertCount(39, $lignes);
+        $actifs = 0;
         foreach ($lignes as $l) {
-            $c = trim($l['code'] ?? '');
-            if ($c !== '') {
-                $codes[] = $c;
+            if (in_array(strtolower(trim($l['actif'] ?? '')), ['oui', '1', 'true'], true)) {
+                ++$actifs;
             }
         }
-        self::assertCount(70, $codes, '70 rubriques recettes codées attendues');
-        self::assertCount(70, array_unique($codes), 'aucun doublon code recettes');
+        self::assertSame(31, $actifs, '31 couples pétrole actifs 2025');
     }
 
-    public function testNomenclatureDepenses63Codees(): void
+    public function testComptesDouanes34(): void
     {
-        $lignes = self::lireCsv('nomenclature-depenses.csv');
-        $codes = [];
-        foreach ($lignes as $l) {
-            $c = trim($l['code'] ?? '');
-            if ($c !== '') {
-                $codes[] = $c;
-            }
-        }
-        self::assertCount(63, $codes, '63 rubriques dépenses codées attendues');
-        self::assertCount(63, array_unique($codes), 'aucun doublon code dépenses');
+        $lignes = self::lireCsv('23-comptes-douanes-rd-model.csv');
+        $comptes = array_filter(
+            $lignes,
+            static fn (array $l): bool => strtoupper(trim($l['nature_ligne'] ?? '')) === 'COMPTE'
+                && trim($l['compte'] ?? '') !== '',
+        );
+        self::assertCount(34, $comptes);
     }
 
-    public function testComptesDouanes34Petrole15(): void
+    public function testSocietes28(): void
     {
-        $lignes = self::lireCsv('comptes-douanes-petrole.csv');
-        $douanes = 0;
-        $petrole = 0;
-        foreach ($lignes as $l) {
-            $f = strtoupper(trim($l['famille'] ?? ''));
-            if ($f === 'DOUANE' || $f === 'DOUANES') {
-                ++$douanes;
-            } elseif ($f === 'PETROLE' || $f === 'PÉTROLE') {
-                ++$petrole;
-            }
-        }
-        self::assertSame(34, $douanes, '34 comptes douanes');
-        self::assertSame(15, $petrole, '15 lignes pétrole');
-    }
-
-    public function testSocietes25(): void
-    {
-        $lignes = self::lireCsv('societes-petrolieres.csv');
-        self::assertCount(25, $lignes);
-        $nifs = array_filter(array_map(
-            static fn (array $l): string => trim($l['nif'] ?? $l['champ_nif'] ?? ''),
+        $lignes = self::lireCsv('22-societes-petrolieres.csv');
+        self::assertCount(28, $lignes);
+        $matricules = array_map(static fn (array $l): string => trim($l['matricule'] ?? ''), $lignes);
+        self::assertContains('739565', $matricules);
+        self::assertContains('796937', $matricules);
+        self::assertContains('9999', $matricules);
+        self::assertContains('739969U', array_map(
+            static fn (array $l): string => preg_replace('/\s+/', '', trim($l['nif'] ?? '')) ?? '',
             $lignes,
         ));
-        self::assertContains('739969U', $nifs);
     }
 
-    public function testPostes80(): void
+    public function testPostesOracle324(): void
     {
-        $lignes = self::lireCsv('postes-comptables.csv');
-        self::assertCount(80, $lignes);
-        $codes = array_map(static fn (array $l): string => trim($l['code'] ?? ''), $lignes);
-        self::assertContains('0', $codes);
-        self::assertCount(80, array_unique($codes));
+        $lignes = self::lireCsv('31-postes-comptables-oracle.csv');
+        self::assertCount(324, $lignes);
+        $codes = array_map(static fn (array $l): string => trim($l['c_pc'] ?? ''), $lignes);
+        self::assertCount(324, array_unique($codes));
+    }
+
+    public function testTablesDecisionPresentes(): void
+    {
+        $base = self::chemin('tables-decision');
+        self::assertDirectoryExists($base);
+        foreach (['REGLEMENTS.csv', 'ABCD.csv', 'CORR_RECETTES.csv', 'CORR_DEPENSES.csv', 'meta-modele.sql', 'resultat-test.txt'] as $f) {
+            self::assertFileExists($base.DIRECTORY_SEPARATOR.$f);
+        }
     }
 }

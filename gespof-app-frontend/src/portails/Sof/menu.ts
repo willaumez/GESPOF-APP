@@ -1,6 +1,6 @@
 import {
   FileText, History, LayoutDashboard, ScrollText, User, UserCog, Users,
-  FolderInput, Database, BookOpen, Landmark, Fuel, Ship,
+  BookOpen, Landmark, Fuel, Ship,
   Receipt, Percent, Coins, Wallet, Banknote, PenLine, Scale, TrendingUp,
   ClipboardList, Gauge, Settings, Circle, Shield,
 } from "lucide-react";
@@ -83,20 +83,7 @@ export const MENU_SOF: MenuPortal = {
           path: "/sof",
           icon: LayoutDashboard,
         },
-        group("sof-imports", "Imports", "/sof/imports", FolderInput, [
-          {
-            id: "sof-imports-extractions",
-            label: "Extractions et dépôts",
-            path: "/sof/imports/extractions",
-            icon: Database,
-          },
-          {
-            id: "sof-imports-lots",
-            label: "Historique des lots",
-            path: "/sof/imports/historique-lots",
-            icon: History,
-          },
-        ]),
+        // Lot 15 : entrées menu « Imports » / « Historique des lots » retirées (routes API conservées).
         group("sof-recettes", "Recettes", "/sof/recettes", Landmark, [
           group("sof-rec-petrole", "Pétrolières", "/sof/recettes/petrolieres", Fuel, [
             leaf("sof-pet-beac", "Récapitulatif BEAC", "/sof/recettes/petrolieres/beac"),
@@ -110,6 +97,8 @@ export const MENU_SOF: MenuPortal = {
             leaf("sof-dou-annuelle", "Vue annuelle", "/sof/recettes/douanieres/annuelle"),
           ]),
           group("sof-rec-fiscales", "Fiscales (DGI)", "/sof/recettes/fiscales", Receipt, [
+            leaf("sof-fis-impots", "Impôts (saisie)", "/sof/recettes/impots"),
+            leaf("sof-fis-drhp", "Montant DRHP du mois", "/sof/recettes/dgi/drhp"),
             leaf("sof-fis-mode", "Par mode de recouvrement", "/sof/recettes/fiscales/mode"),
             leaf("sof-fis-appariement", "Transferts ↔ prises en charge", "/sof/recettes/fiscales/appariement"),
             leaf("sof-fis-nature", "Ventilation par nature", "/sof/recettes/fiscales/nature"),
@@ -148,6 +137,7 @@ export const MENU_SOF: MenuPortal = {
             leaf("sof-man-agios", "Agios et frais bancaires", "/sof/depenses/manuelles/agios"),
             leaf("sof-man-covid", "Fonds COVID-19", "/sof/depenses/manuelles/covid"),
             leaf("sof-man-personnel", "Solde, MONP et pensions", "/sof/depenses/manuelles/personnel"),
+            leaf("sof-man-retenues", "Retenues pension et CNAMGS", "/sof/depenses/manuelles/retenues"),
             leaf("sof-man-imputations", "Récapitulatif des imputations", "/sof/depenses/manuelles/imputations"),
           ]),
         ]),
@@ -161,6 +151,7 @@ export const MENU_SOF: MenuPortal = {
           leaf("sof-srot-recettes", "Recettes consolidées", "/sof/srot/recettes"),
           leaf("sof-srot-depenses", "Dépenses consolidées", "/sof/srot/depenses"),
           leaf("sof-srot-situation", "Situation résumée", "/sof/srot/situation"),
+          leaf("sof-srot-resume", "Résumé SROT", "/sof/srot/resume"),
           leaf("sof-srot-equilibre", "Équilibre", "/sof/srot/equilibre"),
           leaf("sof-srot-soldes", "Soldes de gestion", "/sof/srot/soldes"),
           leaf("sof-srot-depots", "Fiche de dépôts (CUT)", "/sof/srot/depots"),
@@ -181,6 +172,7 @@ export const MENU_SOF: MenuPortal = {
             icon: Shield,
             roles: ["CHEF_SOF"],
           },
+          leaf("sof-srot-publications", "Publications", "/sof/srot/publications"),
         ]),
         group("sof-execution", "Exécution budgétaire", "/sof/execution", ClipboardList, [
           leaf("sof-exe-rap", "Situation des RAP", "/sof/execution/rap"),
@@ -222,6 +214,9 @@ export const MENU_SOF: MenuPortal = {
           Settings,
           [
             leaf("sof-par-exercice", "Exercice", "/sof/parametrage/exercice"),
+            leaf("sof-par-ouverture", "Ouverture N+1", "/sof/parametrage/ouverture", {
+              roles: ["CHEF_SOF"],
+            }),
             leaf("sof-par-lf", "Loi de finances (LFI / LFR)", "/sof/parametrage/loi-finances"),
             leaf("sof-par-plans", "Plans de trésorerie (DGI, DGH, DGDDI)", "/sof/parametrage/plans-tresorerie"),
             leaf("sof-par-dette", "Service de la dette (DGD)", "/sof/parametrage/dette"),
@@ -280,6 +275,13 @@ export const MENU_SOF: MenuPortal = {
               label: "Audit d'actions",
               path: "/sof/audit-actions",
               icon: ScrollText,
+              roles: ["CHEF_SOF"],
+            },
+            {
+              id: "sof-recette",
+              label: "Recette 2025",
+              path: "/sof/admin/recette",
+              icon: ClipboardList,
               roles: ["CHEF_SOF"],
             },
           ],

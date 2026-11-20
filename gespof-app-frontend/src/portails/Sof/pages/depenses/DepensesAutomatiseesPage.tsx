@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
+import { ImportSource } from "@/portails/Sof/components/imports/ImportSource";
 import {
   obtenirDepensesAutomatisees,
   type AffichageDepensesAutomatisees,
@@ -97,6 +98,7 @@ export function DepensesAutomatiseesPage({
     DepensesAutomatiseesAgregeesPage | DepensesAutomatiseesDetailPage | null
   >(null);
   const [chargement, setChargement] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const cumul = affichage === "cumul";
   const detailData = vue === "detail" ? (data as DepensesAutomatiseesDetailPage | null) : null;
   const aggregateData =
@@ -150,6 +152,7 @@ export function DepensesAutomatiseesPage({
     selectedCode,
     selectedTitre,
     vue,
+    reloadTick,
   ]);
 
   const moisCourant = periode?.mois ?? 12;
@@ -193,6 +196,9 @@ export function DepensesAutomatiseesPage({
               options={[
                 { cle: "toutes", libelle: "Toutes" },
                 { cle: "non-flechees", libelle: "Non fléchées" },
+                ...(config.showDoublonsFilter
+                  ? [{ cle: "doublons", libelle: "Doublons écartés" }]
+                  : []),
               ]}
               value={lignesFilter}
               onChange={(v) => setLignesFilter(v as FiltreLignesDepenses)}
@@ -242,13 +248,30 @@ export function DepensesAutomatiseesPage({
         <SofUniteSeg value={unite} onChange={setUnite} />
       </SofBarreFiltres>
 
+      {config.importSourceCode ? (
+        <ImportSource
+          sourceCode={config.importSourceCode}
+          periodeId={typeof periodeId === "number" ? periodeId : null}
+          label="Importer la source du mois"
+          onValide={() => setReloadTick((n) => n + 1)}
+        />
+      ) : null}
+
       <CardShell
-        title={vue === "agregee" ? "Vue agrégée" : "Vue détail"}
+        title={
+          vue === "agregee"
+            ? "Vue agrégée"
+            : lignesFilter === "doublons"
+              ? "Doublons écartés"
+              : "Vue détail"
+        }
         sub={
           data?.message ??
           (vue === "agregee"
             ? `Codes de fléchage par mois${cumul ? " · cumul" : ""}`
-            : `${detailData?.nombre_none ?? 0} ligne(s) NONE`)
+            : lignesFilter === "doublons"
+              ? "Lignes en double (clé 20 colonnes XRGV) — exclues du calcul"
+              : `${detailData?.nombre_none ?? 0} ligne(s) NONE`)
         }
         headRight={
           <button

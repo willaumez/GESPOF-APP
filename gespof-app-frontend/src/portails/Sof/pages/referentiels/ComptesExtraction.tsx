@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, Plus, Search } from "lucide-react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Loader2, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "@/portails/Sof/api/endpoints";
@@ -32,10 +32,44 @@ type CompteExtraction = {
   regroupement: string | null;
   actif: boolean;
   ordre: number;
+  valide_du?: string | null;
+  valide_au?: string | null;
+  fichier?: string | null;
+  feuille?: string | null;
+  cree_le?: string | null;
+  modifie_le?: string | null;
   nb_lots?: number;
 };
 
 type CodeBeac = { code: string; type: string; libelle: string | null };
+
+type GroupeComptes = {
+  type: string;
+  comptes: CompteExtraction[];
+};
+
+type FormCompte = {
+  famille: string;
+  compte: string;
+  nature: string;
+  libelle: string;
+  type: string;
+  code_srot: string;
+  bancaire_seulement: boolean;
+  regroupement: string;
+  actif: boolean;
+  ordre: string;
+  valide_du: string;
+  valide_au: string;
+  fichier: string;
+  feuille: string;
+};
+
+const SOF_VERT = "#2a7f62";
+const MONO = '"IBM Plex Mono", ui-monospace, monospace';
+
+const champCls =
+  "h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[13px] text-[#0f172a] outline-none";
 
 const ONGLET: Array<{ id: Famille; label: string }> = [
   { id: "DOUANE", label: "Douanes" },
@@ -50,6 +84,175 @@ const ONGLET: Array<{ id: Famille; label: string }> = [
   { id: "CODES_BEAC", label: "Codes BEAC" },
 ];
 
+const FAMILLES_EDITABLES = ONGLET.filter((o) => o.id !== "CODES_BEAC");
+
+const ORDRE_TYPES_DOUANE = [
+  "DOUANE A CRÉDIT",
+  "DOUANE AU COMPTANT",
+  "DOUANE MANUELLE",
+  "RUSID",
+  "COMPTE DE TRANSFERT",
+] as const;
+
+function typeDepuisCompteDouane(
+  compte: string,
+  typeBrut: string | null,
+): string {
+  if (compte.startsWith("4784-1")) return "DOUANE A CRÉDIT";
+  if (compte.startsWith("4784-2")) return "DOUANE AU COMPTANT";
+  if (compte.startsWith("4784-3")) return "DOUANE MANUELLE";
+  if (compte === "4663-218") return "RUSID";
+  if (compte.startsWith("1812")) return "COMPTE DE TRANSFERT";
+  const t = (typeBrut ?? "").trim().toUpperCase();
+  if (t.includes("CREDIT") || t.includes("CRÉDIT")) return "DOUANE A CRÉDIT";
+  if (t.includes("COMPTANT")) return "DOUANE AU COMPTANT";
+  if (t.includes("MANUELLE")) return "DOUANE MANUELLE";
+  if (t.includes("RUSID")) return "RUSID";
+  if (t.includes("TRANSFERT")) return "COMPTE DE TRANSFERT";
+  return t || "AUTRES";
+}
+
+/** Libellé de séparateur de section (pas un total calculé). */
+function libelleSeparateurGroupe(type: string): string {
+  switch (type) {
+    case "DOUANE A CRÉDIT":
+      return "Douane à Crédit";
+    case "DOUANE AU COMPTANT":
+      return "Douane au Comptant";
+    case "DOUANE MANUELLE":
+      return "Douane Manuelle";
+    case "RUSID":
+      return "RUSID";
+    case "COMPTE DE TRANSFERT":
+      return "Compte de Transfert";
+    default:
+      return type;
+  }
+}
+
+function grouperDouanes(comptes: CompteExtraction[]): GroupeComptes[] {
+  const map = new Map<string, CompteExtraction[]>();
+  for (const c of comptes) {
+    const type = typeDepuisCompteDouane(c.compte, c.type);
+    const liste = map.get(type) ?? [];
+    liste.push(c);
+    map.set(type, liste);
+  }
+  const groupes: GroupeComptes[] = [];
+  for (const type of ORDRE_TYPES_DOUANE) {
+    const liste = map.get(type);
+    if (liste && liste.length > 0) {
+      groupes.push({
+        type,
+        comptes: [...liste].sort(
+          (a, b) => a.ordre - b.ordre || a.compte.localeCompare(b.compte),
+        ),
+      });
+      map.delete(type);
+    }
+  }
+  for (const [type, liste] of map) {
+    groupes.push({
+      type,
+      comptes: [...liste].sort(
+        (a, b) => a.ordre - b.ordre || a.compte.localeCompare(b.compte),
+      ),
+    });
+  }
+  return groupes;
+}
+
+function grouperParType(comptes: CompteExtraction[]): GroupeComptes[] {
+  const map = new Map<string, CompteExtraction[]>();
+  for (const c of comptes) {
+    const type = (c.type ?? "").trim() || "Sans type";
+    const liste = map.get(type) ?? [];
+    liste.push(c);
+    map.set(type, liste);
+  }
+  return [...map.entries()].map(([type, liste]) => ({
+    type,
+    comptes: [...liste].sort(
+      (a, b) => a.ordre - b.ordre || a.compte.localeCompare(b.compte),
+    ),
+  }));
+}
+
+function formDepuisCompte(c: CompteExtraction): FormCompte {
+  return {
+    famille: c.famille,
+    compte: c.compte,
+    nature: c.nature ?? "",
+    libelle: c.libelle,
+    type: c.type ?? "",
+    code_srot: c.code_srot ?? "",
+    bancaire_seulement: c.bancaire_seulement,
+    regroupement: c.regroupement ?? "",
+    actif: c.actif,
+    ordre: String(c.ordre ?? 0),
+    valide_du: c.valide_du ?? "",
+    valide_au: c.valide_au ?? "",
+    fichier: c.fichier ?? "",
+    feuille: c.feuille ?? "",
+  };
+}
+
+function formNouveau(famille: string): FormCompte {
+  return {
+    famille,
+    compte: "",
+    nature: "",
+    libelle: "",
+    type: "",
+    code_srot: "",
+    bancaire_seulement: false,
+    regroupement: "",
+    actif: true,
+    ordre: "0",
+    valide_du: "",
+    valide_au: "",
+    fichier: "",
+    feuille: "",
+  };
+}
+
+function formaterDateIso(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function ChampLecture({
+  label,
+  value,
+  mono,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+        {label}
+      </span>
+      <span
+        className="min-h-[34px] rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-2 text-[13px] text-[#0f172a]"
+        style={mono ? { fontFamily: MONO } : undefined}
+      >
+        {value || "—"}
+      </span>
+    </div>
+  );
+}
+
 export default function ComptesExtraction() {
   const { hasRole } = useAuth();
   const estChef = hasRole("CHEF_SOF");
@@ -59,6 +262,12 @@ export default function ComptesExtraction() {
   const [comptes, setComptes] = useState<CompteExtraction[]>([]);
   const [codesBeac, setCodesBeac] = useState<CodeBeac[]>([]);
   const [chargement, setChargement] = useState(false);
+
+  const [detail, setDetail] = useState<CompteExtraction | null>(null);
+  const [modeCreation, setModeCreation] = useState(false);
+  const [form, setForm] = useState<FormCompte | null>(null);
+  const [enCours, setEnCours] = useState(false);
+  const [codeBeacDetail, setCodeBeacDetail] = useState<CodeBeac | null>(null);
 
   const charger = useCallback(async () => {
     setChargement(true);
@@ -95,25 +304,210 @@ export default function ComptesExtraction() {
     [onglet],
   );
 
+  const groupes = useMemo(() => {
+    if (onglet === "DOUANE") return grouperDouanes(comptes);
+    if (onglet === "PETROLE") return grouperParType(comptes);
+    return [{ type: titre, comptes }];
+  }, [onglet, comptes, titre]);
+
+  const estTableauGroupe = onglet === "DOUANE" || onglet === "PETROLE";
+
+  function ouvrirDetail(c: CompteExtraction) {
+    setModeCreation(false);
+    setDetail(c);
+    setForm(formDepuisCompte(c));
+  }
+
+  function ouvrirCreation() {
+    setModeCreation(true);
+    setDetail(null);
+    setForm(formNouveau(onglet === "CODES_BEAC" ? "DOUANE" : onglet));
+  }
+
+  function fermerDetail() {
+    setDetail(null);
+    setModeCreation(false);
+    setForm(null);
+  }
+
+  function majForm<K extends keyof FormCompte>(cle: K, valeur: FormCompte[K]) {
+    setForm((f) => (f ? { ...f, [cle]: valeur } : f));
+  }
+
+  async function enregistrer(confirmer = false) {
+    if (!form || !estChef) return;
+    if (!form.compte.trim() || !form.libelle.trim()) {
+      toast.error("Compte et libellé sont obligatoires.");
+      return;
+    }
+    setEnCours(true);
+    try {
+      const payload = {
+        famille: form.famille,
+        compte: form.compte.trim(),
+        nature: form.nature.trim() || null,
+        libelle: form.libelle.trim(),
+        type: form.type.trim() || null,
+        code_srot: form.code_srot.trim() || null,
+        bancaire_seulement: form.bancaire_seulement,
+        regroupement: form.regroupement.trim() || null,
+        actif: form.actif,
+        ordre: Number(form.ordre) || 0,
+        valide_du: form.valide_du || null,
+        valide_au: form.valide_au || null,
+        fichier: form.fichier.trim() || null,
+        feuille: form.feuille.trim() || null,
+        confirmer,
+      };
+
+      if (modeCreation) {
+        const res = await requeteApi<{ compte: CompteExtraction }>(
+          SERVICE_OPERATIONS_ENDPOINTS.COMPTES_EXTRACTION,
+          { method: "POST", body: JSON.stringify(payload) },
+        );
+        toast.success("Compte créé.");
+        fermerDetail();
+        if (res.compte?.famille) setOnglet(res.compte.famille as Famille);
+        await charger();
+      } else if (detail) {
+        try {
+          const res = await requeteApi<{ compte: CompteExtraction }>(
+            `${SERVICE_OPERATIONS_ENDPOINTS.COMPTES_EXTRACTION}/${detail.id}`,
+            { method: "PUT", body: JSON.stringify(payload) },
+          );
+          toast.success("Compte enregistré.");
+          setDetail(res.compte);
+          setForm(formDepuisCompte(res.compte));
+          await charger();
+        } catch (e) {
+          const msg =
+            e instanceof Error ? e.message : "Enregistrement impossible.";
+          if (!confirmer && msg.toLowerCase().includes("confirmez")) {
+            if (window.confirm(`${msg}\n\nConfirmer la modification ?`)) {
+              await enregistrer(true);
+              return;
+            }
+          }
+          throw e;
+        }
+      }
+    } catch (e) {
+      toast.error(
+        e instanceof Error ? e.message : "Enregistrement impossible.",
+      );
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  async function desactiverOuSupprimer() {
+    if (!detail || !estChef) return;
+    const nb = detail.nb_lots ?? 0;
+    const ok = window.confirm(
+      nb > 0
+        ? `Ce compte figure dans ${nb} lot(s). Il sera désactivé (pas de suppression). Continuer ?`
+        : "Supprimer définitivement ce compte ?",
+    );
+    if (!ok) return;
+    setEnCours(true);
+    try {
+      const res = await requeteApi<{ message?: string }>(
+        `${SERVICE_OPERATIONS_ENDPOINTS.COMPTES_EXTRACTION}/${detail.id}`,
+        { method: "DELETE" },
+      );
+      toast.success(res.message ?? "Compte retiré.");
+      fermerDetail();
+      await charger();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Suppression impossible.");
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  const dialogOuvert = form !== null;
+
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-[18px]">
       <SofPageHeader
         title="Comptes d'extraction"
         description="Référentiel unique lu par les extractions Oracle et les imports Excel (Douanes, Pétrole, TVA…)."
         remplace="Comptes douanes et pétrole"
+        actions={
+          estChef && onglet !== "CODES_BEAC" ? (
+            <button
+              type="button"
+              onClick={ouvrirCreation}
+              className="inline-flex h-[38px] items-center gap-2 rounded-md px-3.5 text-[13.5px] font-semibold text-white hover:brightness-95"
+              style={{
+                background: SOF_VERT,
+                border: `1px solid ${SOF_VERT}`,
+              }}
+            >
+              <Plus size={16} />
+              Ajouter
+            </button>
+          ) : null
+        }
       />
 
-      <div className="flex flex-wrap gap-1.5 border-b border-[#e2e8f0] pb-2">
+      <div
+        className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
+        style={{ padding: "12px 14px" }}
+      >
+        <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+          Famille
+          <select
+            value={onglet}
+            onChange={(e) => setOnglet(e.target.value as Famille)}
+            className={cn(champCls, "min-w-[200px]")}
+          >
+            {ONGLET.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {onglet !== "CODES_BEAC" ? (
+          <>
+            <label className="flex min-w-[240px] flex-1 flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+              Recherche
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#94a3b8]" />
+                <input
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Compte ou libellé…"
+                  className={cn(champCls, "w-full pl-8")}
+                />
+              </div>
+            </label>
+            <label className="mb-1 flex items-center gap-2 text-[13px] text-[#334155]">
+              <input
+                type="checkbox"
+                checked={actifsSeulement}
+                onChange={(e) => setActifsSeulement(e.target.checked)}
+                className="size-3.5 accent-[#1e6650]"
+              />
+              Actifs seulement
+            </label>
+          </>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap gap-1.5">
         {ONGLET.map((o) => (
           <button
             key={o.id}
             type="button"
             onClick={() => setOnglet(o.id)}
             className={cn(
-              "rounded-[8px] px-3 py-1.5 text-[12.5px] font-semibold",
+              "h-[34px] rounded-md px-3 text-[12.5px] font-semibold",
               onglet === o.id
                 ? "bg-[#1e6650] text-white"
-                : "bg-[#f8fafc] text-[#334155] hover:bg-[#f1f5f9]",
+                : "border border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f8fafc]",
             )}
           >
             {o.label}
@@ -121,112 +515,742 @@ export default function ComptesExtraction() {
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        {onglet !== "CODES_BEAC" ? (
-          <>
-            <div className="relative min-w-[220px] flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-[#94a3b8]" />
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Rechercher compte ou libellé…"
-                className="h-10 w-full rounded-[10px] border border-[#e2e8f0] bg-white pl-9 pr-3 text-sm"
-              />
-            </div>
-            <label className="flex items-center gap-2 text-[13px] text-[#334155]">
-              <input
-                type="checkbox"
-                checked={actifsSeulement}
-                onChange={(e) => setActifsSeulement(e.target.checked)}
-              />
-              Actifs seulement
-            </label>
-          </>
-        ) : null}
-        {estChef ? (
-          <button
-            type="button"
-            className="inline-flex h-10 items-center gap-1.5 rounded-[10px] bg-[#1e6650] px-3.5 text-sm font-semibold text-white"
-            onClick={() =>
-              toast.message("Ajout : utilisez l’API POST comptes-extraction (formulaire complet à venir).")
-            }
-          >
-            <Plus className="size-4" />
-            Ajouter
-          </button>
-        ) : null}
-      </div>
+      <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
+        <div
+          className="border-b border-[#e2e8f0]"
+          style={{ padding: "12px 16px" }}
+        >
+          <span className="text-[15px] font-semibold text-[#0f172a]">
+            {titre}
+          </span>
+          <p className="text-[12.5px] text-[#64748b]">
+            {onglet === "DOUANE"
+              ? "Comptes du RD Model › Douanes · cliquez une ligne pour le détail"
+              : onglet === "PETROLE"
+                ? "Couples compte × nature · cliquez une ligne pour le détail"
+                : onglet === "CODES_BEAC"
+                  ? "Codes BEAC · cliquez une ligne pour le détail"
+                  : `Référentiel ${titre.toLowerCase()} · cliquez une ligne pour le détail`}
+            {onglet !== "CODES_BEAC" && comptes.length > 0
+              ? ` · ${comptes.length} compte${comptes.length > 1 ? "s" : ""}`
+              : ""}
+          </p>
+        </div>
 
-      <div className="overflow-hidden rounded-[12px] border border-[#e2e8f0] bg-white">
         {chargement ? (
-          <div className="flex items-center justify-center gap-2 py-16 text-[#64748b]">
-            <Loader2 className="size-5 animate-spin" />
-            Chargement…
+          <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
+            <Loader2 size={16} className="animate-spin" /> Chargement…
           </div>
         ) : onglet === "CODES_BEAC" ? (
-          <table className="w-full text-left text-[13px]">
-            <thead className="border-b border-[#e2e8f0] text-[11px] uppercase text-[#64748b]">
-              <tr>
-                <th className="px-3 py-2.5">Code</th>
-                <th className="px-3 py-2.5">Type</th>
-                <th className="px-3 py-2.5">Libellé</th>
-              </tr>
-            </thead>
-            <tbody>
-              {codesBeac.map((c) => (
-                <tr key={c.code} className="border-b border-[#f1f5f9]">
-                  <td className="px-3 py-2 font-mono text-[12px]">{c.code}</td>
-                  <td className="px-3 py-2">{c.type}</td>
-                  <td className="px-3 py-2 text-[#64748b]">{c.libelle ?? "—"}</td>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] border-collapse text-[13px]">
+              <thead>
+                <tr className="bg-[#1e6650] text-[11px] font-semibold uppercase tracking-[0.04em] text-white">
+                  <th className="border border-[#14533f] px-2 py-2 text-left">
+                    Code
+                  </th>
+                  <th className="border border-[#14533f] px-2 py-2 text-left">
+                    Type
+                  </th>
+                  <th className="border border-[#14533f] px-2 py-2 text-left">
+                    Libellé
+                  </th>
                 </tr>
-              ))}
-              {codesBeac.length === 0 ? (
-                <tr>
-                  <td colSpan={3} className="px-3 py-8 text-center text-[#94a3b8]">
-                    Aucun code BEAC (migration / seed à jouer).
-                  </td>
+              </thead>
+              <tbody>
+                {codesBeac.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={3}
+                      className="px-4 py-10 text-center text-[#64748b]"
+                    >
+                      Aucun code BEAC (migration / seed à jouer).
+                    </td>
+                  </tr>
+                ) : (
+                  codesBeac.map((c) => (
+                    <tr
+                      key={c.code}
+                      className="cursor-pointer border-b border-dotted border-[#b7dccb] hover:bg-[#f0fdf4]"
+                      onClick={() => setCodeBeacDetail(c)}
+                    >
+                      <td
+                        className="px-2 py-1.5 text-[#0f172a]"
+                        style={{ fontFamily: MONO }}
+                      >
+                        {c.code}
+                      </td>
+                      <td className="px-2 py-1.5 font-medium text-[#0f172a]">
+                        {c.type}
+                      </td>
+                      <td className="px-2 py-1.5 text-[#64748b]">
+                        {c.libelle ?? "—"}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        ) : estTableauGroupe ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] border-collapse text-[13px]">
+              <thead>
+                <tr className="bg-[#1e6650] text-[11px] font-semibold uppercase tracking-[0.04em] text-white">
+                  <th className="border border-[#14533f] px-2 py-2 text-left">
+                    Types
+                  </th>
+                  <th className="border border-[#14533f] px-2 py-2 text-left">
+                    Comptes
+                  </th>
+                  {onglet === "PETROLE" ? (
+                    <th className="border border-[#14533f] px-2 py-2 text-left">
+                      Nature
+                    </th>
+                  ) : null}
+                  <th className="border border-[#14533f] px-2 py-2 text-left">
+                    Libellés comptes
+                  </th>
+                  <th className="border border-[#14533f] px-2 py-2 text-left">
+                    Code SROT
+                  </th>
+                  {onglet === "DOUANE" ? (
+                    <th className="border border-[#14533f] px-2 py-2 text-center">
+                      Bancaire
+                    </th>
+                  ) : null}
+                  <th className="border border-[#14533f] px-2 py-2 text-center">
+                    Actif
+                  </th>
+                  <th className="border border-[#14533f] px-2 py-2 text-right">
+                    Lots
+                  </th>
                 </tr>
+              </thead>
+              <tbody>
+                {groupes.length === 0 || comptes.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="px-4 py-10 text-center text-[#64748b]"
+                    >
+                      Aucun compte « {titre} » — jouez la reprise / seed.
+                    </td>
+                  </tr>
+                ) : (
+                  groupes.map((g) => (
+                    <Fragment key={g.type}>
+                      {g.comptes.map((c, idx) => (
+                        <tr
+                          key={c.id}
+                          className="cursor-pointer border-b border-dotted border-[#b7dccb] hover:bg-[#f0fdf4]"
+                          onClick={() => ouvrirDetail(c)}
+                        >
+                          {idx === 0 ? (
+                            <td
+                              rowSpan={g.comptes.length}
+                              className={
+                                g.type === "DOUANE MANUELLE"
+                                  ? "relative w-[52px] border-r border-[#cce3d8] bg-[#f4faf7] p-0"
+                                  : "relative w-[44px] border-r border-[#cce3d8] bg-[#f4faf7] p-0"
+                              }
+                              style={{ verticalAlign: "middle" }}
+                            >
+                              <div
+                                className={
+                                  g.comptes.length === 1
+                                    ? "flex items-center justify-center px-0.5 py-2"
+                                    : "absolute inset-0 flex items-center justify-center overflow-hidden px-0.5"
+                                }
+                              >
+                                <span
+                                  className="text-[11px] font-bold tracking-wide text-[#1e6650]"
+                                  style={{
+                                    writingMode: "vertical-rl",
+                                    transform: "rotate(180deg)",
+                                    whiteSpace:
+                                      g.type === "DOUANE MANUELLE"
+                                        ? "pre-line"
+                                        : "nowrap",
+                                    lineHeight:
+                                      g.type === "DOUANE MANUELLE"
+                                        ? 1.2
+                                        : undefined,
+                                    textAlign: "center",
+                                  }}
+                                >
+                                  {g.type === "DOUANE MANUELLE"
+                                    ? "DOUANE\nMANUELLE"
+                                    : g.type}
+                                </span>
+                              </div>
+                            </td>
+                          ) : null}
+                          <td
+                            className="px-2 py-1.5 text-[#0f172a]"
+                            style={{ fontFamily: MONO }}
+                          >
+                            {c.compte}
+                          </td>
+                          {onglet === "PETROLE" ? (
+                            <td
+                              className="px-2 py-1.5 text-[#0f172a]"
+                              style={{ fontFamily: MONO }}
+                            >
+                              {c.nature ?? "—"}
+                            </td>
+                          ) : null}
+                          <td className="px-2 py-1.5 font-medium text-[#0f172a]">
+                            {c.libelle}
+                          </td>
+                          <td
+                            className="px-2 py-1.5 text-[#0f172a]"
+                            style={{ fontFamily: MONO }}
+                          >
+                            {c.code_srot ?? "—"}
+                          </td>
+                          {onglet === "DOUANE" ? (
+                            <td className="px-2 py-1.5 text-center text-[#334155]">
+                              {c.bancaire_seulement ? "Oui" : "—"}
+                            </td>
+                          ) : null}
+                          <td className="px-2 py-1.5 text-center">
+                            <span
+                              className={cn(
+                                "inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold",
+                                c.actif
+                                  ? "bg-[#dcfce7] text-[#166534]"
+                                  : "bg-[#f1f5f9] text-[#64748b]",
+                              )}
+                            >
+                              {c.actif ? "Oui" : "Non"}
+                            </span>
+                          </td>
+                          <td
+                            className="px-2 py-1.5 text-right text-[#0f172a]"
+                            style={{ fontFamily: MONO }}
+                          >
+                            {c.nb_lots ?? 0}
+                          </td>
+                        </tr>
+                      ))}
+                      {onglet === "DOUANE" ? (
+                        <tr className="border-y border-[#9ecfba] bg-[#e3f1ea] text-[13px] font-semibold text-[#1e6650]">
+                          <td className="px-2 py-2 text-center" colSpan={7}>
+                            {libelleSeparateurGroupe(g.type)}
+                          </td>
+                        </tr>
+                      ) : (
+                        <tr className="border-y border-[#9ecfba] bg-[#e3f1ea] text-[13px] font-semibold text-[#1e6650]">
+                          <td className="px-2 py-2" colSpan={6}>
+                            Total {g.type}
+                          </td>
+                          <td
+                            className="px-2 py-2 text-right"
+                            style={{ fontFamily: MONO }}
+                          >
+                            {g.comptes.length}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  ))
+                )}
+              </tbody>
+              {onglet === "DOUANE" && comptes.length > 0 ? (
+                <tfoot>
+                  <tr className="bg-[#d8eee4] text-[13px] font-bold text-[#14533f]">
+                    <td className="px-2 py-2.5" colSpan={6}>
+                      Total général
+                    </td>
+                    <td
+                      className="px-2 py-2.5 text-right"
+                      style={{ fontFamily: MONO }}
+                    >
+                      {comptes.length}
+                    </td>
+                  </tr>
+                </tfoot>
               ) : null}
-            </tbody>
-          </table>
+            </table>
+          </div>
         ) : (
-          <table className="w-full min-w-[880px] text-left text-[13px]">
-            <thead className="border-b border-[#e2e8f0] text-[11px] uppercase text-[#64748b]">
-              <tr>
-                <th className="px-3 py-2.5">Compte</th>
-                <th className="px-3 py-2.5">Nature</th>
-                <th className="px-3 py-2.5">Libellé</th>
-                <th className="px-3 py-2.5">Type</th>
-                <th className="px-3 py-2.5">Code SROT</th>
-                <th className="px-3 py-2.5">Actif</th>
-                <th className="px-3 py-2.5 text-right">Lots</th>
-              </tr>
-            </thead>
-            <tbody>
-              {comptes.map((c) => (
-                <tr key={c.id} className="border-b border-[#f1f5f9]">
-                  <td className="px-3 py-2 font-mono text-[12px]">{c.compte}</td>
-                  <td className="px-3 py-2 font-mono text-[12px]">{c.nature ?? "—"}</td>
-                  <td className="px-3 py-2">{c.libelle}</td>
-                  <td className="px-3 py-2 text-[#64748b]">{c.type ?? "—"}</td>
-                  <td className="px-3 py-2 font-mono text-[12px]">{c.code_srot ?? "—"}</td>
-                  <td className="px-3 py-2">{c.actif ? "Oui" : "Non"}</td>
-                  <td className="px-3 py-2 text-right font-mono text-[12px]">
-                    {c.nb_lots ?? 0}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] border-collapse text-[13px]">
+              <thead>
+                <tr className="bg-[#1e6650] text-[11px] font-semibold uppercase tracking-[0.04em] text-white">
+                  <th className="border border-[#14533f] px-2 py-2 text-left">
+                    Compte
+                  </th>
+                  <th className="border border-[#14533f] px-2 py-2 text-left">
+                    Nature
+                  </th>
+                  <th className="border border-[#14533f] px-2 py-2 text-left">
+                    Libellé
+                  </th>
+                  <th className="border border-[#14533f] px-2 py-2 text-left">
+                    Type
+                  </th>
+                  <th className="border border-[#14533f] px-2 py-2 text-left">
+                    Code SROT
+                  </th>
+                  <th className="border border-[#14533f] px-2 py-2 text-center">
+                    Actif
+                  </th>
+                  <th className="border border-[#14533f] px-2 py-2 text-right">
+                    Lots
+                  </th>
                 </tr>
-              ))}
-              {comptes.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-3 py-8 text-center text-[#94a3b8]">
-                    Aucun compte « {titre} » — jouez la migration / seed.
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {comptes.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="px-4 py-10 text-center text-[#64748b]"
+                    >
+                      Aucun compte « {titre} » — jouez la reprise / seed.
+                    </td>
+                  </tr>
+                ) : (
+                  comptes.map((c) => (
+                    <tr
+                      key={c.id}
+                      className="cursor-pointer border-b border-dotted border-[#b7dccb] hover:bg-[#f0fdf4]"
+                      onClick={() => ouvrirDetail(c)}
+                    >
+                      <td
+                        className="px-2 py-1.5 text-[#0f172a]"
+                        style={{ fontFamily: MONO }}
+                      >
+                        {c.compte}
+                      </td>
+                      <td
+                        className="px-2 py-1.5 text-[#0f172a]"
+                        style={{ fontFamily: MONO }}
+                      >
+                        {c.nature ?? "—"}
+                      </td>
+                      <td className="px-2 py-1.5 font-medium text-[#0f172a]">
+                        {c.libelle}
+                      </td>
+                      <td className="px-2 py-1.5 text-[#64748b]">
+                        {c.type ?? "—"}
+                      </td>
+                      <td
+                        className="px-2 py-1.5 text-[#0f172a]"
+                        style={{ fontFamily: MONO }}
+                      >
+                        {c.code_srot ?? "—"}
+                      </td>
+                      <td className="px-2 py-1.5 text-center">
+                        <span
+                          className={cn(
+                            "inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold",
+                            c.actif
+                              ? "bg-[#dcfce7] text-[#166534]"
+                              : "bg-[#f1f5f9] text-[#64748b]",
+                          )}
+                        >
+                          {c.actif ? "Oui" : "Non"}
+                        </span>
+                      </td>
+                      <td
+                        className="px-2 py-1.5 text-right text-[#0f172a]"
+                        style={{ fontFamily: MONO }}
+                      >
+                        {c.nb_lots ?? 0}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         )}
-      </div>
+      </section>
+
+      {/* Détail / édition compte */}
+      {dialogOuvert && form ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-5"
+          style={{ background: "rgba(15,23,42,.45)" }}
+          role="dialog"
+          aria-modal
+          onClick={fermerDetail}
+        >
+          <div
+            className="flex max-h-[min(92vh,860px)] w-full max-w-[720px] flex-col overflow-hidden bg-white"
+            style={{
+              borderRadius: 10,
+              boxShadow: "0 24px 48px -12px rgba(15,23,42,.35)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#e2e8f0] px-5 py-4">
+              <div className="min-w-0">
+                <h2
+                  className="m-0 text-[18px] font-semibold text-[#0f172a]"
+                  style={{ fontFamily: '"IBM Plex Serif", serif' }}
+                >
+                  {modeCreation
+                    ? "Nouveau compte d'extraction"
+                    : `Détail · ${detail?.compte ?? form.compte}`}
+                </h2>
+                <p className="mt-1 text-[13px] text-[#64748b]">
+                  {modeCreation
+                    ? "Saisie d'un compte lu par les extractions Oracle / Excel."
+                    : `${detail?.famille_libelle ?? form.famille}${
+                        detail?.nb_lots ? ` · ${detail.nb_lots} lot(s)` : ""
+                      }`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={fermerDetail}
+                className="inline-flex size-9 items-center justify-center rounded-md border border-[#e2e8f0] text-[#64748b]"
+                aria-label="Fermer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+                  Famille
+                  {estChef ? (
+                    <select
+                      value={form.famille}
+                      onChange={(e) => majForm("famille", e.target.value)}
+                      className={champCls}
+                      disabled={!modeCreation}
+                    >
+                      {FAMILLES_EDITABLES.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <ChampLecture
+                      label=""
+                      value={
+                        FAMILLES_EDITABLES.find((o) => o.id === form.famille)
+                          ?.label ?? form.famille
+                      }
+                    />
+                  )}
+                </label>
+
+                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+                  Compte
+                  {estChef ? (
+                    <input
+                      value={form.compte}
+                      onChange={(e) => majForm("compte", e.target.value)}
+                      className={champCls}
+                      style={{ fontFamily: MONO }}
+                      disabled={!modeCreation}
+                    />
+                  ) : (
+                    <ChampLecture label="" value={form.compte} mono />
+                  )}
+                </label>
+
+                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+                  Nature
+                  {estChef ? (
+                    <input
+                      value={form.nature}
+                      onChange={(e) => majForm("nature", e.target.value)}
+                      className={champCls}
+                      style={{ fontFamily: MONO }}
+                      disabled={!modeCreation}
+                    />
+                  ) : (
+                    <ChampLecture label="" value={form.nature || "—"} mono />
+                  )}
+                </label>
+
+                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase sm:col-span-2">
+                  Libellé
+                  {estChef ? (
+                    <input
+                      value={form.libelle}
+                      onChange={(e) => majForm("libelle", e.target.value)}
+                      className={champCls}
+                    />
+                  ) : (
+                    <ChampLecture label="" value={form.libelle} />
+                  )}
+                </label>
+
+                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+                  Type
+                  {estChef ? (
+                    <input
+                      value={form.type}
+                      onChange={(e) => majForm("type", e.target.value)}
+                      className={champCls}
+                    />
+                  ) : (
+                    <ChampLecture label="" value={form.type || "—"} />
+                  )}
+                </label>
+
+                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+                  Code SROT
+                  {estChef ? (
+                    <input
+                      value={form.code_srot}
+                      onChange={(e) => majForm("code_srot", e.target.value)}
+                      className={champCls}
+                      style={{ fontFamily: MONO }}
+                    />
+                  ) : (
+                    <ChampLecture label="" value={form.code_srot || "—"} mono />
+                  )}
+                </label>
+
+                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+                  Regroupement
+                  {estChef ? (
+                    <input
+                      value={form.regroupement}
+                      onChange={(e) => majForm("regroupement", e.target.value)}
+                      className={champCls}
+                    />
+                  ) : (
+                    <ChampLecture label="" value={form.regroupement || "—"} />
+                  )}
+                </label>
+
+                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+                  Ordre
+                  {estChef ? (
+                    <input
+                      type="number"
+                      value={form.ordre}
+                      onChange={(e) => majForm("ordre", e.target.value)}
+                      className={champCls}
+                    />
+                  ) : (
+                    <ChampLecture label="" value={form.ordre} mono />
+                  )}
+                </label>
+
+                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+                  Valide du
+                  {estChef ? (
+                    <input
+                      type="date"
+                      value={form.valide_du}
+                      onChange={(e) => majForm("valide_du", e.target.value)}
+                      className={champCls}
+                    />
+                  ) : (
+                    <ChampLecture label="" value={form.valide_du || "—"} />
+                  )}
+                </label>
+
+                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+                  Valide au
+                  {estChef ? (
+                    <input
+                      type="date"
+                      value={form.valide_au}
+                      onChange={(e) => majForm("valide_au", e.target.value)}
+                      className={champCls}
+                    />
+                  ) : (
+                    <ChampLecture label="" value={form.valide_au || "—"} />
+                  )}
+                </label>
+
+                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+                  Fichier source
+                  {estChef ? (
+                    <input
+                      value={form.fichier}
+                      onChange={(e) => majForm("fichier", e.target.value)}
+                      className={champCls}
+                    />
+                  ) : (
+                    <ChampLecture label="" value={form.fichier || "—"} />
+                  )}
+                </label>
+
+                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+                  Feuille
+                  {estChef ? (
+                    <input
+                      value={form.feuille}
+                      onChange={(e) => majForm("feuille", e.target.value)}
+                      className={champCls}
+                    />
+                  ) : (
+                    <ChampLecture label="" value={form.feuille || "—"} />
+                  )}
+                </label>
+
+                <label className="flex items-center gap-2 pt-5 text-[13px] font-medium text-[#334155]">
+                  <input
+                    type="checkbox"
+                    checked={form.bancaire_seulement}
+                    disabled={!estChef}
+                    onChange={(e) =>
+                      majForm("bancaire_seulement", e.target.checked)
+                    }
+                    className="size-3.5 accent-[#1e6650]"
+                  />
+                  Bancaire seulement
+                </label>
+
+                <label className="flex items-center gap-2 pt-5 text-[13px] font-medium text-[#334155]">
+                  <input
+                    type="checkbox"
+                    checked={form.actif}
+                    disabled={!estChef}
+                    onChange={(e) => majForm("actif", e.target.checked)}
+                    className="size-3.5 accent-[#1e6650]"
+                  />
+                  Actif
+                </label>
+              </div>
+
+              {!modeCreation && detail ? (
+                <div className="mt-4 grid grid-cols-1 gap-2 rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-3 py-3 text-[12.5px] text-[#64748b] sm:grid-cols-2">
+                  <div>
+                    Créé le{" "}
+                    <span className="text-[#0f172a]">
+                      {formaterDateIso(detail.cree_le)}
+                    </span>
+                  </div>
+                  <div>
+                    Modifié le{" "}
+                    <span className="text-[#0f172a]">
+                      {formaterDateIso(detail.modifie_le)}
+                    </span>
+                  </div>
+                  <div>
+                    Lots liés :{" "}
+                    <span
+                      style={{ fontFamily: MONO }}
+                      className="text-[#0f172a]"
+                    >
+                      {detail.nb_lots ?? 0}
+                    </span>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e2e8f0] bg-[#f8fafc]"
+              style={{ padding: "14px 20px" }}
+            >
+              <div>
+                {estChef && !modeCreation && detail ? (
+                  <button
+                    type="button"
+                    disabled={enCours}
+                    onClick={() => void desactiverOuSupprimer()}
+                    className="h-[38px] rounded-md border border-[#fecaca] bg-white px-3.5 text-[13px] font-semibold text-[#b91c1c] hover:bg-[#fef2f2] disabled:opacity-50"
+                  >
+                    {(detail.nb_lots ?? 0) > 0 ? "Désactiver" : "Supprimer"}
+                  </button>
+                ) : null}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={fermerDetail}
+                  className="h-[38px] rounded-md border border-[#cbd5e1] bg-white px-4 text-[13.5px] font-semibold text-[#334155]"
+                >
+                  Fermer
+                </button>
+                {estChef ? (
+                  <button
+                    type="button"
+                    disabled={enCours}
+                    onClick={() => void enregistrer(false)}
+                    className="inline-flex h-[38px] items-center gap-2 rounded-md px-4 text-[13.5px] font-semibold text-white disabled:opacity-50"
+                    style={{ background: SOF_VERT }}
+                  >
+                    {enCours ? (
+                      <Loader2 size={16} className="animate-spin" />
+                    ) : null}
+                    {modeCreation ? "Créer" : "Enregistrer"}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Détail code BEAC */}
+      {codeBeacDetail ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-5"
+          style={{ background: "rgba(15,23,42,.45)" }}
+          role="dialog"
+          aria-modal
+          onClick={() => setCodeBeacDetail(null)}
+        >
+          <div
+            className="flex w-full max-w-[480px] flex-col bg-white"
+            style={{
+              borderRadius: 10,
+              boxShadow: "0 24px 48px -12px rgba(15,23,42,.35)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#e2e8f0] px-5 py-4">
+              <div>
+                <h2
+                  className="m-0 text-[18px] font-semibold text-[#0f172a]"
+                  style={{ fontFamily: '"IBM Plex Serif", serif' }}
+                >
+                  Code BEAC · {codeBeacDetail.code}
+                </h2>
+                <p className="mt-1 text-[13px] text-[#64748b]">
+                  Qualification des transferts 1812-201
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCodeBeacDetail(null)}
+                className="inline-flex size-9 items-center justify-center rounded-md border border-[#e2e8f0] text-[#64748b]"
+                aria-label="Fermer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="grid gap-3 px-5 py-4">
+              <ChampLecture label="Code" value={codeBeacDetail.code} mono />
+              <ChampLecture label="Type" value={codeBeacDetail.type} />
+              <ChampLecture
+                label="Libellé"
+                value={codeBeacDetail.libelle ?? "—"}
+              />
+            </div>
+            <div
+              className="flex justify-end border-t border-[#e2e8f0] bg-[#f8fafc]"
+              style={{ padding: "14px 20px" }}
+            >
+              <button
+                type="button"
+                onClick={() => setCodeBeacDetail(null)}
+                className="h-[38px] rounded-md border border-[#cbd5e1] bg-white px-4 text-[13.5px] font-semibold text-[#334155]"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

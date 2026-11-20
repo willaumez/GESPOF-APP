@@ -5,6 +5,10 @@ import { SofEtatTablePage } from "@/portails/Sof/components/SofEtatTablePage";
 import { obtenirSituationRap } from "@/portails/Sof/api/execution";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 
+function fmt(n: string | number | null | undefined): string {
+  return Number(n ?? 0).toLocaleString("fr-FR");
+}
+
 export default function Page() {
   const { periodeSof } = usePeriode();
   const [vue, setVue] = useState("");
@@ -13,6 +17,9 @@ export default function Page() {
     Array<Record<string, string | number | null>>
   >([]);
   const [sousTitre, setSousTitre] = useState<string>();
+  const [description, setDescription] = useState(
+    "Restes à payer (XRAV · avant BOP · CDEL). Les RAP négatifs sont conservés.",
+  );
   const [chargement, setChargement] = useState(true);
 
   useEffect(() => {
@@ -34,8 +41,23 @@ export default function Page() {
             source: String(l.source ?? ""),
           })),
         );
+        const t = data.synthese?.totaux;
+        const neg = data.kpis.nb_rap_negatifs ?? 0;
         setSousTitre(
-          `${data.kpis.nb_lignes} lignes · RAP ${Number(data.kpis.total_rap).toLocaleString("fr-FR")} FCFA`,
+          [
+            `${data.kpis.nb_lignes} lignes`,
+            `RAP ${fmt(data.kpis.total_rap)}`,
+            t
+              ? `Ant. ${fmt(t.antérieurs)} · Cour. ${fmt(t.exercice)} · Σ ${fmt(t.total)}`
+              : null,
+            neg > 0 ? `${neg} RAP négatif(s)` : null,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        );
+        setDescription(
+          data.note ??
+            "Restes à payer (XRAV · avant BOP · CDEL). Les RAP négatifs sont conservés.",
         );
       })
       .catch((e) => {
@@ -57,8 +79,7 @@ export default function Page() {
     <SofEtatTablePage
       config={{
         titre: "Situation des RAP",
-        description:
-          "Restes à payer (RAP antérieurs + CDEL). XRAV à brancher dès disponible.",
+        description,
         remplace: "Methods.donnees_rap · SPEC §10.1",
         colonnes: [
           { key: "statut", label: "Statut", width: "90px" },

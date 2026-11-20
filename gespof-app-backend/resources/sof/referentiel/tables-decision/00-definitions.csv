@@ -1,0 +1,35 @@
+table;libelle;source_macro;colonne;role;type;expression;ordre
+REGLEMENTS;Code SROT d'un règlement sur ordonnance;VBA Reglements;CATEG;ENTREE;texte;;1
+REGLEMENTS;;;TYPE;ENTREE;texte;;2
+REGLEMENTS;;;TITRE;ENTREE;entier;;3
+REGLEMENTS;;;NAT;ENTREE;entier;;4
+REGLEMENTS;;;MDR;ENTREE;entier;;5
+REGLEMENTS;;;NAT3;DERIVEE;entier;ent(NAT/1000);6
+REGLEMENTS;;;NAT4;DERIVEE;entier;ent(NAT/100);7
+REGLEMENTS;;;CODE;SORTIE;texte;;8
+ABCD;Code SROT d'une avance au budget (nature IG < 100);VBA ABCD;C_IT;ENTREE;texte;;1
+ABCD;;;C_NOP;ENTREE;texte;;2
+ABCD;;;C_NAT;ENTREE;entier;;3
+ABCD;;;AVANCE_EXERCICE;DERIVEE;booleen;egal(droite(C_IT,2),@annee2);4
+ABCD;;;CODE;SORTIE;texte;;5
+TITRE_AB;Titre budgétaire d'une nature (avances, crédits délégués);VBA Titre_AB;NAT;ENTREE;entier;;1
+TITRE_AB;;;CDEL;ENTREE;booleen;;2
+TITRE_AB;;;GNAT;DERIVEE;entier;ent(NAT/10000);3
+TITRE_AB;;;TITRE;SORTIE;entier;;4
+TITRE_AVANCES;Titre budgétaire retenu pour une avance;VBA TitreAvances;C_NAT;ENTREE;entier;;1
+TITRE_AVANCES;;;CODE;ENTREE;texte;;2
+TITRE_AVANCES;;;TITRE;ENTREE;entier;;3
+TITRE_AVANCES;;;CODE_RENSEIGNE;DERIVEE;booleen;superieur(longueur(CODE),0);4
+TITRE_AVANCES;;;TITRE_BUD;SORTIE;entier;;5
+CORR_RECETTES;Code SROT d'un compte de correspondant (recettes);VBA CorrespondantsR;CATEGORIE;ENTREE;texte;;1
+CORR_RECETTES;;;CODE;SORTIE;texte;;2
+CORR_DEPENSES;Code SROT d'un compte de correspondant (dépenses);VBA CorrespondantsD;CATEGORIE;ENTREE;texte;;1
+CORR_DEPENSES;;;C_IT;ENTREE;texte;;2
+CORR_DEPENSES;;;CODE;SORTIE;texte;;3
+CDEL_EXERCICE;Exercice d'un crédit délégué;Power Query Crédits délégués;C_REF1;ENTREE;entier;;1
+CDEL_EXERCICE;;;PREFIXE;DERIVEE;entier;ent(C_REF1/100000000);2
+CDEL_EXERCICE;;;EST_COURANT;DERIVEE;booleen;egal(PREFIXE,@prefixe_ad);3
+CDEL_EXERCICE;;;EXERCICE;SORTIE;texte;;4
+CDEL_CODE;Code SROT d'un crédit délégué;Formule RD Model › Crédits Délégués;EXERCICE;ENTREE;texte;;1
+CDEL_CODE;;;C_NOP;ENTREE;texte;;2
+CDEL_CODE;;;CODE;SORTIE;texte;;3

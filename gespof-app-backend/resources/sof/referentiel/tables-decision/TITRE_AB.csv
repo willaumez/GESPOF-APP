@@ -1,0 +1,10 @@
+priorite;variante;NAT;CDEL;GNAT;TITRE;motif
+10;TOUTES;<=100;faux;;0;Avances : nature IG à 2 chiffres
+100;TOUTES;;;67;1;
+110;TOUTES;;vrai;66|0;2;Crédits délégués : grande nature 0 = titre 2
+120;TOUTES;;faux;66;2;
+130;TOUTES;;;60|61|62;3;
+140;TOUTES;;;63|64;4;
+150;TOUTES;;;20..26;5;
+160;TOUTES;;;65;6;
+900;TOUTES;;;;0;Défaut

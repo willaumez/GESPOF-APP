@@ -61,4 +61,24 @@ final class ControlesEquilibre
                 ),
         ];
     }
+
+    /**
+     * Identité J = G − H + I (= 0) — informative, jamais un gate de validation (§8.2).
+     */
+    public static function identiteJ(string $g, string $h, string $i): bool
+    {
+        $j = bcadd(bcsub($g, $h, 2), $i, 2);
+
+        return bccomp($j, '0.00', 2) === 0;
+    }
+
+    /**
+     * Identité E = A + B − C − D.
+     */
+    public static function identiteE(string $a, string $b, string $c, string $d, string $e): bool
+    {
+        $calcule = bcsub(bcsub(bcadd($a, $b, 2), $c, 2), $d, 2);
+
+        return bccomp($calcule, $e, 2) === 0;
+    }
 }

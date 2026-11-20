@@ -40,6 +40,28 @@ final class DepensesManuellesController extends AbstractController
         });
     }
 
+    #[Route('/initialiser/{exerciceAnnee}/{mois}', name: 'sof_depenses_manuelles_initialiser', methods: ['POST'], requirements: [
+        'exerciceAnnee' => '\d{4}',
+        'mois' => '([1-9]|1[0-2])',
+    ])]
+    #[IsGranted('ROLE_CHEF_SOF')]
+    public function initialiser(int $exerciceAnnee, int $mois): JsonResponse
+    {
+        return $this->run(fn () => new JsonResponse(
+            $this->depensesManuellesService->initialiserMois($exerciceAnnee, $mois),
+        ));
+    }
+
+    #[Route('/controle/{exerciceAnnee}', name: 'sof_depenses_manuelles_controle', methods: ['GET'], requirements: [
+        'exerciceAnnee' => '\d{4}',
+    ])]
+    public function controle(int $exerciceAnnee): JsonResponse
+    {
+        return $this->run(fn () => new JsonResponse(
+            $this->depensesManuellesService->controle($exerciceAnnee),
+        ));
+    }
+
     #[Route('/{exerciceAnnee}/{type}', name: 'sof_depenses_manuelles_obtenir', methods: ['GET'], requirements: [
         'exerciceAnnee' => '\d{4}',
         'type' => '[A-Z0-9_]+',

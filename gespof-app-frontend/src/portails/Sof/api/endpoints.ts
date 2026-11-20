@@ -1,4 +1,5 @@
 export const SERVICE_OPERATIONS_ENDPOINTS = {
+  ANALYSES: "/api/v1/sof/analyses",
   RUBRIQUES_RECETTES: "/api/v1/sof/referentiel/rubriques-recettes",
   RUBRIQUES_DEPENSES: "/api/v1/sof/referentiel/rubriques-depenses",
   EXERCICES: "/api/v1/sof/referentiel/exercices",
@@ -12,6 +13,7 @@ export const SERVICE_OPERATIONS_ENDPOINTS = {
   POSTES_COMPTABLES: "/api/v1/sof/referentiel/postes-comptables",
   TABLES_FISCALES: "/api/v1/sof/referentiel/tables-fiscales",
   EXCLUSIONS_RAP: "/api/v1/sof/referentiel/exclusions-rap",
+  REFERENTIELS_PARAMETRABLES: "/api/v1/sof/referentiels-parametrables",
   LOI_FINANCES: "/api/v1/sof/parametrage/loi-finances",
   GRILLES: "/api/v1/sof/parametrage/grilles",
   EXECUTION_N1: "/api/v1/sof/parametrage/execution-n1",
@@ -34,6 +36,7 @@ export const SERVICE_OPERATIONS_ENDPOINTS = {
   DEPENSES_MANUELLES: "/api/v1/sof/depenses/manuelles",
   RECETTES_TVA: "/api/v1/sof/recettes/tva",
   RECETTES_FISCALES: "/api/v1/sof/recettes/fiscales",
+  RECETTES_IMPOTS: "/api/v1/sof/recettes/impots",
   RECETTES_APPUIS_EMPRUNTS: "/api/v1/sof/recettes/appuis-emprunts",
   PERIODE_EN_COURS: "/api/v1/sof/periode-en-cours",
   RECETTES_DOUANIERES: "/api/v1/sof/recettes-douanieres",

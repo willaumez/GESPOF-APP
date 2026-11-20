@@ -26,6 +26,8 @@ export type ConfigEtatTable = {
   tabKey?: string;
   totalKeys?: string[];
   actionsExtra?: ReactNode;
+  /** Clic ligne (ex. drill AUTO / MANUEL / AJUSTEMENT). */
+  onRowClick?: (row: Record<string, string | number | null>) => void;
 };
 
 /**
@@ -125,7 +127,14 @@ export function SofEtatTablePage({ config }: { config: ConfigEtatTable }) {
                 </tr>
               ) : (
                 lignes.map((l, i) => (
-                  <tr key={i} className="border-b border-[#f1f5f9]">
+                  <tr
+                    key={i}
+                    className="border-b border-[#f1f5f9]"
+                    style={{
+                      cursor: config.onRowClick ? "pointer" : undefined,
+                    }}
+                    onClick={() => config.onRowClick?.(l)}
+                  >
                     {config.colonnes.map((c) => {
                       const v = l[c.key];
                       const txt =

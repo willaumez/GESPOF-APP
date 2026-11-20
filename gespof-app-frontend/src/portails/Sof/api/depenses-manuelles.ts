@@ -39,3 +39,29 @@ export function synchroniserDepensesManuelles(exerciceAnnee: number) {
     { method: "POST" },
   );
 }
+
+export function initialiserMoisDepensesManuelles(
+  exerciceAnnee: number,
+  mois: number,
+) {
+  return requeteApi<{
+    ok: boolean;
+    exercice_annee: number;
+    mois: number;
+    message: string;
+  }>(
+    `${SERVICE_OPERATIONS_ENDPOINTS.DEPENSES_MANUELLES}/initialiser/${exerciceAnnee}/${mois}`,
+    { method: "POST" },
+  );
+}
+
+export function controleDepensesManuelles(exerciceAnnee: number) {
+  return requeteApi<{
+    exercice_annee: number;
+    solde_permanente: { code: string; total: string; mois: string[] };
+    pensions: { code: string; total: string; mois: string[] };
+    message: string;
+  }>(
+    `${SERVICE_OPERATIONS_ENDPOINTS.DEPENSES_MANUELLES}/controle/${exerciceAnnee}`,
+  );
+}

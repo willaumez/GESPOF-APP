@@ -1,0 +1,116 @@
+ligne;A;B;C;D;E;F;G;H;I;J;K;L;M;N;O;P;Q;R
+1;(en millions de f cfa courants);;;;;;;;;;;;;;;;Mai 2025;
+2;Titres et catégories;Titre;Mission;Programme;Nature;LFI 2025;Ordonnancements à fin mai 2025;Taux d'exécution (ordonnacement);Règlements à fin mai 2025;Taux d'exécution (règlements);;;;;Facilités;;Montants (dépenses);Montants (recettes)
+3;;;;;;;;;;;;;;;4701-103;facilités;0;0
+4;Titre 1. Charges financières de la dette;;;;x;355959.5516648;142695.365387466;0.400875225;142695.365387466;1;;226525.860065219;;;4701-305;FFE;0;0
+5;Extérieure;;;;x;190233.210299375;60825.045972466;0.319739366;60825.045972466;1;;;;;BTA;;;
+6;Intérêts sur emprunts extérieurs-courants;;;;x;190233.210299375;56542.805688466;0.297228889;56542.805688466;1;;-83830.494677753;;;4701-303;BTA;0;0
+7;Bilatéraux;;;;x;24101.35;5925.395998;0.245853282;5925.395998;1;;;;;Autres frais bancaires;;0;
+8;Mutlilatéraux;;;;x;46746.654;20291.412640466;0.43407198;20291.412640466;1;;;;;4701-101;Agios;0;0
+9;Banques;;;;x;11589.895;12390.386306;1.069068038;12390.386306;1;;;;;4701-104;frais et commission étrangers;0;0
+10;Marchés Financiers;;;;x;107795.311299375;17935.610744;0.166385815;17935.610744;1;;;;;4701-105;frais bques cles;0;0
+11;Intérêts-commissions et frais;;;;x;;4282.240284;;4282.240284;1;;;;;4701-106;frais CDC;1500;
+12;Pertes sur change;;;;x;;;;;;;;;;4701-301;intérêts dette flottante;;
+13;Commission et frais-extérieur DGD;;;;x;;4282.240284;;4282.240284;1;;;;;4701-302;intérêts sur avances de tréso;;
+14;Intérieur;;;;x;165726.341365425;81870.319415;0.494009092;81870.319415;1;;;;;4701-106;frais CDC;0;0
+15;Intérieurs-DGD;;;;x;145356.0417285;73035.19756;0.502457254;73035.19756;1;;;;;4701-301;intérêts dette flottante;0;0
+16;Intérêts sur emprunts intérieurs-courants;;;;x;145356.0417285;73035.19756;0.502457254;73035.19756;1;;;;;4701-302;intérêts sur avances de tréso;0;0
+17;Banques intérieures;;;;x;32914.005066;5944.219603;0.18059849;5944.219603;1;;;;;4701-306;intérêts sur provision PID;0;0
+18;Moratoires;;;;x;0;0;;0;;;;;;;;;
+19;Divers;;;;x;0;0;;;;;;;;;;;
+20;Marchés Financiers;;;;x;112442.0366625;67090.977957;0.596671671;67090.977957;1;;;;;;;;
+21;Trésor-dette;;;;x;20370.299636925;8835.121855;0.43372567;8835.121855;1;;;;;4663-255;PRODUITS DU MINISTERE DU TRAVAIL ET DE L\'EMPLOI;0;0
+22;Tirage FMI (intérêts);;;;x;;;;;;;;;;4663-317;RECETTES COTISATIONS CAISSE NATIONALE D\'ASSURANCE MALADIE ET DE GARANTIE SOCIALE (CNAMGS);6502252897;3923598988
+23;BEAC (agios);;;;x;;;;;;;;;;4444-320;RISTOURNE DIRECTION GENERALE DES TRANSPORTS TERRESTRES;;
+24;Facilités de caisse;;;;x;2756.941108;2966.008732333;1.075833185;2966.008732333;1;;;;;4444-408;MINISTERE DE L\'ENVIRONNEMENT ET DES RESSOURCES NATURELLES DE LA FORET ET DE LA MER;0;0
+25;Bons du Trésor Assimilables;;;;x;16225.365338925;5869.113122667;0.361724559;5869.113122667;1;;;;;4444-812;RECETTES DU MINISTERE DE L\'EDUCATION NATIONALE;0;0
+26;Perte de change;;;;x;;;;;;;;;;4445-382;DIRECTION GENERAL DU PATRIMOINE DE L\'ETAT- ENTRETIEN BATIMENTS;0;12696000
+27;OTA;;;;x;;;;;;;;;;4444-610;DOTATION SPECIALE SIDA;;
+28;Autres frais bancaires;;;;x;1387.99319;0;0;0;;;;;;4311-1;COTISATIONS PENSION DE RETRAITE DES AGENTS DE L ETAT REGIME GENERAL;0;0
+29;Titre 2. Dépenses de personnel;;;;x;691100.0;354243.756414;0.512579593;354243.756414;1;;;;;4311-2;COTISATIONS PENSION DE RETRAITE DES AGENTS DE L ETAT REGIME PARTICULIER;0;0
+30;Rémunérations du personnel;;;;x;691100.0;303488.562916;0.439138421;303488.562916;1;;;;;4311-3;COTISATIONS PENSION DE RETRAITE DES AGENTS DE L ETAT REGIME CONTRACTUELS;0;0
+31;dont Solde permanente;;;;x;637950.575;290005.186793;0.454588801;290005.186793;1;;;;;4314-2;CAS PRESTATIONS FAMILIALES;0;0
+32;Rémunérations autres catégories de salariés;;;;x;37999.05;13483.376123;0.354834558;13483.376123;1;;;;;4443-502;FONDS NATIONAL DE L\'EAU;0;0
+33;Primes et indemnités des fonctionnaires;;;;x;15150.375;50755.193498;3.350094866;50755.193498;;;;;;4443-503;FONDS NATIONAL DE L\'ELECTRICITE;1541200553;1518622795
+34;Primes et indemnités des fonctionnaires;;;;x;15150.375;50755.193498;3.350094866;50755.193498;1;;;;;4444-716;REDEVANCE AUDIO ET CINEMATOGRAPHIQUE;0;0
+35;Rappels de solde;;;;x;;0;;;;;;;;4445-701;FONDS NATIONAL POUR LE DEVELOPPEMENT DU SPORT;0;0
+36;Titre 3. Dépenses de biens et services;3;;;x;295535.342502935;75136.14894704;0.25423744;48551.63316004;0.646182082;;;;;4444-823;COMPTE D'AFFECTATION SPECIALE FORMATION PROFESSIONNELLE;0;0
+37;Remboursement TVA;3;;;x;61120.841389396;0;0;2407.302481;;;;;;4446-501;COMPTE D'AFFECTATION SPECIALE LOGEMENT;0;0
+38;Remboursement TVA hors pétrole;3;;;x;24694.443761133;;0;;;;;;;4445-404;CONTRÔLE DE LA QUALITE DES CARBURANTS;0;0
+39;Remboursement TVA pétrole;3;;;x;37226.397628263;;0;;;;;;;4445-505;GESTION DU PATRIMOINE ROUTIER;0;0
+40;Dépenses Covid;3;;;x;0;;;;;;;;;4663-403;FONDS DE LA CONTRIBUTION DES ORDURES MENERAGES DES COLLECTIVITES LOCALES;0;0
+41;Utilités publiques;3;;;x;7500;;0;;;;;;;4663-334;RECETTES AFFECTEES A LA DIRECTION GENERALE DE LA MARINE MARCHANDE;0;0
+42;Gabon égalité;3;;;x;1955.866569648;;0;;;;;;;4443-307;AGENCE COMPTABLE DE L\' AGENCE GABONAISE DE SECURITE ALIMENTAIRE (AGASA);0;0
+43;Prime d'assurance;3;;;x;1421;;0;;;;;;;4663-327;RECETTES AFFECTEES A LA DIRECTION GENERALE DE LA CONCURRENCE ET DE LA CONSOMMATION;0;0
+44;Inhumation et aides aux familles;3;;;x;1838.415784;;0;;;;;;;4443-010;AGENCE COMPTABLE DE LA COMMISSION NATIONALE DE LUTTE CONTRE L\'ENRICHISSEMENT ILLICITE;0;0
+45;Elections;3;;;x;45080;;0;;;;;;;;;;
+46;Autres biens et services;3;;;x;167363;67861.978963;0.405477788;38870.160695;0.572782599;;;;;;;;
+47;Attributions de Produits;3;;;x;9255.965344271;7274.16998404;0.785889933;7274.16998404;1;;;;;;;;
+48;DGSanté (Lutte contre le tabagisme);3;;;x;235.049568393;169.17914454;0.719759435;169.17914454;1;;;;;;;;
+49;Licence de transports (DGTT);3;;;x;82.90584;0;0;0;;;;;;;;;
+50;Cartes grises (DGTT);3;;;x;62.17938;0;0;0;;;;;;;;;
+51;Permis de conduire (DGTT);3;;;x;41.45292;0;0;0;;;;;;;;;
+52;DG Marine marchande;3;;;x;1013.2044516;0;0;0;;;;;;;;;
+53;Fonds de soutien minier;3;;;x;2.1;0;0;0;;;;;;;;;
+54;Redevance pour Agrément Technique Industriel yc pénalités;3;;;x;73.25528;0;0;0;;;;;;;;;
+55;Redevance pour carte de commerçant/ Agrément Technique des Rebuts yc pénalités;3;;;x;483.484848;0;0;0;;;;;;;;;
+56;Redevance Examen et concours;3;;;x;1047.532;0;0;0;;;;;;;;;
+57;Ristournes issues de la délivrance des diplômes et des médailles;3;;;x;314.477067643;0;0;0;;;;;;;;;
+58;Ristournes issues des autorisations et renouvellements d'emploi aux travailleurs étrangers;3;;;x;67.91149956;0;0;0;;;;;;;;;
+59;Ristournes issues des contrôles-DG Travail;3;;;x;475.1605152;0;0;0;;;;;;;;;
+60;Fonds souverain de la RG;3;;;x;3782.958011126;7104.9908395;1.878157468;7104.9908395;1;;;;;;;;
+61;Procédures judiciaires;3;;;x;921.882509949;0;0;0;;;;;;;;;
+62;Ristournes DGCC;3;;;x;432.4154528;0;0;0;;;;;;;;;
+63;Ristournes CNLCEI;3;;;x;;0;;0;;;;;;;;;
+64;Agrément PME;3;;;x;36;0;0;0;;;;;;;;;
+65;Riposte Covid-19 (produit des tests PCR);3;;;x;183.996;0;0;0;;;;;;;;;
+66;Titre 4. Dépenses de transfert;4;;;x;255784.359836818;74454.432636;0.291082819;90656.931445;1.217616309;;;;;;;;
+67;dont:;4;;;x;;;;;;;;;;;;;
+68;Dons Covid Sinopharm;4;;;x;;;;;;;;;;;;;
+69;Soutien des prix des produits pétroliers;4;;;x;45100;0;0;;;;;;;;;;
+70;Fonds de concours;4;;;x;0;;;;;;;;;;;;
+71;PID-PIH;4;;;x;5278.886;;0;;;;;;;;;;
+72;Dons fonctionnement;4;;;x;10565.126945;;0;;;;;;;;;;
+73;Elections;4;;;x;11088;;;;;;;;;;;;
+74;FID (financement des voiries provinciales);4;;;x;10000;;;;;;;;;;;;
+75;Cotisations internationales;4;;;646101;8847;0;0;74.999999;;;;;;;;;
+76;Part patronale CNAMGS;4;;;x;11516;;0;;;;;;;;;;
+77;Gabon égalité;4;;;x;1122.818181818;;0;;;;;;;;;;
+78;Inhumation et aides aux familles;4;;;x;1250;;0;;;;;;;;;;
+79;Prime d'assurance;4;;;x;400;;;;;;;;;;;;
+80;Ticket modérateur;4;;;x;4500;;;;;;;;;;;;
+81;Autres transferts;4;;;x;146117;;;;;;;;;;;;
+82;Titre 5. Dépenses d’investissement;5;;;x;297607.504807264;21434.354255;0.072022224;116850.577586;5.451555769;;;;;;;;
+83;Financements sur ressources propres;5;;;x;161778.027051524;21434.354255;0.13249237;;0;;;;;;;;
+84;Elections;5;;;x;27883.799715;;0;;;;;;;;;;
+85;FID;5;;;x;10000;;0;;;;;;;;;;
+86;Partenariats Public-Privé;5;;;x;0;;;;;;;;;;;;
+87;Projets sur dons;5;;;x;4691.62355624;;0;;;;;;;;;;
+88;Projets sur fonds de concours PID-PIH;5;;;x;26710.505777;;0;;;;;;;;;;
+89;Financements extérieurs;5;;;x;100303.9831165;;0;;;;;;;;;;
+90;Dépenses Covid;5;;;x;;;;;;;;;;;;;
+91;ADP Contrepartie Zone instables ferroviaires;5;;;x;4123.365306;;0;;;;;;;;;;
+92;Titre 6. Autres dépenses;6;;;x;47933.128422551;1320.541224;0.027549657;29953.555676;22.682787278;;;;;;;;
+93;Intérieurs-AJE;6;;;x;13000.0;46;0.003538462;0;0;;;;;;;;
+94;Protocoles transactionnels;6;;;652101;5174.78479;0;0;;;;;;;;;;
+95;Condamnations pécuniaires;6;;;652102;3171.22584;46;0.014505432;;0;;;;;;;;
+96;Séquestres;6;;;652103;811.1916;0;0;;;;;;;;;;
+97;Autres;6;;;0;3842.79777;0;0;;;;;;;;;;
+98;Restructuration des entreprises;6;;;x;10933.128422551;1231.55018;0.112643896;0;0;;;;;;;;
+99;Dette non fiscale (aux entreprises);6;;;653104;;0;;0;;;;;;;;;
+100;Dette CNSS (cotisations sociales);6;;;653103;;0;;0;;;;;;;;;
+101;Coûts sociaux de restructuration;6;;;653101;10933.128422551;1231.55018;0.112643896;;0;;;;;;;;
+102;Divers;6;;;x;24000;42.991044;0.001791294;0;0;;;;;;;;
+103;Dette aux agents de l'Etat (Rappels);6;;;652201;5000;42.991044;0.008598209;;0;;;;;;;;
+104;Opérations de couverture;6;;;x;;0;;;;;;;;;;;
+105;Contentieux lié aux annulations;6;;;x;;0;;;;;;;;;;;
+106;Autres contentieux;6;;;x;19000;0;0;;;;;;;;;;
+107;Garanties de l'Etat sur PPP;6;;;x;;0;;;;;;;;;;;
+108;Atutres dépenses;6;;;x;;0;;0;;;;;;;;;
+109;TOTAL;;;;;1943919.887234367;669284.598863506;0.34429639;782951.819668506;1.169833911;;;;;;;;
+120;Primes (-);;;;;;43856.300763;;43856.300763;;;;;;;;;
+121;Remboursement TVA (-);;;;;;0;;2407.302481;;;;;;;;;
+122;Attribution de produits (-);;;;;;7274.16998404;;7274.16998404;;;;;;;;;
+123;Agences comptables (+);;;;;;;;96633.202064;;;;;;;;;
+124;Dépenses sur exercice (-);;;;;;177199.356763;;826047.248504466;;;;;;;;;
+125;VERIFICATION;;;;;;448228.941337506;;0;;;;;;;;;

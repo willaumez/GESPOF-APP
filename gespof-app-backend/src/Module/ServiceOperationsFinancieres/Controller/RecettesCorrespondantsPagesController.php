@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
+use App\Module\ServiceOperationsFinancieres\Attribute\PeriodeActive;
+use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Service\CorrespondantsService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -27,30 +29,19 @@ final class RecettesCorrespondantsPagesController extends AbstractController
     }
 
     #[Route('', name: 'sof_recettes_correspondants', methods: ['GET'])]
-    public function index(Request $request): JsonResponse
+    public function index(#[PeriodeActive] ?Periode $periode = null): JsonResponse
     {
-        $periode = $request->query->get('periode_id');
-        $periodeId = $periode !== null && $periode !== '' ? (int) $periode : null;
-
         return $this->run(fn () => new JsonResponse(
-            $this->correspondantsService->obtenirRecettes($periodeId),
+            $this->correspondantsService->obtenirRecettes($periode?->getId()),
         ));
     }
 
     #[Route('/recalculer', name: 'sof_recettes_correspondants_recalculer', methods: ['POST'])]
     #[IsGranted('ROLE_CHEF_SOF')]
-    public function recalculer(Request $request): JsonResponse
+    public function recalculer(#[PeriodeActive] ?Periode $periode = null): JsonResponse
     {
-        return $this->run(function () use ($request) {
-            $payload = json_decode($request->getContent(), true);
-            $payload = \is_array($payload) ? $payload : [];
-            $periode = $payload['periode_id'] ?? $request->query->get('periode_id');
-
-            return new JsonResponse(
-                $this->correspondantsService->recalculerRecettes(
-                    is_numeric($periode) ? (int) $periode : null,
-                ),
-            );
-        });
+        return $this->run(fn () => new JsonResponse(
+            $this->correspondantsService->recalculerRecettes($periode?->getId()),
+        ));
     }
 }

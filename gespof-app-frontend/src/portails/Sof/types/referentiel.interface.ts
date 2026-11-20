@@ -205,7 +205,7 @@ export interface PeriodeSof {
 }
 
 export type LoiEnVigueur = "LFI" | "LFR";
-export type StatutExercice = "ouvert" | "cloture";
+export type StatutExercice = "ouvert" | "cloture" | "cloture_provisoire";
 
 /** Exercice budgétaire SOF (table exercice — plan phase 0). */
 export interface ExerciceSof {

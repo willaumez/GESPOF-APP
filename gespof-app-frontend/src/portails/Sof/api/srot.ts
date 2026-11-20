@@ -14,6 +14,7 @@ export type LigneSituation = {
 export type LigneSoldes = {
   id: string;
   libelle: string;
+  niveau?: number;
   mois: string;
   cumul: string;
   _fw?: number;
@@ -79,7 +80,7 @@ export function obtenirEquilibreSrot(periodeId?: number | null): Promise<{
   );
 }
 
-/** Résumé SROT §8.3 — lettres A–J. */
+/** Résumé SROT §8.3 / CSV 55. */
 export function obtenirResumeSrot(periodeId?: number | null): Promise<{
   periode: { id: number; exercice_annee: number; mois: number };
   lignes: LigneSituation[];

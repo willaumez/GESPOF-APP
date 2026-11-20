@@ -1,0 +1,26 @@
+ligne;A;B;C;D;E
+1;Situation provisoire au 30 novembre 2025;;;;
+3;1. Dépenses globales;;;;
+8;;Exécution au 30 novembre 2025;;;
+9;Dépenses sur exercices antérieurs;181410.536481;;;
+10;Dépenses sur exercice courant;1562066.811654805;;;
+11;Total général;1743477.348135805;;;
+19;2. Dépenses sur exercice courant;;;;
+21;;LFI 2025;Exécution au 30 novembre 2025;% LFI 2025;% Ressources propres
+22;Charges financières de la dette;349463.194202;417234.485284805;1.193929696;0.215226437
+23;Dépenses de personnel;825301;712307.812172;0.863088512;0.367437204
+24;Biens et services;378598.859955;127179.559511;0.335921665;0.065604365
+25;Transferts et subventions;457394.836574;176932.944137;0.386827594;0.091269175
+26;Investissement;592621.921347;64472.156819;0.10879138;0.033257348
+27;Autres dépenses;65850;63939.853731;0.970992464;0.032982765
+28;Total;2669229.812078;1562066.811654805;0.58521256;0.805777294
+67;3. Dépenses sur exercices antérieurs;;;;
+69;;LFI 2025;Exécution au 30 novembre 2025;% Total;% Ressources propres
+70;Charges financière de la dette;0;0;0;0
+71;Dépenses de personnel;0;9099.768512;0.050161191;0.004694029
+72;Biens et services;0;45367.537953;0.250082155;0.023402413
+73;Tansferts et subventions;0;56098.238243;0.309233627;0.028937742
+74;Investissement;0;62133.966257;0.342504727;0.032051215
+75;Autres dépenses;0;8711.025516;0.0480183;0.0044935
+76;Financement et trésorerie;69650.383023;0;0;0
+77;Total;69650.383023;181410.536481;1;0.093578898

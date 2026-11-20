@@ -7,6 +7,8 @@
 --
 -- ⚠ STUB VOLONTAIRE — écran / schéma non identifié.
 -- Ne pas inventer de tables. Voie actuelle : dépôt Excel.
+-- Lot 15 : stub documentaire uniquement (pas de SELECT vide) ; stub Oracle réservé à dc-rap-avant-bop.
+-- Ce fichier documente le contrat de colonnes ; l'extraction Oracle n'est pas branchée.
 --
 -- Colonnes attendues (alias exacts, 11) :
 --   COMPTE, LIBELLE, SOLDE_ENTREE, SENS, DEBITS_ANT, CREDITS_ANT,
@@ -18,21 +20,5 @@
 --
 -- Contrôle import : total débits = total crédits.
 -- Montants en FCFA.
-
-SELECT
-    CAST(NULL AS VARCHAR2(32))  AS COMPTE,
-    CAST(NULL AS VARCHAR2(255)) AS LIBELLE,
-    CAST(NULL AS NUMBER(20,2))  AS SOLDE_ENTREE,
-    CAST(NULL AS VARCHAR2(8))   AS SENS,
-    CAST(NULL AS NUMBER(20,2))  AS DEBITS_ANT,
-    CAST(NULL AS NUMBER(20,2))  AS CREDITS_ANT,
-    CAST(NULL AS NUMBER(20,2))  AS DEBITS_MOIS,
-    CAST(NULL AS NUMBER(20,2))  AS CREDITS_MOIS,
-    CAST(NULL AS NUMBER(20,2))  AS DEBITS_ARRETES,
-    CAST(NULL AS NUMBER(20,2))  AS CREDITS_ARRETES,
-    CAST(NULL AS NUMBER(20,2))  AS NOUVEAU_SOLDE
-FROM DUAL
-WHERE 1 = 0
-  AND :exercice IS NOT NULL
-  AND :mois IS NOT NULL
-;
+--
+-- fichier fixe à importer (Excel) — requête Oracle à écrire quand l'écran sera connu.

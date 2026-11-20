@@ -5,7 +5,9 @@ export type ControleCloture = {
   code: string;
   libelle: string;
   ok: boolean;
+  statut?: "OK" | "BLOQUANT" | "AVERTISSEMENT";
   detail: string;
+  lien?: string | null;
 };
 
 export type ControlesPeriode = {
@@ -103,15 +105,23 @@ export function listerPublications(opts?: {
 
 export async function telechargerExportPeriode(
   periodeId: number,
-  format: "html" | "pdf" | "json" = "html",
+  format: "html" | "pdf" | "json" | "xlsx" = "pdf",
 ): Promise<void> {
   const blob = await requeteApiBlob(
     `${SERVICE_OPERATIONS_ENDPOINTS.PERIODES_ACTIONS}/${periodeId}/export?format=${format}`,
   );
+  const ext =
+    format === "json"
+      ? "json"
+      : format === "xlsx"
+        ? "xlsx"
+        : format === "pdf"
+          ? "pdf"
+          : "html";
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `SROT_${periodeId}.${format === "json" ? "json" : "html"}`;
+  a.download = `SROT_${periodeId}.${ext}`;
   a.click();
   URL.revokeObjectURL(url);
 }

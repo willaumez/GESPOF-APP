@@ -19,6 +19,7 @@ use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RapAnterieurLotRepository;
 use App\Module\ServiceOperationsFinancieres\Support\ClassementCreditDelegue;
 use App\Module\ServiceOperationsFinancieres\Support\ExecutionRapCalcul;
+use App\Module\ServiceOperationsFinancieres\Support\RapSyntheseBuilder;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**
@@ -171,12 +172,14 @@ class ExecutionRapService
                     continue;
                 }
                 $payload = $cdel->getPayload() ?? [];
+                // SPEC §10.1 : CDEL en CRN si AAGEST = exercice, sinon ANT.
+                $exCdel = $cdel->getAagest() ?? $annee;
                 $filtre = $this->calculRapService->filtrer([
                     'nature' => null,
-                    'c_categ' => 'ENT',
+                    'c_categ' => 'CDEL',
                     'mdr' => null,
                     'ordonnance' => (string) ($cdel->getNAd() ?? ''),
-                    'exercice' => $annee,
+                    'exercice' => $exCdel,
                     'rap' => $montant,
                 ], false, false, true);
                 if (!$filtre['retenue']) {
@@ -189,10 +192,10 @@ class ExecutionRapService
                     nLig: null,
                     echeance: null,
                     dEmis: null,
-                    exercice: $annee,
+                    exercice: $exCdel,
                     titre: $cdel->getCTitr(),
                     nature: null,
-                    cCateg: 'ENT',
+                    cCateg: 'CDEL',
                     ministere: null,
                     beneficiaire: LigneImportUtilitaire::texte($payload['L_MIS'] ?? null, 255),
                     brut: $montant,
@@ -242,7 +245,7 @@ class ExecutionRapService
                 exercice: $exLigne,
                 titre: null,
                 nature: $op->getCNat(),
-                cCateg: 'ENT',
+                cCateg: 'CDEL',
                 ministere: null,
                 beneficiaire: $op->getLTiers(),
                 brut: $montant,
@@ -484,85 +487,19 @@ class ExecutionRapService
     }
 
     /**
-     * RAP Synthèse — SPEC §10.2.7.
+     * RAP Synthèse — SPEC §10.1 / CSV 60 (ANT/CRN × ENT/AGC/TPG/CDEL × FCT/INV).
      *
      * @param list<array<string, mixed>> $lignes
      *
-     * @return array{lignes: list<array<string, mixed>>, totaux: array<string, string>}
+     * @return array{
+     *   lignes: list<array<string, mixed>>,
+     *   matrice: list<array<string, mixed>>,
+     *   totaux: array<string, string>
+     * }
      */
     private function syntheseRap(array $lignes): array
     {
-        /** @var array<string, string> $cells */
-        $cells = [];
-        $add = static function (string $categ, string $type, string $ex, string $rap) use (&$cells): void {
-            $k = strtoupper($categ).'|'.$type.'|'.$ex;
-            $cells[$k] = bcadd($cells[$k] ?? '0.00', $rap, 2);
-        };
-
-        $cdelCrn = '0.00';
-        $cdelAnt = '0.00';
-        foreach ($lignes as $l) {
-            if (($l['source'] ?? '') === 'cdel') {
-                if (($l['exercice_label'] ?? '') === 'CRN') {
-                    $cdelCrn = bcadd($cdelCrn, (string) $l['rap'], 2);
-                } else {
-                    $cdelAnt = bcadd($cdelAnt, (string) $l['rap'], 2);
-                }
-                continue;
-            }
-            $add(
-                (string) $l['c_categ'],
-                (string) $l['type'],
-                (string) $l['exercice_label'],
-                (string) $l['rap'],
-            );
-        }
-
-        $rows = [];
-        foreach (['ENT', 'AGC', 'TPG'] as $cat) {
-            foreach (['FCT', 'INV'] as $type) {
-                foreach (['ANT', 'CRN'] as $ex) {
-                    $k = $cat.'|'.$type.'|'.$ex;
-                    $rows[] = [
-                        'c_categ' => $cat,
-                        'type' => $type,
-                        'exercice' => $ex,
-                        'rap' => $cells[$k] ?? '0.00',
-                    ];
-                }
-            }
-        }
-        $rows[] = [
-            'c_categ' => 'CDEL',
-            'type' => '—',
-            'exercice' => 'CRN',
-            'rap' => $cdelCrn,
-        ];
-        $rows[] = [
-            'c_categ' => 'CDEL',
-            'type' => '—',
-            'exercice' => 'ANT',
-            'rap' => $cdelAnt,
-        ];
-
-        $ant = '0.00';
-        $crn = '0.00';
-        foreach ($rows as $r) {
-            if ($r['exercice'] === 'ANT') {
-                $ant = bcadd($ant, (string) $r['rap'], 2);
-            } else {
-                $crn = bcadd($crn, (string) $r['rap'], 2);
-            }
-        }
-
-        return [
-            'lignes' => $rows,
-            'totaux' => [
-                'antérieurs' => $ant,
-                'exercice' => $crn,
-                'total' => bcadd($ant, $crn, 2),
-            ],
-        ];
+        return RapSyntheseBuilder::depuisLignes($lignes);
     }
 
     private function exigerPeriode(?int $periodeId): Periode

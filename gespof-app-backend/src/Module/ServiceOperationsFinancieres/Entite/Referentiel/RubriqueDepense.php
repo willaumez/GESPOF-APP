@@ -211,6 +211,21 @@ class RubriqueDepense
         return $this->parent;
     }
 
+    public function setParent(?self $parent): static
+    {
+        if ($this->parent === $parent) {
+            return $this;
+        }
+        if ($this->parent !== null) {
+            $this->parent->enfants->removeElement($this);
+        }
+        $this->parent = $parent;
+        $this->niveau = $parent === null ? 1 : $parent->niveau + 1;
+        $parent?->enfants->add($this);
+
+        return $this;
+    }
+
     /**
      * @return Collection<int, self>
      */

@@ -74,6 +74,26 @@ class CompteExtractionRepository extends ServiceEntityRepository
         return $rows;
     }
 
+    public function trouver(
+        FamilleCompteExtraction $famille,
+        string $compte,
+        ?string $nature,
+    ): ?CompteExtraction {
+        $qb = $this->createQueryBuilder('c')
+            ->andWhere('c.famille = :famille')
+            ->andWhere('c.compte = :compte')
+            ->setParameter('famille', $famille)
+            ->setParameter('compte', $compte)
+            ->setMaxResults(1);
+        if ($nature === null || $nature === '') {
+            $qb->andWhere('c.nature IS NULL');
+        } else {
+            $qb->andWhere('c.nature = :nature')->setParameter('nature', $nature);
+        }
+
+        return $qb->getQuery()->getOneOrNullResult();
+    }
+
     public function trouverActifParCle(
         FamilleCompteExtraction $famille,
         string $compte,

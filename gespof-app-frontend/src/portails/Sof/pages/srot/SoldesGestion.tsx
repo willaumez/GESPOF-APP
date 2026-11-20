@@ -23,7 +23,7 @@ export default function Page() {
             libelle: l.libelle,
             mois: Number(l.mois) || 0,
             cumul: Number(l.cumul) || 0,
-            _fw: 1,
+            _fw: (l as { niveau?: number }).niveau === 0 || l._fw === 1 ? 1 : 0,
           })),
         );
         const p = data.periode;
@@ -52,7 +52,8 @@ export default function Page() {
     <SofEtatTablePage
       config={{
         titre: "Soldes de gestion",
-        description: "Soldes caractéristiques de gestion. Lecture seule.",
+        description:
+          "Antérieurs, courant, DNT, solde global, financement, disponible (SPEC §8.3 / CSV 56).",
         remplace: "RD Synthèse Analyse · Soldes · srot-soldes",
         colonnes: [
           { key: "code", label: "Code", mono: true, width: "80px" },

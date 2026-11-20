@@ -9,7 +9,8 @@ export default function Page() {
     <SofGrilleMensuellePage
       config={{
         titre: "Dette publique",
-        description: "Import TDP, complété à la main — codes SROT §6.5.",
+        description:
+          "Feuille Dette Brute (cellules D13–D35) — alimente les lignes CALCULEE des Imputations.",
         remplace: "« Dette Brute »",
         importLabel: "Importer",
         lignes,

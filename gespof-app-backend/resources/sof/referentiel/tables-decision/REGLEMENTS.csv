@@ -1,0 +1,33 @@
+priorite;variante;CATEG;TYPE;TITRE;NAT;MDR;NAT3;NAT4;CODE;motif
+10;TOUTES;!REG|TPG;;;;;;;(vide);Catégorie hors REG et TPG : non retenue en SROT
+20;TOUTES;;;;;>=700;;;(vide);Mode de règlement 7xx et plus : non retenu
+100;TOUTES;;ANT;1;;;;;C;
+110;TOUTES;;ANT;2;669101|664905|664904|661905|661904|661903|661902|661901;;;;B;Testée avant NAT3 = 661
+120;TOUTES;;ANT;2;;;661;;A;
+130;TOUTES;;ANT;2;;;;;B2;
+140;TOUTES;;ANT;3;;;;;D;
+150;TOUTES;;ANT;4;;;;6451;E;
+160;TOUTES;;ANT;4;;;631;;F;
+170;TOUTES;;ANT;4;;;646;;G;
+180;TOUTES;;ANT;4;;;;6454;G;
+190;TOUTES;;ANT;4;;;;;H;
+200;TOUTES;;ANT;5;;;;;I;
+210;TOUTES;;ANT;6;;;;;M;
+220;TOUTES;;ANT;;;;;;(vide);Titre hors 1 à 6
+300;TOUTES;;;1;;;;;S;
+310;TOUTES;;;2;;;669|663;;O;
+320;TOUTES;;;2;661103|661107;;;;O;
+330;TOUTES;;;2;;;;;(vide);Solde courante : vient des dépenses manuelles
+340;COMPAT;;;3;;;6051|6052|6053;;V;Bogue B1 reproduit : NAT3 n'a jamais 4 chiffres
+341;CORRIGEE;;;3;;;;6051|6052|6053;V;Correction B1
+350;TOUTES;;;3;;;611;;Y;
+360;TOUTES;;;3;;;612;;X;
+370;TOUTES;;;3;;;;;Z;
+400;TOUTES;;;4;;;;6451;AA;
+410;TOUTES;;;4;;;631;;AB;
+420;TOUTES;;;4;;;646;;AC;
+430;TOUTES;;;4;;;648;;AE;
+440;TOUTES;;;4;;;;;AG;
+500;TOUTES;;;5;;;;;AH;
+510;TOUTES;;;6;;;;;AK2;
+900;TOUTES;;;;;;;;(vide);Défaut

@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Check, Minus, X } from "lucide-react";
 import { toast } from "sonner";
 import { listerPeriodes } from "@/portails/Sof/api/referentiel";
+import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { formaterDateIsoFr } from "@/shared/lib/format-date-heure";
 import { cn } from "@/shared/lib/utils";
@@ -55,10 +56,13 @@ export function moisPeriodeLibelle(p: PeriodeSof | undefined): string {
   return `${m.charAt(0).toUpperCase()}${m.slice(1)} ${p.exercice_annee}`;
 }
 
-/** Charge les périodes (plus récente d'abord) et sélectionne la première. */
+/**
+ * Lot 15 — lit la période de la topbar (PeriodeContext).
+ * Plus de sélecteur local : la liste sert au fallback / affichage.
+ */
 export function usePeriodesSof() {
+  const { periodeSof, setPeriodeSof } = usePeriode();
   const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
-  const [periodeId, setPeriodeId] = useState<number | "">("");
   const [pret, setPret] = useState(false);
 
   useEffect(() => {
@@ -68,47 +72,61 @@ export function usePeriodesSof() {
           (a, b) => b.exercice_annee - a.exercice_annee || b.mois - a.mois,
         );
         setPeriodes(liste);
-        if (liste[0]) setPeriodeId(liste[0].id);
+        if (!periodeSof && liste[0]) {
+          setPeriodeSof(liste[0]);
+        }
       })
       .catch((e) =>
         toast.error(e instanceof Error ? e.message : "Périodes indisponibles."),
       )
       .finally(() => setPret(true));
+    // Intentionnel : ne pas re-sync à chaque changement topbar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bootstrap une fois
   }, []);
 
-  const periode = periodes.find((p) => p.id === periodeId);
+  const periodeId: number | "" = periodeSof?.id ?? "";
+  const setPeriodeId = (id: number | "") => {
+    if (id === "") {
+      setPeriodeSof(null);
+      return;
+    }
+    const p = periodes.find((x) => x.id === id) ?? null;
+    setPeriodeSof(p);
+  };
+  const periode = periodeSof ?? periodes.find((p) => p.id === periodeId);
+
   return { periodes, periodeId, setPeriodeId, periode, pret };
 }
 
-/** Sélecteur de mois (maquette « mc »). */
+/**
+ * Lot 15 — affichage lecture seule de la période topbar (plus de select local).
+ * Props conservées pour compatibilité des pages existantes.
+ */
 export function SofPeriodeSelect({
   periodes,
   value,
-  onChange,
-  label = "Période",
+  label = "Période (topbar)",
 }: {
   periodes: PeriodeSof[];
   value: number | "";
-  onChange: (id: number | "") => void;
+  onChange?: (id: number | "") => void;
   label?: string;
 }) {
+  const p =
+    (value === "" ? undefined : periodes.find((x) => x.id === value)) ??
+    periodes[0];
   return (
-    <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+    <div className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
       {label}
-      <select
-        value={value === "" ? "" : String(value)}
-        onChange={(e) =>
-          onChange(e.target.value === "" ? "" : Number(e.target.value))
-        }
-        className={cn(champCls, "min-w-[200px]")}
+      <div
+        className={cn(
+          champCls,
+          "flex min-w-[200px] items-center font-normal normal-case text-[#0f172a]",
+        )}
       >
-        {periodes.map((p) => (
-          <option key={p.id} value={p.id}>
-            {moisPeriodeLibelle(p)}
-          </option>
-        ))}
-      </select>
-    </label>
+        {moisPeriodeLibelle(p) || "—"}
+      </div>
+    </div>
   );
 }
 

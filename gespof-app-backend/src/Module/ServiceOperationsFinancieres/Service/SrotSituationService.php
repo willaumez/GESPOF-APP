@@ -36,7 +36,42 @@ class SrotSituationService
         private readonly LoiFinancesRepository $loiFinancesRepository,
         private readonly SrotArchiveRepository $srotArchiveRepository,
         private readonly GrilleRepository $grilleRepository,
+        private readonly RdModelCumulService $rdModelCumulService,
     ) {
+    }
+
+    /**
+     * Lignes RD Model consolidées pour archive (préfixe RD_R / RD_D).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function etatRdPourArchive(?int $periodeId, string $sens): array
+    {
+        $etat = strtoupper($sens) === 'DEPENSE'
+            ? $this->rdModelCumulService->etatDepenses($periodeId, 'srot')
+            : $this->rdModelCumulService->etatRecettes($periodeId, 'srot');
+        $prefix = strtoupper($sens) === 'DEPENSE' ? 'RD_D' : 'RD_R';
+        $out = [];
+        foreach ($etat['lignes'] ?? [] as $l) {
+            $ligneRd = (int) ($l['ligne_rd'] ?? 0);
+            $code = trim((string) ($l['code'] ?? ''));
+            $id = $ligneRd > 0
+                ? $prefix.$ligneRd
+                : ($code !== '' ? $prefix.'_'.$code : '');
+            if ($id === '') {
+                continue;
+            }
+            $out[] = [
+                'id' => $id,
+                'libelle' => (string) ($l['libelle'] ?? $id),
+                'niveau' => (int) ($l['niveau'] ?? 2),
+                'mois' => (string) ($l['mois'] ?? '0.00'),
+                'cumul' => (string) ($l['cumul'] ?? '0.00'),
+                'millions_cumul' => (string) ($l['millions_cumul'] ?? SrotAgregats::enMillions((string) ($l['cumul'] ?? '0'))),
+            ];
+        }
+
+        return $out;
     }
 
     /**
@@ -143,23 +178,35 @@ class SrotSituationService
             ];
         };
 
+        $detail = $this->detailSituation($index, $mois);
+
         $lignes = [
             $pack('A', 'A. Balance d\'entrée', $aP, $aM, $aC, 0, true),
             $pack('B', 'B. Recettes budgétaires brutes', $bP, $bM, $bC, 0, true),
-            $pack('B_PET', 'Recettes pétrolières', $petroleP, $petroleM, $petroleC, 1),
             $pack('B_FIS', 'Recettes fiscales', $fiscP, $fiscM, $fiscC, 1),
+            $pack('B_FIS_IS', 'Impôts sur les sociétés', $detail['fis_is']['p'], $detail['fis_is']['m'], $detail['fis_is']['c'], 2),
+            $pack('B_FIS_DOU', 'Droits et taxes de douanes', $detail['fis_dou']['p'], $detail['fis_dou']['m'], $detail['fis_dou']['c'], 2),
+            $pack('B_FIS_AUT', 'Autres recettes fiscales', $detail['fis_aut']['p'], $detail['fis_aut']['m'], $detail['fis_aut']['c'], 2),
             $pack('B_NF', 'Recettes non fiscales', $nfP, $nfM, $nfC, 1),
+            $pack('B_PET', 'Recettes pétrolières', $petroleP, $petroleM, $petroleC, 1),
             $pack('B_COT', 'Cotisations sociales', $cotP, $cotM, $cotC, 1),
+            $pack('B_AUT', 'Autres recettes', $detail['autres']['p'], $detail['autres']['m'], $detail['autres']['c'], 1),
             $pack('C', 'C. Dépenses budgétaires', $cP, $cM, $cC, 0, true),
             $pack('C_ANT', 'Exercices antérieurs', $antP, $antM, $antC, 1),
             $pack('C_COUR', 'Exercice courant', $courP, $courM, $courC, 1),
+            $pack('C_COUR_PERS', 'Personnel', $detail['cour_pers']['p'], $detail['cour_pers']['m'], $detail['cour_pers']['c'], 2),
+            $pack('C_COUR_INT', 'Intérêts', $detail['cour_int']['p'], $detail['cour_int']['m'], $detail['cour_int']['c'], 2),
+            $pack('C_COUR_INV', 'Investissement', $detail['cour_inv']['p'], $detail['cour_inv']['m'], $detail['cour_inv']['c'], 2),
             $pack('D', 'D. Dépenses nettes de trésorerie', $dP, $dM, $dC, 0, true),
-            $pack('E', 'E. Solde', $eP, $eM, $eC, 0, true),
+            $pack('D_CAP_EXT', 'Capital dette extérieure', $detail['d_cap_ext']['p'], $detail['d_cap_ext']['m'], $detail['d_cap_ext']['c'], 1),
+            $pack('D_CAP_INT', 'Capital dette intérieure', $detail['d_cap_int']['p'], $detail['d_cap_int']['m'], $detail['d_cap_int']['c'], 1),
+            $pack('D_TVA', 'Remboursements TVA', $detail['d_tva']['p'], $detail['d_tva']['m'], $detail['d_tva']['c'], 1),
+            $pack('E', 'E. Solde (A + B − C − D)', $eP, $eM, $eC, 0, true),
             $pack('F', 'F. Financement', $fP, $fM, $fC, 0, true),
-            $pack('G', 'G. Solde avec financement', $gP, $gM, $gC, 0, true),
+            $pack('G', 'G. Solde avec financement (E + F)', $gP, $gM, $gC, 0, true),
             $pack('H', 'H. Solde détaillé (disponibilités + oisive)', $hP, $hM, $hC, 0, true),
-            $pack('I', 'I. Opérations en attente', $iP, $iM, $iC, 0, true),
-            $pack('J', 'J. Équilibre de trésorerie', $jP, $jM, $jC, 0, true),
+            $pack('I', 'I. Opérations en attente (H − G)', $iP, $iM, $iC, 0, true),
+            $pack('J', 'J. Équilibre de trésorerie (G − H + I = 0)', $jP, $jM, $jC, 0, true),
         ];
 
         return [
@@ -171,10 +218,56 @@ class SrotSituationService
             ],
             'origine' => 'AUTO+MANUEL+AJUSTEMENT',
             'mode' => 'ouvert',
-            'note' => 'Mois ouvert recalculé (§8.2 / E-06). Archive mois validés : Lot 7.',
+            'note' => 'Mois ouvert recalculé (§8.2 / E-06). J est une identité algébrique, pas un gate de validation.',
             'lignes' => $lignes,
             'disponibilites' => $dispo,
             'totaux_controles' => $this->totauxControles($index, $mois, $bC, $cC, $dC, $fC),
+            'identites' => [
+                'e_eq_a_plus_b_moins_c_moins_d' => bccomp($eC, SrotAgregats::sub(SrotAgregats::sub(SrotAgregats::add($aC, $bC), $cC), $dC), 2) === 0,
+                'g_eq_e_plus_f' => bccomp($gC, SrotAgregats::add($eC, $fC), 2) === 0,
+                'j_eq_zero' => bccomp($jC, '0.00', 2) === 0,
+            ],
+        ];
+    }
+
+    /**
+     * Détail §8.2 (sous-lignes B / C / D).
+     *
+     * @param array<string, array<int, string>> $index
+     *
+     * @return array<string, array{p: string, m: string, c: string}>
+     */
+    private function detailSituation(array $index, int $mois): array
+    {
+        $triplet = static function (array $codes) use ($index, $mois): array {
+            $c = SrotAgregats::somme($index, $codes, $mois, true);
+            $m = SrotAgregats::somme($index, $codes, $mois, false);
+            $p = $mois <= 1 ? '0.00' : SrotAgregats::somme($index, $codes, $mois - 1, true);
+
+            return ['p' => $p, 'm' => $m, 'c' => $c];
+        };
+
+        $is = $triplet(['103', '184', '185', '187', '186', '188']);
+        $dou = $triplet(SrotAgregats::codesDouanes());
+        // Autres fiscales = hors douanes − IS (structure §8.2).
+        $fisHors = $triplet(SrotAgregats::codesFiscalesHorsDouanes());
+        $fisAut = [
+            'p' => SrotAgregats::sub($fisHors['p'], $is['p']),
+            'm' => SrotAgregats::sub($fisHors['m'], $is['m']),
+            'c' => SrotAgregats::sub($fisHors['c'], $is['c']),
+        ];
+
+        return [
+            'fis_is' => $is,
+            'fis_dou' => $dou,
+            'fis_aut' => $fisAut,
+            'autres' => $triplet(SrotAgregats::codesAutresRecettesBudgetaires()),
+            'cour_pers' => $triplet(SrotAgregats::codesPersonnelCourant()),
+            'cour_int' => $triplet(SrotAgregats::codesInteretsCourant()),
+            'cour_inv' => $triplet(SrotAgregats::codesInvestissementCourant()),
+            'd_cap_ext' => $triplet(SrotAgregats::codesCapitalDetteExt()),
+            'd_cap_int' => $triplet(SrotAgregats::codesCapitalDetteInt()),
+            'd_tva' => $triplet(SrotAgregats::codesTvaRemboursements()),
         ];
     }
 
@@ -304,9 +397,9 @@ class SrotSituationService
         $dM = SrotAgregats::add(SrotAgregats::sub($dBaseM, $r91M), $tvaRembM);
         $dP = SrotAgregats::add(SrotAgregats::sub($dBaseP, $r91P), $tvaRembP);
 
-        // A : cumul = balance ; mois = G du mois précédent (E-06).
+        // A : cumul = balance (stock) ; mois = G du mois précédent (0 en janvier) — §8.2 / E-06.
         $aC = $balance;
-        $aM = $mois === 1 ? $balance : $gMoisPrecedent;
+        $aM = $mois === 1 ? '0.00' : $gMoisPrecedent;
         $aP = SrotAgregats::sub($aC, $aM);
 
         $eC = SrotAgregats::sub(SrotAgregats::sub(SrotAgregats::add($aC, $bC), $cC), $dC);
@@ -386,7 +479,7 @@ class SrotSituationService
     }
 
     /**
-     * Soldes de gestion — SPEC §8.3.
+     * Soldes de gestion — SPEC §8.3 / CSV 56.
      *
      * @return array<string, mixed>
      */
@@ -398,72 +491,77 @@ class SrotSituationService
             $byId[$l['id']] = $l;
         }
         $get = static fn (string $id, string $col): string => $byId[$id][$col] ?? '0.00';
+        $row = static function (
+            string $id,
+            string $lib,
+            string $mois,
+            string $cumul,
+            int $niveau = 0,
+        ): array {
+            return [
+                'id' => $id,
+                'libelle' => $lib,
+                'niveau' => $niveau,
+                'mois' => $mois,
+                'cumul' => $cumul,
+                'millions_mois' => SrotAgregats::enMillions($mois),
+                'millions_cumul' => SrotAgregats::enMillions($cumul),
+                '_fw' => $niveau === 0 ? 1 : 0,
+            ];
+        };
 
-        $exceptionnellesM = '0.00'; // saisie à venir
-        $antM = SrotAgregats::add($get('A', 'mois'), SrotAgregats::sub($exceptionnellesM, $get('C_ANT', 'mois')));
-        // exercices antérieurs = ouverture + recettes exceptionnelles − dépenses antérieures
-        $antCumul = SrotAgregats::add($get('A', 'cumul'), SrotAgregats::sub($exceptionnellesM, $get('C_ANT', 'cumul')));
+        $exceptionnelles = '0.00'; // saisie à venir
+        $ouvM = $get('A', 'mois');
+        $ouvC = $get('A', 'cumul');
+        $depAntM = $get('C_ANT', 'mois');
+        $depAntC = $get('C_ANT', 'cumul');
+        $soldeAntM = SrotAgregats::add($ouvM, SrotAgregats::sub($exceptionnelles, $depAntM));
+        $soldeAntC = SrotAgregats::add($ouvC, SrotAgregats::sub($exceptionnelles, $depAntC));
 
-        $courM = SrotAgregats::sub(
-            SrotAgregats::sub($get('B', 'mois'), $exceptionnellesM),
-            $get('C_COUR', 'mois'),
-        );
-        $courCumul = SrotAgregats::sub(
-            SrotAgregats::sub($get('B', 'cumul'), $exceptionnellesM),
-            $get('C_COUR', 'cumul'),
-        );
+        $recCourM = SrotAgregats::sub($get('B', 'mois'), $exceptionnelles);
+        $recCourC = SrotAgregats::sub($get('B', 'cumul'), $exceptionnelles);
+        $depCourM = $get('C_COUR', 'mois');
+        $depCourC = $get('C_COUR', 'cumul');
+        $soldeCourM = SrotAgregats::sub($recCourM, $depCourM);
+        $soldeCourC = SrotAgregats::sub($recCourC, $depCourC);
 
         $dntM = $get('D', 'mois');
         $dntC = $get('D', 'cumul');
-        $globalM = SrotAgregats::sub(SrotAgregats::add($antM, $courM), $dntM);
-        $globalC = SrotAgregats::sub(SrotAgregats::add($antCumul, $courCumul), $dntC);
+        $globalM = SrotAgregats::sub(SrotAgregats::add($soldeAntM, $soldeCourM), $dntM);
+        $globalC = SrotAgregats::sub(SrotAgregats::add($soldeAntC, $soldeCourC), $dntC);
+        $finM = $get('F', 'mois');
+        $finC = $get('F', 'cumul');
+        $dispoM = SrotAgregats::add($globalM, $finM);
+        $dispoC = SrotAgregats::add($globalC, $finC);
 
         $lignes = [
-            [
-                'id' => 'SG1',
-                'libelle' => '1. Soldes exercices antérieurs',
-                'mois' => $antM,
-                'cumul' => $antCumul,
-                '_fw' => 1,
-            ],
-            [
-                'id' => 'SG2',
-                'libelle' => '2. Solde exercice courant',
-                'mois' => $courM,
-                'cumul' => $courCumul,
-                '_fw' => 1,
-            ],
-            [
-                'id' => 'SG3',
-                'libelle' => '3. Dépenses nettes de trésorerie',
-                'mois' => $dntM,
-                'cumul' => $dntC,
-                '_fw' => 1,
-            ],
-            [
-                'id' => 'SG4',
-                'libelle' => '4. Solde global (1 + 2 − 3)',
-                'mois' => $globalM,
-                'cumul' => $globalC,
-                '_fw' => 1,
-            ],
-            [
-                'id' => 'SG5',
-                'libelle' => '5. Financement',
-                'mois' => $get('F', 'mois'),
-                'cumul' => $get('F', 'cumul'),
-                '_fw' => 1,
-            ],
+            $row('SG_ANT', '1. Exercices antérieurs', $soldeAntM, $soldeAntC, 0),
+            $row('SG_ANT_A', 'A. Solde d\'ouverture', $ouvM, $ouvC, 1),
+            $row('SG_ANT_B', 'B. Recettes exceptionnelles', $exceptionnelles, $exceptionnelles, 1),
+            $row('SG_ANT_C', 'C. Dépenses sur exercices antérieurs', $depAntM, $depAntC, 1),
+            $row('SG_ANT_SOLDE', 'Solde antérieurs (A + B − C)', $soldeAntM, $soldeAntC, 1),
+            $row('SG_COUR', '2. Exercice courant', $soldeCourM, $soldeCourC, 0),
+            $row('SG_COUR_C', 'C. Recettes', $recCourM, $recCourC, 1),
+            $row('SG_COUR_D', 'D. Dépenses', $depCourM, $depCourC, 1),
+            $row('SG_COUR_SOLDE', 'Solde courant (C − D)', $soldeCourM, $soldeCourC, 1),
+            $row('SG_DNT', '3. Dépenses nettes de trésorerie', $dntM, $dntC, 0),
+            $row('SG_DNT_EXT', 'Capital dette extérieure', $get('D_CAP_EXT', 'mois'), $get('D_CAP_EXT', 'cumul'), 1),
+            $row('SG_DNT_INT', 'Capital dette intérieure', $get('D_CAP_INT', 'mois'), $get('D_CAP_INT', 'cumul'), 1),
+            $row('SG_DNT_TVA', 'Remboursements TVA', $get('D_TVA', 'mois'), $get('D_TVA', 'cumul'), 1),
+            $row('SG_GLOBAL', '4. Solde global (1 + 2 − 3)', $globalM, $globalC, 0),
+            $row('SG_FIN', '5. Financement', $finM, $finC, 0),
+            $row('SG_DISPO', '6. Disponible (4 + 5)', $dispoM, $dispoC, 0),
         ];
 
         return [
             'periode' => $sit['periode'],
+            'note' => 'Soldes de gestion (§8.3 / CSV 56).',
             'lignes' => $lignes,
         ];
     }
 
     /**
-     * Résumé SROT — SPEC §8.3 (soldes A–J de la situation).
+     * Résumé SROT — SPEC §8.3 / CSV 55.
      *
      * @return array<string, mixed>
      */
@@ -474,25 +572,78 @@ class SrotSituationService
         foreach ($sit['lignes'] as $l) {
             $byId[(string) $l['id']] = $l;
         }
-        $pick = static function (string $id) use ($byId): array {
+        $pick = static function (string $id, ?string $libelle = null, int $niveau = 0) use ($byId): array {
             $l = $byId[$id] ?? null;
+            $mois = $l['mois'] ?? '0.00';
+            $cumul = $l['cumul'] ?? '0.00';
+            $prec = $l['cumul_precedent'] ?? '0.00';
 
             return [
                 'id' => $id,
-                'libelle' => $l['libelle'] ?? $id,
-                'mois' => $l['mois'] ?? '0.00',
-                'cumul' => $l['cumul'] ?? '0.00',
-                'millions_mois' => $l['millions_mois'] ?? '0.000000',
-                'millions_cumul' => $l['millions_cumul'] ?? '0.000000',
+                'libelle' => $libelle ?? ($l['libelle'] ?? $id),
+                'niveau' => $niveau,
+                'section' => $niveau === 0,
+                'cumul_precedent' => $prec,
+                'mois' => $mois,
+                'cumul' => $cumul,
+                'millions_cumul_precedent' => SrotAgregats::enMillions($prec),
+                'millions_mois' => SrotAgregats::enMillions($mois),
+                'millions_cumul' => SrotAgregats::enMillions($cumul),
             ];
         };
 
+        $b = $byId['B'] ?? [];
+        $c1 = $byId['C_COUR'] ?? [];
+        $soldeBudgM = SrotAgregats::sub($b['mois'] ?? '0.00', $c1['mois'] ?? '0.00');
+        $soldeBudgC = SrotAgregats::sub($b['cumul'] ?? '0.00', $c1['cumul'] ?? '0.00');
+        $soldeBudgP = SrotAgregats::sub($b['cumul_precedent'] ?? '0.00', $c1['cumul_precedent'] ?? '0.00');
+
+        $e = $byId['E'] ?? [];
+        $f = $byId['F'] ?? [];
+        $dispoM = SrotAgregats::add($e['mois'] ?? '0.00', $f['mois'] ?? '0.00');
+        $dispoC = SrotAgregats::add($e['cumul'] ?? '0.00', $f['cumul'] ?? '0.00');
+        $dispoP = SrotAgregats::add($e['cumul_precedent'] ?? '0.00', $f['cumul_precedent'] ?? '0.00');
+
         return [
             'periode' => $sit['periode'],
-            'note' => 'Résumé SROT (§8.3) — lettres A à J de la situation.',
+            'note' => 'Résumé SROT (§8.3 / CSV 55) — A, B, C.1, solde budgétaire, C.2, D, E, financement, disponible.',
             'lignes' => [
-                $pick('A'), $pick('B'), $pick('C'), $pick('D'), $pick('E'),
-                $pick('F'), $pick('G'), $pick('H'), $pick('I'), $pick('J'),
+                $pick('A', 'A. Balance d\'entrée', 0),
+                $pick('B', 'B. Recettes budgétaires', 0),
+                $pick('B_FIS', 'Recettes fiscales', 1),
+                $pick('B_NF', 'Recettes non fiscales', 1),
+                $pick('B_COT', 'Recettes affectées CAS', 1),
+                $pick('B_AUT', 'Autres recettes', 1),
+                $pick('C', 'C. Dépenses budgétaires', 0),
+                $pick('C_COUR', 'C.1 Dépenses sur exercice courant', 1),
+                [
+                    'id' => 'SOLDE_BUD',
+                    'libelle' => 'Solde budgétaire courant (B − C.1)',
+                    'niveau' => 1,
+                    'section' => false,
+                    'cumul_precedent' => $soldeBudgP,
+                    'mois' => $soldeBudgM,
+                    'cumul' => $soldeBudgC,
+                    'millions_cumul_precedent' => SrotAgregats::enMillions($soldeBudgP),
+                    'millions_mois' => SrotAgregats::enMillions($soldeBudgM),
+                    'millions_cumul' => SrotAgregats::enMillions($soldeBudgC),
+                ],
+                $pick('C_ANT', 'C.2 Dépenses sur exercices antérieurs', 1),
+                $pick('D', 'D. Dépenses nettes de trésorerie', 0),
+                $pick('E', 'E. Solde (A + B − C − D)', 0),
+                $pick('F', 'Financement', 0),
+                [
+                    'id' => 'DISPO',
+                    'libelle' => 'Disponible (E + Financement)',
+                    'niveau' => 0,
+                    'section' => true,
+                    'cumul_precedent' => $dispoP,
+                    'mois' => $dispoM,
+                    'cumul' => $dispoC,
+                    'millions_cumul_precedent' => SrotAgregats::enMillions($dispoP),
+                    'millions_mois' => SrotAgregats::enMillions($dispoM),
+                    'millions_cumul' => SrotAgregats::enMillions($dispoC),
+                ],
             ],
         ];
     }

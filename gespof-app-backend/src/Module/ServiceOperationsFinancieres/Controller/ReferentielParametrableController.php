@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Parametrable\Referentiel;
+use App\Module\ServiceOperationsFinancieres\Enum\NatureReferentiel;
 use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
 use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ReferentielColonneRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ReferentielLigneRepository;
@@ -46,9 +47,17 @@ final class ReferentielParametrableController extends AbstractController
     public function lister(Request $request): JsonResponse
     {
         $date = $this->dateDepuisRequete($request);
+        $natureFiltre = $request->query->get('nature');
+        $nature = null;
+        if (\is_string($natureFiltre) && $natureFiltre !== '') {
+            $nature = NatureReferentiel::tryFrom(strtoupper($natureFiltre));
+        }
         $refs = $this->referentielRepository->findBy([], ['code' => 'ASC']);
         $out = [];
         foreach ($refs as $ref) {
+            if ($nature !== null && $ref->getNature() !== $nature) {
+                continue;
+            }
             $out[] = $this->serialiserReferentielResume($ref, $date);
         }
 
@@ -117,6 +126,17 @@ final class ReferentielParametrableController extends AbstractController
                 ),
             ]);
         });
+    }
+
+    #[Route('/{code}/versions', name: 'sof_ref_param_versions_lister', methods: ['GET'])]
+    public function listerVersions(string $code): JsonResponse
+    {
+        $ref = $this->charger($code);
+        $versions = $this->versionRepository->listerPourReferentiel($ref);
+
+        return new JsonResponse([
+            'versions' => array_map(fn ($v) => $this->serialiserVersion($v), $versions),
+        ]);
     }
 
     #[Route('/{code}/versions', name: 'sof_ref_param_version_creer', methods: ['POST'])]
@@ -298,10 +318,16 @@ final class ReferentielParametrableController extends AbstractController
         $enVigueur = $this->lecteur->versionEnVigueur($ref->getCode(), $date);
         $brouillon = $this->versionRepository->findBrouillon($ref);
 
+        $nombreLignes = 0;
+        if ($enVigueur !== null) {
+            $nombreLignes = \count($this->ligneRepository->listerPourVersion($enVigueur, false));
+        }
+
         return [
             'code' => $ref->getCode(),
             'libelle' => $ref->getLibelle(),
             'nature' => $ref->getNature()->value,
+            'nombre_lignes' => $nombreLignes,
             'version_en_vigueur' => $enVigueur !== null ? $this->serialiserVersion($enVigueur) : null,
             'brouillon' => $brouillon !== null ? $this->serialiserVersion($brouillon) : null,
         ];

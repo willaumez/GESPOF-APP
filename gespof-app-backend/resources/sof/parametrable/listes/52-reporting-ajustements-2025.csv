@@ -1,0 +1,163 @@
+sens;ligne_reporting;code_ajustement;libelle;niveau;m1;m2;m3;m4;m5;m6;m7;m8;m9;m10;m11;m12
+RECETTE;4;1;Recettes pétrolières;3;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;5;1A;I.S. pétrole;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;6;1C;Dividendes;;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;7;1B;R.M.P.;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;8;1D;Redevance superficiaire;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;9;1F;Profit oil;;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;10;1H;Profit gaz;;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;11;1X;Discount et Bonus;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;12;1G;Autres recettes pétrolières;;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;14;2;Recettes hors pétrole;3;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;18;2A;A. Douanes;5;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;20;2B;B. Taxes sur les biens et services;5;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;21;2B1;T.V.A.;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;22;2B11;T.V.A. collectée;7;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;23;2B12;Précomptes T.V.A.;7;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;24;2B13;Remboursements T.V.A. courants;7;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;25;2B14;Remboursements T.V.A. arriérés;;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;26;2B2;Autres taxes sur biens et services;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;27;2B21;T.A.F.;7;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;28;2B22;Droits accises;7;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;29;2B23;Taxes sur les jeux;7;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;30;2B24;Loyers;7;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;31;2B25;Transactions;7;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;32;2B26;Redevance Audio-Visuelle;7;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;33;2B27;Autres taxes;7;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;35;2C;C. Impôts sur les sociétés H.P.;5;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;36;2C1;I.S. normal;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;37;2C2;I.S. mines;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;38;2C3;Retenue a la source;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;40;2D;D. Impôts sur les personnes;5;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;41;2D1;I.R.P.P.;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;42;2D2;I.R.P.P. prélèvement employeur;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;43;2D3;I.F.R.;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;44;2D4;Taxe Complémentaire;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;45;2D5;Autres impôts sur les personnes;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;47;2X;E. Autres recettes fiscales;5;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;48;2X1;Enregistrement;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;49;2X2;I.R.V.M.;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;50;2X3;Pénalités;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;51;2X4;Autres taxes;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;55;2F;F. Recettes non fiscales;5;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;56;2F1;Produits des participations;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;57;2F2;Domaine minier;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;58;2F3;Domaine forestier;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;59;2F4;Domaine foncier;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;60;2F5;Recettes diverses;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;62;2G;G. Recettes affectées;5;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;63;2G1;Patentes;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;64;2G2;Impôt Syntétique Libératoire;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;65;2G3;Licences;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;66;2G4;Foncier bâti;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;67;2G5;Foncier non bâti;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;68;2Gg;Contribution Foncière Unique;;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;69;2G6;Fond national de l'habitat;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;70;2G7;Taxe vicinale;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;71;2G8;Taxe municipale / carburants;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;72;2Gf;Contribution pour les ordures ménagères;;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;73;2G9;R.O.A.M. / CSS;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;74;2Ga;Taxe et transferts fonds;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;75;2Gb;Retenues assurance maladie;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;76;2Gc;Pensions;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;77;2Gd;Fer II (R.U.R.);6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;78;2Ge;Taxe de formation professionnelle;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;80;3;Recettes budgétaire à répartir;4;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;83;4;Emprunts;5;0;316422.565315;0;0;0;0;0;0;0;0;0;0
+RECETTE;84;4A;O.T.A.;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;85;4B;B.T.A.;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;86;4D;Facilités de Trésorerie;;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;87;4F;DTS;;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;88;4C;Emprunt obligataire sous-régional;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;89;4X;Emprunt obligataire international;6;0;316422.565315;0;0;0;0;0;0;0;0;0;0
+RECETTE;90;4G;Appuis budgétaires;;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;92;5;Recettes non budgétaires;5;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;93;5A;Agences comptables;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;94;5B;Autres correspondants;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;95;5C;Cautions;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;96;5D;Consignations;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;97;5X;Excédents de versement;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;98;5I;Virements à effectuer;;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;99;5F;Fonds communs;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;100;5G;Fonds divers;6;0;0;0;0;0;0;0;0;0;0;0;0
+RECETTE;101;5H;Collectivités locales;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;4;1;Dépenses sur exercices antérieurs;3;8997.870835;17646.405402;19004.838739;0;0;0;0;0;0;0;0;0
+DEPENSE;6;1A;A. Dépenses de personnel ex. ant.;5;2280.123047;2187.145005;0;0;0;0;0;0;0;0;0;0
+DEPENSE;7;1A1;Solde permanente;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;8;1A2;Main d'oeuvre non permanente;6;2280.123047;2187.145005;0;0;0;0;0;0;0;0;0;0
+DEPENSE;9;1A3;Autres;;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;11;1B;B. Dette publique;5;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;13;1C1;C. Biens et services;5;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;15;1C2;C. Crédits Délégués;5;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;17;1D;D. Transferts et subventions;5;6717.747788;15459.260397;19004.838739;0;0;0;0;0;0;0;0;0
+DEPENSE;18;1D1;Bourses et stages;6;6717.747788;15459.260397;19004.838739;0;0;0;0;0;0;0;0;0
+DEPENSE;19;1D2;Subventions;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;20;1D3;Cotisations internationales;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;21;1D5;Rappel pensions;;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;22;1D4;Autres;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;24;1X;E. Dépenses d'investissement;5;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;28;1F;F. Agences comptables;5;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;30;1G;G. Club de Libreville;5;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;32;1H;H. Autres dépenses;;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;34;2;Dépenses sur exercice;3;0;47883.903264;1030.109875;64802.555634;14503.127191;26074.985625;26805.120936;15266.334225;20849.821415;11058.525381;10642.163081;0
+DEPENSE;36;2A;A. Dépenses de personnel;5;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;37;2A1;Solde permanente;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;38;2A2;Rappels;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;39;2A3;Main d'oeuvre non permanente;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;41;2B;B. Dette publique;5;0;10966.98439;908.859875;2370.088884;2740.917048;12093.874486;7111.807892;6336.5572;322.087573;643.525381;427.504697;0
+DEPENSE;42;2B1;Intérêts D.G.C.P.T.;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;43;2B11;Intérêts dette intérieure;7;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;44;2B12;Intérêts dette extérieure;7;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;45;2B2;Budget;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;46;2B3;Agios B.E.A.C./Facilités;6;0;10966.98439;908.859875;2370.088884;2740.917048;12093.874486;7111.807892;6336.5572;322.087573;643.525381;427.504697;0
+DEPENSE;47;2B4;Intérêts B.T.A.;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;48;2B5;Bons d'équipement;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;50;2C;C. Biens et services;5;0;395.899266;0;0;300;1000;5425.000766;1877.966102;12937.991138;2715;3872.08813;0
+DEPENSE;51;2C5;Services publics;;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;52;2C1;Dettes croisées;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;53;2C2;Locations;6;0;395.899266;0;0;0;0;0;0;0;0;0;0
+DEPENSE;54;2C3;Transports et déplacements;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;55;2C4;Autres biens et services;6;0;0;0;0;300;1000;5425.000766;1877.966102;12937.991138;2715;3872.08813;0
+DEPENSE;57;2D;D. Transferts et subventions;5;0;1107.648;121.25;10202.323513;11462.210143;7981.111139;12268.312278;7051.810923;7589.742704;7700;1647.656;0
+DEPENSE;58;2D1;Bourses et stages;6;0;1107.648;0;10202.323513;11462.210143;6335.331944;10437.789513;3551.810923;7589.742704;7700;1647.656;0
+DEPENSE;59;2D2;Subventions;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;60;2D3;Cotisations internationales;6;0;0;121.25;0;0;1645.779195;1830.522765;0;0;0;0;0
+DEPENSE;61;2D4;Aide a la restructuration;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;62;2D5;Dépenses de sécurité;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;63;2D6;Dépenses Cabinet P.R.;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;64;2D7;Autres dépenses présidentielles;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;65;2D8;Fonds de souveraineté;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;66;2D9;Pensions;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;67;2Db;Primes de rendement;;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;68;2Da;Autres;6;0;0;0;0;0;0;0;3500;0;0;0;0
+DEPENSE;70;2X;E. Dépenses d'investissement;5;0;35000;0;0;0;5000;2000;0;0;0;4694.914254;0
+DEPENSE;72;2F;F. Primes d'incitation;;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;74;2G;G. Crédits délégués;5;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;76;2H;H. Agences comptables;5;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;79;2I;I. Autres dépenses;5;0;413.371608;0;52230.143237;0;0;0;0;0;0;0;0
+DEPENSE;80;2I1;Budget;6;0;413.371608;0;52230.143237;0;0;0;0;0;0;0;0
+DEPENSE;81;2I2;Aide à la restructuration;;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;85;3;Dépenses sans ordonnancement;2;4344.565458;-33586.56732;5000;25787.846869;2188.531919;1884.501691;1100;5942.64083;0;2594.2581;11563.354023;0
+DEPENSE;87;3A;Assurance maladie;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;88;3B;Fonds de développement du sport;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;89;3C;C.N.S.S.;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;90;3W;Club de Libreville;;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;91;3X;Fonds de Riposte COVID-19;;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;92;3Y;Fonds de Solidarité COVID-19;;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;93;3D;Autres correspondants;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;94;3F;Cautions;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;95;3G;Consignations;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;96;3H;Remboursements excédents;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;97;3I;Virements divers;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;98;3J;Bonus;6;644.565458;1413.43268;0;787.846869;2188.531919;1884.501691;0;5942.64083;0;2594.2581;5613.190841;0
+DEPENSE;99;3K;Fonds communs;6;0;0;0;0;0;0;1100;0;0;0;0;0
+DEPENSE;100;3L;Fonds équipement;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;101;3M;Fonds divers;6;3700;-35000;5000;25000;0;0;0;0;0;0;5950.163182;0
+DEPENSE;102;3N;F.E.R.;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;103;3O;Collectivités locales;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;104;3P;Autres opérations de trésorerie;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;105;3Q;Capital dette extérieure;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;106;3R;Capital dette intérieure;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;107;3T;Remboursements B.T.A.;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;108;3U;Remboursements facilités de tréso.;6;0;0;0;0;0;0;0;0;0;0;0;0
+DEPENSE;109;3V;Remboursements D.T.S.;6;0;0;0;0;0;0;0;0;0;0;0;0

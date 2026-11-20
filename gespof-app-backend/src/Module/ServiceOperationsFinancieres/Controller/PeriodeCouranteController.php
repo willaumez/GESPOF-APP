@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
+use App\Module\ServiceOperationsFinancieres\Http\PeriodeActiveValueResolver;
 use App\Module\ServiceOperationsFinancieres\Service\PeriodeService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -20,17 +21,19 @@ final class PeriodeCouranteController extends AbstractController
 
     public function __construct(
         private readonly PeriodeService $periodeService,
+        private readonly PeriodeActiveValueResolver $periodeActiveValueResolver,
     ) {
     }
 
     #[Route('', name: 'sof_periode_courante', methods: ['GET'])]
     public function obtenir(Request $request): JsonResponse
     {
-        $periode = $request->query->get('periode_id');
-        $periodeId = $periode !== null && $periode !== '' ? (int) $periode : null;
+        return $this->run(function () use ($request): JsonResponse {
+            $periode = $this->periodeActiveValueResolver->resoudre($request);
 
-        return $this->run(fn () => new JsonResponse(
-            $this->periodeService->periodeCourante($periodeId),
-        ));
+            return new JsonResponse(
+                $this->periodeService->periodeCourante($periode?->getId()),
+            );
+        });
     }
 }

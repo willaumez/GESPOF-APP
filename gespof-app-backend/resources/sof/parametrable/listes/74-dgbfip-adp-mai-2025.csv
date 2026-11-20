@@ -1,0 +1,49 @@
+ligne;A;B;C;D;E;F;G;H;I;J;K;L;M
+1;Article;Bénéficiaires;Nature de la recette;LFI 2020;Exécution à fin mai 2025;TAUX D'EXECUTION LFI 2019;TAUX D'EXECUTION LFR 2020;;;;;;
+2;1;;Collectivités locales;25206000000;22926137576.990997;;0.949078796;;;;;;
+3;110;Collectivités locales;Impôts sur le revenu des personnes physiques;5590000000;1225702571.8549998;;0.641922004;;;;Impôts sur le revenu des personnes physiques;5590000000;0
+4;111;Collectivités locales;Acomptes versés par les salariés;4845000000;4766190659.184;0;1.070698891;;;;Acomptes versés par les salariés;4845000000;0
+5;;Collectivités locales;Péréquation Collectivité;;253178587.22700003;;;;;;Péréquation Collectivité;;0
+6;;Collectivités locales;Droits de mutations-Prélèvements libératoire/ succession;;87992550.04;;;;;;Droits de mutations-Prélèvements libératoire/ succession;;0
+7;113;Collectivités locales;Taxe sur les carburants;1500000000;1816243592.9999998;;1.505466667;;;;Taxe sur les carburants;1500000000;0
+8;114;Collectivités locales;Patentes;4074000000;1798397820.8000004;;0.447250859;;;;Patentes;4074000000;0
+9;115;Collectivités locales;Licences;1024000000;69479153.80000001;;0.052636719;;;;Licences;1024000000;0
+10;;Collectivités locales;ISL;;1892747591.6999996;;;;;;ISL;;0
+11;116;Collectivités locales;Foncier bâti;5313000000;;;1.588932806;;;;Foncier bâti;5313000000;0
+12;117;Collectivités locales;Foncier non bâti;1217000000;0;;1.049712408;;;;Foncier non bâti;1217000000;0
+13;;Collectivités locales;Contribution Foncière Unique;;10239378778.3;;;;;;Contribution Foncière Unique;;
+14;118;Collectivités locales;ROPPRON;1643000000;;;0.786914181;;;;Revenu du domaine minier;1643000000;0
+15;;Collectivités locales;Taxes sur les carrières;0;776578532.1;;;;;;Recettes diverses;0;0
+16;;Collectivités locales;Vente de terrains communaux;;247738.985;;;;;;Taxe vicinale;;
+17;;Collectivités locales;Taxe sur les carrières;;;;;Compta;;;;;
+18;;Collectivités locales;Vente de terrains communaux;;;;;Compta;;;;;
+19;2;;Contributions Communautaires;7380000000;4091839872;;0.376700392;;;;;;
+20;210;CEEAC;Taxe communautaire d'Intégration;3380000000;93018041;;0.160621899;;;;;;
+21;211;CEMAC;Contribution Communautaire d'Intégration;3030000000;2470878032;;0.470142846;;;;;;
+22;212;OHADA;Prélèvement OHADA;380000000;308710990.99999994;;0.496763871;;;;;;
+23;213;UNION AFRICAINE;Contribution à l'Union Africaine.;590000000;1219232808.0000002;;1.057362346;;;;;;
+24;3;;Ristournes aux établissements publics;48880000000;34114959891.365738;;0.707226394;;;;;;
+25;331;CNAMGS;Contribution Spéciale à la Solidarité;33603000000;25247656680;;0.692577324;;;;Contribution Spéciale à la Solidarité/Redevance Obligatoire à l'Assurance Maladie GEF CNAMGS;33603000000;0
+26;332;CNAMGS;Cotisation des agents CNAMGS;12995000000;8766117695.76574;;0.855247568;;;;Cotisation des agents CNAMGS;12995000000;0
+27;333;ANPN;Taxe sur les jeux de hasard (ANPN);106000000;101185515.6;;0.36509434;;;;Taxe sur les jeux de hasard (ANPN);106000000;0
+28;;ANPN;Amendes, entrées touristiques, redevances Airtel,Beurre de Moabi, Frais de gestion des projets,Concession exploitation EPC;;;;;;;;;;
+29;;ENEF;Frais de formation;;;;;;;;;;
+30;;SEM;Participations minières;;;;;;;;;;
+31;;Agence d'Exécution de la Filière Foret Bois;Produits de Contrôle forestier;;0;;;;;;;;
+32;;CNLEI;Produits des procédure de lutte contre l'enrichissement illicite;;0;;;;;;;;
+33;;ARTF;Recettes féroviaires;;;;;;;;;;
+34;;ANUTTC;Ristournes sur amendes et divers;;;;;;;;;;
+35;;Agence de Régulation des Marchés Publics;Produits de la procédure de passation des marchés publics;;;;;;;;;;
+36;;IUSO;Produits de participation au concours et frais diverses formation;;;;;;;;;;
+37;4;;Attributions de produits;48880000000;7274169984.04;;0.707226394;;;;;;
+38;311;DG Santé (Lutte contre le tabagisme);Droit d'accise;;169179144.5400001;;;;;;;;
+39;;DG Marine marchande;Ristournes DG Marine Marchande;;0;;;;;;;;
+40;;;Fonds Souverain de la République Gabonaise;;7104990839.5;;;;;;;;
+41;;;Ristournes DGCC;;0;;;;;;;;
+42;;;Ristournes CNLCEI;;;;;;;;;;
+43;;;Riposte Covid-19;;;;;;;;;;
+44;;;Agrément PME;;;;;;;;;;
+45;;;Contre partie Zone instables ferroviaires;;;;;;;;;;
+46;;JUSTICE;Produits des procédures judiciaires;;;;;;;;;;
+47;;TOTAL RECETTES AFFECTEES;;81466000000;68407107324.396736;;0.752114443;;;;;;
+55;;;;;;;;;;;;;

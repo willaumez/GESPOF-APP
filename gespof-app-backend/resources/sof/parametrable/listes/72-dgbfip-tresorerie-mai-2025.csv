@@ -1,0 +1,70 @@
+ligne;A;B;C;D
+1;(en millions de f cfa courants);;;
+2;;LFI 2025;Exécution à fin mai 2025;Taux d'exécution à fin mai 2025
+3;Charges de trésorerie et de financement;;;
+4;Amortissement dette extérieure;678827.459;60909.131636534;0.089726971
+5;Emprunts extérieurs-courants;678827.459;60909.131636534;0.089726971
+6;Bilatéraux;95993.511;14497.118765;0.151021862
+7;Multilatéraux;172166.009;46341.191194534;0.26916574
+8;Banques;67170.97;70.821677;0.001054349
+9;Marché international;343496.969;0;0
+10;Emprunts extérieurs-arriérés;0;0;
+11;Bilatéraux;;;
+12;Multilatéraux;;;
+13;Banques;;;
+14;Amortissement des prêts du secteur bancaire;532648.381767333;252027.47152;0.47315918
+15;Intérieur-DGD;532648.381767333;252027.47152;0.47315918
+16;Emprunts intérieurs-courants;532648.381767333;252027.47152;0.47315918
+17;Banques;78071.106767333;31820.893809;0.407588609
+18;Moratoires;103454;18930.177711;0.182981593
+19;Divers;0;0;
+20;Marchés Financiers;351123.275;201276.4;0.57323571
+21;Emprunts intérieurs-arriérés;;0;
+22;Banques;;;
+23;Moratoires;;;
+24;Divers;;;
+25;Autres amortissements;150606.719124444;103916.346939;0.6899848
+26;Bons du Trésor Assimilables (BTA);10000;7409;0.7409
+27;Instances Trésor;79506.719124444;91791.954384;1.154518202
+28;Arriérés de TVA;61100;4715.392555;0.077175001
+29;Hors pétrole;11100;;
+30;Pétrole;50000;;
+31;Arriérés intérêts_Extérieurs;;;
+32;Arriérés intérêts_Intérieurs;;0;
+33;Arriérés SOGARA;;;
+34;Correspondants du Trésor;;152110.226354;
+35;Correspondants du Trésor;;;
+36;Collectivités locales;;;
+37;Opérateurs;;;
+38;Contributions communautaires;;;
+39;Autres;;;
+40;Prêts et avances;11507.308370129;0;0
+41;Fonds Souverain de la RG;11507.308370129;;0
+42;Prets nets à SOGARA;;;
+43;Dépôts BEAC;;0;
+44;Remboursement avances statutaires;;;
+45;Total;1373589.868261906;568963.176449534;0.414216201
+46;Ressources de trésorerie et de financement;;;
+47;Tirages;228330.147628827;0;0
+48;Tirages sur conventions en cours;85453.9831165;;0
+49;Tirages sur nouvelles conventions;14850;;0
+50;Tirages sur prêts programmes;128026.164512327;;0
+51;Partenariats Public-Privé;;0;
+52;FinancementTransgabonais;;;
+53;Droits de Tirages Spéciaux;40000;0;0
+54;Emissions de titres publics;777500;305853.057002;0.393380138
+55;Emissions de titres publics sur le Marché international;327500;0;0
+56;Emissions de titres publics sur le Marché intérieur(OTA);450000;305853.057002;0.67967346
+57;Emissions de titres publics sur le Marché intérieur (BTA);;0;
+58;Financement bancaire;;10930.659281333;
+59;banque centrale;;;
+60;banques commerciales;;10930.659281333;
+61;Financement non bancaire;107083.461019328;0;0
+62;Règlement arriérés fiscaux;;;
+63;Accumulation des instances;107083.461019328;0;0
+64;Dépôt sur les comptes des correspondants du Trésor;;0;
+65;Total;1152913.608648154;316783.716283333;0.274767957
+66;Solde des opérations de financement et de trésorerie;-220676.259613752;-252179.460166201;
+67;Solde budgétaire global;;574596.019359438;
+68;Solde net;;322416.559193237;
+69;Source : DGBFIP;;;

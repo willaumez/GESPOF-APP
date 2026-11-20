@@ -1,0 +1,14 @@
+ligne_classeur;cle_gespof;colonne;unite;tolerance
+A. Balance d'entrée;balance_entree;cumul;millions;0.5
+B. Recettes budgétaires;recettes_budgetaires;cumul;millions;0.5
+Recettes fiscales;recettes_fiscales;cumul;millions;0.5
+Recettes non fiscales;recettes_non_fiscales;cumul;millions;0.5
+Recettes affectées CAS;recettes_affectees_cas;cumul;millions;0.5
+Autres recettes;autres_recettes;cumul;millions;0.5
+C. Dépenses budgétaires;depenses_budgetaires;cumul;millions;0.5
+C.1- Dépenses sur exercice courant;depenses_courant;cumul;millions;0.5
+C.2-Dépenses sur exercices antérieurs;depenses_anterieurs;cumul;millions;0.5
+D. Dépenses nettes de trésorerie;depenses_nettes_tresorerie;cumul;millions;0.5
+E. Solde (A+B-C-D);solde;cumul;millions;0.5
+Financement;financement;cumul;millions;0.5
+Disponible;disponible;cumul;millions;0.5

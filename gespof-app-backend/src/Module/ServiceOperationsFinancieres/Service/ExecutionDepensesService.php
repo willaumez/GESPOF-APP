@@ -316,18 +316,27 @@ class ExecutionDepensesService
             $pctOrd = bccomp($dot, '0', 2) === 0
                 ? null
                 : bcmul(bcdiv($ordo, $dot, 6), '100', 2);
+            $pctReglEx = bccomp($ordo, '0', 2) === 0
+                ? null
+                : bcmul(bcdiv($reglEx, $ordo, 6), '100', 2);
+            $pctReglAnt = bccomp($inst, '0', 2) === 0
+                ? null
+                : bcmul(bcdiv($reglAnt, $inst, 6), '100', 2);
             $lignes[] = [
                 'code' => $row['cle'],
                 'libelle' => $row['libelle'],
                 'titre' => $row['titre'],
+                'g_nat' => $row['g_nat'] ?? null,
                 'bloc' => $row['bloc'] ?? 'budget',
                 'dotation' => $dot,
                 'ordonne' => $ordo,
                 'pct_ord' => $pctOrd,
                 'regl_ex' => $reglEx,
+                'pct_regl_ex' => $pctReglEx,
                 'restes_ex' => $restesEx,
                 'instances_ant' => $inst,
                 'regl_ant' => $reglAnt,
+                'pct_regl_ant' => $pctReglAnt,
                 'restes_ant' => $restesAnt,
                 'total_reglements' => bcadd($reglEx, $reglAnt, 2),
                 'reste_negatif' => bccomp($restesAnt, '0', 2) < 0 || bccomp($restesEx, '0', 2) < 0,

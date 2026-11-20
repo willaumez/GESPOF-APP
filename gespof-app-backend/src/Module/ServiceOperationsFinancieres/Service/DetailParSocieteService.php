@@ -32,6 +32,8 @@ class DetailParSocieteService
     private const TYPES = [
         TypeRecetteTransfert::IS,
         TypeRecetteTransfert::RMP,
+        TypeRecetteTransfert::RMP_GAZ,
+        TypeRecetteTransfert::GAZ,
         TypeRecetteTransfert::DIVIDENDES,
         TypeRecetteTransfert::PROFIT_OIL,
         TypeRecetteTransfert::REDEVANCE_SUP,
@@ -99,56 +101,76 @@ class DetailParSocieteService
                 continue;
             }
             $idx = $mois - 1;
-            $lot = $this->trouverLot1812201($pid);
-            if (!$lot instanceof LotImport || $lot->getId() === null) {
-                continue;
-            }
-
-            $ops = $this->igOperationRepository->listerParLot($lot->getId());
-            $ids = array_values(array_filter(array_map(
-                static fn (IgOperation $o): ?int => $o->getId(),
-                $ops,
-            )));
-            $qualifs = $this->qualificationRepository->indexerParOperations($ids);
-
-            foreach ($ops as $op) {
-                $oid = $op->getId();
-                if ($oid === null) {
+            // Lot 7 : 1812-201 + lots comptes pétrole (même couverture que consolidation).
+            foreach ($this->listerLotsPetrole($pid) as $lot) {
+                if ($lot->getId() === null) {
                     continue;
                 }
-                $q = $qualifs[$oid] ?? null;
-                if ($q !== null && $q->isExclu()) {
-                    continue;
-                }
-                $type = $q?->getTypeRecette() ?? TypeRecetteTransfert::NON_QUALIFIE;
-                if (!$type->consolider()) {
-                    continue;
-                }
+                $ops = $this->igOperationRepository->listerParLot($lot->getId());
+                $ids = array_values(array_filter(array_map(
+                    static fn (IgOperation $o): ?int => $o->getId(),
+                    $ops,
+                )));
+                $qualifs = $this->qualificationRepository->indexerParOperations($ids);
+                $compteLot = (string) ($lot->getParametres()['compte'] ?? '');
+                $est1812 = $compteLot === '1812-201'
+                    || (($lot->getParametres()['source'] ?? '') === 'ig-petrole-1812-201');
 
-                $matricule = $q?->getSocieteMatricule() ?? $op->getNMattir();
-                if ($matricule === null || trim($matricule) === '') {
-                    $matricule = '_SANS_';
-                } else {
-                    $matricule = trim($matricule);
-                }
+                foreach ($ops as $op) {
+                    $oid = $op->getId();
+                    if ($oid === null) {
+                        continue;
+                    }
+                    $q = $qualifs[$oid] ?? null;
+                    if ($q !== null && $q->isExclu()) {
+                        continue;
+                    }
+                    if ($est1812) {
+                        $type = $q?->getTypeRecette() ?? TypeRecetteTransfert::NON_QUALIFIE;
+                    } else {
+                        $type = TypeRecetteTransfert::depuisLibelleCompte(
+                            (string) ($lot->getParametres()['source_libelle'] ?? $lot->getParametres()['libelle'] ?? ''),
+                        ) ?? TypeRecetteTransfert::NON_QUALIFIE;
+                    }
+                    if (!$type->consolider()) {
+                        continue;
+                    }
 
-                if (!isset($metaSoc[$matricule])) {
-                    $ref = $matricule !== '_SANS_'
-                        ? $this->societeRepository->trouverParMatricule($matricule)
-                        : null;
-                    $metaSoc[$matricule] = [
-                        'nom' => $ref?->getNom()
-                            ?? ($matricule === '_SANS_' ? 'Sans société' : ($op->getLTiers() ?? $matricule)),
-                        'champ_nif' => $ref?->getChampNif(),
-                    ];
-                }
+                    $matricule = $q?->getSocieteMatricule() ?? $op->getNMattir();
+                    if ($matricule === null || trim($matricule) === '') {
+                        $matricule = '_SANS_';
+                    } else {
+                        $matricule = trim($matricule);
+                    }
 
-                $tv = $type->value;
-                if (!isset($agg[$tv][$matricule])) {
-                    $agg[$tv][$matricule] = $this->zeros();
+                    if (!isset($metaSoc[$matricule])) {
+                        $ref = $matricule !== '_SANS_'
+                            ? $this->societeRepository->trouverParMatricule($matricule)
+                            : null;
+                        $metaSoc[$matricule] = [
+                            'nom' => $ref?->getNom()
+                                ?? ($matricule === '_SANS_' ? 'Sans société' : ($op->getLTiers() ?? $matricule)),
+                            'champ_nif' => $ref?->getChampNif(),
+                        ];
+                    }
+
+                    // Mois = date d'opération (E-11), pas mois de période.
+                    $idxOp = $idx;
+                    $d = $op->getDCpta();
+                    if ($d instanceof \DateTimeInterface) {
+                        $mo = (int) $d->format('n');
+                        if ($mo >= 1 && $mo <= 12) {
+                            $idxOp = $mo - 1;
+                        }
+                    }
+
+                    $tv = $type->value;
+                    if (!isset($agg[$tv][$matricule])) {
+                        $agg[$tv][$matricule] = $this->zeros();
+                    }
+                    $montant = $op->getMRegl() ?? '0.00';
+                    $agg[$tv][$matricule][$idxOp] = bcadd($agg[$tv][$matricule][$idxOp], $montant, 2);
                 }
-                $montant = $op->getMRegl() ?? '0.00';
-                $agg[$tv][$matricule][$idx] = bcadd($agg[$tv][$matricule][$idx], $montant, 2);
             }
         }
 
@@ -262,7 +284,10 @@ class DetailParSocieteService
         ];
     }
 
-    private function trouverLot1812201(int $periodeId): ?LotImport
+    /**
+     * @return list<LotImport>
+     */
+    private function listerLotsPetrole(int $periodeId): array
     {
         /** @var list<LotImport> $candidats */
         $candidats = $this->lotImportRepository->createQueryBuilder('l')
@@ -276,16 +301,21 @@ class DetailParSocieteService
             ->getQuery()
             ->getResult();
 
+        $out = [];
         foreach ($candidats as $lot) {
             $p = $lot->getParametres();
-            if (($p['compte'] ?? null) === '1812-201'
-                && ($p['etape'] ?? null) === 'ig_operation'
-            ) {
-                return $lot;
+            $src = (string) ($p['source'] ?? '');
+            $compte = (string) ($p['compte'] ?? '');
+            if ($compte === '1812-201' && ($p['etape'] ?? null) === 'ig_operation') {
+                $out[] = $lot;
+                continue;
+            }
+            if ($src === 'ig-petrole' || str_starts_with($src, 'ig-petrole')) {
+                $out[] = $lot;
             }
         }
 
-        return null;
+        return $out;
     }
 
     private function resoudrePeriode(?int $periodeId): ?Periode

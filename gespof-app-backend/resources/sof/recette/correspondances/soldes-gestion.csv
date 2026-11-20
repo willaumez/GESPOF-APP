@@ -1,0 +1,5 @@
+ligne_classeur;cle_gespof;colonne;unite;tolerance
+SOLDE SUR EXERCICES ANTERIEURS (A+B-C);solde_anterieurs;cumul;millions;0.5
+SOLDE SUR EXERCICE COURANT (C-D);solde_courant;cumul;millions;0.5
+SOLDE GLOBAL;solde_global;cumul;millions;0.5
+SOLDE DISPONIBLE;solde_disponible;cumul;millions;0.5

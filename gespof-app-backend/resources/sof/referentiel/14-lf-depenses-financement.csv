@@ -1,0 +1,185 @@
+ligne;libelle;niveau_indicatif;lfi_2025;lfr_2025;formule_lfi;formule_lfr
+3;Titre 1. Charges financières de la dette;0;349463.194202;;;
+4;Extérieure;1;;;;
+5;Intérêts sur emprunts extérieurs-courants;1;;;;
+6;Bilatéraux;2;;;;
+7;Multilatéraux;2;;;;
+8;Banques;2;;;;
+9;Marchés Financiers;2;;;;
+10;Intérieur;1;;;;
+11;Intérieurs-DGD;1;;;;
+12;Intérêts sur emprunts intérieurs-courants;1;;;;
+13;Banques intérieures;2;;;;
+14;Moratoires;2;;;;
+15;Divers;2;;;;
+16;Marchés Financiers;2;;;;
+17;Trésor-dette;1;;;;
+18;Tirage FMI (intérêts);1;;;;
+19;BEAC (agios);1;;;;
+20;Facilités de caisse;1;;;;
+21;Bons du Trésor Assimilables;1;;;;
+22;Perte de change;1;;;;
+23;OTA;0;;;;
+24;Autres frais bancaires;1;;;;
+25;Titre 2. Dépenses de personnel;0;825301;;;
+26;Rémunérations du personnel;1;809998.742491;0;=+B27+B28;=+C27+C28
+27;dont Solde permanente;1;772378.733015;0;=+B25-B28-B29;=+C25-C28-C29
+28;Rémunérations autres catégories de salariés;1;37620.009476;;;
+29;Primes et indemnités;1;15302.257509;0;=+B30+B31;=+C30+C31
+30;Primes et indemnités des fonctionnaires;1;15302.257509;;;
+31;Rappels de solde;1;;;;
+32;Titre 3. Dépenses de biens et services;0;378598.859955;;;
+33;Remboursement TVA;1;65858.415853;;;
+34;Dépenses Covid;1;;;;
+35;Autres biens et services;1;291954.554639;0;=+B32-B33-B36;=+C32-C33-C36
+36;Attributions de Produits;1;20785.889463;;;
+37;DG Santé (Lutte contre le tabagisme);1;;;;
+38;Licence de transports (DGTT);1;;;;
+39;Cartes grises (DGTT);1;;;;
+40;Permis de conduire (DGTT);1;;;;
+41;DG Marine Marchande;1;;;;
+42;Fonds de soutien minier;1;;;;
+43;ADP Industrie;1;;;;
+44;ADP Commerce;1;;;;
+45;Redevance Examen et concours;1;;;;
+46;Ristournes issues de la délivrance des diplômes et des médailles;1;;;;
+47;Ristournes issues des autorisations et renouvellements d'emploi aux travailleurs étrangers;1;;;;
+48;Ristournes issues des contrôles-DG Travail;1;;;;
+49;Fonds Souverain de la République Gabonaise;1;;;;
+50;ADP procédures judiciaires;1;;;;
+51;Ristournes DGCC;1;;;;
+52;Ristournes CNLCEI;1;;;;
+53;Titre 4. Dépenses de transfert (y/c CAS Pensions);0;457394.836574;;=350957.255192+106437.581382;
+54;dont:;1;;;;
+55;Dons Covid Sinopharm;1;;;;
+56;Soutien des prix des produits pétroliers;1;;;;
+57;Dons fonctionnement;1;;;;
+58;Cotisations internationales;1;;;;
+59;Bourses;1;;;;
+60;Samu social;1;;;;
+61;Provision élections sénatoriales;1;;;;
+62;CNAMGS;0;;;;
+63;Part patronale;1;;;;
+64;Filets sociaux;1;;;;
+65;Personne âgée;1;;;;
+66;CNAMGS;0;;;;
+67;Gratuité des accouchement;1;;;;
+68;Institutions;1;;;;
+69;Autorités administratives indépendantes;1;;;;
+70;Inhumation et aides aux familles;1;;;;
+71;Hôpitaux;1;;;;
+72;dont Covid 19;1;;;;
+73;Prime d'assurance;1;;;;
+74;SOGATRA;0;;;;
+75;TRANS'URB;0;;;;
+76;Coolectivités locales et administration déconcentrée;1;;;;
+77;Opérateurs et autres transferts;1;;;;
+78;Titre 5. Dépenses d’investissement;0;592621.9213469999;0;=+SUM(B79:B85);=+SUM(C79:C85)
+79;Financements sur ressources propres;1;374502.649538;;;
+80;Partenariats Public-Privé;1;;;;
+81;Projets sur dons;1;;;;
+82;Projets sur fonds de concours;1;23527.539832;;;
+83;Financements extérieurs;1;190468.366671;;;
+84;Dépenses Covid;1;;;;
+85;Autres;1;4123.365306;;;
+86;Titre 6. Autres dépenses;0;65850;;;
+87;Intérieurs-AJE;1;;;;
+88;Protocoles transactionnels;1;;;;
+89;Condamnations pécuniaires;1;;;;
+90;Séquestres;1;;;;
+91;Autres;1;;;;
+92;Restructuration des entreprises;1;;;;
+93;Dette non fiscale (aux entreprises);1;;;;
+94;Dette CNSS (cotisations sociales);1;;;;
+95;Coûts sociaux de restructuration;1;;;;
+96;Divers;1;;;;
+97;Dette aux agents de l'Etat (Rappels);1;;;;
+98;Opérations de couverture;1;;;;
+99;Contentieux lié aux annulations;1;;;;
+100;Autres contentieux;1;;;;
+101;Garantie de l’État sur PPP;1;;;;
+102;Autres dépenses et/ou dettes;1;;;;
+103;TOTAL;0;2669229.8120779996;0;=+B78+B53+B32+B25+B3+B86;=+C78+C53+C32+C25+C3+C86
+107;Charges de trésorerie et de financement;2;;;;
+108;Amortissement dette extérieure;1;471189.914;;;
+109;Emprunts extérieurs-courants;1;;;;
+110;Bilatéraux;2;;;;
+111;Multilatéraux;2;;;;
+112;Banques;2;;;;
+113;marché international;1;;;;
+114;Emprunts extérieurs-arriérés;1;;;;
+115;Bilatéraux;2;;;;
+116;Multilatéraux;2;;;;
+117;Banques;2;;;;
+118;Amortissement des prêts du secteur bancaire;1;699191.0599999999;0;=+B119;=+C119
+119;Intérieur-DGD;1;699191.0599999999;0;=+B120;=+C120
+120;Emprunts intérieurs-courants;1;699191.0599999999;0;=+SUM(B121:B124);=+SUM(C121:C124)
+121;Banques;2;94853.372;;;
+122;Moratoires;2;50000;;;
+123;Divers;2;;;;
+124;Marchés Financiers;2;554337.688;;;
+125;Emprunts intérieurs-arriérés;1;;;;
+126;Banques;2;;;;
+127;Moratoires;2;;;;
+128;Divers;2;;;;
+129;Autres amortissements;1;119650.383023;0;=+SUM(B130:B136);=+SUM(C130:C136)
+130;Bons du Trésor Assimilables (BTA);1;;;;
+131;Instances Trésor de la période précédente;1;69650.383023;;=119650.383023-B132;
+132;Primes et indemnités;1;50000;;;
+133;Arriérés de TVA;1;;;;
+134;Arriérés intérêts_Extérieurs;1;;;;
+135;Arriérés intérêts_Intérieurs;1;;;;
+136;Arriérés SOGARA;1;;;;
+137;Correspondants du Trésor;1;;;;
+138;Attribution de produits;1;;;;
+139;Collectivités locales;1;;;;
+140;Opérateurs;1;;;;
+141;Contributions communautaires;1;;;;
+142;Autres;1;;;;
+143;Prêts et avances;1;2965.089528;0;=+SUM(B144:B146);=+SUM(C144:C146)
+144;Fonds Souverain de la RG;1;2965.089528;;;
+145;Prets nets à SOGARA;1;;;;
+146;Dépôts BEAC;1;0;0;=+SUM(B147:B149);=+SUM(C147:C149)
+147;DTS;0;;;;
+148;Dépôts de recettes pétrolières;1;;;;
+149;Remboursement avances statutaires;1;;;;
+150;Total;1;1292996.4465509998;0;=+B143+B138+B137+B129+B118+B108;=+C143+C138+C137+C129+C118+C108
+151;Ressources de trésorerie et de financement;2;;;;
+152;Tirages;1;205318.366671;0;=+B153+B154+B155;=+C153+C154+C155
+153;Tirages sur conventions en cours;1;117489.446671;;;
+154;Tirages sur nouvelles conventions;1;72978.92;;;
+155;Tirages sur prêts programmes;1;14850;0;=+SUM(B156:B162);=+SUM(C156:C162)
+156;FMI;0;;;;
+157;Banque Mondiale;1;;;;
+158;AFD;0;;;;
+159;BDEAC;0;;;;
+160;BAD;0;;;;
+161;BADEA;0;14850;;;
+163;Dons Projets;1;;;;
+164;Partenariat Public-Privé;1;0;;;
+165;Droits de Tirages Spéciaux;1;;;;
+166;Emissions de titres publics;1;802227.1693599999;0;=+B167+B168;=+C167+C168
+167;Emissions de titres publics sur le Marché international;1;370000;;;
+168;Emissions de titres publics sur le Marché intérieur;1;432227.16936;;;
+169;Financement bancaire;1;0;0;=+B170+B171;=+C170+C171
+170;banque centrale;1;;;;
+171;banques commerciales;1;;;;
+172;Financement non bancaire;1;200835.170484;0;=+SUM(B173:B177);=+SUM(C173:C177)
+173;Produits des emprunts à court terme;1;;;;
+174;Produits des emprunts à moyen et long terme;1;;;;
+175;Remboursements des prêts et avances;1;;;;
+176;Règlement arriérés fiscaux;1;40000;;;
+177;Accumulation des instances;1;160835.170484;;;
+178;Dépôt sur les comptes des correspondants du Trésor;1;;;;
+179;Total;1;1208380.706515;0;=+B178+B172+B169+B166+B165+B152+B164;=+C178+C172+C169+C166+C165+C152+C164
+180;Solde des opérations de financement et de trésorerie;1;-84615.7400359998;0;=+B179-B150;=+C179-C150
+182;Prélèvement (hors Prestations sociales et Pensions);1;117350.146512;0;=+B192;=+C192
+184;Reversement recettes affectées;1;125313.2541459999;0;=+B186-B182-B150-B103;=+C186-C182-C150-C103
+186;Total des recettes (y compris ristournes);1;4204889.659286999;0;=+B195;=+C195
+189;Recettes affectées et attributions de produits;1;263449.290121;0;=+B190+B191+B192;=+C190+C191+C192
+190;Attributions de Produits;1;20785.889463;0;=+B36;=+C36
+191;Dépenses des CAS (hors CAS Pensions);1;125313.25414599999;;=231750.835528-106437.581382;
+192;Total des ristournes (Prélèvements hors CAS);1;117350.146512;;;
+195;TOTAL DEPENSES;0;4204889.659286999;0;=+B103+B191+B150+B192;=+C103+C191+C150+C192
+196;TOTAL RECETTEES;0;4204889.659286;0;=+B179+'Recettes Budgétaires'!D111;=+C179+'Recettes Budgétaires'!E111
+197;EQUILIBRE;0;9.993091225624084e-07;0;=+B195-B196;=+C195-C196
