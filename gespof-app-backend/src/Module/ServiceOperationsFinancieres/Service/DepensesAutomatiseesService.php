@@ -8,7 +8,6 @@ use App\Module\ServiceOperationsFinancieres\Entite\Import\CorrespondantMouvement
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LigneFlechee;
-use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RegleFlechage;
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
@@ -20,7 +19,6 @@ use App\Module\ServiceOperationsFinancieres\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\RegleFlechageRepository;
 use App\Module\ServiceOperationsFinancieres\Support\LotsCumules;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -107,7 +105,6 @@ class DepensesAutomatiseesService
     public function __construct(
         private readonly PeriodeRepository $periodeRepository,
         private readonly LotImportRepository $lotImportRepository,
-        private readonly RegleFlechageRepository $regleFlechageRepository,
         private readonly LigneFlecheeRepository $ligneFlecheeRepository,
         private readonly RdModelCumulService $rdModelCumulService,
         private readonly DcReglementRepository $dcReglementRepository,
@@ -479,17 +476,10 @@ class DepensesAutomatiseesService
     }
 
     /**
-     * @param list<RegleFlechage>       $regles
-     * @param array<string, string>     $codes
-     * @param array<string, mixed>      $ligne
+     * Fléchage via tables de décision publiées.
      *
-     * @return array<string, mixed>
-     */
-    /**
-     * Fléchage Lot 2 : fonctions déterministes SPEC §6 (plus la table CRUD maquette).
-     *
-     * @param array<string, mixed>      $ligne
-     * @param array<string, string>     $codes
+     * @param array<string, mixed>  $ligne
+     * @param array<string, string> $codes
      *
      * @return array<string, mixed>
      */
@@ -498,7 +488,6 @@ class DepensesAutomatiseesService
         $res = $this->flechageDeterministe->flecher($domaine, $ligne);
         $code = $res['code'];
         if (!isset($codes[$code])) {
-            // Accepter tout code SROT non vide même hors libellés de page.
             if ($code !== self::NONE && $code !== '') {
                 $codes[$code] = $code;
             } else {
@@ -511,6 +500,9 @@ class DepensesAutomatiseesService
         $ligne['regle_id'] = null;
         $ligne['flechage_motif'] = $res['motif'];
         $ligne['flechage_meta'] = $res['meta'];
+        $ligne['flechage_table'] = $res['meta']['table'] ?? null;
+        $ligne['flechage_version'] = $res['meta']['version'] ?? null;
+        $ligne['flechage_priorite'] = $res['meta']['regle'] ?? null;
         if (isset($res['meta']['anomalie']) && is_string($res['meta']['anomalie'])) {
             $ligne['detail'] = is_array($ligne['detail'] ?? null) ? $ligne['detail'] : [];
             $ligne['detail']['anomalie'] = $res['meta']['anomalie'];
@@ -522,81 +514,6 @@ class DepensesAutomatiseesService
         }
 
         return $ligne;
-    }
-
-    /** @deprecated Conservé pour tests / couverture table — préférer appliquerFlechageDeterministe. */
-    private function appliquerFlechage(array $ligne, array $regles, array $codes): array
-    {
-        $regle = $this->trouverRegle($regles, $ligne);
-        $code = $regle?->getRubriqueCode() ?? self::NONE;
-        if (!isset($codes[$code])) {
-            $code = self::NONE;
-        }
-
-        $ligne['rubrique_code'] = $code;
-        $ligne['rubrique_libelle'] = $codes[$code] ?? $codes[self::NONE];
-        $ligne['regle_id'] = $regle?->getId();
-
-        return $ligne;
-    }
-
-    /**
-     * @param list<RegleFlechage> $regles
-     * @param array<string, mixed> $ligne
-     */
-    private function trouverRegle(array $regles, array $ligne): ?RegleFlechage
-    {
-        foreach ($regles as $regle) {
-            if (!$this->critereOk($regle->getCategorie(), $ligne['categorie'] ?? null)) {
-                continue;
-            }
-            if (!$this->critereOk($regle->getCompte(), $ligne['compte'] ?? null)) {
-                continue;
-            }
-            if (!$this->critereOk($regle->getNature(), $ligne['nature'] ?? null)) {
-                continue;
-            }
-            if (!$this->critereOk($regle->getTypeExercice(), $ligne['type_exercice'] ?? null)) {
-                continue;
-            }
-            if (!$this->critereOk($regle->getTitre(), $ligne['titre'] ?? null)) {
-                continue;
-            }
-            if (!$this->critereOk($regle->getMdr(), $ligne['mdr'] ?? null)) {
-                continue;
-            }
-            if (!$this->estValideAujourdhui($regle)) {
-                continue;
-            }
-
-            return $regle;
-        }
-
-        return null;
-    }
-
-    private function critereOk(?string $attendu, ?string $valeur): bool
-    {
-        if (null === $attendu || '' === trim($attendu)) {
-            return true;
-        }
-
-        return 0 === strcasecmp(trim($attendu), trim((string) $valeur));
-    }
-
-    private function estValideAujourdhui(RegleFlechage $regle): bool
-    {
-        $auj = new \DateTimeImmutable('today');
-        $du = $regle->getValideDu();
-        $au = $regle->getValideAu();
-        if ($du instanceof \DateTimeImmutable && $auj < $du) {
-            return false;
-        }
-        if ($au instanceof \DateTimeImmutable && $auj > $au) {
-            return false;
-        }
-
-        return true;
     }
 
     /**
@@ -823,21 +740,16 @@ class DepensesAutomatiseesService
                 (string) $ligne['rubrique_code'],
                 (int) $ligne['mois'],
                 (string) $ligne['montant'],
-                isset($ligne['regle_id']) ? (int) $ligne['regle_id'] : null,
+                null,
+                isset($ligne['flechage_table']) ? (string) $ligne['flechage_table'] : null,
+                isset($ligne['flechage_version']) ? (int) $ligne['flechage_version'] : null,
+                isset($ligne['flechage_priorite']) ? (int) $ligne['flechage_priorite'] : null,
             ));
         }
 
         $this->em->flush();
         // Lot 3 : montant_mensuel AUTO = Σ toutes les ligne_flechee (évite d'écraser les autres sources).
         $this->rdModelCumulService->recalculerAuto($periodeSelectionnee->getExercice()->getAnnee());
-    }
-
-    /**
-     * @return list<RegleFlechage>
-     */
-    private function reglesActives(DomaineFlechage $domaine): array
-    {
-        return $this->regleFlechageRepository->listerParDomaines([$domaine]);
     }
 
     /**

@@ -45,6 +45,18 @@ class LigneFlechee
     #[ORM\Column(name: 'regle_id', type: Types::INTEGER, nullable: true)]
     private ?int $regleId = null;
 
+    /** Code de la table de décision appliquée (ex. REGLEMENTS, CORR_RECETTES). */
+    #[ORM\Column(name: 'flechage_table', type: Types::STRING, length: 64, nullable: true)]
+    private ?string $flechageTable = null;
+
+    /** Numéro de version publiée appliquée. */
+    #[ORM\Column(name: 'flechage_version', type: Types::INTEGER, nullable: true)]
+    private ?int $flechageVersion = null;
+
+    /** Priorité de la règle déclenchée. */
+    #[ORM\Column(name: 'flechage_priorite', type: Types::INTEGER, nullable: true)]
+    private ?int $flechagePriorite = null;
+
     public function __construct(
         string $sourceTable,
         string $sourceId,
@@ -53,6 +65,9 @@ class LigneFlechee
         int $mois,
         string $montant,
         ?int $regleId = null,
+        ?string $flechageTable = null,
+        ?int $flechageVersion = null,
+        ?int $flechagePriorite = null,
     ) {
         $this->sourceTable = $sourceTable;
         $this->sourceId = $sourceId;
@@ -61,6 +76,9 @@ class LigneFlechee
         $this->mois = $mois;
         $this->montant = $montant;
         $this->regleId = $regleId;
+        $this->flechageTable = $flechageTable;
+        $this->flechageVersion = $flechageVersion;
+        $this->flechagePriorite = $flechagePriorite;
     }
 
     public function getId(): ?int
@@ -108,5 +126,20 @@ class LigneFlechee
     public function getRegleId(): ?int
     {
         return $this->regleId;
+    }
+
+    public function getFlechageTable(): ?string
+    {
+        return $this->flechageTable;
+    }
+
+    public function getFlechageVersion(): ?int
+    {
+        return $this->flechageVersion;
+    }
+
+    public function getFlechagePriorite(): ?int
+    {
+        return $this->flechagePriorite;
     }
 }

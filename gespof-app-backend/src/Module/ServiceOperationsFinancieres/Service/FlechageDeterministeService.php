@@ -5,23 +5,26 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
-use App\Module\ServiceOperationsFinancieres\Support\Flechage\AvancesBudget;
-use App\Module\ServiceOperationsFinancieres\Support\Flechage\CorrespondantsD;
-use App\Module\ServiceOperationsFinancieres\Support\Flechage\CorrespondantsR;
-use App\Module\ServiceOperationsFinancieres\Support\Flechage\CreditsDelegues;
+use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
+use App\Module\ServiceOperationsFinancieres\Service\Parametrable\FlechageParametrableService;
+use App\Module\ServiceOperationsFinancieres\Service\Parametrable\ReferentielLecteur;
 use App\Module\ServiceOperationsFinancieres\Support\Flechage\DepensesManuelles;
-use App\Module\ServiceOperationsFinancieres\Support\Flechage\Reglements;
+use App\Module\ServiceOperationsFinancieres\Support\Parametrable\Valeur;
 
 /**
- * Moteur de fléchage déterministe (Lot 2 — SPEC §5.5 / §6).
- * Paramètre sof.compat_excel : true = reproduire les bogues macros (défaut).
+ * Fléchage SOF via tables de décision publiées (lot 2).
  */
 class FlechageDeterministeService
 {
     private bool $compatExcel;
 
-    public function __construct()
-    {
+    /** @var array<int, int> */
+    private array $cacheNumeroVersion = [];
+
+    public function __construct(
+        private readonly FlechageParametrableService $flechageParametrable,
+        private readonly ReferentielLecteur $lecteur,
+    ) {
         $env = $_ENV['SOF_COMPAT_EXCEL'] ?? $_SERVER['SOF_COMPAT_EXCEL'] ?? 'true';
         $this->compatExcel = filter_var($env, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true;
     }
@@ -36,14 +39,16 @@ class FlechageDeterministeService
      *
      * @return array{code: string, motif: ?string, titre: ?int, meta: array<string, mixed>}
      */
-    public function flecher(DomaineFlechage $domaine, array $ligne): array
+    public function flecher(DomaineFlechage $domaine, array $ligne, ?\DateTimeImmutable $date = null): array
     {
+        $date ??= $this->dateOperation($ligne);
+
         return match ($domaine) {
-            DomaineFlechage::REGLEMENT => $this->flecherReglement($ligne),
-            DomaineFlechage::AVANCE => $this->flecherAvance($ligne),
-            DomaineFlechage::CREDIT_DELEGUE => $this->flecherCreditDelegue($ligne),
-            DomaineFlechage::CORRESP_DEPENSE => $this->flecherCorrespondantD($ligne),
-            DomaineFlechage::CORRESP_RECETTE => $this->flecherCorrespondantR($ligne),
+            DomaineFlechage::REGLEMENT => $this->flecherReglement($ligne, $date),
+            DomaineFlechage::AVANCE => $this->flecherAvance($ligne, $date),
+            DomaineFlechage::CREDIT_DELEGUE => $this->flecherCreditDelegue($ligne, $date),
+            DomaineFlechage::CORRESP_DEPENSE => $this->flecherCorrespondantD($ligne, $date),
+            DomaineFlechage::CORRESP_RECETTE => $this->flecherCorrespondantR($ligne, $date),
         };
     }
 
@@ -52,60 +57,34 @@ class FlechageDeterministeService
      *
      * @return array{code: string, motif: ?string, titre: ?int, meta: array<string, mixed>}
      */
-    private function flecherReglement(array $ligne): array
+    private function flecherReglement(array $ligne, \DateTimeImmutable $date): array
     {
-        $categ = (string) ($ligne['categorie'] ?? '');
-        $type = (string) ($ligne['type_exercice'] ?? $ligne['type'] ?? '');
+        $categ = (string) ($ligne['categorie'] ?? $ligne['CATEG'] ?? '');
+        $type = (string) ($ligne['type_exercice'] ?? $ligne['type'] ?? $ligne['TYPE'] ?? '');
         if (isset($ligne['detail']) && is_array($ligne['detail']) && isset($ligne['detail']['type'])) {
             $type = (string) $ligne['detail']['type'];
         }
         if (str_contains(strtoupper($type), 'ANT')) {
             $type = 'ANT';
         }
-        $titre = $ligne['titre'] ?? 0;
-        $nat = $ligne['nature'] ?? 0;
-        $mdr = $ligne['mdr'] ?? 0;
+        $titre = $ligne['titre'] ?? $ligne['TITRE'] ?? 0;
+        $nat = $ligne['nature'] ?? $ligne['NAT'] ?? 0;
+        $mdr = $ligne['mdr'] ?? $ligne['MDR'] ?? 0;
 
-        $r = Reglements::code($categ, $type, $titre, $nat, $mdr, $this->compatExcel);
-        $code = $r['code'] === '' ? 'NONE' : $r['code'];
-
-        return [
-            'code' => $code,
-            'motif' => $r['motif'],
-            'titre' => (int) $titre,
-            'meta' => ['fonction' => 'Reglements'],
-        ];
-    }
-
-    /**
-     * @param array<string, mixed> $ligne
-     *
-     * @return array{code: string, motif: ?string, titre: ?int, meta: array<string, mixed>}
-     */
-    private function flecherAvance(array $ligne): array
-    {
-        $annee = (int) ($ligne['annee'] ?? $ligne['exercice_annee'] ?? date('Y'));
-        $cNop = isset($ligne['c_nop']) ? (string) $ligne['c_nop'] : (isset($ligne['mdr']) ? (string) $ligne['mdr'] : null);
-        $r = AvancesBudget::classer(
-            isset($ligne['compte']) ? (string) $ligne['compte'] : null,
-            $cNop,
-            $ligne['nature'] ?? null,
-            $annee,
-            $this->compatExcel,
-        );
-        $code = $r['code'] === '' ? 'NONE' : $r['code'];
-
-        return [
-            'code' => $code,
-            'motif' => $r['code'] === '' ? 'SANS_CODE' : null,
-            'titre' => $r['titre_bud'],
-            'meta' => [
-                'fonction' => 'AvancesBudget',
-                'titre_ab' => $r['titre'],
-                'titre_bud' => $r['titre_bud'],
-                'exercice' => $r['exercice'],
+        $res = $this->flechageParametrable->executerChaine(
+            'REGLEMENTS_ORDONNANCES',
+            [
+                'CATEG' => $categ,
+                'TYPE' => $type,
+                'TITRE' => $titre,
+                'NAT' => $nat,
+                'MDR' => $mdr,
             ],
-        ];
+            $date,
+            $this->variante(),
+        );
+
+        return $this->resultatDepuisChaine($res, (int) $titre, 'REGLEMENTS', $date);
     }
 
     /**
@@ -113,111 +92,334 @@ class FlechageDeterministeService
      *
      * @return array{code: string, motif: ?string, titre: ?int, meta: array<string, mixed>}
      */
-    private function flecherCreditDelegue(array $ligne): array
+    private function flecherAvance(array $ligne, \DateTimeImmutable $date): array
     {
-        $prefixe = (int) ($ligne['prefixe_ad'] ?? 0);
+        $annee = (int) ($ligne['annee'] ?? $ligne['exercice_annee'] ?? $date->format('Y'));
+        $cIt = isset($ligne['compte']) ? (string) $ligne['compte'] : (isset($ligne['C_IT']) ? (string) $ligne['C_IT'] : '');
+        $cNop = isset($ligne['c_nop']) ? (string) $ligne['c_nop'] : (isset($ligne['C_NOP']) ? (string) $ligne['C_NOP'] : (isset($ligne['mdr']) ? (string) $ligne['mdr'] : ''));
+        $cNat = $ligne['nature'] ?? $ligne['C_NAT'] ?? null;
+        $exercice = (string) ($ligne['EXERCICE'] ?? $ligne['exercice'] ?? '');
+        if ($exercice === '') {
+            $suffixe = strlen(trim($cIt)) >= 2 ? substr(trim($cIt), -2) : '';
+            $exercice = $suffixe === sprintf('%02d', $annee % 100) ? 'EX' : 'ANT';
+        }
+
+        $params = $this->flechageParametrable->parametresPourDate($date);
+        $params['annee'] = $annee;
+        $params['annee2'] = sprintf('%02d', $annee % 100);
+
+        $res = $this->flechageParametrable->executerChaine(
+            'AVANCES_BUDGET',
+            [
+                'C_IT' => $cIt,
+                'C_NOP' => $cNop,
+                'C_NAT' => $cNat,
+                'EXERCICE' => $exercice,
+            ],
+            $date,
+            $this->variante(),
+            $params,
+        );
+
+        $ctx = $res['contexte'];
+        $code = Valeur::normaliser($ctx['CODE'] ?? '');
+        $titreBud = isset($ctx['TITRE_BUD']) && $ctx['TITRE_BUD'] !== '' ? (int) $ctx['TITRE_BUD'] : null;
+        $out = $this->resultatDepuisChaine($res, $titreBud, 'AVANCES_BUDGET', $date);
+        $out['motif'] = $code === '' || $code === 'NONE' ? 'SANS_CODE' : $out['motif'];
+        $out['meta']['titre_ab'] = isset($ctx['TITRE']) && $ctx['TITRE'] !== '' ? (int) $ctx['TITRE'] : null;
+        $out['meta']['titre_bud'] = $titreBud;
+        $out['meta']['exercice'] = $exercice;
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $ligne
+     *
+     * @return array{code: string, motif: ?string, titre: ?int, meta: array<string, mixed>}
+     */
+    private function flecherCreditDelegue(array $ligne, \DateTimeImmutable $date): array
+    {
         $detail = isset($ligne['detail']) && is_array($ligne['detail']) ? $ligne['detail'] : [];
-        $cRef1 = isset($detail['exercice']) ? (string) $detail['exercice'] : (isset($ligne['c_ref1']) ? (string) $ligne['c_ref1'] : null);
-        $cRef2 = isset($detail['titre']) ? (string) $detail['titre'] : (isset($ligne['c_ref2']) ? (string) $ligne['c_ref2'] : (isset($ligne['titre']) ? (string) $ligne['titre'] : null));
-        $cNop = isset($detail['mode']) ? (string) $detail['mode'] : (isset($ligne['c_nop']) ? (string) $ligne['c_nop'] : (isset($ligne['mdr']) ? (string) $ligne['mdr'] : null));
+        $cNop = isset($detail['mode']) ? (string) $detail['mode'] : (isset($ligne['c_nop']) ? (string) $ligne['c_nop'] : (isset($ligne['C_NOP']) ? (string) $ligne['C_NOP'] : (isset($ligne['mdr']) ? (string) $ligne['mdr'] : '')));
 
-        $r = CreditsDelegues::classer($cRef1, $cRef2, $cNop, $prefixe);
-        $code = $r['code'] === '' ? 'NONE' : $r['code'];
+        if (strtoupper(trim($cNop)) === 'R') {
+            return [
+                'code' => 'NONE',
+                'motif' => 'C_NOP_R',
+                'titre' => null,
+                'meta' => [
+                    'table' => 'CDEL_CODE',
+                    'version' => null,
+                    'regle' => null,
+                    'motif_regle' => 'C_NOP_R',
+                    'type_exercice' => 'arriéré',
+                    'nature' => 0,
+                    'anomalie' => null,
+                ],
+            ];
+        }
+
+        $params = $this->flechageParametrable->parametresPourDate($date);
+        if (isset($ligne['prefixe_ad']) && is_numeric($ligne['prefixe_ad'])) {
+            $params['prefixe_ad'] = (int) $ligne['prefixe_ad'];
+        }
+
+        $exercice = (string) ($ligne['Exercice'] ?? $ligne['EXERCICE'] ?? $ligne['exercice'] ?? '');
+        $cRef1 = isset($detail['exercice']) ? (string) $detail['exercice'] : (isset($ligne['c_ref1']) ? (string) $ligne['c_ref1'] : (isset($ligne['C_REF1']) ? (string) $ligne['C_REF1'] : ''));
+        $anomalie = null;
+
+        if ($exercice === '' && $cRef1 !== '') {
+            $ex = $this->flechageParametrable->appliquer(
+                'CDEL_EXERCICE',
+                ['C_REF1' => $cRef1],
+                $date,
+                $this->variante(),
+                $params,
+            );
+            $exercice = (string) ($ex->sorties['EXERCICE'] ?? 'Arriéré');
+            if ($exercice !== 'Courant') {
+                $brut = preg_replace('/\D+/', '', $cRef1) ?? '';
+                if (strlen($brut) !== 10) {
+                    $anomalie = 'AD_FORMAT_ANORMAL';
+                }
+            }
+        }
+
+        $cRef2 = isset($detail['titre']) ? (string) $detail['titre'] : (isset($ligne['c_ref2']) ? (string) $ligne['c_ref2'] : (isset($ligne['titre']) ? (string) $ligne['titre'] : (isset($ligne['NATURE']) ? (string) $ligne['NATURE'] : '')));
+        $nature = isset($ligne['NATURE']) && is_numeric($ligne['NATURE'])
+            ? (int) $ligne['NATURE']
+            : self::natureDepuisRef2($cRef2);
+
+        $res = $this->flechageParametrable->executerChaine(
+            'CREDITS_DELEGUES',
+            [
+                'Exercice' => $exercice,
+                'EXERCICE' => $exercice,
+                'C_NOP' => $cNop,
+                'NATURE' => $nature,
+            ],
+            $date,
+            $this->variante(),
+            $params,
+        );
+
+        $ctx = $res['contexte'];
+        $titre = isset($ctx['TITRE']) && $ctx['TITRE'] !== '' ? (int) $ctx['TITRE'] : null;
+        $out = $this->resultatDepuisChaine($res, $titre, 'CREDITS_DELEGUES', $date);
+        $out['meta']['type_exercice'] = mb_strtolower($exercice) === 'courant' ? 'courant' : 'arriéré';
+        $out['meta']['nature'] = $nature;
+        $out['meta']['anomalie'] = $anomalie;
+        if (($out['code'] === 'NONE' || $out['code'] === '') && $out['motif'] === null) {
+            $out['motif'] = 'C_NOP_HORS_NB';
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $ligne
+     *
+     * @return array{code: string, motif: ?string, titre: ?int, meta: array<string, mixed>}
+     */
+    private function flecherCorrespondantD(array $ligne, \DateTimeImmutable $date): array
+    {
+        $categorie = isset($ligne['categorie']) ? (string) $ligne['categorie'] : (isset($ligne['Catégorie']) ? (string) $ligne['Catégorie'] : '');
+        $cIt = isset($ligne['compte']) ? (string) $ligne['compte'] : (isset($ligne['C_IT']) ? (string) $ligne['C_IT'] : '');
+
+        $res = $this->flechageParametrable->executerChaine(
+            'CORRESPONDANTS_DEPENSES',
+            [
+                'Catégorie' => $categorie,
+                'CATEGORIE' => $categorie,
+                'C_IT' => $cIt,
+            ],
+            $date,
+            $this->variante(),
+        );
+
+        $out = $this->resultatDepuisChaine($res, null, 'CORR_DEPENSES', $date);
+        if ($out['code'] === 'NONE') {
+            $out['motif'] = 'CATEGORIE_SANS_REGLE';
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $ligne
+     *
+     * @return array{code: string, motif: ?string, titre: ?int, meta: array<string, mixed>}
+     */
+    private function flecherCorrespondantR(array $ligne, \DateTimeImmutable $date): array
+    {
+        $categorie = isset($ligne['categorie']) ? (string) $ligne['categorie'] : (isset($ligne['Catégorie']) ? (string) $ligne['Catégorie'] : '');
+
+        $res = $this->flechageParametrable->executerChaine(
+            'CORRESPONDANTS_RECETTES',
+            [
+                'Catégorie' => $categorie,
+                'CATEGORIE' => $categorie,
+            ],
+            $date,
+            $this->variante(),
+        );
+
+        $out = $this->resultatDepuisChaine($res, null, 'CORR_RECETTES', $date);
+        if ($out['code'] === 'NONE') {
+            $out['motif'] = 'CATEGORIE_SANS_REGLE';
+        }
+
+        return $out;
+    }
+
+    /**
+     * Nature IG = 6 derniers chiffres de C_REF2 (équivalent CreditsDelegues::natureDepuisRef2).
+     */
+    public static function natureDepuisRef2(?string $cRef2): int
+    {
+        $brut = preg_replace('/\D+/', '', (string) $cRef2) ?? '';
+        if ($brut === '') {
+            return 0;
+        }
+        if (strlen($brut) > 6) {
+            $brut = substr($brut, -6);
+        }
+
+        return (int) $brut;
+    }
+
+    /**
+     * @param array{contexte: array<string, mixed>, trace: list<array<string, mixed>>} $res
+     *
+     * @return array{code: string, motif: ?string, titre: ?int, meta: array<string, mixed>}
+     */
+    private function resultatDepuisChaine(array $res, ?int $titre, string $tableDefaut, \DateTimeImmutable $date): array
+    {
+        $ctx = $res['contexte'];
+        $code = Valeur::normaliser($ctx['CODE'] ?? '');
+        if ($code === '' || $code === '(vide)') {
+            $code = 'NONE';
+        }
+
+        $etape = $this->derniereEtapeUtile($res['trace']);
+        $table = (string) ($etape['table'] ?? $tableDefaut);
+        $priorite = isset($etape['priorite']) ? (int) $etape['priorite'] : null;
+        $motifRegle = isset($etape['motif']) && is_string($etape['motif']) ? $etape['motif'] : null;
+        $version = $this->numeroVersionTable($table, $date);
 
         return [
             'code' => $code,
-            'motif' => $r['motif'],
-            'titre' => $r['titre'],
+            'motif' => $motifRegle,
+            'titre' => $titre,
             'meta' => [
-                'fonction' => 'CreditsDelegues',
-                'type_exercice' => $r['type_exercice'],
-                'nature' => $r['nature'],
-                'anomalie' => $r['anomalie'],
+                'table' => $table,
+                'version' => $version,
+                'regle' => $priorite,
+                'motif_regle' => $motifRegle,
             ],
         ];
     }
 
     /**
-     * @param array<string, mixed> $ligne
+     * @param list<array<string, mixed>> $trace
      *
-     * @return array{code: string, motif: ?string, titre: ?int, meta: array<string, mixed>}
+     * @return array<string, mixed>
      */
-    private function flecherCorrespondantD(array $ligne): array
+    private function derniereEtapeUtile(array $trace): array
     {
-        $code = CorrespondantsD::code(
-            isset($ligne['categorie']) ? (string) $ligne['categorie'] : null,
-            isset($ligne['compte']) ? (string) $ligne['compte'] : null,
-        );
+        $utile = [];
+        foreach ($trace as $etape) {
+            if (!empty($etape['ignoree'])) {
+                continue;
+            }
+            $utile = $etape;
+        }
 
-        return [
-            'code' => $code,
-            'motif' => $code === 'NONE' ? 'CATEGORIE_SANS_REGLE' : null,
-            'titre' => null,
-            'meta' => ['fonction' => 'CorrespondantsD'],
-        ];
+        return $utile;
+    }
+
+    private function numeroVersionTable(string $table, \DateTimeImmutable $date): ?int
+    {
+        try {
+            $version = $this->lecteur->versionEnVigueur($table, $date);
+        } catch (\Throwable) {
+            return null;
+        }
+        if ($version === null) {
+            return null;
+        }
+        $id = $version->getId();
+        if ($id === null) {
+            return $version->getNumero();
+        }
+        if (!isset($this->cacheNumeroVersion[$id])) {
+            $this->cacheNumeroVersion[$id] = $version->getNumero();
+        }
+
+        return $this->cacheNumeroVersion[$id];
+    }
+
+    private function variante(): VarianteRegle
+    {
+        return VarianteRegle::depuisCompatExcel($this->compatExcel);
     }
 
     /**
      * @param array<string, mixed> $ligne
-     *
-     * @return array{code: string, motif: ?string, titre: ?int, meta: array<string, mixed>}
      */
-    private function flecherCorrespondantR(array $ligne): array
+    private function dateOperation(array $ligne): \DateTimeImmutable
     {
-        $code = CorrespondantsR::code(
-            isset($ligne['categorie']) ? (string) $ligne['categorie'] : null,
-        );
+        foreach (['DAT_REGL', 'dat_regl', 'dat_regl_obj', 'D_CPTA', 'd_cpta', 'date_situation', 'date'] as $cle) {
+            if (!isset($ligne[$cle])) {
+                continue;
+            }
+            $v = $ligne[$cle];
+            if ($v instanceof \DateTimeInterface) {
+                return \DateTimeImmutable::createFromInterface($v);
+            }
+            if (is_string($v) && trim($v) !== '') {
+                try {
+                    return new \DateTimeImmutable($v);
+                } catch (\Exception) {
+                    continue;
+                }
+            }
+        }
+        if (isset($ligne['detail']) && is_array($ligne['detail'])) {
+            return $this->dateOperation($ligne['detail']);
+        }
 
-        return [
-            'code' => $code,
-            'motif' => $code === 'NONE' ? 'CATEGORIE_SANS_REGLE' : null,
-            'titre' => null,
-            'meta' => ['fonction' => 'CorrespondantsR'],
-        ];
+        return new \DateTimeImmutable('today');
     }
 
     /**
+     * Lecture seule pour la page « Règles de fléchage » (lot 2 → lot 4).
+     *
      * @return array<string, list<array<string, mixed>>>
      */
-    public function tablesDecision(): array
+    public function tablesDecision(?\DateTimeImmutable $date = null): array
     {
-        return [
-            'correspondants_r' => [
-                ['categorie' => 'Agences Comptables, ANGT', 'code' => 'AZ'],
-                ['categorie' => 'Autres / CNSS / Sport / CNAMGS', 'code' => 'AAA'],
-                ['categorie' => 'Cautions', 'code' => 'AAB'],
-                ['categorie' => 'Collectivités Locales', 'code' => 'AAG'],
-                ['categorie' => 'Consignations', 'code' => 'AAC'],
-                ['categorie' => 'Excédents', 'code' => 'AAD'],
-                ['categorie' => 'Fonds Communs', 'code' => 'AAE'],
-                ['categorie' => 'sinon', 'code' => 'NONE'],
-            ],
-            'correspondants_d' => [
-                ['categorie' => 'Agences Comptables, ANGT', 'code' => 'AJ'],
-                ['categorie' => 'Dettes Croisées', 'code' => 'W'],
-                ['categorie' => 'CNAMGS', 'code' => 'AL'],
-                ['categorie' => 'Autres Correspondants', 'code' => 'AO'],
-                ['categorie' => 'CNSS', 'code' => 'AN'],
-                ['categorie' => 'Fonds Dev. Sport', 'code' => 'AM'],
-                ['categorie' => 'Fonds de sécurité', 'code' => 'AY'],
-                ['categorie' => 'Cautions', 'code' => 'AP'],
-                ['categorie' => 'Collectivités Locales', 'code' => 'AX'],
-                ['categorie' => 'Consignations', 'code' => 'AQ'],
-                ['categorie' => 'Excédents', 'code' => 'AR'],
-                ['categorie' => 'Bonus…', 'code' => 'AS'],
-                ['categorie' => 'Fonds Divers', 'code' => 'AV'],
-                ['categorie' => 'Primes d\'incitation', 'code' => 'AT'],
-                ['categorie' => 'Fonds Communs (selon C_IT)', 'code' => 'AS|AT|AU'],
-                ['categorie' => 'F.E.R.', 'code' => 'AW'],
-                ['categorie' => 'sinon', 'code' => 'NONE'],
-            ],
-            'credits_delegues' => [
-                ['regle' => 'C_NOP ∈ {N,B} + courant', 'code' => 'AI'],
-                ['regle' => 'C_NOP ∈ {N,B} + arriéré', 'code' => 'D1'],
-                ['regle' => 'C_NOP = R', 'code' => '(exclu)'],
-            ],
-            'depenses_manuelles' => DepensesManuelles::tableDecision(),
-            'compat_excel' => [['valeur' => $this->compatExcel ? 'true' : 'false']],
-        ];
+        $date ??= new \DateTimeImmutable('today');
+        $out = [];
+        foreach (['CORR_RECETTES' => 'correspondants_r', 'CORR_DEPENSES' => 'correspondants_d', 'CDEL_CODE' => 'credits_delegues', 'REGLEMENTS' => 'reglements'] as $code => $cle) {
+            try {
+                $lignes = $this->lecteur->lignes($code, $date);
+            } catch (\Throwable) {
+                $lignes = [];
+            }
+            $out[$cle] = [];
+            foreach ($lignes as $ligne) {
+                $row = $ligne->getValeurs();
+                $row['priorite'] = $ligne->getPriorite();
+                $row['variante'] = $ligne->getVariante()->value;
+                $row['motif'] = $ligne->getMotif();
+                $out[$cle][] = $row;
+            }
+        }
+        $out['depenses_manuelles'] = DepensesManuelles::tableDecision();
+        $out['compat_excel'] = [['valeur' => $this->compatExcel ? 'true' : 'false']];
+
+        return $out;
     }
 }

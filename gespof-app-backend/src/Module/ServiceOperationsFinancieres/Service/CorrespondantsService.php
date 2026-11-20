@@ -9,7 +9,6 @@ use App\Module\ServiceOperationsFinancieres\Entite\Import\CorrespondantMouvement
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LigneFlechee;
-use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RegleFlechage;
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
@@ -19,8 +18,7 @@ use App\Module\ServiceOperationsFinancieres\Repository\CorrespondantMouvementRep
 use App\Module\ServiceOperationsFinancieres\Repository\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\RegleFlechageRepository;
-use App\Module\ServiceOperationsFinancieres\Support\Flechage\CorrespondantsR;
+use App\Module\ServiceOperationsFinancieres\Service\Parametrable\ReferentielLecteur;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -51,11 +49,12 @@ class CorrespondantsService
         private readonly PeriodeRepository $periodeRepository,
         private readonly LotImportRepository $lotImportRepository,
         private readonly CorrespondantMouvementRepository $mouvementRepository,
-        private readonly RegleFlechageRepository $regleFlechageRepository,
         private readonly LigneFlecheeRepository $ligneFlecheeRepository,
         private readonly LotImportService $lotImportService,
         private readonly LotRemplacementService $lotRemplacementService,
         private readonly RdModelCumulService $rdModelCumulService,
+        private readonly FlechageDeterministeService $flechageDeterministe,
+        private readonly ReferentielLecteur $referentielLecteur,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
@@ -280,7 +279,11 @@ class CorrespondantsService
             if ($categorie === null) {
                 $anomalies[] = ['ligne' => $numLigne, 'colonne' => 'CATÉGORIE', 'motif' => 'Catégorie vide'];
             } elseif ($connues !== [] && !isset($connues[mb_strtolower($categorie)])) {
-                $anomalies[] = ['ligne' => $numLigne, 'colonne' => 'CATÉGORIE', 'motif' => 'Catégorie inconnue « '.$categorie.' » (aucune règle de fléchage)'];
+                $anomalies[] = [
+                    'ligne' => $numLigne,
+                    'colonne' => 'CATÉGORIE',
+                    'motif' => 'Catégorie non retenue « '.$categorie.' »',
+                ];
             }
 
             $mois = [];
@@ -361,18 +364,49 @@ class CorrespondantsService
     }
 
     /**
+     * Catégories listées dans les tables CORR_* publiées (hors règle 900 = vide).
+     *
      * @return array<string, true>
      */
     private function categoriesConnues(DomaineFlechage $domaine): array
     {
+        $table = $domaine === DomaineFlechage::CORRESP_RECETTE ? 'CORR_RECETTES' : 'CORR_DEPENSES';
         $out = [];
-        foreach ($this->regleFlechageRepository->listerParDomaines([$domaine]) as $r) {
-            if ($r instanceof RegleFlechage && $r->getCategorie() !== null && $r->getCategorie() !== '') {
-                $out[mb_strtolower($r->getCategorie())] = true;
+        try {
+            foreach ($this->referentielLecteur->lignes($table, new \DateTimeImmutable('today')) as $ligne) {
+                $cell = trim((string) ($ligne->getValeurs()['CATEGORIE'] ?? ''));
+                if ($cell === '') {
+                    continue;
+                }
+                foreach (explode('|', $cell) as $partie) {
+                    $p = trim($partie);
+                    if ($p !== '') {
+                        $out[mb_strtolower($p)] = true;
+                    }
+                }
             }
+        } catch (\Throwable) {
+            return [];
         }
 
         return $out;
+    }
+
+    /**
+     * @return array{code: string, motif: ?string, meta: array<string, mixed>}
+     */
+    private function flecherCategorie(DomaineFlechage $domaine, ?string $categorie, ?string $compte = null): array
+    {
+        $res = $this->flechageDeterministe->flecher($domaine, [
+            'categorie' => $categorie,
+            'compte' => $compte,
+        ]);
+
+        return [
+            'code' => $res['code'],
+            'motif' => $res['motif'],
+            'meta' => $res['meta'],
+        ];
     }
 
     // ------------------------------------------------------------------
@@ -449,10 +483,18 @@ class CorrespondantsService
         $totalCumul = '0.00';
         $totalAnnee = '0.00';
         $catsUniques = [];
+        $nonRetenues = [];
         foreach ($grille as &$ligne) {
-            $ligne['rubrique_code'] = CorrespondantsR::code(
+            $fleche = $this->flecherCategorie(
+                DomaineFlechage::CORRESP_RECETTE,
                 is_string($ligne['categorie']) ? $ligne['categorie'] : null,
             );
+            $ligne['rubrique_code'] = $fleche['code'];
+            $ligne['flechage_motif'] = $fleche['motif'];
+            $ligne['flechage_meta'] = $fleche['meta'];
+            if ($fleche['code'] === 'NONE' && is_string($ligne['categorie']) && $ligne['categorie'] !== '') {
+                $nonRetenues[$ligne['categorie']] = true;
+            }
             $ligne['mois'] = array_values($ligne['mois']);
             $totalMois = bcadd($totalMois, $ligne['montant_mois'], 2);
             $totalCumul = bcadd($totalCumul, $ligne['cumul'], 2);
@@ -464,6 +506,8 @@ class CorrespondantsService
         $out['lignes'] = array_values($grille);
         $out['categories'] = array_keys($catsUniques);
         sort($out['categories']);
+        $out['categories_non_retenues'] = array_keys($nonRetenues);
+        sort($out['categories_non_retenues']);
         $out['total_mois'] = $totalMois;
         $out['total_cumul'] = $totalCumul;
         $out['total_annee'] = $totalAnnee;
@@ -523,7 +567,8 @@ class CorrespondantsService
         /** @var array<string, array{code: string, mois: int, montant: string}> $agregats */
         $agregats = [];
         foreach ($this->mouvementRepository->listerParLots([$lot->getId()], SensMontantCompte::RECETTE) as $m) {
-            $code = CorrespondantsR::code($m->getCategorie());
+            $fleche = $this->flecherCategorie(DomaineFlechage::CORRESP_RECETTE, $m->getCategorie());
+            $code = $fleche['code'];
             if ($code === '' || $code === 'NONE') {
                 continue;
             }
@@ -532,7 +577,14 @@ class CorrespondantsService
                 continue;
             }
             $cle = $code.'|'.$mois;
-            $agregats[$cle] ??= ['code' => $code, 'mois' => $mois, 'montant' => '0.00'];
+            $agregats[$cle] ??= [
+                'code' => $code,
+                'mois' => $mois,
+                'montant' => '0.00',
+                'table' => $fleche['meta']['table'] ?? 'CORR_RECETTES',
+                'version' => $fleche['meta']['version'] ?? null,
+                'priorite' => $fleche['meta']['regle'] ?? null,
+            ];
             $agregats[$cle]['montant'] = bcadd($agregats[$cle]['montant'], $m->getMontant(), 2);
         }
 
@@ -546,6 +598,10 @@ class CorrespondantsService
                 $a['code'],
                 $a['mois'],
                 $a['montant'],
+                null,
+                isset($a['table']) ? (string) $a['table'] : null,
+                isset($a['version']) ? (int) $a['version'] : null,
+                isset($a['priorite']) ? (int) $a['priorite'] : null,
             ));
             ++$nbLignes;
         }
@@ -560,47 +616,6 @@ class CorrespondantsService
             'cumul' => $cumul,
             'etat' => $this->obtenirRecettes($periodeRef->getId()),
         ];
-    }
-
-    /**
-     * @return array{par_compte: array<string, string>, par_categorie: array<string, string>}
-     */
-    private function indexFlechage(DomaineFlechage $domaine): array
-    {
-        $parCompte = [];
-        $parCategorie = [];
-        foreach ($this->regleFlechageRepository->listerParDomaines([$domaine]) as $r) {
-            if (!$r instanceof RegleFlechage) {
-                continue;
-            }
-            $code = $r->getRubriqueCode();
-            if ($r->getCompte() !== null && $r->getCompte() !== '') {
-                $parCompte[mb_strtolower($r->getCompte())] ??= $code;
-            }
-            if ($r->getCategorie() !== null && $r->getCategorie() !== '') {
-                $parCategorie[mb_strtolower($r->getCategorie())] ??= $code;
-            }
-        }
-
-        return ['par_compte' => $parCompte, 'par_categorie' => $parCategorie];
-    }
-
-    /**
-     * @param array{par_compte: array<string, string>, par_categorie: array<string, string>} $index
-     */
-    private function resoudreCodeFlechage(array $index, ?string $categorie, ?string $compte): ?string
-    {
-        if ($compte !== null && $compte !== '') {
-            $c = $index['par_compte'][mb_strtolower($compte)] ?? null;
-            if ($c !== null) {
-                return $c;
-            }
-        }
-        if ($categorie !== null && $categorie !== '') {
-            return $index['par_categorie'][mb_strtolower($categorie)] ?? null;
-        }
-
-        return null;
     }
 
     // ------------------------------------------------------------------

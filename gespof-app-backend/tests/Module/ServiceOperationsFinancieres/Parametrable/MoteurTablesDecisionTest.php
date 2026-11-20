@@ -5,12 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Module\ServiceOperationsFinancieres\Parametrable;
 
 use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
-use App\Module\ServiceOperationsFinancieres\Support\Flechage\Abcd;
-use App\Module\ServiceOperationsFinancieres\Support\Flechage\CorrespondantsD;
-use App\Module\ServiceOperationsFinancieres\Support\Flechage\CorrespondantsR;
-use App\Module\ServiceOperationsFinancieres\Support\Flechage\Reglements;
-use App\Module\ServiceOperationsFinancieres\Support\Flechage\TitreAb;
-use App\Module\ServiceOperationsFinancieres\Support\Flechage\TitreAvances;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\ChaineFlechageMoteur;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\LecteurCsvParametrable;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\Valeur;
@@ -153,79 +147,6 @@ final class MoteurTablesDecisionTest extends TestCase
         }
         $this->assertSame('29428790718.00', $courant);
         $this->assertSame('3437043454.00', $arriere);
-    }
-
-    public function testEquivalenceFlechageExistant(): void
-    {
-        $ecarts = [];
-        // REGLEMENTS
-        foreach (self::$lecteur->casTest('REGLEMENTS') as $i => $c) {
-            $compat = $c['variante'] !== VarianteRegle::CORRIGEE;
-            $php = Reglements::code(
-                $c['entrees']['CATEG'] ?? null,
-                $c['entrees']['TYPE'] ?? null,
-                $c['entrees']['TITRE'] ?? null,
-                $c['entrees']['NAT'] ?? null,
-                $c['entrees']['MDR'] ?? 0,
-                $compat,
-            );
-            $mot = self::$lecteur->compilerTable('REGLEMENTS')->appliquer($c['entrees'], $c['variante'], self::PARAMS_2025);
-            if (Valeur::normaliser($php['code'] ?? '') !== Valeur::normaliser($mot->sorties['CODE'] ?? '')) {
-                $ecarts[] = "REGLEMENTS#$i php=".($php['code'] ?? '').' mot='.($mot->sorties['CODE'] ?? '');
-            }
-        }
-        // ABCD
-        foreach (self::$lecteur->casTest('ABCD') as $i => $c) {
-            $php = Abcd::code(
-                $c['entrees']['C_IT'] ?? null,
-                $c['entrees']['C_NOP'] ?? null,
-                $c['entrees']['C_NAT'] ?? null,
-                25,
-                $c['variante'] !== VarianteRegle::CORRIGEE,
-            );
-            $mot = self::$lecteur->compilerTable('ABCD')->appliquer($c['entrees'], $c['variante'], self::PARAMS_2025);
-            if (Valeur::normaliser($php) !== Valeur::normaliser($mot->sorties['CODE'] ?? '')) {
-                $ecarts[] = "ABCD#$i php=$php mot=".($mot->sorties['CODE'] ?? '');
-            }
-        }
-        // TITRE_AB
-        foreach (self::$lecteur->casTest('TITRE_AB') as $i => $c) {
-            $php = TitreAb::titre($c['entrees']['NAT'] ?? null, (bool) ($c['entrees']['CDEL'] ?? false));
-            $mot = self::$lecteur->compilerTable('TITRE_AB')->appliquer($c['entrees'], $c['variante'], self::PARAMS_2025);
-            if (Valeur::normaliser($php) !== Valeur::normaliser($mot->sorties['TITRE'] ?? '')) {
-                $ecarts[] = "TITRE_AB#$i";
-            }
-        }
-        // TITRE_AVANCES
-        foreach (self::$lecteur->casTest('TITRE_AVANCES') as $i => $c) {
-            $code = Valeur::normaliser($c['entrees']['CODE'] ?? '');
-            $php = TitreAvances::titre(
-                $c['entrees']['C_NAT'] ?? null,
-                \strlen($code),
-                (int) ($c['entrees']['TITRE'] ?? 0),
-            );
-            $mot = self::$lecteur->compilerTable('TITRE_AVANCES')->appliquer($c['entrees'], $c['variante'], self::PARAMS_2025);
-            if (Valeur::normaliser($php) !== Valeur::normaliser($mot->sorties['TITRE_BUD'] ?? '')) {
-                $ecarts[] = "TITRE_AVANCES#$i";
-            }
-        }
-        // CORR_RECETTES
-        foreach (self::$lecteur->casTest('CORR_RECETTES') as $i => $c) {
-            $php = CorrespondantsR::code($c['entrees']['CATEGORIE'] ?? null);
-            $mot = self::$lecteur->compilerTable('CORR_RECETTES')->appliquer($c['entrees'], $c['variante'], self::PARAMS_2025);
-            if (Valeur::normaliser($php) !== Valeur::normaliser($mot->sorties['CODE'] ?? '')) {
-                $ecarts[] = "CORR_RECETTES#$i";
-            }
-        }
-        // CORR_DEPENSES
-        foreach (self::$lecteur->casTest('CORR_DEPENSES') as $i => $c) {
-            $php = CorrespondantsD::code($c['entrees']['CATEGORIE'] ?? null, $c['entrees']['C_IT'] ?? null);
-            $mot = self::$lecteur->compilerTable('CORR_DEPENSES')->appliquer($c['entrees'], $c['variante'], self::PARAMS_2025);
-            if (Valeur::normaliser($php) !== Valeur::normaliser($mot->sorties['CODE'] ?? '')) {
-                $ecarts[] = "CORR_DEPENSES#$i";
-            }
-        }
-        $this->assertSame([], \array_slice($ecarts, 0, 20), sprintf('%d écarts', \count($ecarts)));
     }
 
     /**

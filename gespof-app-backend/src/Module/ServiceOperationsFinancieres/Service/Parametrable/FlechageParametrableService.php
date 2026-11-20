@@ -7,7 +7,6 @@ namespace App\Module\ServiceOperationsFinancieres\Service\Parametrable;
 use App\Module\ServiceOperationsFinancieres\Entite\Exercice;
 use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
 use App\Module\ServiceOperationsFinancieres\Repository\ExerciceRepository;
-use App\Module\ServiceOperationsFinancieres\Service\FlechageDeterministeService;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\ChaineFlechageMoteur;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\ResultatApplication;
 
@@ -15,7 +14,6 @@ class FlechageParametrableService
 {
     public function __construct(
         private readonly ReferentielLecteur $lecteur,
-        private readonly FlechageDeterministeService $flechageDeterministeService,
         private readonly ExerciceRepository $exerciceRepository,
     ) {
     }
@@ -31,7 +29,7 @@ class FlechageParametrableService
         ?VarianteRegle $variante = null,
         array $parametres = [],
     ): ResultatApplication {
-        $variante ??= VarianteRegle::depuisCompatExcel($this->flechageDeterministeService->compatExcel());
+        $variante ??= $this->varianteParDefaut();
         $params = $parametres !== [] ? $parametres : $this->parametresPourDate($date);
 
         return $this->lecteur->compilerPourDate($table, $date)->appliquer($entrees, $variante, $params);
@@ -50,7 +48,7 @@ class FlechageParametrableService
         ?VarianteRegle $variante = null,
         array $parametres = [],
     ): array {
-        $variante ??= VarianteRegle::depuisCompatExcel($this->flechageDeterministeService->compatExcel());
+        $variante ??= $this->varianteParDefaut();
         $params = $parametres !== [] ? $parametres : $this->parametresPourDate($date);
         $etapes = $this->lecteur->chaine($chaine);
         $codes = array_unique(array_map(static fn ($e) => $e->table, $etapes));
@@ -79,5 +77,13 @@ class FlechageParametrableService
             'annee2' => sprintf('%02d', $annee % 100),
             'prefixe_ad' => $annee % 100,
         ];
+    }
+
+    private function varianteParDefaut(): VarianteRegle
+    {
+        $env = $_ENV['SOF_COMPAT_EXCEL'] ?? $_SERVER['SOF_COMPAT_EXCEL'] ?? 'true';
+        $compat = filter_var($env, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true;
+
+        return VarianteRegle::depuisCompatExcel($compat);
     }
 }
