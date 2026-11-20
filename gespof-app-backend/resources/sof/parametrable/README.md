@@ -3,8 +3,9 @@
 Règles de fléchage des macros du RD Model transcrites en données (spécification « Paramétrage et
 référentiels », section 11). Chargement idempotent :
 
-    php bin/console sof:referentiel:parametrable:reprendre            # crée, teste et publie
+    php bin/console sof:referentiel:parametrable:reprendre            # tables de décision : crée, teste et publie
     php bin/console sof:referentiel:parametrable:reprendre --sans-publication
+    php bin/console sof:referentiel:parametrable:reprendre --listes   # LISTE / MODELE_GRILLE (lot 3)
 
 | Fichier | Contenu |
 | --- | --- |

@@ -1,0 +1,154 @@
+ligne;bloc;libelle;code;source;formule_janvier
+1;;"=+""Prévisions de recettes: Exercice ""&année";;;
+3;Direction Générale des Impôt;Direction Générale des Impôt;Code;calcul;janvier
+4;Direction Générale des Impôt;TVA;TVA;calcul;=+SUM(C5,C6)
+5;Direction Générale des Impôt;TVA brute;184;DGI;=+DGI!B6
+6;Direction Générale des Impôt;TVA Précomptée;185;;
+7;Direction Générale des Impôt;Impôt sur le chiffre d'affaire interieur T,M;;;
+8;Direction Générale des Impôt;Precompte TVA Tresor;;;
+9;Direction Générale des Impôt;Autres taxes sur biens et services;ABS;calcul;=+SUM(C10,C11,C12,C13,C14,C15,C19,C20,C24)
+10;Direction Générale des Impôt;Droits d'accises;186;DGI;=+DGI!B10
+11;Direction Générale des Impôt;Taxes sur les jeux de hasard;188;DGI;=+DGI!B8
+12;Direction Générale des Impôt;Taxe spéciale immobilière sur les loyers;163;DGI;=+DGI!B9
+13;Direction Générale des Impôt;Redevance audivisuelle et cinématographique;191;DGI;=+DGI!B12
+14;Direction Générale des Impôt;Taxe municipale sur les carburants;316;DGI;=+DGI!B14
+15;Direction Générale des Impôt;CSS;190;DGI;=+DGI!B13
+16;Direction Générale des Impôt;Contribution spéciale de solidarité;;;
+17;Direction Générale des Impôt;ROAM (Redevance Assurance Maladie);;;
+18;Direction Générale des Impôt;Taxe forfaitaire de solidarité nationale;;;
+19;Direction Générale des Impôt;Taxe sur les transferts de fonds;189;DGI;=+DGI!B15
+20;Direction Générale des Impôt;Redevance d'usure de la route;181;DGI;=+DGI!B16
+21;Direction Générale des Impôt;Redevance d'usure de la route (RUR);;;
+22;Direction Générale des Impôt;Contribution développement de la route;;;
+23;Direction Générale des Impôt;Taxe de consommation sur le gaz butane;;;
+24;Direction Générale des Impôt;Autres taxes;156;calcul;=+SUM(C25:C32)
+25;Direction Générale des Impôt;Redevance passager;;;
+26;Direction Générale des Impôt;Taxe sur les retraits;;DGI;=+DGI!B17
+27;Direction Générale des Impôt;Taxe de solidarité sur les billets;;;
+28;Direction Générale des Impôt;Taxe sur les contrats d'assurance;;;
+29;Direction Générale des Impôt;Taxe sur les bateau de plaisance;;;
+30;Direction Générale des Impôt;Taxe de consommation sur le gaz bitume;;;
+31;Direction Générale des Impôt;Taxe sur les véhicules neufs;;;
+32;Direction Générale des Impôt;Autres;;DGI;=+DGI!B11
+33;Direction Générale des Impôt;Impôts sur les sociétés;IS;calcul;=+SUM(C34,C37,C38)
+34;Direction Générale des Impôt;IS normal;119;DGI;=+DGI!B26
+35;Direction Générale des Impôt;Impot sur sociétés hors minet et petrole;;;
+36;Direction Générale des Impôt;Precompte IS forestier;;;
+37;Direction Générale des Impôt;IS Mines;104;DGI;=+DGI!B27
+38;Direction Générale des Impôt;Retenue à la source;105;DGI;=+DGI!B28
+39;Direction Générale des Impôt;IS Pétrole;;;
+40;Direction Générale des Impôt;Impôts sur les revenus des personnes physiques;IRP;calcul;=+SUM(C51,C50,C49,C45,C41)
+41;Direction Générale des Impôt;IRPP;121;DGI;=+DGI!B20
+42;Direction Générale des Impôt;IRPP (AUTRES REVENUS);;;
+43;Direction Générale des Impôt;precompte IRPP forestier;;;
+44;Direction Générale des Impôt;IRPP Precompte titre de sejour;;;
+45;Direction Générale des Impôt;IRPP Prélèvmt Employeur;124;DGI;=+DGI!B21
+46;Direction Générale des Impôt;Les revenus sur salaires;;;
+47;Direction Générale des Impôt;Impôt sur le revenu des personnes physiques (SAL);;;
+48;Direction Générale des Impôt;P.E.S. Salaires;;;
+49;Direction Générale des Impôt;IFR;128;DGI;=+DGI!B22
+50;Direction Générale des Impôt;Taxe complémentaire;127;DGI;=+DGI!B23
+51;Direction Générale des Impôt;Autres;139;DGI;=+DGI!B24
+52;Direction Générale des Impôt;Autres recettes fiscales;ARF;calcul;=+SUM(C72,C68,C65,C53)
+53;Direction Générale des Impôt;Droits d'enregistrement;147;DGI;=+DGI!B30
+54;Direction Générale des Impôt;Mutation propriété immobilière;;;
+55;Direction Générale des Impôt;Mutation propriété mobilière;;;
+56;Direction Générale des Impôt;Mutation jouissance des biens;;;
+57;Direction Générale des Impôt;Droits (succession, donation);;;
+58;Direction Générale des Impôt;Partage (donation, licitation;;;
+59;Direction Générale des Impôt;Acte/opérations sociétés;;;
+60;Direction Générale des Impôt;Acte/judiciaire/administratif;;;
+61;Direction Générale des Impôt;Acte soumis aux droits fixes;;;
+62;Direction Générale des Impôt;Droits de timbre;;;
+63;Direction Générale des Impôt;Prelevement liber/succession;;;
+64;Direction Générale des Impôt;Transfert terrain/immeuble;;;
+65;Direction Générale des Impôt;IRVM;140;DGI;=+DGI!B31
+66;Direction Générale des Impôt;RCM (Divid, jetons, tantieme);;;
+67;Direction Générale des Impôt;RCM assimiliie (Redressement);;;
+68;Direction Générale des Impôt;Pénalités;138;DGI;=+DGI!B32
+69;Direction Générale des Impôt;Pénalités taxe sur la valeur ajoutée;;;
+70;Direction Générale des Impôt;Pénalités d'assiette;;;
+71;Direction Générale des Impôt;Pénalités de recouvrement;;;
+72;Direction Générale des Impôt;Autres taxes;199;DGI;=+DGI!B33+DGI!B34
+73;Direction Générale des Impôt;Taxe sur les biens de mainmorte;;;
+74;Direction Générale des Impôt;Versement forfaitaire à la charge employeurs;;;
+75;Direction Générale des Impôt;Autres produits et taxes;;;
+76;Direction Générale des Impôt;Autres recettes non fiscales;ARNF;calcul;=+SUM(C110,C101,C90,C84,C77)
+77;Direction Générale des Impôt;Produits des participations;213;DGI;=+DGI!B36
+78;Direction Générale des Impôt;Quote part interet prêt PID;;;
+79;Direction Générale des Impôt;RCM Participations pétrole;;;
+80;Direction Générale des Impôt;RCM autres participations;;;
+81;Direction Générale des Impôt;Cession part Gabon Rabi;;;
+82;Direction Générale des Impôt;Domaine pétrolier;;;
+83;Direction Générale des Impôt;Redevance pétrolière;;;
+84;Direction Générale des Impôt;Domaine minier;270;DGI;=+DGI!B37
+85;Direction Générale des Impôt;Domaines miniers (Manganèse);;;
+86;Direction Générale des Impôt;Autres produits miniers;;;
+87;Direction Générale des Impôt;Redevance superficiaire;;;
+88;Direction Générale des Impôt;Taxe sur les carrières;;;
+89;Direction Générale des Impôt;Domaines miniers (Uranium);;;
+90;Direction Générale des Impôt;Domaine forestier;290;DGI;=+DGI!B38
+91;Direction Générale des Impôt;Taxe/Redevance/Licence (CHASSE);;;
+92;Direction Générale des Impôt;Transaction 9/10eme (Chasse);;;
+93;Direction Générale des Impôt;Taxe de superficie (Forêt);;;
+94;Direction Générale des Impôt;Taxe de sciage (Forêt);;;
+95;Direction Générale des Impôt;Recette Diverses (Forêt);;;
+96;Direction Générale des Impôt;Transaction 9/10eme (Forêt);;;
+97;Direction Générale des Impôt;Charge Forestières (Forêt);;;
+98;Direction Générale des Impôt;Taxe transf. Droits sur les permis forestiers;;;
+99;Direction Générale des Impôt;Zone de chemin de fer (foret);;;
+100;Direction Générale des Impôt;Redevance s'attribution forêt;;;
+101;Direction Générale des Impôt;Domaine foncier;250;DGI;=+DGI!B39
+102;Direction Générale des Impôt;Taxe sur les terrains;;;
+103;Direction Générale des Impôt;Transfert terrain/immeuble;;;
+104;Direction Générale des Impôt;Location d'immeubles;;;
+105;Direction Générale des Impôt;Location domaine public/privé;;;
+106;Direction Générale des Impôt;Vente de terrains communaux;;;
+107;Direction Générale des Impôt;Vente de terrains avec TF;;;
+108;Direction Générale des Impôt;Vente d'immeubles;;;
+109;Direction Générale des Impôt;Vente d'autres équipements;;;
+110;Direction Générale des Impôt;Recettes diverses;317;DGI;=+DGI!B40
+111;Direction Générale des Impôt;Gestion excedents;;;
+112;Direction Générale des Impôt;Cession provi. Permis d'occuper;;;
+113;Direction Générale des Impôt;Vente véhicules administratifs;;;
+114;Direction Générale des Impôt;Vente d'autres équipements;;;
+115;Direction Générale des Impôt;Autres ventes avec ristournes;;;
+116;Direction Générale des Impôt;Vente vehic serv outillage TP;;;
+117;Direction Générale des Impôt;Penalités domaines < 300.000;;;
+118;Direction Générale des Impôt;Penalités domaines > 300.000;;;
+119;Direction Générale des Impôt;Pénalités de participations;;;
+120;Direction Générale des Impôt;Recettes affectées;RA;calcul;=+SUM(C121:C127,C130:C132)
+121;Direction Générale des Impôt;Patentes;310;DGI;=+DGI!B42
+122;Direction Générale des Impôt;Impot Synthétique Libératoire (ISL);311;DGI;=+DGI!B43
+123;Direction Générale des Impôt;Licences;312;DGI;=+DGI!B44
+124;Direction Générale des Impôt;Contributions foncières bâties;313;;
+125;Direction Générale des Impôt;Contributions foncières non bâties;314;;
+126;Direction Générale des Impôt;Contribution Foncière Uniques;314A;DGI;=+DGI!B45
+127;Direction Générale des Impôt;Fonds National de l'habitat;315;DGI;=+DGI!B47
+128;Direction Générale des Impôt;Fonds National de l'habitat;;;
+129;Direction Générale des Impôt;Taxe forfaitaire d'habitation;;;
+130;Direction Générale des Impôt;Taxe vicinale;315A;DGI;=+DGI!B48
+131;Direction Générale des Impôt;Contribution aux ordures ménagères;319;DGI;=+DGI!B50
+132;Direction Générale des Impôt;Contribution à la formation professionnelle;130;DGI;=+DGI!B49
+133;Direction Générale des Impôt;Taxe de formation professionnelle;;;
+134;Direction Générale des Impôt;Contribution à la formation professionnelle;;;
+137;Direction Générale des Impôt;RECETTES BRUTES TOTALES EN BUDGETAIRE;DGI;calcul;=C4+C9+C33+C40+C52+C76+C120
+138;Direction Générale des Impôt;Remboursement TVA;;DGI;=+DGI!B52
+139;Direction Générale des Impôt;RECETTES NETTES TOTALES EN BUDGETAIRE;;calcul;=+C137-C138
+140;Direction Générale des Impôt;Autres compensations;;calcul;=+C139-C141
+141;Direction Générale des Impôt;Prévision de recettes en trésorerie;;DGI;=+DGI!B54
+144;Direction Générale des Douanes et des Droits Indirects;Direction Générale des Douanes et des Droits Indirects;Code;calcul;=+C3
+145;Direction Générale des Douanes et des Droits Indirects;RECETTES BRUTES TOTALES EN BUDGETAIRE;300;DGDDI;=+DGDDI!B4/1000000
+148;Direction Générale des Hydrocarbures;Direction Générale des Hydrocarbures;Code;calcul;=+C144
+149;Direction Générale des Hydrocarbures;I.S. PETROLE;103;DGH;=+DGH!B10
+150;Direction Générale des Hydrocarbures;DIVIDENDES;211;DGH;=+DGH!B14
+151;Direction Générale des Hydrocarbures;REDEVANCE;261;DGH;=+DGH!B8
+152;Direction Générale des Hydrocarbures;REDEVANCE superficiaire;263;DGH;=+DGH!B7
+153;Direction Générale des Hydrocarbures;PROFIT OIL;262;DGH;=+DGH!B12
+154;Direction Générale des Hydrocarbures;PROFIT GAZ;265;DGH;=+DGH!B9
+155;Direction Générale des Hydrocarbures;DISCOUNT ET BONI;264;DGH;=+DGH!B15+DGH!B17
+156;Direction Générale des Hydrocarbures;AUTRES RECETTES PETROLIERES;266;DGH;=+DGH!B13+DGH!B16+DGH!B18
+157;Direction Générale des Hydrocarbures;RECETTES BRUTES TOTALES EN BUDGETAIRE;DGH;calcul;=+SUM(C149:C156)
+160;Direction Générale des Hydrocarbures;TOTAL BRUTE;;calcul;=+C157+C145+C137
+161;Direction Générale des Hydrocarbures;TOTAL TRESORERIE;;calcul;=+C160-C137+C141
+163;Direction Générale des Hydrocarbures;En millions de francs CFA;;;

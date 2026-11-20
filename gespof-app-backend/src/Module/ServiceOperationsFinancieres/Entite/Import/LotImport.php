@@ -63,6 +63,14 @@ class LotImport
     #[ORM\Column(name: 'importe_le', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $importeLe;
 
+    /** Date de valeur métier du lot (lot 3). */
+    #[ORM\Column(name: 'date_valeur', type: Types::DATE_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $dateValeur = null;
+
+    /** Date d'extraction / production du fichier source (lot 3). */
+    #[ORM\Column(name: 'date_extraction', type: Types::DATE_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $dateExtraction = null;
+
     /** @var Collection<int, AnomalieImport> */
     #[ORM\OneToMany(targetEntity: AnomalieImport::class, mappedBy: 'lot', cascade: ['persist', 'remove'], orphanRemoval: true)]
     private Collection $anomalies;
@@ -196,6 +204,30 @@ class LotImport
     public function setImporteLe(\DateTimeImmutable $importeLe): static
     {
         $this->importeLe = $importeLe;
+
+        return $this;
+    }
+
+    public function getDateValeur(): ?\DateTimeImmutable
+    {
+        return $this->dateValeur;
+    }
+
+    public function setDateValeur(?\DateTimeImmutable $dateValeur): static
+    {
+        $this->dateValeur = $dateValeur;
+
+        return $this;
+    }
+
+    public function getDateExtraction(): ?\DateTimeImmutable
+    {
+        return $this->dateExtraction;
+    }
+
+    public function setDateExtraction(?\DateTimeImmutable $dateExtraction): static
+    {
+        $this->dateExtraction = $dateExtraction;
 
         return $this;
     }

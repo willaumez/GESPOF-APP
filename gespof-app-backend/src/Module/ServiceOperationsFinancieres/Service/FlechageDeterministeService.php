@@ -31,6 +31,17 @@ class FlechageDeterministeService
 
     public function compatExcel(): bool
     {
+        try {
+            $raw = $this->lecteur->parametre('compat_excel', new \DateTimeImmutable('today'));
+            if ($raw !== null && $raw !== '') {
+                $parsed = filter_var($raw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+
+                return $parsed ?? $this->compatExcel;
+            }
+        } catch (\Throwable) {
+            // référentiel pas encore publié : repli env
+        }
+
         return $this->compatExcel;
     }
 
@@ -362,7 +373,7 @@ class FlechageDeterministeService
 
     private function variante(): VarianteRegle
     {
-        return VarianteRegle::depuisCompatExcel($this->compatExcel);
+        return VarianteRegle::depuisCompatExcel($this->compatExcel());
     }
 
     /**
@@ -418,7 +429,7 @@ class FlechageDeterministeService
             }
         }
         $out['depenses_manuelles'] = DepensesManuelles::tableDecision();
-        $out['compat_excel'] = [['valeur' => $this->compatExcel ? 'true' : 'false']];
+        $out['compat_excel'] = [['valeur' => $this->compatExcel() ? 'true' : 'false']];
 
         return $out;
     }

@@ -204,6 +204,9 @@ class ReferentielVersionService
             }
         } else {
             $version->setRapportNonRegression(['total' => 0, 'identiques' => 0, 'ecarts' => 0]);
+            if ($version->getReferentiel()->getCode() === 'TAUX_AFFECTATION') {
+                $this->assertTauxAffectationSommeUn($version);
+            }
         }
 
         $lignes = $this->ligneRepository->listerPourVersion($version, false);
@@ -254,6 +257,44 @@ class ReferentielVersionService
     {
         if ($version->getStatut() !== StatutVersionReferentiel::BROUILLON) {
             throw new DonneesInvalidesException('Seules les versions brouillon peuvent être modifiées.');
+        }
+    }
+
+    /**
+     * Gate métier : pour chaque CODE_RECETTE (hors sous-totaux, hors 313/314),
+     * la somme des TAUX doit être exactement 1.
+     */
+    private function assertTauxAffectationSommeUn(ReferentielVersion $version): void
+    {
+        $parCode = [];
+        foreach ($this->ligneRepository->listerPourVersion($version, false) as $ligne) {
+            $v = $ligne->getValeurs();
+            $role = mb_strtoupper(trim((string) ($v['ROLE'] ?? '')));
+            if ($role !== '' && str_contains($role, 'SOUS')) {
+                continue;
+            }
+            $code = trim((string) ($v['CODE_RECETTE'] ?? ''));
+            if ($code === '' || \in_array($code, ['313', '314'], true)) {
+                continue;
+            }
+            // Taux en fraction (ex. 0.074) — scale 6
+            $brut = str_replace([' ', ','], ['', '.'], trim((string) ($v['TAUX'] ?? '0')));
+            if ($brut === '' || !is_numeric($brut)) {
+                $brut = '0';
+            }
+            $parCode[$code] = bcadd($parCode[$code] ?? '0', number_format((float) $brut, 6, '.', ''), 6);
+        }
+        $ecarts = [];
+        foreach ($parCode as $code => $somme) {
+            if (bccomp($somme, '1.000000', 6) !== 0) {
+                $ecarts[] = sprintf('%s=%s', $code, $somme);
+            }
+        }
+        if ($ecarts !== []) {
+            throw new DonneesInvalidesException(sprintf(
+                'Publication refusée : somme des taux ≠ 1 pour %s.',
+                implode(', ', $ecarts),
+            ));
         }
     }
 

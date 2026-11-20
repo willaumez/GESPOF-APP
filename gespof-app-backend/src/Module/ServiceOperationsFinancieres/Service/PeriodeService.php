@@ -76,6 +76,18 @@ class PeriodeService
             return $this->serialiser($existante);
         }
 
+        // Le mois m ne s'ouvre que si m − 1 existe (sauf janvier).
+        if ($mois > 1) {
+            $precedente = $this->periodeRepository->trouver($exerciceAnnee, $mois - 1);
+            if (!$precedente instanceof Periode) {
+                throw new DonneesInvalidesException(sprintf(
+                    'Impossible d\'ouvrir le mois %d : le mois %d doit exister auparavant.',
+                    $mois,
+                    $mois - 1,
+                ));
+            }
+        }
+
         $periode = new Periode($exercice, $mois, StatutPeriode::OUVERTE);
         $this->em->persist($periode);
         $this->em->flush();
@@ -97,21 +109,89 @@ class PeriodeService
         }
 
         if (array_key_exists('date_situation', $donnees)) {
+            if ($periode->getStatut() !== StatutPeriode::OUVERTE) {
+                throw new DonneesInvalidesException(
+                    'La date de situation n\'est modifiable que tant que la période est ouverte.',
+                );
+            }
             $brut = $donnees['date_situation'];
             if ($brut === null || $brut === '') {
                 $periode->setDateSituation(null);
             } else {
                 try {
-                    $periode->setDateSituation(new \DateTimeImmutable((string) $brut));
+                    $date = new \DateTimeImmutable((string) $brut);
                 } catch (\Exception $e) {
                     throw new DonneesInvalidesException('Date de situation invalide (AAAA-MM-JJ).', 0, $e);
                 }
+                $this->assertDateDansMois($date, $periode);
+                $periode->setDateSituation($date);
             }
         }
 
         $this->em->flush();
 
         return $this->serialiser($periode);
+    }
+
+    /**
+     * Synthèse pour la topbar : exercice, mois, date de situation, statut, dernier mois validé.
+     *
+     * @return array<string, mixed>
+     */
+    public function periodeCourante(?int $periodeId = null): array
+    {
+        $periode = null;
+        if ($periodeId !== null && $periodeId > 0) {
+            $periode = $this->periodeRepository->find($periodeId);
+        }
+        if (!$periode instanceof Periode) {
+            $exercice = $this->exerciceRepository->trouverCourant();
+            if ($exercice instanceof Exercice) {
+                $periodes = $this->periodeRepository->listerParExercice($exercice->getAnnee());
+                foreach (array_reverse($periodes) as $p) {
+                    if (\in_array($p->getStatut(), [StatutPeriode::OUVERTE, StatutPeriode::EN_CONTROLE], true)) {
+                        $periode = $p;
+                        break;
+                    }
+                }
+                $periode ??= $periodes[array_key_last($periodes)] ?? null;
+            }
+        }
+
+        $exercice = $periode?->getExercice() ?? $this->exerciceRepository->trouverCourant();
+        $dernierValide = null;
+        if ($exercice instanceof Exercice) {
+            foreach ($this->periodeRepository->listerParExercice($exercice->getAnnee()) as $p) {
+                if (\in_array($p->getStatut(), [StatutPeriode::VALIDEE, StatutPeriode::PUBLIEE], true)) {
+                    $dernierValide = max($dernierValide ?? 0, $p->getMois());
+                }
+            }
+        }
+
+        return [
+            'exercice_annee' => $exercice?->getAnnee(),
+            'mois' => $periode?->getMois(),
+            'mois_libelle' => $periode !== null ? Mois::tryFrom($periode->getMois())?->libelle() : null,
+            'date_situation' => $periode?->getDateSituation()?->format('Y-m-d'),
+            'statut' => $periode?->getStatut()->value,
+            'statut_libelle' => $periode?->getStatut()->libelle(),
+            'periode_id' => $periode?->getId(),
+            'dernier_mois_valide' => $dernierValide,
+        ];
+    }
+
+    private function assertDateDansMois(\DateTimeImmutable $date, Periode $periode): void
+    {
+        $annee = $periode->getExercice()->getAnnee();
+        $mois = $periode->getMois();
+        if ((int) $date->format('Y') !== $annee || (int) $date->format('n') !== $mois) {
+            throw new DonneesInvalidesException(sprintf(
+                'La date de situation (%s) doit tomber dans le mois %02d/%d de la période.',
+                $date->format('Y-m-d'),
+                $mois,
+                $annee,
+            ));
+        }
     }
 
     private function exiger(int $id): Periode

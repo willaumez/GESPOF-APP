@@ -66,6 +66,34 @@ class ReferentielLecteur
         return $this->ligneRepository->listerPourVersion($version);
     }
 
+    /**
+     * Lit une valeur de PARAMETRES_EXERCICE (clé = code paramètre).
+     */
+    public function parametre(string $parametre, \DateTimeImmutable $date, ?string $defaut = null): ?string
+    {
+        foreach ($this->lignes('PARAMETRES_EXERCICE', $date) as $ligne) {
+            $v = $ligne->getValeurs();
+            if (($v['PARAMETRE'] ?? '') === $parametre) {
+                $valeur = $v['VALEUR'] ?? null;
+
+                return $valeur !== null && $valeur !== '' ? (string) $valeur : $defaut;
+            }
+        }
+
+        return $defaut;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function lignesValeurs(string $code, \DateTimeImmutable $date): array
+    {
+        return array_map(
+            static fn (ReferentielLigne $l): array => $l->getValeurs(),
+            $this->lignes($code, $date),
+        );
+    }
+
     public function compiler(ReferentielVersion $version): TableDecision
     {
         $id = $version->getId();

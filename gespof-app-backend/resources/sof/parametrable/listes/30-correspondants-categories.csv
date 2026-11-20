@@ -1,0 +1,55 @@
+sens;categorie;code;nb_comptes_2025;codes_observes_classeur
+R;Agences Comptables;AZ;93;AZ
+R;ANGT;AZ;0;
+R;Autres Correspondants;AAA;138;AAA
+R;Correspondants : CNSS;AAA;0;
+R;Correspondants : Fonds de Dev. du Sport;AAA;1;AAA
+R;Assurance Maladie CNAMGS;AAA;0;
+R;Cautions;AAB;4;AAB
+R;Collectivités Locales;AAG;100;AAG
+R;Consignations;AAC;5;AAC
+R;Excédents;AAD;3;AAD
+R;Fonds Communs;AAE;5;AAE
+R;Agios BEAC;NONE (listée, non comptée);3;NONE
+R;Chèques et Effets impayés;NONE (listée, non comptée);1;NONE
+R;Dépenses à Régulariser : 4712-601;NONE (listée, non comptée);1;NONE
+R;Fonds Divers;NONE (listée, non comptée);1;NONE
+R;Fonds Divers : Appui action du Gvt;NONE (listée, non comptée);1;NONE
+R;Réguls Swifts;NONE (listée, non comptée);1;NONE
+R;Réguls Transferts Douanes;NONE (listée, non comptée);1;NONE
+R;Virements Divers;NONE (listée, non comptée);2;NONE
+D;Agences Comptables;AJ;125;AJ
+D;ANGT;AJ;2;AJ
+D;Dettes Croisées;W;0;
+D;Assurance Maladie CNAMGS;AL;1;AL
+D;Autres Correspondants;AO;166;AO
+D;Correspondants : CNSS;AN;0;
+D;Correspondants : Fonds de Dev. du Sport;AM;1;AM
+D;Autres Op. de Trésorerie : Fds de sécurité;AY;1;AY
+D;Cautions;AP;2;AP
+D;Collectivités Locales;AX;100;AX
+D;Consignations;AQ;3;AQ
+D;Excédents;AR;2;AR
+D;Bonus Collecteurs;AS;1;AS
+D;Bonus Gestionnaires;AS;0;
+D;Bonus Sces Centraux;AS;0;
+D;Fonds Divers;AV;0;
+D;Fonds Divers : Appui action du Gvt;AV;2;AV
+D;Primes d'incitation;AT;1;AT
+D;Fonds Communs;"AS si C_IT=4663-278 ; AT si 4663-270…277 ; sinon AU";10;AS,AT,AU
+D;F.E.R.;AW;0;
+D;Agios BEAC;NONE (listée, non comptée);4;NONE
+D;Autres avances;NONE (listée, non comptée);1;NONE
+D;Avances au Budget;NONE (listée, non comptée);3;NONE
+D;Bourses et Accessoires;NONE (listée, non comptée);2;NONE
+D;CREDITS DELEGUES;NONE (listée, non comptée);1;NONE
+D;Capital Dette Intérieure;NONE (listée, non comptée);2;NONE
+D;Chèques et Effets impayés;NONE (listée, non comptée);1;NONE
+D;Dette Publique;NONE (listée, non comptée);2;NONE
+D;Dépenses CARTES TRESOR;NONE (listée, non comptée);1;NONE
+D;Intérets BTA;NONE (listée, non comptée);1;NONE
+D;Intérets OTA;NONE (listée, non comptée);1;NONE
+D;Précomptes TVA;NONE (listée, non comptée);1;NONE
+D;Remboursements TVA;NONE (listée, non comptée);1;NONE
+D;Réguls Swifts;NONE (listée, non comptée);1;NONE
+D;Virements Divers;NONE (listée, non comptée);2;NONE

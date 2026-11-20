@@ -1,0 +1,32 @@
+classeur;feuille;cellule;libelle;formule_ou_origine;valeur_2025;cible_gespof;remarque
+Depenses Manuelles.xlsm;Paramètres;B2;Année de l'exercice;=YEAR(B3);2025;exercice.annee;RACINE de la chaîne (RD Model lit [7]Paramètres)
+Depenses Manuelles.xlsm;Paramètres;B3;Date de la dernière mise à jour;saisie (InputBox macro MiseEnPage, effacée par Initialiser);2025-11-30;periode.date_situation;RACINE
+Depenses Manuelles.xlsm;Paramètres;B4;Loi de finances en exercice;saisie;LFI 2025;exercice.loi_en_vigueur;"RACINE ; texte « LFI 2025 », les états lisent LEFT(…,3)"
+RD Model Automatisé.xlsm;INITILISATION;C2;ANNEE;=[Dépenses Manuelles]Paramètres!B2;2025;exercice.annee;lien
+RD Model Automatisé.xlsm;INITILISATION;C3;DATE DE LA SITUATION HEBDOMADAIRE;=[Dépenses Manuelles]Paramètres!B3;2025-11-30;periode.date_situation;lien
+RD Model Automatisé.xlsm;INITILISATION;C4;DERNIER RD MENSUEL VALIDE;saisie;2025-10-31;max(periode VALIDEE);saisi en double, diverge du RD Synthèse
+RD Model Automatisé.xlsm;INITILISATION;C6;LOI DE FINANCES EN EXERCICE;=[Dépenses Manuelles]Paramètres!B4;LFI 2025;exercice.loi_en_vigueur;lien
+RD Synthèse Analyse.xlsm;INITIALISATION;C2;ANNEE;=[RD Model]INITILISATION!C2;2025;exercice.annee;lien
+RD Synthèse Analyse.xlsm;INITIALISATION;C3;DATE DE LA SITUATION HEBDOMADAIRE;=[RD Model]INITILISATION!C3;2025-11-30;periode.date_situation;lien
+RD Synthèse Analyse.xlsm;INITIALISATION;C4;DERNIER RD MENSUEL VALIDE;saisie;2025-08-31;max(periode VALIDEE);diverge : 31/08 ici, 31/10 dans RD Model et Données Rapports (écart E3)
+RD Synthèse Analyse.xlsm;INITIALISATION;C5;BALANCE INITIALE (étiquette « en millions »);='Fiche de dépôts'!D18+D46+D48+D50;278446964848;exercice.balance_initiale (calculée);valeur en FCFA malgré l’étiquette
+RD Synthèse Analyse.xlsm;INITIALISATION;C6;LOI DE FINANCES EN EXERCICE;=[RD Model]INITILISATION!C6;LFI 2025;exercice.loi_en_vigueur;lien
+RD Synthèse Analyse.xlsm;INITIALISATION;C7;Loi (3 lettres);=LEFT(C6,3);LFI;dérivé;
+RD Synthèse Analyse.xlsm;INITIALISATION;B7;Date en toutes lettres;"=TEXT(C3,""jj mmmm aaaa"")";30 novembre 2025;dérivé (affichage);
+RD Synthèse Analyse.xlsm;INITIALISATION;C11:C26;Contrôles « Différence de soldes »;"RD vs Équilibre ; RD vs SROT";0;controle_validation;deux contrôles bloquants
+Prévisions.xlsm;Paramètres;B3;Annee;saisie;2025;exercice.annee;saisi en double
+Prévisions.xlsm;Paramètres;B4;Date;=[RD Synthèse]INITIALISATION!C3;2025-11-30;periode.date_situation;lien
+Prévisions.xlsm;Paramètres;B5;Mois;=MONTH(B4);11;dérivé;
+Analyse des Règlements.xlsm;Paramètres;C2:C7;ANNEE, Date, Date complète, Année, LF;=[RD Synthèse]INITIALISATION;2025 / 30/11/2025 / LFI;exercice + periode;lien
+Données Rapports.xlsm;Paramètres;C2:C7;Copie de INITIALISATION;=[RD Synthèse]INITIALISATION;…;exercice + periode;C4 saisi : 31/10/2025
+Analyse TVA.xlsm;Paramètres;C2;ANNEE EX;saisie;2025;exercice.annee;isolé, non relié (nom défini « exercice »)
+Exécution DGBFiP.xlsm;Paramètres;B2;Année;saisie;2025;exercice.annee;isolé
+Exécution DGBFiP.xlsm;Paramètres;B3;Loi;saisie;LFI;exercice.loi_en_vigueur;isolé
+Exécution DGBFiP.xlsm;Paramètres;B4:B6;Mois, Mois_Nombre, Caractère_recettes;"saisie ; VLOOKUP ; CHAR(97+2*mois)";Mai / 5 / k;paramètre de rapport (mois choisi);mois de rapport indépendant de la période
+Suivi Recettes Pétrole.xlsm;Paramètres;B3;Date;saisie;2025-10-31;periode.date_situation;isolé, en retard d’un mois sur la chaîne
+Suivi Recettes Pétrole.xlsm;Paramètres;B5;Lundi de la première semaine de l'année;saisie;2024-12-30;calendrier.semaines (ISO);sert aux situations hebdomadaires
+Python Methods.py;—;timedelta(days=90);Délai de bascule en arriéré;constante;90;exercice.delai_arriere_jours;
+Python Methods.py;—;jour_valeur / jour_extract;Date de valeur / date d'extraction;arguments;—;lot_import.date_valeur, lot_import.date_extraction;deux dates distinctes par source
+Python Methods.py;—;parametres/donnees.xlsx;Registre des sources (Type, Nom, Ext, Catégorie, Date_Valeur, Date_Extraction, Date_Ajout);fichier;—;source_attendue + lot_import;catalogue des sources
+RD Model Automatisé.xlsm;Power Query Crédits délégués;préfixe 25;Préfixe des n° d’AD de l’exercice;en dur;25;exercice.prefixe_ad;à paramétrer
+Analyse des Règlements.xlsm / Python;Dépenses Simplifiées;15 / 25 / 28;Jour de règlement fictif : intérêts / solde / pensions;constantes;15, 25, 28;parametre (dépenses manuelles);

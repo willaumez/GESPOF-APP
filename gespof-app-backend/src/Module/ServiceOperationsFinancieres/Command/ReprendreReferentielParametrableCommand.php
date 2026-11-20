@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Command;
 
+use App\Module\ServiceOperationsFinancieres\Service\Parametrable\ReprendreListesService;
 use App\Module\ServiceOperationsFinancieres\Service\Parametrable\ReprendreReferentielParametrableService;
 use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -21,6 +22,7 @@ final class ReprendreReferentielParametrableCommand extends Command
 {
     public function __construct(
         private readonly ReprendreReferentielParametrableService $reprendreService,
+        private readonly ReprendreListesService $reprendreListesService,
     ) {
         parent::__construct();
     }
@@ -29,6 +31,7 @@ final class ReprendreReferentielParametrableCommand extends Command
     {
         $this
             ->addOption('dossier', null, InputOption::VALUE_REQUIRED, 'Dossier CSV paramétrable (défaut : resources/sof/parametrable)')
+            ->addOption('listes', null, InputOption::VALUE_NONE, 'Reprend les référentiels LISTE / MODELE_GRILLE (resources/.../listes)')
             ->addOption('sans-publication', null, InputOption::VALUE_NONE, 'Charge les données sans publier les versions');
     }
 
@@ -37,7 +40,58 @@ final class ReprendreReferentielParametrableCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $sansPublication = (bool) $input->getOption('sans-publication');
         $dossier = $input->getOption('dossier');
+        $listes = (bool) $input->getOption('listes');
 
+        if ($listes) {
+            return $this->executerListes($io, $sansPublication, $dossier);
+        }
+
+        return $this->executerTables($io, $sansPublication, $dossier);
+    }
+
+    private function executerListes(SymfonyStyle $io, bool $sansPublication, mixed $dossier): int
+    {
+        $base = $dossier !== null && $dossier !== ''
+            ? (string) $dossier
+            : \dirname(__DIR__, 4).'/resources/sof/parametrable';
+        $dossierListes = is_dir($base.'/listes') ? $base.'/listes' : $base;
+
+        try {
+            $rapport = $this->reprendreListesService->reprendre($dossierListes, $sansPublication);
+        } catch (DonneesInvalidesException $e) {
+            $io->error($e->getMessage());
+
+            return Command::FAILURE;
+        }
+
+        $io->title(($sansPublication ? '[sans publication] ' : '').'Reprise listes / grilles paramétrables');
+        $io->writeln(sprintf(
+            'Créés : %d · Modifiés : %d · Ignorés : %d',
+            $rapport['crees'],
+            $rapport['modifies'],
+            $rapport['ignores'],
+        ));
+
+        if ($rapport['referentiels'] !== []) {
+            $io->section('Par référentiel');
+            $rows = [];
+            foreach ($rapport['referentiels'] as $code => $info) {
+                $rows[] = [$code, $info['lignes']];
+            }
+            $io->table(['Référentiel', 'Lignes'], $rows);
+        }
+
+        foreach (array_slice($rapport['details'], 0, 40) as $l) {
+            $io->writeln('  · '.$l);
+        }
+
+        $io->success('Reprise listes terminée.');
+
+        return Command::SUCCESS;
+    }
+
+    private function executerTables(SymfonyStyle $io, bool $sansPublication, mixed $dossier): int
+    {
         try {
             $rapport = $this->reprendreService->reprendre(
                 $sansPublication,
@@ -49,7 +103,7 @@ final class ReprendreReferentielParametrableCommand extends Command
             return Command::FAILURE;
         }
 
-        $io->title(($sansPublication ? '[sans publication] ' : '').'Reprise référentiels paramétrables');
+        $io->title(($sansPublication ? '[sans publication] ' : '').'Reprise tables de décision');
         $io->writeln(sprintf(
             'Créés : %d · Modifiés : %d · Ignorés : %d',
             $rapport['crees'],

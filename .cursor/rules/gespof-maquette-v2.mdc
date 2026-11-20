@@ -53,8 +53,13 @@ alwaysApply: true
     - Shell `SofLayout` (padding maquette) · `SofPageHeader`
     - **Paramétrage › Exercice** (FE + BE) : `sof_exercice` enrichi, API CRUD/clôture/ouverture
     - **Imports › Extractions et dépôts** : page unique Recettes / Dépenses / Autres (29 éléments), API `categories` + E-03 cumul
+    - **Référentiels SOF** (paquet `referentiel-sof`) : 16 CSV dans `resources/sof/referentiel/` + `tables-decision/` ; reprise `sof:referentiel:reprendre` branchée (nomenclature SROT, 39 couples pétrole / 31 actifs, 28 sociétés, 324 postes Oracle) ; codes stables `Rxxx`/`Dxxx` + 9 codes dépenses proposés
+    - **Référentiels paramétrables** lots 1–3 :
+      - Lot 1 : socle `sof_referentiel*` + tables de décision
+      - Lot 2 : fléchage via tables publiées (`feature/sof-flechage-moteur`)
+      - Lot 3 : `resources/sof/parametrable/listes/` + `sof:referentiel:parametrable:reprendre --listes` (17 LISTE/GRILLE) ; composition signée (348 contrôles) ; gate taux=1 ; API `periode-courante` ; `compat_excel` via `PARAMETRES_EXERCICE` (repli env) ; `sof_fiche_depot_valeur` ; entités legacy comptes conservées
     - Pages métier existantes conservées ; nouvelles pages à la demande
 
 ## Prochaines parties (à la demande)
 
-SOF plan phase 0 suite (nomenclature, TOFE, fléchage…) · SP : plans, libellés, profil · Admin.
+SOF : Lot 4 front Configuration · bascule services sur `ReferentielLecteur` (suppression progressive legacy) · LF/TOFE · SP : plans, libellés, profil · Admin.
