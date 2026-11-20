@@ -245,6 +245,8 @@ export interface RapprochementPage {
   ecart_total: string;
   ecarts_commentes: boolean;
   valide: boolean;
+  mode?: "enregistre" | "apercu";
+  plage?: { debut: string; fin: string } | null;
   message: string | null;
 }
 

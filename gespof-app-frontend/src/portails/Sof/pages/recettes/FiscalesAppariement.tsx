@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
@@ -11,14 +12,20 @@ import {
   thCls,
   usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
+import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import {
   obtenirFiscalesAppariement,
   type FiscalesAppariementPage,
   type LigneAppariementFiscal,
 } from "@/portails/Sof/api/recettes-fiscales";
+import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { formatMontant } from "@/shared/lib/format";
 
 type Tab = "ok" | "amb" | "non";
+
+const PRESETS = ["ig-recettes-fiscales"];
+const SOF_VERT = "#2a7f62";
 
 function dateFr(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -31,21 +38,25 @@ function dateFr(iso: string | null | undefined): string {
  * Transferts ↔ prises en charge — SPEC §5.3 (Methods.RecettesImpots).
  */
 export default function FiscalesAppariement() {
-  const { periodes, periodeId, setPeriodeId } = usePeriodesSof();
+  const navigate = useNavigate();
+  const { periodes, periodeId } = usePeriodesSof();
   const [tab, setTab] = useState<Tab>("ok");
   const [data, setData] = useState<FiscalesAppariementPage | null>(null);
   const [chargement, setChargement] = useState(false);
 
-  useEffect(() => {
+  const recharger = useCallback(async () => {
     if (periodeId === "") return;
     setChargement(true);
-    obtenirFiscalesAppariement(Number(periodeId))
-      .then(setData)
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Chargement impossible."),
-      )
-      .finally(() => setChargement(false));
+    try {
+      setData(await obtenirFiscalesAppariement(Number(periodeId)));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Chargement impossible.");
+    } finally {
+      setChargement(false);
+    }
   }, [periodeId]);
+
+  const oracle = useDonneesOracle(PRESETS, recharger);
 
   const lignes: LigneAppariementFiscal[] =
     tab === "ok"
@@ -64,12 +75,22 @@ export default function FiscalesAppariement() {
         remplace="Methods.RecettesImpots · SPEC §5.3"
       />
 
+      <BandeauSourceDonnees
+        presets={oracle.presets}
+        statutGlobal={oracle.statutGlobal}
+        mode={oracle.mode}
+        message={oracle.message}
+        onRafraichir={oracle.rafraichir}
+        onRemplacerParOracle={oracle.remplacerParOracle}
+        onImporter={() => navigate("/sof/imports/extractions")}
+      />
+
+      {oracle.etat === "chargement" && oracle.progression && (
+        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
+      )}
+
       <SofBarreFiltres>
-        <SofPeriodeSelect
-          periodes={periodes}
-          value={periodeId}
-          onChange={setPeriodeId}
-        />
+        <SofPeriodeSelect periodes={periodes} value={periodeId} />
       </SofBarreFiltres>
 
       {data?.message ? (

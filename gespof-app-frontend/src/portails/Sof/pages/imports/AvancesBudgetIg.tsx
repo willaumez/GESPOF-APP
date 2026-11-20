@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronRight, Database, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
   CardShell,
@@ -9,16 +8,18 @@ import {
   Kpi,
   MONO,
   SOF_VERT,
+  SofPeriodeSelect,
   dateFr,
   moisPeriodeLibelle,
+  usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
+import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   COLS_VIDR,
   celluleVidr,
   estMontantVidr,
   estMonoVidr,
 } from "@/portails/Sof/components/imports/ig-vidr";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
 import {
   importerExcelIgAvancesBudget,
   importerOracleIgAvancesBudget,
@@ -28,7 +29,6 @@ import {
   type ResumeCompteAvanceBudget,
 } from "@/portails/Sof/api/ig-avances-budget";
 import type { AnomalieImportSof } from "@/portails/Sof/api/import-extraction";
-import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
 import { ModalModeleFichierImport } from "@/portails/Sof/components/imports/ModalModeleFichierImport";
@@ -42,15 +42,6 @@ const PAGE_SIZE = 20;
 const COMPTE_ETAT: CompteAvanceBudget = "4701-5";
 const COMPTE_POSTE: CompteAvanceBudget = "4706-1";
 
-function isoPremierJanvier(annee: number): string {
-  return `${annee}-01-01`;
-}
-
-function isoFinDuMois(annee: number, mois: number): string {
-  const fin = new Date(annee, mois, 0);
-  return `${fin.getFullYear()}-${String(fin.getMonth() + 1).padStart(2, "0")}-${String(fin.getDate()).padStart(2, "0")}`;
-}
-
 export default function AvancesBudgetIg() {
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
@@ -59,11 +50,8 @@ export default function AvancesBudgetIg() {
     [COMPTE_POSTE]: useRef<HTMLInputElement>(null),
   };
 
-  const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
-  const [periodeId, setPeriodeId] = useState<number | "">("");
-  const [exercice, setExercice] = useState("2026");
-  const [dateDebut, setDateDebut] = useState("");
-  const [dateFin, setDateFin] = useState("");
+  const { periodes, periodeId, periode, pret } = usePeriodesSof();
+  const { dateDebutIso, dateFinIso } = usePeriode();
   const [compteActif, setCompteActif] = useState<CompteAvanceBudget>(COMPTE_ETAT);
   const [vue, setVue] = useState<"extraction" | "resultats">("extraction");
   const [etat, setEtat] = useState<EtatIgAvancesBudget | null>(null);
@@ -78,18 +66,6 @@ export default function AvancesBudgetIg() {
     null,
   );
 
-  const exercices = useMemo(() => {
-    const ans = [...new Set(periodes.map((p) => p.exercice_annee))].sort(
-      (a, b) => b - a,
-    );
-    return ans.length ? ans.map(String) : ["2026"];
-  }, [periodes]);
-
-  const periodeCourante = useMemo(
-    () => periodes.find((p) => p.id === periodeId),
-    [periodes, periodeId],
-  );
-
   const resumes = etat?.comptes ?? [];
   const resumeActif =
     resumes.find((c) => c.compte === compteActif) ?? resumeVide(compteActif);
@@ -98,25 +74,6 @@ export default function AvancesBudgetIg() {
   const anomalies: AnomalieImportSof[] = etat?.anomalies ?? [];
   const lignes = etat?.lignes ?? [];
   const pages = etat?.pages ?? 0;
-
-  useEffect(() => {
-    listerPeriodes()
-      .then((res) => {
-        const liste = [...(res.periodes ?? [])].sort(
-          (a, b) => b.exercice_annee - a.exercice_annee || b.mois - a.mois,
-        );
-        setPeriodes(liste);
-        if (liste[0]) {
-          setPeriodeId(liste[0].id);
-          setExercice(String(liste[0].exercice_annee));
-          setDateDebut(isoPremierJanvier(liste[0].exercice_annee));
-          setDateFin(isoFinDuMois(liste[0].exercice_annee, liste[0].mois));
-        }
-      })
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Périodes indisponibles."),
-      );
-  }, []);
 
   async function recharger(
     pid: number,
@@ -153,23 +110,14 @@ export default function AvancesBudgetIg() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [periodeId, compteActif]);
 
-  function appliquerPeriode(p: PeriodeSof) {
-    setPeriodeId(p.id);
-    setExercice(String(p.exercice_annee));
-    setDateDebut(isoPremierJanvier(p.exercice_annee));
-    setDateFin(isoFinDuMois(p.exercice_annee, p.mois));
-    setEtat(null);
-    setPage(1);
-  }
-
   async function importerOracle(compte: CompteAvanceBudget) {
-    if (!estChef || periodeId === "") return;
+    if (!estChef || periodeId === "" || !dateDebutIso || !dateFinIso) return;
     setImportEnCours(compte);
     try {
       const res = await importerOracleIgAvancesBudget({
         compte,
-        date_debut: dateDebut,
-        date_fin: dateFin,
+        date_debut: dateDebutIso,
+        date_fin: dateFinIso,
         periode_id: periodeId,
       });
       setCompteActif(compte);
@@ -189,15 +137,15 @@ export default function AvancesBudgetIg() {
   }
 
   async function importerExcel(compte: CompteAvanceBudget, fichier: File) {
-    if (!estChef || periodeId === "") return;
+    if (!estChef || periodeId === "" || !dateDebutIso || !dateFinIso) return;
     setImportEnCours(compte);
     try {
       const res = await importerExcelIgAvancesBudget({
         compte,
         fichier,
         periode_id: periodeId,
-        date_debut: dateDebut,
-        date_fin: dateFin,
+        date_debut: dateDebutIso,
+        date_fin: dateFinIso,
       });
       setCompteActif(compte);
       setEtat(res);
@@ -231,8 +179,6 @@ export default function AvancesBudgetIg() {
 
   const champRo =
     "flex min-h-[38px] items-center rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-2.5 text-[14px] text-[#0f172a]";
-  const champIn =
-    "h-[38px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[14px] text-[#0f172a] outline-none";
 
   const pagination = (
     <div className="flex items-center gap-2.5 text-[13px] text-[#475569]">
@@ -260,7 +206,7 @@ export default function AvancesBudgetIg() {
     </div>
   );
 
-  const enVerification = etat === null;
+  const enVerification = !pret || etat === null;
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -304,48 +250,22 @@ export default function AvancesBudgetIg() {
                     "repeat(auto-fill, minmax(min(100%, 180px), 1fr))",
                 }}
               >
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-[12.5px] font-semibold text-[#334155]">
-                    Exercice
-                  </span>
-                  <select
-                    value={exercice}
-                    onChange={(e) => {
-                      const an = e.target.value;
-                      setExercice(an);
-                      const p = periodes.find(
-                        (x) => String(x.exercice_annee) === an,
-                      );
-                      if (p) appliquerPeriode(p);
-                    }}
-                    className={champIn}
-                  >
-                    {exercices.map((a) => (
-                      <option key={a} value={a}>
-                        {a}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <SofPeriodeSelect periodes={periodes} value={periodeId} />
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[12.5px] font-semibold text-[#334155]">
                     Période du
                   </span>
-                  <SofDateInput
-                    value={dateDebut}
-                    onChange={setDateDebut}
-                    aria-label="Période du"
-                  />
+                  <span className={champRo} aria-label="Période du">
+                    {dateFr(dateDebutIso)}
+                  </span>
                 </label>
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[12.5px] font-semibold text-[#334155]">
                     Au
                   </span>
-                  <SofDateInput
-                    value={dateFin}
-                    onChange={setDateFin}
-                    aria-label="Au"
-                  />
+                  <span className={champRo} aria-label="Au">
+                    {dateFr(dateFinIso)}
+                  </span>
                 </label>
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[12.5px] font-semibold text-[#334155]">
@@ -580,7 +500,7 @@ export default function AvancesBudgetIg() {
 
           <CardShell
             title="Aperçu des lignes"
-            sub={`${resumeActif.label} · ${moisPeriodeLibelle(periodeCourante)} · ${PAGE_SIZE} par page`}
+            sub={`${resumeActif.label} · ${moisPeriodeLibelle(periode)} · ${PAGE_SIZE} par page`}
             headRight={pages > 1 ? pagination : null}
           >
             <div className="overflow-x-auto">

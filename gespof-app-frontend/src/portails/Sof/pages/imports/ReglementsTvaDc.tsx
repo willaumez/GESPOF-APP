@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Check,
   ChevronRight,
@@ -9,8 +9,12 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import {
+  SofPeriodeSelect,
+  usePeriodesSof,
+} from "@/portails/Sof/components/SofCards";
+import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   importerExcelDcReglementsTva,
   importerOracleDcReglementsTva,
@@ -19,7 +23,6 @@ import {
   type EtatDcReglementsTva,
   type LigneDcMandat,
 } from "@/portails/Sof/api/dc-reglements-tva";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
@@ -50,15 +53,6 @@ const COLS = [
 
 type ModeImport = "ora" | "xls";
 type StatutLot = "manquant" | "chargé" | "reçu";
-
-function isoPremierJanvier(annee: number): string {
-  return `${annee}-01-01`;
-}
-
-function isoFinDuMois(annee: number, mois: number): string {
-  const fin = new Date(annee, mois, 0);
-  return `${fin.getFullYear()}-${String(fin.getMonth() + 1).padStart(2, "0")}-${String(fin.getDate()).padStart(2, "0")}`;
-}
 
 function dateFr(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -252,11 +246,8 @@ export default function ReglementsTvaDc() {
   const estChef = hasAnyRole(["CHEF_SOF"]);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
-  const [periodeId, setPeriodeId] = useState<number | "">("");
-  const [exercice, setExercice] = useState("2026");
-  const [dateDebut, setDateDebut] = useState("");
-  const [dateFin, setDateFin] = useState("");
+  const { periodes, periodeId, periode, pret } = usePeriodesSof();
+  const { dateDebutIso, dateFinIso } = usePeriode();
 
   const [mode, setMode] = useState<ModeImport>("ora");
   const [statut, setStatut] = useState<StatutLot>("manquant");
@@ -273,39 +264,8 @@ export default function ReglementsTvaDc() {
   );
   const [fichierModele, setFichierModele] = useState<string | null>(null);
 
-  const exercices = useMemo(() => {
-    const ans = [...new Set(periodes.map((p) => p.exercice_annee))].sort(
-      (a, b) => b - a,
-    );
-    return ans.length ? ans.map(String) : ["2026"];
-  }, [periodes]);
-
-  const periodeCourante = useMemo(
-    () => periodes.find((p) => p.id === periodeId),
-    [periodes, periodeId],
-  );
-
   const aDesResultats = (etat?.nombre ?? 0) > 0;
   const afficherResultats = vue === "resultats" && aDesResultats;
-
-  useEffect(() => {
-    listerPeriodes()
-      .then((res) => {
-        const liste = [...(res.periodes ?? [])].sort(
-          (a, b) => b.exercice_annee - a.exercice_annee || b.mois - a.mois,
-        );
-        setPeriodes(liste);
-        if (liste[0]) {
-          setPeriodeId(liste[0].id);
-          setExercice(String(liste[0].exercice_annee));
-          setDateDebut(isoPremierJanvier(liste[0].exercice_annee));
-          setDateFin(isoFinDuMois(liste[0].exercice_annee, liste[0].mois));
-        }
-      })
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Périodes indisponibles."),
-      );
-  }, []);
 
   async function recharger(
     pid: number,
@@ -396,23 +356,13 @@ export default function ReglementsTvaDc() {
   const lignes = etat?.lignes ?? [];
   const pages = etat?.pages ?? 0;
 
-  function appliquerPeriode(p: PeriodeSof) {
-    setPeriodeId(p.id);
-    setExercice(String(p.exercice_annee));
-    setDateDebut(isoPremierJanvier(p.exercice_annee));
-    setDateFin(isoFinDuMois(p.exercice_annee, p.mois));
-    setStatut("manquant");
-    setEtat(null);
-    setPage(1);
-  }
-
   async function extraireOracle() {
-    if (!estChef || periodeId === "") return;
+    if (!estChef || periodeId === "" || !dateDebutIso || !dateFinIso) return;
     setImportEnCours(true);
     try {
       const res = await importerOracleDcReglementsTva({
-        date_debut: dateDebut,
-        date_fin: dateFin,
+        date_debut: dateDebutIso,
+        date_fin: dateFinIso,
         periode_id: periodeId,
       });
       appliquerEtatImport(res);
@@ -443,14 +393,14 @@ export default function ReglementsTvaDc() {
   }
 
   async function chargerExcel(file: File) {
-    if (!estChef || periodeId === "") return;
+    if (!estChef || periodeId === "" || !dateDebutIso || !dateFinIso) return;
     setImportEnCours(true);
     try {
       const res = await importerExcelDcReglementsTva({
         fichier: file,
         periode_id: periodeId,
-        date_debut: dateDebut,
-        date_fin: dateFin,
+        date_debut: dateDebutIso,
+        date_fin: dateFinIso,
       });
       appliquerEtatImport(res);
       if ((res.nombre ?? 0) > 0) {
@@ -491,8 +441,6 @@ export default function ReglementsTvaDc() {
 
   const champRo =
     "flex min-h-[38px] items-center rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-2.5 text-[14px] text-[#0f172a]";
-  const champIn =
-    "h-[38px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[14px] text-[#0f172a] outline-none";
 
   const vs = etat?.vs_precedent;
   const vsValeur =
@@ -533,7 +481,7 @@ export default function ReglementsTvaDc() {
       </button>
     ) : null;
 
-  const enVerification = etat === null;
+  const enVerification = !pret || etat === null;
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -567,48 +515,22 @@ export default function ReglementsTvaDc() {
                   "repeat(auto-fill, minmax(min(100%, 180px), 1fr))",
               }}
             >
-              <label className="flex flex-col gap-1.5">
-                <span className="text-[12.5px] font-semibold text-[#334155]">
-                  Exercice
-                </span>
-                <select
-                  value={exercice}
-                  onChange={(e) => {
-                    const an = e.target.value;
-                    setExercice(an);
-                    const p = periodes.find(
-                      (x) => String(x.exercice_annee) === an,
-                    );
-                    if (p) appliquerPeriode(p);
-                  }}
-                  className={champIn}
-                >
-                  {exercices.map((a) => (
-                    <option key={a} value={a}>
-                      {a}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SofPeriodeSelect periodes={periodes} value={periodeId} />
               <label className="flex flex-col gap-1.5">
                 <span className="text-[12.5px] font-semibold text-[#334155]">
                   Période du
                 </span>
-                <SofDateInput
-                  value={dateDebut}
-                  onChange={setDateDebut}
-                  aria-label="Période du"
-                />
+                <span className={champRo} aria-label="Période du">
+                  {dateFr(dateDebutIso)}
+                </span>
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="text-[12.5px] font-semibold text-[#334155]">
                   Au
                 </span>
-                <SofDateInput
-                  value={dateFin}
-                  onChange={setDateFin}
-                  aria-label="Au"
-                />
+                <span className={champRo} aria-label="Au">
+                  {dateFr(dateFinIso)}
+                </span>
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="text-[12.5px] font-semibold text-[#334155]">
@@ -832,7 +754,7 @@ export default function ReglementsTvaDc() {
 
           <CardShell
             title="Aperçu des lignes"
-            sub={`Lot chargé pour ${moisPeriodeLibelle(periodeCourante)} · ${PAGE_SIZE} par page`}
+            sub={`Lot chargé pour ${moisPeriodeLibelle(periode)} · ${PAGE_SIZE} par page`}
             headRight={
               pages > 1 ? (
                 <div className="flex items-center gap-2.5 text-[13px] text-[#475569]">

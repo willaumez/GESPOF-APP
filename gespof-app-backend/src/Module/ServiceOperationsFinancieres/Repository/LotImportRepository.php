@@ -45,6 +45,43 @@ class LotImportRepository extends ServiceEntityRepository
     }
 
     /**
+     * Lots ACTIFS d'une période, du plus récent au plus ancien.
+     *
+     * @return list<LotImport>
+     */
+    public function listerActifsParPeriode(int $periodeId): array
+    {
+        return $this->lister($periodeId, StatutLotImport::ACTIF);
+    }
+
+    /**
+     * Lots ACTIFS aperçu plus anciens que le seuil (purge lot 18).
+     *
+     * @return list<LotImport>
+     */
+    public function listerApercusExpires(\DateTimeImmutable $avant): array
+    {
+        /** @var list<LotImport> $candidats */
+        $candidats = $this->createQueryBuilder('l')
+            ->andWhere('l.statut = :actif')
+            ->andWhere('l.importeLe < :avant')
+            ->setParameter('actif', StatutLotImport::ACTIF)
+            ->setParameter('avant', $avant)
+            ->orderBy('l.importeLe', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        $out = [];
+        foreach ($candidats as $lot) {
+            if (($lot->getParametres()['apercu'] ?? false) === true) {
+                $out[] = $lot;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Lot ACTIF concurrent (même période, format, paramètres).
      *
      * @param array<string, mixed> $parametres

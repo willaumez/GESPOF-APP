@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronRight, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   importerRecapBeac,
   obtenirRecapBeac,
@@ -17,8 +17,6 @@ import {
   type FeuilleIgPetrole,
   type LigneIgOperation,
 } from "@/portails/Sof/api/ig-operations-petrole";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
-import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
@@ -39,10 +37,6 @@ function dateFr(iso: string | null | undefined): string {
   const [y, m, d] = iso.split("-");
   if (!y || !m || !d) return iso;
   return `${d}/${m}/${y}`;
-}
-
-function isoPremierDuMois(annee: number, mois: number): string {
-  return `${annee}-${String(mois).padStart(2, "0")}-01`;
 }
 
 function TagNature({ petrole, libelle }: { petrole: boolean; libelle: string }) {
@@ -73,10 +67,8 @@ export default function ComptesPetrole() {
   const estChef = hasAnyRole(["CHEF_SOF"]);
 
   const [onglet, setOnglet] = useState<Onglet>("beac");
-  const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
-  const [periodeId, setPeriodeId] = useState<number | "">("");
-  const [dateDebut, setDateDebut] = useState("");
-  const [dateFin, setDateFin] = useState("");
+  const { periodeSof, dateDebutIso, dateFinIso } = usePeriode();
+  const periodeId = periodeSof?.id ?? "";
 
   const [dataBeac, setDataBeac] = useState<RecapBeacSof | null>(null);
   const [feuilles, setFeuilles] = useState<FeuilleIgPetrole[]>([]);
@@ -91,55 +83,14 @@ export default function ComptesPetrole() {
   const [chargement, setChargement] = useState(true);
   const [importEnCours, setImportEnCours] = useState(false);
 
-  const periodeSel = useMemo(
-    () => periodes.find((p) => p.id === periodeId) ?? null,
-    [periodes, periodeId],
-  );
-
   const feuilleSel = useMemo(
     () => feuilles.find((f) => f.cle === feuilleCle) ?? null,
     [feuilles, feuilleCle],
   );
 
-  useEffect(() => {
-    let actif = true;
-    listerPeriodes()
-      .then((res) => {
-        if (!actif) return;
-        const liste = [...(res.periodes ?? [])].sort((a, b) => {
-          if (a.exercice_annee !== b.exercice_annee) {
-            return b.exercice_annee - a.exercice_annee;
-          }
-          return b.mois - a.mois;
-        });
-        setPeriodes(liste);
-        const courante = liste[0];
-        if (courante) {
-          setPeriodeId(courante.id);
-          setDateDebut(
-            isoPremierDuMois(courante.exercice_annee, courante.mois),
-          );
-          setDateFin(
-            courante.date_situation ??
-              isoPremierDuMois(courante.exercice_annee, courante.mois),
-          );
-        }
-      })
-      .catch((e) =>
-        toast.error(
-          e instanceof Error ? e.message : "Impossible de charger les périodes.",
-        ),
-      );
-    return () => {
-      actif = false;
-    };
-  }, []);
-
   async function chargerBeac(pid: number) {
     const res = await obtenirRecapBeac(pid);
     setDataBeac(res);
-    if (res.date_debut) setDateDebut(res.date_debut);
-    if (res.date_fin) setDateFin(res.date_fin);
   }
 
   async function chargerFeuilles(pid: number) {
@@ -233,30 +184,14 @@ export default function ComptesPetrole() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [periodeId, onglet]);
 
-  function onChangePeriode(idStr: string) {
-    const id = idStr === "" ? "" : Number(idStr);
-    setPeriodeId(id);
-    const p = periodes.find((x) => x.id === id);
-    if (p) {
-      setDateDebut(isoPremierDuMois(p.exercice_annee, p.mois));
-      setDateFin(
-        p.date_situation ?? isoPremierDuMois(p.exercice_annee, p.mois),
-      );
-    }
-  }
-
   async function lancerImport() {
-    if (!estChef || periodeId === "") return;
-    if (!dateDebut || !dateFin) {
-      toast.error("Indiquez la période du 1er du mois à la date de situation.");
-      return;
-    }
+    if (!estChef || periodeId === "" || !dateDebutIso || !dateFinIso) return;
     setImportEnCours(true);
     try {
       if (onglet === "beac") {
         const res = await importerRecapBeac({
-          date_debut: dateDebut,
-          date_fin: dateFin,
+          date_debut: dateDebutIso,
+          date_fin: dateFinIso,
           periode_id: periodeId,
         });
         setDataBeac(res);
@@ -267,8 +202,8 @@ export default function ComptesPetrole() {
         );
       } else {
         const res = await importerOperationsIgPetrole({
-          date_debut: dateDebut,
-          date_fin: dateFin,
+          date_debut: dateDebutIso,
+          date_fin: dateFinIso,
           periode_id: periodeId,
         });
         const totalLignes = (res.feuilles ?? []).reduce(
@@ -348,44 +283,30 @@ export default function ComptesPetrole() {
         style={{ padding: "12px 14px" }}
       >
         <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-          Période SROT
-          <select
-            value={periodeId === "" ? "" : String(periodeId)}
-            onChange={(e) => onChangePeriode(e.target.value)}
-            className={cn(champCls, "min-w-[200px]")}
+          Du (topbar)
+          <span
+            className={cn(
+              champCls,
+              "flex min-h-[34px] items-center font-normal normal-case tracking-normal text-[#0f172a]",
+            )}
           >
-            <option value="">—</option>
-            {periodes.map((p) => (
-              <option key={p.id} value={p.id}>
-                {(p.mois_libelle
-                  ? p.mois_libelle.charAt(0).toUpperCase() +
-                    p.mois_libelle.slice(1)
-                  : String(p.mois)) +
-                  " " +
-                  p.exercice_annee}
-              </option>
-            ))}
-          </select>
+            {dateFr(dateDebutIso)}
+          </span>
         </label>
         <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-          Du
-          <SofDateInput
-            value={dateDebut}
-            onChange={setDateDebut}
-            aria-label="Du"
-          />
+          Au (topbar)
+          <span
+            className={cn(
+              champCls,
+              "flex min-h-[34px] items-center font-normal normal-case tracking-normal text-[#0f172a]",
+            )}
+          >
+            {dateFr(dateFinIso)}
+          </span>
         </label>
-        <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-          Au
-          <SofDateInput
-            value={dateFin}
-            onChange={setDateFin}
-            aria-label="Au"
-          />
-        </label>
-        {periodeSel?.date_situation ? (
+        {periodeSof?.date_situation ? (
           <span className="pb-2 text-[12.5px] text-[#64748b]">
-            Situation SROT · {dateFr(periodeSel.date_situation)}
+            Situation SROT · {dateFr(periodeSof.date_situation)}
           </span>
         ) : null}
       </div>

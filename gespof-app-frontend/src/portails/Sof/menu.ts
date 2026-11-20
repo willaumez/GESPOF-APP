@@ -1,6 +1,6 @@
 import {
   FileText, History, LayoutDashboard, ScrollText, User, UserCog, Users,
-  BookOpen, Landmark, Fuel, Ship,
+  FolderInput, Database, BookOpen, Landmark, Fuel, Ship,
   Receipt, Percent, Coins, Wallet, Banknote, PenLine, Scale, TrendingUp,
   ClipboardList, Gauge, Settings, Circle, Shield,
 } from "lucide-react";
@@ -83,7 +83,21 @@ export const MENU_SOF: MenuPortal = {
           path: "/sof",
           icon: LayoutDashboard,
         },
-        // Lot 15 : entrées menu « Imports » / « Historique des lots » retirées (routes API conservées).
+        // Lot 18 : menu Imports rétabli (extractions Oracle + historique).
+        group("sof-imports", "Imports", "/sof/imports", FolderInput, [
+          {
+            id: "sof-imports-extractions",
+            label: "Extractions et dépôts",
+            path: "/sof/imports/extractions",
+            icon: Database,
+          },
+          {
+            id: "sof-imports-lots",
+            label: "Historique des lots",
+            path: "/sof/imports/historique-lots",
+            icon: History,
+          },
+        ]),
         group("sof-recettes", "Recettes", "/sof/recettes", Landmark, [
           group("sof-rec-petrole", "Pétrolières", "/sof/recettes/petrolieres", Fuel, [
             leaf("sof-pet-beac", "Récapitulatif BEAC", "/sof/recettes/petrolieres/beac"),

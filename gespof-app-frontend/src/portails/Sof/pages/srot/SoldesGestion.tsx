@@ -1,6 +1,7 @@
-﻿import { useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { FraicheurSources } from "@/portails/Sof/components/FraicheurSources";
 import { SofEtatTablePage } from "@/portails/Sof/components/SofEtatTablePage";
 import { obtenirSoldesSrot } from "@/portails/Sof/api/srot";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
@@ -13,7 +14,7 @@ export default function Page() {
   const [sousTitre, setSousTitre] = useState<string | undefined>();
   const [chargement, setChargement] = useState(true);
 
-  useEffect(() => {
+  const recharger = useCallback(() => {
     setChargement(true);
     obtenirSoldesSrot(periodeSof?.id ?? null)
       .then((data) => {
@@ -40,6 +41,10 @@ export default function Page() {
       .finally(() => setChargement(false));
   }, [periodeSof?.id]);
 
+  useEffect(() => {
+    recharger();
+  }, [recharger]);
+
   if (chargement) {
     return (
       <div className="flex min-h-[240px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
@@ -49,21 +54,24 @@ export default function Page() {
   }
 
   return (
-    <SofEtatTablePage
-      config={{
-        titre: "Soldes de gestion",
-        description:
-          "Antérieurs, courant, DNT, solde global, financement, disponible (SPEC §8.3 / CSV 56).",
-        remplace: "RD Synthèse Analyse · Soldes · srot-soldes",
-        colonnes: [
-          { key: "code", label: "Code", mono: true, width: "80px" },
-          { key: "libelle", label: "Solde" },
-          { key: "mois", label: "Mois", align: "r", montant: true },
-          { key: "cumul", label: "Cumul", align: "r", montant: true },
-        ],
-        lignes,
-        sousTitre,
-      }}
-    />
+    <div className="flex flex-col gap-4">
+      <FraicheurSources onApresMiseAJour={recharger} />
+      <SofEtatTablePage
+        config={{
+          titre: "Soldes de gestion",
+          description:
+            "Antérieurs, courant, DNT, solde global, financement, disponible (SPEC §8.3 / CSV 56).",
+          remplace: "RD Synthèse Analyse · Soldes · srot-soldes",
+          colonnes: [
+            { key: "code", label: "Code", mono: true, width: "80px" },
+            { key: "libelle", label: "Solde" },
+            { key: "mois", label: "Mois", align: "r", montant: true },
+            { key: "cumul", label: "Cumul", align: "r", montant: true },
+          ],
+          lignes,
+          sousTitre,
+        }}
+      />
+    </div>
   );
-}
+}

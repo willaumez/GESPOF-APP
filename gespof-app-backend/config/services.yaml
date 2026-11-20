@@ -6,7 +6,9 @@
 
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
-parameters: {}
+parameters:
+    sof.extraction.fraicheur_minutes: 30
+    sof.extraction.timeout_secondes: 120
 
 services:
     # default configuration for services in *this* file
@@ -18,6 +20,11 @@ services:
     # this creates a service per class whose id is the fully-qualified class name
     App\:
         resource: '../src/'
+        exclude:
+            - '../src/Module/ServiceOperationsFinancieres/Support/PlageDates.php'
+            - '../src/Module/ServiceOperationsFinancieres/Support/ExtractionVerrou.php'
+            - '../src/Module/ServiceOperationsFinancieres/Attribute/'
+            - '../src/Kernel.php'
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
@@ -67,6 +74,10 @@ services:
 
     App\Module\ServiceOperationsFinancieres\Support\Parametrable\LecteurCsvParametrable:
         factory: ['App\Module\ServiceOperationsFinancieres\Support\Parametrable\LecteurCsvParametrable', 'depuisRacineProjet']
+
+    App\Module\ServiceOperationsFinancieres\Service\ExtractionAssurerService:
+        arguments:
+            $fraicheurMinutes: '%sof.extraction.fraicheur_minutes%'
 
     # Le dossier des fiches generees passe desormais par Shared/Config/AppConfig
     # (injecte automatiquement, plus besoin de bind explicite ici).

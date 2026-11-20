@@ -1,6 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
+import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
@@ -30,6 +34,8 @@ import {
 } from "@/portails/Sof/lib/unite-montant";
 import { cn } from "@/shared/lib/utils";
 import type { DepensesAutomatiseesPageConfig } from "./depensesAutomatiseesConfig";
+
+const SOF_VERT = "#2a7f62";
 
 const MOIS_ABR = [
   "Janv.",
@@ -84,7 +90,8 @@ export function DepensesAutomatiseesPage({
 }: {
   config: DepensesAutomatiseesPageConfig;
 }) {
-  const { periodes, periodeId, setPeriodeId, periode } = usePeriodesSof();
+  const navigate = useNavigate();
+  const { periodes, periodeId, periode } = usePeriodesSof();
   const [vue, setVue] = useState<"agregee" | "detail">("agregee");
   const [affichage, setAffichage] =
     useState<AffichageDepensesAutomatisees>("mois");
@@ -123,25 +130,27 @@ export function DepensesAutomatiseesPage({
   const selectedCode = codeOptions.includes(code) ? code : "";
   const selectedTitre = titreOptions.includes(titre) ? titre : "";
 
-  useEffect(() => {
+  const recharger = useCallback(async () => {
     if (periodeId === "") return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setChargement(true);
-    obtenirDepensesAutomatisees({
-      page: config.slug,
-      periode_id: periodeId,
-      vue,
-      affichage,
-      lignes: lignesFilter,
-      search: search || undefined,
-      code: selectedCode || undefined,
-      titre: config.showTitreFilter ? selectedTitre || undefined : undefined,
-    })
-      .then(setData)
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Chargement impossible."),
-      )
-      .finally(() => setChargement(false));
+    try {
+      setData(
+        await obtenirDepensesAutomatisees({
+          page: config.slug,
+          periode_id: periodeId,
+          vue,
+          affichage,
+          lignes: lignesFilter,
+          search: search || undefined,
+          code: selectedCode || undefined,
+          titre: config.showTitreFilter ? selectedTitre || undefined : undefined,
+        }),
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Chargement impossible.");
+    } finally {
+      setChargement(false);
+    }
   }, [
     affichage,
     config.showTitreFilter,
@@ -152,8 +161,15 @@ export function DepensesAutomatiseesPage({
     selectedCode,
     selectedTitre,
     vue,
-    reloadTick,
   ]);
+
+  const oraclePresets = config.oraclePresets ?? [];
+  const oracle = useDonneesOracle(oraclePresets, recharger);
+
+  useEffect(() => {
+    void recharger();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reloadTick force refresh
+  }, [reloadTick, recharger]);
 
   const moisCourant = periode?.mois ?? 12;
   const lignesAgregees = aggregateData?.codes ?? [];
@@ -164,13 +180,28 @@ export function DepensesAutomatiseesPage({
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader title={config.title} description={config.description} />
 
+      {oraclePresets.length > 0 ? (
+        <>
+          <BandeauSourceDonnees
+            presets={oracle.presets}
+            statutGlobal={oracle.statutGlobal}
+            mode={oracle.mode}
+            message={oracle.message}
+            onRafraichir={oracle.rafraichir}
+            onRemplacerParOracle={oracle.remplacerParOracle}
+            onImporter={() => navigate("/sof/imports/extractions")}
+          />
+          {oracle.etat === "chargement" && oracle.progression ? (
+            <ExtractionProgress
+              progression={oracle.progression}
+              accent={SOF_VERT}
+            />
+          ) : null}
+        </>
+      ) : null}
+
       <SofBarreFiltres>
-        <SofPeriodeSelect
-          label="Mois"
-          periodes={periodes}
-          value={periodeId}
-          onChange={setPeriodeId}
-        />
+        <SofPeriodeSelect label="Mois" periodes={periodes} value={periodeId} />
         <SofSeg
           label="Vue"
           options={[

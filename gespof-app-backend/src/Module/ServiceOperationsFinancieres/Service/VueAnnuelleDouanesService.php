@@ -255,6 +255,10 @@ class VueAnnuelleDouanesService
 
         foreach ($candidats as $lot) {
             $p = $lot->getParametres();
+            // Lot 18 : les aperçus n'alimentent pas la vue / SROT.
+            if (($p['apercu'] ?? false) === true) {
+                continue;
+            }
             if (($p['source'] ?? null) === self::SOURCE
                 && ($p['etape'] ?? null) === 'ig_operation'
                 && ($p['compte'] ?? null) === $compte

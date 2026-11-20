@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
@@ -19,11 +20,14 @@ import {
   thCls,
   usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
+import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import {
   obtenirRapprochementTva,
   recalculerRapprochementTva,
   type RapprochementTvaPage,
 } from "@/portails/Sof/api/recettes-tva";
+import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import {
   formaterSelonUnite,
   libelleUniteCourt,
@@ -33,10 +37,13 @@ import { useAuth } from "@/shared/hooks/use-auth";
 
 type Afficher = "tous" | "non-trouves";
 
+const PRESETS_TVA = ["ig-tva", "dc-xrgm-tva"];
+
 export default function TvaRapprochement() {
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
-  const { periodes, periodeId, setPeriodeId } = usePeriodesSof();
+  const navigate = useNavigate();
+  const { periodes, periodeId } = usePeriodesSof();
 
   const [unite, setUnite] = useState<UniteMontant>("M");
   const [afficher, setAfficher] = useState<Afficher>("tous");
@@ -44,16 +51,19 @@ export default function TvaRapprochement() {
   const [chargement, setChargement] = useState(false);
   const [calcul, setCalcul] = useState(false);
 
-  useEffect(() => {
+  const recharger = useCallback(async () => {
     if (periodeId === "") return;
     setChargement(true);
-    obtenirRapprochementTva(periodeId)
-      .then(setData)
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Chargement impossible."),
-      )
-      .finally(() => setChargement(false));
+    try {
+      setData(await obtenirRapprochementTva(periodeId));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Chargement impossible.");
+    } finally {
+      setChargement(false);
+    }
   }, [periodeId]);
+
+  const oracle = useDonneesOracle(PRESETS_TVA, recharger);
 
   async function recalculer() {
     if (!estChef || periodeId === "") return;
@@ -103,12 +113,22 @@ export default function TvaRapprochement() {
         }
       />
 
+      <BandeauSourceDonnees
+        presets={oracle.presets}
+        statutGlobal={oracle.statutGlobal}
+        mode={oracle.mode}
+        message={oracle.message}
+        onRafraichir={oracle.rafraichir}
+        onRemplacerParOracle={oracle.remplacerParOracle}
+        onImporter={() => navigate("/sof/imports/extractions")}
+      />
+
+      {oracle.etat === "chargement" && oracle.progression && (
+        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
+      )}
+
       <SofBarreFiltres>
-        <SofPeriodeSelect
-          periodes={periodes}
-          value={periodeId}
-          onChange={setPeriodeId}
-        />
+        <SofPeriodeSelect periodes={periodes} value={periodeId} />
         <SofSeg
           label="Afficher"
           options={[

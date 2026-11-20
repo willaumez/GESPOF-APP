@@ -1,26 +1,29 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Download, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
+import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import {
   obtenirVueAnnuelleDouane,
   recalculerVueAnnuelleDouane,
   type GroupeVueAnnuelleDouane,
   type VueAnnuelleDouanePage,
 } from "@/portails/Sof/api/recettes-douanieres-pages";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
+import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
   libelleUniteCourt,
   type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
-import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
-import { cn } from "@/shared/lib/utils";
 
 const SOF_VERT = "#2a7f62";
+const PRESETS_DOUANES = ["ig-douanes", "ig-rusid"];
 const MONO = '"IBM Plex Mono", ui-monospace, monospace';
 
 /** Largeurs des 3 colonnes figées (hors scroll horizontal). */
@@ -28,9 +31,6 @@ const W_TYPE = 54;
 const W_COMPTE = 88;
 const LEFT_COMPTE = W_TYPE;
 const LEFT_LIBELLE = W_TYPE + W_COMPTE;
-
-const champCls =
-  "h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[13px] text-[#0f172a] outline-none";
 
 const stickyShadow =
   "inset -8px 0 8px -8px rgba(15, 23, 42, 0.12)";
@@ -80,47 +80,37 @@ function sommeGroupeMois(
 export default function VueAnnuelleDouanes() {
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
+  const navigate = useNavigate();
+  const { periodeSof } = usePeriode();
+  const periodeId = periodeSof?.id ?? null;
 
-  const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
-  const [periodeId, setPeriodeId] = useState<number | "">("");
   const [unite, setUnite] = useState<UniteMontant>("M");
   const [affichage, setAffichage] = useState<"mois" | "cumul">("mois");
   const [data, setData] = useState<VueAnnuelleDouanePage | null>(null);
   const [chargement, setChargement] = useState(true);
   const [enCours, setEnCours] = useState(false);
 
-  useEffect(() => {
-    listerPeriodes()
-      .then((res) => {
-        const liste = [...(res.periodes ?? [])].sort(
-          (a, b) => b.exercice_annee - a.exercice_annee || b.mois - a.mois,
-        );
-        setPeriodes(liste);
-        if (liste[0]) setPeriodeId(liste[0].id);
-      })
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Périodes indisponibles."),
-      );
-  }, []);
-
-  async function recharger(pid: number) {
+  const recharger = useCallback(async () => {
+    if (periodeId == null) return;
     setChargement(true);
     try {
-      setData(await obtenirVueAnnuelleDouane({ periodeId: pid }));
+      setData(await obtenirVueAnnuelleDouane({ periodeId }));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Chargement impossible.");
     } finally {
       setChargement(false);
     }
-  }
-
-  useEffect(() => {
-    if (periodeId === "") return;
-    void recharger(periodeId);
   }, [periodeId]);
 
+  const oracle = useDonneesOracle(PRESETS_DOUANES, recharger);
+
+  const moisLibelle = periodeSof?.mois_libelle
+    ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
+      periodeSof.mois_libelle.slice(1)
+    : "Mois";
+
   async function recalculer() {
-    if (!estChef || periodeId === "") return;
+    if (!estChef || periodeId == null) return;
     setEnCours(true);
     try {
       const res = await recalculerVueAnnuelleDouane(periodeId);
@@ -224,7 +214,7 @@ export default function VueAnnuelleDouanes() {
             {estChef ? (
               <button
                 type="button"
-                disabled={enCours || periodeId === ""}
+                disabled={enCours || periodeId == null}
                 onClick={() => void recalculer()}
                 className="inline-flex h-[38px] items-center gap-2 rounded-md px-3.5 text-[13.5px] font-semibold text-white disabled:opacity-50"
                 style={{
@@ -254,31 +244,28 @@ export default function VueAnnuelleDouanes() {
         }
       />
 
+      <BandeauSourceDonnees
+        presets={oracle.presets}
+        statutGlobal={oracle.statutGlobal}
+        mode="apercu"
+        message={oracle.message}
+        onRafraichir={oracle.rafraichir}
+        onRemplacerParOracle={oracle.remplacerParOracle}
+        onImporter={() => navigate("/sof/imports/extractions")}
+      />
+
       <div
         className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
         style={{ padding: "12px 14px" }}
       >
-        <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-          Période (exercice)
-          <select
-            value={periodeId === "" ? "" : String(periodeId)}
-            onChange={(e) =>
-              setPeriodeId(e.target.value === "" ? "" : Number(e.target.value))
-            }
-            className={cn(champCls, "min-w-[180px]")}
-          >
-            {periodes.map((p) => (
-              <option key={p.id} value={p.id}>
-                {(p.mois_libelle
-                  ? p.mois_libelle.charAt(0).toUpperCase() +
-                    p.mois_libelle.slice(1)
-                  : p.mois) +
-                  " " +
-                  p.exercice_annee}
-              </option>
-            ))}
-          </select>
-        </label>
+        <p className="text-[13px] text-[#64748b]">
+          Exercice topbar
+          {moisLibelle !== "Mois" ? ` · situation ${moisLibelle}` : ""}
+          {periodeSof?.exercice_annee ? ` ${periodeSof.exercice_annee}` : ""}
+          {data?.exercice_annee && data.exercice_annee !== periodeSof?.exercice_annee
+            ? ` · données exercice ${data.exercice_annee}`
+            : ""}
+        </p>
         <span className="flex-1" />
         <SofUniteSeg value={unite} onChange={setUnite} />
         <SofSeg
@@ -291,6 +278,10 @@ export default function VueAnnuelleDouanes() {
           onChange={(v) => setAffichage(v as "mois" | "cumul")}
         />
       </div>
+
+      {oracle.etat === "chargement" && oracle.progression && (
+        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
+      )}
 
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
         <div

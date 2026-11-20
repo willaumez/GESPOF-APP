@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Check, ChevronRight, Loader2, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
+import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import {
   listerQualifications,
   obtenirDetailBeacTransfert,
@@ -13,7 +16,8 @@ import {
   type LigneQualification,
   type QualificationPage,
 } from "@/portails/Sof/api/recettes-petrolieres-pages";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
+import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
   libelleUniteCourt,
@@ -27,6 +31,7 @@ const GRILLE =
 
 const PAGE_SIZE = 100;
 const SOF_VERT = "#2a7f62";
+const PRESETS_1812 = ["ig-petrole-1812-201"];
 const CELL = { padding: "6px 10px" } as const;
 
 type Brouillon = {
@@ -376,8 +381,10 @@ function ModalDetailBeac({
 export default function QualificationTransferts() {
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
+  const navigate = useNavigate();
+  const { periodeSof } = usePeriode();
+  const periodeId = periodeSof?.id ?? null;
 
-  const [periodeId, setPeriodeId] = useState<number | "">("");
   const [unite, setUnite] = useState<UniteMontant>("M");
   const [afficherNa, setAfficherNa] = useState(false);
   const [page, setPage] = useState(1);
@@ -387,53 +394,55 @@ export default function QualificationTransferts() {
   const [enCours, setEnCours] = useState(false);
   const [detail, setDetail] = useState<LigneQualification | null>(null);
 
-  useEffect(() => {
-    listerPeriodes()
-      .then((res) => {
-        const liste = [...(res.periodes ?? [])].sort(
-          (a, b) => b.exercice_annee - a.exercice_annee || b.mois - a.mois,
+  const recharger = useCallback(
+    async (na = afficherNa, pageCible = page) => {
+      if (periodeId == null) return;
+      setChargement(true);
+      try {
+        const res = await listerQualifications(
+          periodeId,
+          na,
+          pageCible,
+          PAGE_SIZE,
         );
-        if (liste[0]) setPeriodeId(liste[0].id);
-      })
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Périodes indisponibles."),
-      );
-  }, []);
-
-  async function recharger(
-    pid: number,
-    na = afficherNa,
-    pageCible = page,
-  ) {
-    setChargement(true);
-    try {
-      const res = await listerQualifications(pid, na, pageCible, PAGE_SIZE);
-      setData(res);
-      setPage(res.page || pageCible);
-      // Prefill brouillons depuis suggestions BEAC (NON_QUALIFIE seulement).
-      const prefill: Record<number, Brouillon> = {};
-      for (const l of res.lignes ?? []) {
-        if (
-          l.type_recette === "NON_QUALIFIE" &&
-          l.type_suggere &&
-          l.type_suggere !== "NON_QUALIFIE" &&
-          l.type_suggere !== "N/A"
-        ) {
-          prefill[l.ig_operation_id] = { type_recette: l.type_suggere };
+        setData(res);
+        setPage(res.page || pageCible);
+        const prefill: Record<number, Brouillon> = {};
+        for (const l of res.lignes ?? []) {
+          if (
+            l.type_recette === "NON_QUALIFIE" &&
+            l.type_suggere &&
+            l.type_suggere !== "NON_QUALIFIE" &&
+            l.type_suggere !== "N/A"
+          ) {
+            prefill[l.ig_operation_id] = { type_recette: l.type_suggere };
+          }
         }
+        setBrouillons(prefill);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Chargement impossible.");
+      } finally {
+        setChargement(false);
       }
-      setBrouillons(prefill);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Chargement impossible.");
-    } finally {
-      setChargement(false);
-    }
-  }
+    },
+    [periodeId, afficherNa, page],
+  );
+
+  const rechargerOracle = useCallback(async () => {
+    await recharger(afficherNa, page);
+  }, [recharger, afficherNa, page]);
+
+  const oracle = useDonneesOracle(PRESETS_1812, rechargerOracle);
+
+  const moisLibelle = periodeSof?.mois_libelle
+    ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
+      periodeSof.mois_libelle.slice(1)
+    : "Mois";
 
   useEffect(() => {
-    if (periodeId === "") return;
+    if (periodeId == null) return;
     setPage(1);
-    void recharger(periodeId, afficherNa, 1);
+    void recharger(afficherNa, 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [periodeId, afficherNa]);
 
@@ -497,8 +506,8 @@ export default function QualificationTransferts() {
   const aDesModifs = Object.keys(brouillons).length > 0;
 
   async function allerPage(pageCible: number) {
-    if (periodeId === "") return;
-    await recharger(periodeId, afficherNa, pageCible);
+    if (periodeId == null) return;
+    await recharger(afficherNa, pageCible);
   }
 
   const pagination =
@@ -529,7 +538,7 @@ export default function QualificationTransferts() {
     ) : null;
 
   async function qualifier() {
-    if (!estChef || periodeId === "") return;
+    if (!estChef || periodeId == null) return;
     // Persiste le type affiché (suggestion BEAC / brouillon), pas seulement les clés touchées.
     const aSauver = new Map<number, Brouillon>();
     for (const [idStr, patch] of Object.entries(brouillons)) {
@@ -558,7 +567,7 @@ export default function QualificationTransferts() {
     try {
       // Un seul appel : enregistre + recalcule Consolidation automatiquement.
       const res = await qualifierEtRecalculer(periodeId, payload);
-      await recharger(periodeId, afficherNa, page);
+      await recharger(afficherNa, page);
       toast.success(
         res.message ??
           `Qualification enregistrée (${res.nb_qualifiees}) · consolidation recalculée.`,
@@ -603,10 +612,25 @@ export default function QualificationTransferts() {
         }
       />
 
+      <BandeauSourceDonnees
+        presets={oracle.presets}
+        statutGlobal={oracle.statutGlobal}
+        mode={oracle.mode}
+        message={oracle.message}
+        onRafraichir={oracle.rafraichir}
+        onRemplacerParOracle={oracle.remplacerParOracle}
+        onImporter={() => navigate("/sof/imports/extractions")}
+      />
+
       <div
         className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
         style={{ padding: "12px 14px" }}
       >
+        <p className="text-[13px] text-[#64748b]">
+          Période topbar
+          {moisLibelle !== "Mois" ? ` · ${moisLibelle}` : ""}
+          {periodeSof?.exercice_annee ? ` ${periodeSof.exercice_annee}` : ""}
+        </p>
         <span className="flex-1" />
         <SofUniteSeg value={unite} onChange={setUnite} />
         <SofSeg
@@ -619,6 +643,10 @@ export default function QualificationTransferts() {
           onChange={(v) => setAfficherNa(v === "Affichées")}
         />
       </div>
+
+      {oracle.etat === "chargement" && oracle.progression && (
+        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
+      )}
 
       <div
         className="grid gap-3"

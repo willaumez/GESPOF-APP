@@ -10,6 +10,7 @@ import type { DateRange } from "react-day-picker";
 import { isoLocal } from "@/shared/components/date/PeriodDatePicker";
 import {
   ecrirePeriodeActiveHeader,
+  ecrirePlageActiveHeaders,
   formatPeriodeActiveHeader,
 } from "@/portails/Sof/lib/periode-active";
 import type {
@@ -56,10 +57,18 @@ export function PeriodeProvider({ children }: { children: ReactNode }) {
       ecrirePeriodeActiveHeader(
         formatPeriodeActiveHeader(periodeSof.exercice_annee, periodeSof.mois),
       );
+    } else if (dateFinIso && /^\d{4}-\d{2}/.test(dateFinIso)) {
+      // Repli : mois de la date de fin topbar.
+      ecrirePeriodeActiveHeader(dateFinIso.slice(0, 7));
     } else {
       ecrirePeriodeActiveHeader(null);
     }
-  }, [periodeSof]);
+  }, [periodeSof, dateFinIso]);
+
+  // Lot 18 : plage topbar → X-SOF-Date-Debut / X-SOF-Date-Fin.
+  useEffect(() => {
+    ecrirePlageActiveHeaders(dateDebutIso, dateFinIso);
+  }, [dateDebutIso, dateFinIso]);
 
   const value = useMemo(
     () => ({

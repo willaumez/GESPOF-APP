@@ -24,6 +24,7 @@ use App\Module\ServiceOperationsFinancieres\Repository\MontantSaisiCompteReposit
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\QualificationTransfertRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RapprochementRepository;
+use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -80,9 +81,9 @@ class RapprochementService
     /**
      * @return array<string, mixed>
      */
-    public function listerDouane(?int $periodeId = null): array
+    public function listerDouane(?int $periodeId = null, ?PlageDates $plage = null): array
     {
-        $base = $this->lister(DomaineRapprochement::DOUANE, $periodeId);
+        $base = $this->lister(DomaineRapprochement::DOUANE, $periodeId, $plage);
         /** @var array<string, array<string, mixed>> $parCle */
         $parCle = [];
         foreach ($base['lignes'] as $ligne) {
@@ -114,9 +115,9 @@ class RapprochementService
     /**
      * @return array<string, mixed>
      */
-    public function lister(DomaineRapprochement $domaine, ?int $periodeId = null): array
+    public function lister(DomaineRapprochement $domaine, ?int $periodeId = null, ?PlageDates $plage = null): array
     {
-        $periode = $this->resoudrePeriode($periodeId);
+        $periode = $plage?->periode ?? $this->resoudrePeriode($periodeId);
         if (!$periode instanceof Periode || $periode->getId() === null) {
             return [
                 'periode' => null,
@@ -125,12 +126,18 @@ class RapprochementService
                 'ecart_total' => '0.00',
                 'ecarts_commentes' => true,
                 'valide' => false,
+                'mode' => 'enregistre',
                 'message' => 'Aucune période SROT.',
             ];
         }
 
+        $prefererApercu = $plage instanceof PlageDates
+            && !$plage->estPlageMoisEnregistrable(
+                \App\Module\ServiceOperationsFinancieres\Extraction\PeriodeParDefaut::MOIS,
+            );
+
         $cles = $this->clesDomaine($domaine);
-        $domfParCle = $this->montantsDomf($domaine, $periode->getId());
+        $domfParCle = $this->montantsDomf($domaine, $periode->getId(), $plage, $prefererApercu);
 
         /** @var array<string, Rapprochement> $existants */
         $existants = [];
@@ -175,6 +182,10 @@ class RapprochementService
             'ecart_total' => $ecartTotal,
             'ecarts_commentes' => $ecartsCommentes,
             'valide' => $valide && $ecartsCommentes,
+            'mode' => $prefererApercu ? 'apercu' : 'enregistre',
+            'plage' => $plage instanceof PlageDates
+                ? ['debut' => $plage->debutIso(), 'fin' => $plage->finIso()]
+                : null,
             'message' => null,
         ];
     }
@@ -228,11 +239,16 @@ class RapprochementService
     /**
      * @return array<string, mixed>
      */
-    public function valider(DomaineRapprochement $domaine, ?int $periodeId = null): array
+    public function valider(DomaineRapprochement $domaine, ?int $periodeId = null, ?PlageDates $plage = null): array
     {
-        $etat = $this->lister($domaine, $periodeId);
+        $etat = $this->lister($domaine, $periodeId, $plage);
         if (($etat['periode']['id'] ?? null) === null) {
             throw new DonneesInvalidesException('Aucune période SROT.');
+        }
+        if (($etat['mode'] ?? 'enregistre') === 'apercu') {
+            throw new DonneesInvalidesException(
+                'Validation refusée : la page est en aperçu (plage partielle). Ajustez la topbar au 1er du mois.',
+            );
         }
         if (!($etat['ecarts_commentes'] ?? false)) {
             throw new DonneesInvalidesException(
@@ -322,8 +338,12 @@ class RapprochementService
     /**
      * @return array<string, string>
      */
-    private function montantsDomf(DomaineRapprochement $domaine, int $periodeId): array
-    {
+    private function montantsDomf(
+        DomaineRapprochement $domaine,
+        int $periodeId,
+        ?PlageDates $plage = null,
+        bool $prefererApercu = false,
+    ): array {
         if ($domaine === DomaineRapprochement::PETROLE) {
             $out = [];
             foreach (self::TYPES_PETROLE as $type) {
@@ -336,17 +356,10 @@ class RapprochementService
         $out = [];
         foreach (array_keys($this->clesDomaine(DomaineRapprochement::DOUANE)) as $compte) {
             if ($compte === self::COMPTE_RUSID) {
-                $row = $this->montantSaisiCompteRepository->trouver(
-                    $periodeId,
-                    self::COMPTE_RUSID,
-                    SensMontantCompte::RECETTE,
-                );
-                $out[$compte] = $row instanceof MontantSaisiCompte
-                    ? $row->getMontant()
-                    : '0.00';
+                $out[$compte] = $this->montantRusid($periodeId, $plage, $prefererApercu);
                 continue;
             }
-            $lot = $this->trouverLotDouaneCompte($periodeId, $compte);
+            $lot = $this->trouverLotDouaneCompte($periodeId, $compte, $plage, $prefererApercu);
             $out[$compte] = $lot instanceof LotImport
                 ? ($lot->getMontantTotal() ?? '0.00')
                 : '0.00';
@@ -355,8 +368,55 @@ class RapprochementService
         return $out;
     }
 
-    private function trouverLotDouaneCompte(int $periodeId, string $compte): ?LotImport
+    private function montantRusid(int $periodeId, ?PlageDates $plage, bool $prefererApercu): string
     {
+        if ($prefererApercu && $plage instanceof PlageDates) {
+            $lot = $this->trouverLotRusid($periodeId, $plage, true);
+            if ($lot instanceof LotImport) {
+                return $lot->getMontantTotal() ?? '0.00';
+            }
+        }
+
+        $row = $this->montantSaisiCompteRepository->trouver(
+            $periodeId,
+            self::COMPTE_RUSID,
+            SensMontantCompte::RECETTE,
+        );
+
+        return $row instanceof MontantSaisiCompte ? $row->getMontant() : '0.00';
+    }
+
+    private function trouverLotRusid(int $periodeId, PlageDates $plage, bool $apercu): ?LotImport
+    {
+        foreach ($this->lotImportRepository->listerActifsParPeriode($periodeId) as $lot) {
+            $p = $lot->getParametres();
+            if (($p['source'] ?? null) !== self::SOURCE_DOUANE) {
+                continue;
+            }
+            if (($p['compte'] ?? null) !== self::COMPTE_RUSID) {
+                continue;
+            }
+            if ((bool) ($p['apercu'] ?? false) !== $apercu) {
+                continue;
+            }
+            if (($p['date_debut'] ?? $p['plage_debut'] ?? null) !== $plage->debutIso()
+                || ($p['date_fin'] ?? $p['plage_fin'] ?? null) !== $plage->finIso()
+            ) {
+                continue;
+            }
+
+            return $lot;
+        }
+
+        return null;
+    }
+
+    private function trouverLotDouaneCompte(
+        int $periodeId,
+        string $compte,
+        ?PlageDates $plage = null,
+        bool $prefererApercu = false,
+    ): ?LotImport {
         /** @var list<LotImport> $candidats */
         $candidats = $this->lotImportRepository->createQueryBuilder('l')
             ->andWhere('l.periode = :pid')
@@ -369,13 +429,56 @@ class RapprochementService
             ->getQuery()
             ->getResult();
 
+        $debut = $plage?->debutIso();
+        $fin = $plage?->finIso();
+
         foreach ($candidats as $lot) {
             $p = $lot->getParametres();
-            if (($p['source'] ?? null) === self::SOURCE_DOUANE
-                && ($p['etape'] ?? null) === 'ig_operation'
-                && ($p['compte'] ?? null) === $compte
+            if (($p['source'] ?? null) !== self::SOURCE_DOUANE
+                || ($p['etape'] ?? null) !== 'ig_operation'
+                || ($p['compte'] ?? null) !== $compte
             ) {
+                continue;
+            }
+            $estApercu = (bool) ($p['apercu'] ?? false);
+            if ($prefererApercu) {
+                if (!$estApercu) {
+                    continue;
+                }
+                if ($debut !== null && ($p['date_debut'] ?? $p['plage_debut'] ?? null) !== $debut) {
+                    continue;
+                }
+                if ($fin !== null && ($p['date_fin'] ?? $p['plage_fin'] ?? null) !== $fin) {
+                    continue;
+                }
+
                 return $lot;
+            }
+            if ($estApercu) {
+                continue;
+            }
+            if ($debut !== null && $fin !== null
+                && isset($p['date_debut'], $p['date_fin'])
+                && (($p['date_debut'] !== $debut) || ($p['date_fin'] !== $fin))
+            ) {
+                // Garde le lot si aucune correspondance exacte plus bas.
+                continue;
+            }
+
+            return $lot;
+        }
+
+        // Repli : dernier lot enregistré sans filtre de dates (période figée).
+        if (!$prefererApercu) {
+            foreach ($candidats as $lot) {
+                $p = $lot->getParametres();
+                if (($p['source'] ?? null) === self::SOURCE_DOUANE
+                    && ($p['etape'] ?? null) === 'ig_operation'
+                    && ($p['compte'] ?? null) === $compte
+                    && !($p['apercu'] ?? false)
+                ) {
+                    return $lot;
+                }
             }
         }
 

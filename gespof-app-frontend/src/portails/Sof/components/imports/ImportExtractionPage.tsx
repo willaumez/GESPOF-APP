@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Check,
   ChevronRight,
@@ -8,7 +8,6 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
   CardShell,
@@ -16,17 +15,18 @@ import {
   Kpi,
   MONO,
   SOF_VERT,
+  SofPeriodeSelect,
   dateFr,
   moisPeriodeLibelle,
+  usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
+import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import type {
   AnomalieImportSof,
   ClientImportExtraction,
   EtatImportExtraction,
   ResultatImportExtraction,
 } from "@/portails/Sof/api/import-extraction";
-import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
 import { ModalModeleFichierImport } from "@/portails/Sof/components/imports/ModalModeleFichierImport";
@@ -71,15 +71,6 @@ export interface ConfigImportExtraction<TLigne extends { id: number }> {
   largeurMin?: number;
 }
 
-function isoPremierJanvier(annee: number): string {
-  return `${annee}-01-01`;
-}
-
-function isoFinDuMois(annee: number, mois: number): string {
-  const fin = new Date(annee, mois, 0);
-  return `${fin.getFullYear()}-${String(fin.getMonth() + 1).padStart(2, "0")}-${String(fin.getDate()).padStart(2, "0")}`;
-}
-
 /**
  * Page d'import « extraction » SOF (Oracle ou Excel) — vues exclusives
  * extraction XOR résultats, aperçu paginé, anomalies. Adaptée de
@@ -95,12 +86,8 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
   const fileRef = useRef<HTMLInputElement>(null);
   const { client, colonnes } = config;
   const colonnesControle = config.colonnesControle ?? colonnes;
-
-  const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
-  const [periodeId, setPeriodeId] = useState<number | "">("");
-  const [exercice, setExercice] = useState("2026");
-  const [dateDebut, setDateDebut] = useState("");
-  const [dateFin, setDateFin] = useState("");
+  const { periodes, periodeId, periode, pret } = usePeriodesSof();
+  const { dateDebutIso, dateFinIso } = usePeriode();
 
   const [mode, setMode] = useState<ModeImport>("ora");
   const [statut, setStatut] = useState<StatutLot>("manquant");
@@ -117,39 +104,8 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
   );
   const [fichierModele, setFichierModele] = useState<string | null>(null);
 
-  const exercices = useMemo(() => {
-    const ans = [...new Set(periodes.map((p) => p.exercice_annee))].sort(
-      (a, b) => b - a,
-    );
-    return ans.length ? ans.map(String) : ["2026"];
-  }, [periodes]);
-
-  const periodeCourante = useMemo(
-    () => periodes.find((p) => p.id === periodeId),
-    [periodes, periodeId],
-  );
-
   const aDesResultats = (etat?.nombre ?? 0) > 0;
   const afficherResultats = vue === "resultats" && aDesResultats;
-
-  useEffect(() => {
-    listerPeriodes()
-      .then((res) => {
-        const liste = [...(res.periodes ?? [])].sort(
-          (a, b) => b.exercice_annee - a.exercice_annee || b.mois - a.mois,
-        );
-        setPeriodes(liste);
-        if (liste[0]) {
-          setPeriodeId(liste[0].id);
-          setExercice(String(liste[0].exercice_annee));
-          setDateDebut(isoPremierJanvier(liste[0].exercice_annee));
-          setDateFin(isoFinDuMois(liste[0].exercice_annee, liste[0].mois));
-        }
-      })
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Périodes indisponibles."),
-      );
-  }, []);
 
   async function recharger(
     pid: number,
@@ -237,16 +193,6 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
   const lignes = etat?.lignes ?? [];
   const pages = etat?.pages ?? 0;
 
-  function appliquerPeriode(p: PeriodeSof) {
-    setPeriodeId(p.id);
-    setExercice(String(p.exercice_annee));
-    setDateDebut(isoPremierJanvier(p.exercice_annee));
-    setDateFin(isoFinDuMois(p.exercice_annee, p.mois));
-    setStatut("manquant");
-    setEtat(null);
-    setPage(1);
-  }
-
   function toastCharge(res: { nombre?: number }) {
     if ((res.nombre ?? 0) > 0) {
       toast.success(
@@ -275,12 +221,12 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
   }
 
   async function extraireOracle() {
-    if (!estChef || periodeId === "") return;
+    if (!estChef || periodeId === "" || !dateDebutIso || !dateFinIso) return;
     setImportEnCours(true);
     try {
       const res = await client.importerOracle({
-        date_debut: dateDebut,
-        date_fin: dateFin,
+        date_debut: dateDebutIso,
+        date_fin: dateFinIso,
         periode_id: periodeId,
       });
       appliquerEtatImport(res);
@@ -297,14 +243,14 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
   }
 
   async function chargerExcel(file: File) {
-    if (!estChef || periodeId === "") return;
+    if (!estChef || periodeId === "" || !dateDebutIso || !dateFinIso) return;
     setImportEnCours(true);
     try {
       const res = await client.importerExcel({
         fichier: file,
         periode_id: periodeId,
-        date_debut: dateDebut,
-        date_fin: dateFin,
+        date_debut: dateDebutIso,
+        date_fin: dateFinIso,
       });
       appliquerEtatImport(res);
       toastCharge(res);
@@ -335,8 +281,6 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
 
   const champRo =
     "flex min-h-[38px] items-center rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-2.5 text-[14px] text-[#0f172a]";
-  const champIn =
-    "h-[38px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[14px] text-[#0f172a] outline-none";
 
   const vs = etat?.vs_precedent ?? null;
   const vsValeur =
@@ -403,7 +347,7 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
     </div>
   );
 
-  const enVerification = etat === null;
+  const enVerification = !pret || etat === null;
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -437,48 +381,22 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
                     "repeat(auto-fill, minmax(min(100%, 180px), 1fr))",
                 }}
               >
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-[12.5px] font-semibold text-[#334155]">
-                    Exercice
-                  </span>
-                  <select
-                    value={exercice}
-                    onChange={(e) => {
-                      const an = e.target.value;
-                      setExercice(an);
-                      const p = periodes.find(
-                        (x) => String(x.exercice_annee) === an,
-                      );
-                      if (p) appliquerPeriode(p);
-                    }}
-                    className={champIn}
-                  >
-                    {exercices.map((a) => (
-                      <option key={a} value={a}>
-                        {a}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <SofPeriodeSelect periodes={periodes} value={periodeId} />
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[12.5px] font-semibold text-[#334155]">
                     {config.labelDateDebut ?? "Période du"}
                   </span>
-                  <SofDateInput
-                    value={dateDebut}
-                    onChange={setDateDebut}
-                    aria-label={config.labelDateDebut ?? "Période du"}
-                  />
+                  <span className={champRo} aria-label={config.labelDateDebut ?? "Période du"}>
+                    {dateFr(dateDebutIso)}
+                  </span>
                 </label>
                 <label className="flex flex-col gap-1.5">
                   <span className="text-[12.5px] font-semibold text-[#334155]">
                     {config.labelDateFin ?? "Au"}
                   </span>
-                  <SofDateInput
-                    value={dateFin}
-                    onChange={setDateFin}
-                    aria-label={config.labelDateFin ?? "Au"}
-                  />
+                  <span className={champRo} aria-label={config.labelDateFin ?? "Au"}>
+                    {dateFr(dateFinIso)}
+                  </span>
                 </label>
                 {config.filtres.map(([label, valeur]) => (
                   <label key={label} className="flex flex-col gap-1.5">
@@ -699,7 +617,7 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
 
           <CardShell
             title="Aperçu des lignes"
-            sub={`Lot chargé pour ${moisPeriodeLibelle(periodeCourante)} · ${PAGE_SIZE} par page`}
+            sub={`Lot chargé pour ${moisPeriodeLibelle(periode)} · ${PAGE_SIZE} par page`}
             headRight={pages > 1 ? pagination : null}
           >
             <div className="overflow-x-auto">

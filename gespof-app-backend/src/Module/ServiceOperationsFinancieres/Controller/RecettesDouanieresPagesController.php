@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
+use App\Module\ServiceOperationsFinancieres\Attribute\PlageActive;
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineRapprochement;
 use App\Module\ServiceOperationsFinancieres\Service\RapprochementService;
 use App\Module\ServiceOperationsFinancieres\Service\VueAnnuelleDouanesService;
+use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -28,13 +30,13 @@ final class RecettesDouanieresPagesController extends AbstractController
     }
 
     #[Route('/rapprochement', name: 'sof_pages_dou_rapprochement', methods: ['GET'])]
-    public function rapprochement(Request $request): JsonResponse
+    public function rapprochement(Request $request, #[PlageActive] ?PlageDates $plage = null): JsonResponse
     {
         $periode = $request->query->get('periode_id');
         $periodeId = $periode !== null && $periode !== '' ? (int) $periode : null;
 
         return $this->run(fn () => new JsonResponse(
-            $this->rapprochementService->listerDouane($periodeId),
+            $this->rapprochementService->listerDouane($periodeId, $plage),
         ));
     }
 
@@ -61,9 +63,9 @@ final class RecettesDouanieresPagesController extends AbstractController
 
     #[Route('/rapprochement/valider', name: 'sof_pages_dou_rapprochement_valider', methods: ['POST'])]
     #[IsGranted('ROLE_CHEF_SOF')]
-    public function validerRapprochement(Request $request): JsonResponse
+    public function validerRapprochement(Request $request, #[PlageActive] ?PlageDates $plage = null): JsonResponse
     {
-        return $this->run(function () use ($request) {
+        return $this->run(function () use ($request, $plage) {
             $payload = $this->payload($request);
             $periode = $payload['periode_id'] ?? null;
 
@@ -71,6 +73,7 @@ final class RecettesDouanieresPagesController extends AbstractController
                 $this->rapprochementService->valider(
                     DomaineRapprochement::DOUANE,
                     is_numeric($periode) ? (int) $periode : null,
+                    $plage,
                 ),
             );
         });

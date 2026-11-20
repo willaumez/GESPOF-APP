@@ -452,7 +452,12 @@ class ExtractionOrchestrateurService
                 IgAvancesBudgetService::COMPTE_POSTE,
             ),
             'ig-tva' => $this->igReglementsTvaService->importerOracle($dDebut, $dFin, $periodeId),
-            'ig-douanes', 'ig-rusid' => $this->igOperationDouanesService->importer($dDebut, $dFin, $periodeId),
+            'ig-douanes', 'ig-rusid' => $this->igOperationDouanesService->importer(
+                $dDebut,
+                $dFin,
+                $periodeId,
+                ['apercu' => (bool) ($surcharge['apercu'] ?? false)],
+            ),
             'ig-petrole-1812-201' => $this->igOperationPetroleService->importer(
                 $dDebut,
                 $dFin,

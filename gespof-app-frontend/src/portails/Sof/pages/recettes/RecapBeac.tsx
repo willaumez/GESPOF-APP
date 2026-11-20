@@ -1,22 +1,24 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
+import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import { obtenirRecapBeacPage } from "@/portails/Sof/api/recettes-petrolieres-pages";
 import type { LigneRecapBeac, RecapBeacSof } from "@/portails/Sof/api/recap-beac";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
+import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
   type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
-import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
-import { cn } from "@/shared/lib/utils";
+
+const SOF_VERT = "#2a7f62";
+const PRESETS_BEAC = ["ig-beac"];
 
 const GRILLE = "90px minmax(240px, 2fr) 130px 160px";
-const champCls =
-  "h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[13px] text-[#0f172a] outline-none";
 
 function TagNature({ petrole, libelle }: { petrole: boolean; libelle: string }) {
   return (
@@ -34,48 +36,33 @@ function TagNature({ petrole, libelle }: { petrole: boolean; libelle: string }) 
 }
 
 export default function RecapBeac() {
-  const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
-  const [periodeId, setPeriodeId] = useState<number | "">("");
+  const navigate = useNavigate();
+  const { periodeSof } = usePeriode();
+  const periodeId = periodeSof?.id ?? null;
+
   const [unite, setUnite] = useState<UniteMontant>("M");
   const [data, setData] = useState<RecapBeacSof | null>(null);
   const [chargement, setChargement] = useState(true);
 
-  useEffect(() => {
-    listerPeriodes()
-      .then((res) => {
-        const liste = [...(res.periodes ?? [])].sort(
-          (a, b) =>
-            b.exercice_annee - a.exercice_annee || b.mois - a.mois,
-        );
-        setPeriodes(liste);
-        if (liste[0]) setPeriodeId(liste[0].id);
-      })
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Périodes indisponibles."),
-      );
-  }, []);
-
-  async function recharger(pid: number) {
+  const recharger = useCallback(async () => {
+    if (periodeId == null) return;
     setChargement(true);
     try {
-      setData(await obtenirRecapBeacPage(pid));
+      setData(await obtenirRecapBeacPage(periodeId));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Chargement impossible.");
     } finally {
       setChargement(false);
     }
-  }
-
-  useEffect(() => {
-    if (periodeId === "") return;
-    void recharger(periodeId);
   }, [periodeId]);
 
+  const oracle = useDonneesOracle(PRESETS_BEAC, recharger);
+
   const lignes = data?.lignes ?? [];
-  const periodeSel = useMemo(
-    () => periodes.find((p) => p.id === periodeId),
-    [periodes, periodeId],
-  );
+  const moisLibelle = periodeSof?.mois_libelle
+    ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
+      periodeSof.mois_libelle.slice(1)
+    : "Mois";
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -92,8 +79,8 @@ export default function RecapBeac() {
             </Link>
             <button
               type="button"
-              onClick={() => periodeId !== "" && void recharger(periodeId)}
-              disabled={chargement || periodeId === ""}
+              onClick={() => oracle.rafraichir()}
+              disabled={chargement || periodeId == null}
               className="inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95 disabled:opacity-50"
             >
               {chargement ? (
@@ -107,38 +94,35 @@ export default function RecapBeac() {
         }
       />
 
+      <BandeauSourceDonnees
+        presets={oracle.presets}
+        statutGlobal={oracle.statutGlobal}
+        mode={oracle.mode}
+        message={oracle.message}
+        onRafraichir={oracle.rafraichir}
+        onRemplacerParOracle={oracle.remplacerParOracle}
+        onImporter={() => navigate("/sof/imports/extractions")}
+      />
+
       <div
-        className="flex flex-wrap items-end gap-3 rounded-lg border border-[#e2e8f0] bg-white"
+        className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
         style={{ padding: "12px 14px" }}
       >
-        <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-          Période
-          <select
-            value={periodeId === "" ? "" : String(periodeId)}
-            onChange={(e) =>
-              setPeriodeId(e.target.value === "" ? "" : Number(e.target.value))
-            }
-            className={cn(champCls, "min-w-[200px]")}
-          >
-            {periodes.map((p) => (
-              <option key={p.id} value={p.id}>
-                {(p.mois_libelle
-                  ? p.mois_libelle.charAt(0).toUpperCase() + p.mois_libelle.slice(1)
-                  : p.mois) +
-                  " " +
-                  p.exercice_annee}
-              </option>
-            ))}
-          </select>
-        </label>
-        {periodeSel?.date_situation ? (
-          <span className="pb-2 text-[12.5px] text-[#64748b]">
-            Situation · {periodeSel.date_situation.split("-").reverse().join("/")}
-          </span>
-        ) : null}
+        <p className="text-[13px] text-[#64748b]">
+          Période topbar
+          {moisLibelle !== "Mois" ? ` · ${moisLibelle}` : ""}
+          {periodeSof?.exercice_annee ? ` ${periodeSof.exercice_annee}` : ""}
+          {periodeSof?.date_situation
+            ? ` · situation ${periodeSof.date_situation.split("-").reverse().join("/")}`
+            : ""}
+        </p>
         <span className="flex-1" />
         <SofUniteSeg value={unite} onChange={setUnite} />
       </div>
+
+      {oracle.etat === "chargement" && oracle.progression && (
+        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
+      )}
 
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
         <div

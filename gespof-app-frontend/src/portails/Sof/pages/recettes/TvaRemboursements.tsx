@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
+import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import {
   CardShell,
   MONO,
+  SOF_VERT,
   SofBarreFiltres,
   SofPeriodeSelect,
   thCls,
@@ -42,6 +47,8 @@ const MOIS_ABR = [
 
 const GRILLE = "minmax(240px, 2fr) repeat(12, minmax(92px, 1fr)) 130px";
 
+const PRESETS_TVA = ["dc-xrgm-tva", "dc-xram-tva"];
+
 /** Ventile un bloc de mandats par mois (REG IG ; date de règlement, à défaut d'émission). */
 function ventilerParMois(
   bloc: BlocRemboursementsTva | undefined,
@@ -74,7 +81,8 @@ function totalSelonMode(vals: number[], cumul: boolean, moisCourant: number): nu
 }
 
 export default function TvaRemboursements() {
-  const { periodes, periodeId, setPeriodeId, periode } = usePeriodesSof();
+  const navigate = useNavigate();
+  const { periodes, periodeId, periode } = usePeriodesSof();
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
   const [unite, setUnite] = useState<UniteMontant>("M");
@@ -85,16 +93,23 @@ export default function TvaRemboursements() {
   const [recalc, setRecalc] = useState(false);
   const cumul = affichage === "cumul";
 
-  useEffect(() => {
+  const recharger = useCallback(async () => {
     if (periodeId === "") return;
     setChargement(true);
-    obtenirRemboursementsTva({ periodeId, perimetre })
-      .then(setData)
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Chargement impossible."),
-      )
-      .finally(() => setChargement(false));
+    try {
+      setData(await obtenirRemboursementsTva({ periodeId, perimetre }));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Chargement impossible.");
+    } finally {
+      setChargement(false);
+    }
   }, [periodeId, perimetre]);
+
+  const oracle = useDonneesOracle(PRESETS_TVA, recharger);
+
+  useEffect(() => {
+    void recharger();
+  }, [recharger]);
 
   const petrole = perimetre === "petrole";
   const moisCourant = periode?.mois ?? 12;
@@ -166,12 +181,21 @@ export default function TvaRemboursements() {
         }
       />
 
+      <BandeauSourceDonnees
+        presets={oracle.presets}
+        statutGlobal={oracle.statutGlobal}
+        mode={oracle.mode}
+        message={oracle.message}
+        onRafraichir={oracle.rafraichir}
+        onRemplacerParOracle={oracle.remplacerParOracle}
+        onImporter={() => navigate("/sof/imports/extractions")}
+      />
+      {oracle.etat === "chargement" && oracle.progression ? (
+        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
+      ) : null}
+
       <SofBarreFiltres>
-        <SofPeriodeSelect
-          periodes={periodes}
-          value={periodeId}
-          onChange={setPeriodeId}
-        />
+        <SofPeriodeSelect periodes={periodes} value={periodeId} />
         <SofSeg
           label="Périmètre"
           options={[

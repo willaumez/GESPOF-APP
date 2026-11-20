@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Check, Loader2, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
+import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import {
   enregistrerLigneRapprochement,
   obtenirRapprochementDrphp,
@@ -10,21 +13,18 @@ import {
   type LigneRapprochement,
   type RapprochementPage,
 } from "@/portails/Sof/api/recettes-petrolieres-pages";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
+import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
   type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
-import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
-import { cn } from "@/shared/lib/utils";
 
 const SOF_VERT = "#2a7f62";
+const PRESETS_PETROLE = ["ig-petrole-comptes", "ig-petrole-1812-201"];
 const GRILLE = "100px minmax(220px, 2fr) 160px 160px 150px";
 const CELL = { padding: "6px 10px" } as const;
-
-const champCls =
-  "h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[13px] text-[#0f172a] outline-none";
 
 function parseMontant(v: string): number {
   const n = Number(
@@ -46,9 +46,10 @@ function versFcfa(affiche: string, unite: UniteMontant): string {
 export default function RapprochementDrphp() {
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
+  const navigate = useNavigate();
+  const { periodeSof } = usePeriode();
+  const periodeId = periodeSof?.id ?? null;
 
-  const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
-  const [periodeId, setPeriodeId] = useState<number | "">("");
   const [unite, setUnite] = useState<UniteMontant>("M");
   const [data, setData] = useState<RapprochementPage | null>(null);
   const [chargement, setChargement] = useState(true);
@@ -59,24 +60,11 @@ export default function RapprochementDrphp() {
   const [commentaireCle, setCommentaireCle] = useState<string | null>(null);
   const [commentaireTexte, setCommentaireTexte] = useState("");
 
-  useEffect(() => {
-    listerPeriodes()
-      .then((res) => {
-        const liste = [...(res.periodes ?? [])].sort(
-          (a, b) => b.exercice_annee - a.exercice_annee || b.mois - a.mois,
-        );
-        setPeriodes(liste);
-        if (liste[0]) setPeriodeId(liste[0].id);
-      })
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Périodes indisponibles."),
-      );
-  }, []);
-
-  async function recharger(pid: number) {
+  const recharger = useCallback(async () => {
+    if (periodeId == null) return;
     setChargement(true);
     try {
-      const res = await obtenirRapprochementDrphp(pid);
+      const res = await obtenirRapprochementDrphp(periodeId);
       setData(res);
       setBrouillonsExt({});
     } catch (e) {
@@ -84,12 +72,14 @@ export default function RapprochementDrphp() {
     } finally {
       setChargement(false);
     }
-  }
-
-  useEffect(() => {
-    if (periodeId === "") return;
-    void recharger(periodeId);
   }, [periodeId]);
+
+  const oracle = useDonneesOracle(PRESETS_PETROLE, recharger);
+
+  const moisLibelle = periodeSof?.mois_libelle
+    ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
+      periodeSof.mois_libelle.slice(1)
+    : "Mois";
 
   const lignes = data?.lignes ?? [];
   const ecartsCommentes = data?.ecarts_commentes ?? false;
@@ -106,7 +96,7 @@ export default function RapprochementDrphp() {
   }
 
   async function sauverExterne(l: LigneRapprochement) {
-    if (!estChef || periodeId === "") return;
+    if (!estChef || periodeId == null) return;
     const brut = brouillonsExt[l.cle];
     if (brut === undefined) return;
     try {
@@ -120,7 +110,7 @@ export default function RapprochementDrphp() {
         delete n[l.cle];
         return n;
       });
-      await recharger(periodeId);
+      await recharger();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Enregistrement impossible.");
     }
@@ -132,7 +122,7 @@ export default function RapprochementDrphp() {
   }
 
   async function enregistrerCommentaire() {
-    if (!estChef || periodeId === "" || !commentaireCle) return;
+    if (!estChef || periodeId == null || !commentaireCle) return;
     setEnCours(true);
     try {
       await enregistrerLigneRapprochement({
@@ -142,7 +132,7 @@ export default function RapprochementDrphp() {
       });
       setCommentaireCle(null);
       toast.success("Commentaire enregistré.");
-      await recharger(periodeId);
+      await recharger();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Enregistrement impossible.");
     } finally {
@@ -151,7 +141,7 @@ export default function RapprochementDrphp() {
   }
 
   async function valider() {
-    if (!estChef || periodeId === "") return;
+    if (!estChef || periodeId == null) return;
     if (!ecartsCommentes) {
       toast.error("Commentez d'abord les écarts.");
       return;
@@ -219,34 +209,32 @@ export default function RapprochementDrphp() {
         }
       />
 
+      <BandeauSourceDonnees
+        presets={oracle.presets}
+        statutGlobal={oracle.statutGlobal}
+        mode={oracle.mode}
+        message={oracle.message}
+        onRafraichir={oracle.rafraichir}
+        onRemplacerParOracle={oracle.remplacerParOracle}
+        onImporter={() => navigate("/sof/imports/extractions")}
+      />
+
       <div
         className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
         style={{ padding: "12px 14px" }}
       >
-        <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-          Période
-          <select
-            value={periodeId === "" ? "" : String(periodeId)}
-            onChange={(e) =>
-              setPeriodeId(e.target.value === "" ? "" : Number(e.target.value))
-            }
-            className={cn(champCls, "min-w-[200px]")}
-          >
-            {periodes.map((p) => (
-              <option key={p.id} value={p.id}>
-                {(p.mois_libelle
-                  ? p.mois_libelle.charAt(0).toUpperCase() +
-                    p.mois_libelle.slice(1)
-                  : p.mois) +
-                  " " +
-                  p.exercice_annee}
-              </option>
-            ))}
-          </select>
-        </label>
+        <p className="text-[13px] text-[#64748b]">
+          Période topbar
+          {moisLibelle !== "Mois" ? ` · ${moisLibelle}` : ""}
+          {periodeSof?.exercice_annee ? ` ${periodeSof.exercice_annee}` : ""}
+        </p>
         <span className="flex-1" />
         <SofUniteSeg value={unite} onChange={setUnite} />
       </div>
+
+      {oracle.etat === "chargement" && oracle.progression && (
+        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
+      )}
 
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
         <div

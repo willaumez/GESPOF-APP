@@ -72,11 +72,13 @@ alwaysApply: true
       - Lot 15 (`chore/sof-finitions`) : E-16 bootstrap mig. ; E-21 RF137 ; E-22 exact ; E-23 RecettePetroliere ; E-25 TitreAb cdel ; SQL `_obsolete` retiré ; menu Imports/Historique retirés ; période = topbar
       - Lot 16 (`test/sof-recette-2025`) : `sof:recette:rejouer` + comparateur + page Admin › Recette ; mode `criteres` vert (37 OK) ; imports bruts dès fixtures
       - Lot 17 (`feature/sof-cloture-ouverture`) : `sof:exercice:cloturer|ouvrir` ; provisoire + bandeau ; 409 import ; 12 périodes + N1 ; assistant FE
+      - Lot 18 (`feature/sof-lecture-oracle`) : plage topbar → `X-SOF-Date-Debut/Fin` + `PlageActive` ; `POST …/extractions/assurer` ; modes enregistré/aperçu ; fraîcheur 30 min ; Excel prioritaire ; menu Imports rétabli ; pilote Douanes › Rapprochement du mois (`useDonneesOracle` + `BandeauSourceDonnees`)
+      - Lot 19 (`feature/sof-lecture-oracle-pages`) : `useDonneesOracle` + bandeau sur recettes / dépenses auto / TVA / exécution / CUT ; imports topbar (extraction manuelle) ; `FraicheurSources` SROT (résumé, équilibre, situation, soldes) ; `listerPeriodes` hors affichage sauf HistoriqueLots
     - Pages métier existantes conservées ; nouvelles pages à la demande
 
 ## Prochaines parties (à la demande)
 
-Lot 16 mode `complet` (fixtures brutes) ; ventilation DGI quand Suivi xlsm ; Word Fiche PhpWord ; valider migrate base neuve CI.
+Recette Oracle réelle lots 18–19 (Williams) ; Lot 16 mode `complet` ; ventilation DGI Suivi xlsm ; Word Fiche PhpWord ; migrate base neuve CI.
 Docs : `docs/sof/` (SPEC, ECARTS, PARAMETRAGE, manuels). Listes : `resources/sof/parametrable/listes/` (50–77, 80). Refs : `var/sof-reference-2025/` (non commit).
 RAP Synthèse 30/11 : ant. 980 432 108 973 · cour. 454 344 874 915 · total 1 434 776 983 888.
 Configuration › Référentiels : pages métier maquette conservées ; éditeur générique sous `/sof/referentiels/parametrables`.

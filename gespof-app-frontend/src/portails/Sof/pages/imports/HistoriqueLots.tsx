@@ -10,6 +10,7 @@ import {
   obtenirLotImport,
 } from "@/portails/Sof/api/imports";
 import { listerPeriodes } from "@/portails/Sof/api/referentiel";
+import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import type {
   AnomalieImportSof,
   LotImportSof,
@@ -64,6 +65,7 @@ function formatDateHeure(iso: string): string {
 export default function HistoriqueLots() {
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
+  const { periodeSof } = usePeriode();
   const [searchParams, setSearchParams] = useSearchParams();
   const lotUrlOuvert = useRef(false);
 
@@ -144,13 +146,10 @@ export default function HistoriqueLots() {
           return;
         }
 
-        // Préférer octobre 2026 si présent
-        const oct = periodesListe.find(
-          (x) => x.exercice_annee === 2026 && x.mois === 10,
-        );
-        if (oct) {
-          setPeriodeId(oct.id);
-          return listerLotsImport({ periode_id: oct.id }).then((r) => {
+        const initId = periodeSof?.id ?? periodesListe[0]?.id;
+        if (initId != null) {
+          setPeriodeId(initId);
+          return listerLotsImport({ periode_id: initId }).then((r) => {
             if (actif) setLots(r.lots ?? []);
           });
         }

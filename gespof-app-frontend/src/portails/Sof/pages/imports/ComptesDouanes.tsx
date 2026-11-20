@@ -8,16 +8,19 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import {
+  SofPeriodeSelect,
+  dateFr,
+  usePeriodesSof,
+} from "@/portails/Sof/components/SofCards";
+import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   importerOperationsIgDouanes,
   listerGrilleDouanes,
   type LigneGrilleDouane,
   type RusidSynthese,
 } from "@/portails/Sof/api/ig-operations-douanes";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
-import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
 import { ModalModeleFichierImport } from "@/portails/Sof/components/imports/ModalModeleFichierImport";
@@ -62,21 +65,6 @@ type LigneAffichee = {
   montant: string;
   bancaire: boolean;
 };
-
-function isoPremierDuMois(annee: number, mois: number): string {
-  return `${annee}-${String(mois).padStart(2, "0")}-01`;
-}
-
-function isoFinDuMois(annee: number, mois: number): string {
-  const fin = new Date(annee, mois, 0);
-  return `${fin.getFullYear()}-${String(fin.getMonth() + 1).padStart(2, "0")}-${String(fin.getDate()).padStart(2, "0")}`;
-}
-
-function dateFrIso(iso: string): string {
-  const [y, m, d] = iso.split("-");
-  if (!y || !m || !d) return iso;
-  return `${d}/${m}/${y}`;
-}
 
 function libelleMaquette(compte: string, fallback: string): string {
   if (compte.startsWith("4663")) return "RUSID";
@@ -215,11 +203,8 @@ export default function ComptesDouanes() {
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
 
-  const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
-  const [periodeId, setPeriodeId] = useState<number | "">("");
-  const [exercice, setExercice] = useState("2026");
-  const [dateDebut, setDateDebut] = useState("");
-  const [dateFin, setDateFin] = useState("");
+  const { periodes, periodeId, pret } = usePeriodesSof();
+  const { dateDebutIso, dateFinIso } = usePeriode();
 
   const [mode, setMode] = useState<ModeImport>("ora");
   const [statut, setStatut] = useState<StatutLot>("manquant");
@@ -239,34 +224,6 @@ export default function ComptesDouanes() {
     [],
   );
   const [fichierModele, setFichierModele] = useState<string | null>(null);
-
-  const exercices = useMemo(() => {
-    const ans = [...new Set(periodes.map((p) => p.exercice_annee))].sort(
-      (a, b) => b - a,
-    );
-    return ans.length ? ans.map(String) : ["2026"];
-  }, [periodes]);
-
-  useEffect(() => {
-    listerPeriodes()
-      .then((res) => {
-        const liste = [...(res.periodes ?? [])].sort(
-          (a, b) => b.exercice_annee - a.exercice_annee || b.mois - a.mois,
-        );
-        setPeriodes(liste);
-        if (liste[0]) {
-          setPeriodeId(liste[0].id);
-          setExercice(String(liste[0].exercice_annee));
-          setDateDebut(
-            isoPremierDuMois(liste[0].exercice_annee, liste[0].mois),
-          );
-          setDateFin(isoFinDuMois(liste[0].exercice_annee, liste[0].mois));
-        }
-      })
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Périodes indisponibles."),
-      );
-  }, []);
 
   async function rechargerGrille(
     pid: number,
@@ -344,31 +301,6 @@ export default function ComptesDouanes() {
     return { nb, montant };
   }, [lignes, rusid]);
 
-  function appliquerPeriode(p: PeriodeSof) {
-    setPeriodeId(p.id);
-    setExercice(String(p.exercice_annee));
-    setDateDebut(isoPremierDuMois(p.exercice_annee, p.mois));
-    setDateFin(isoFinDuMois(p.exercice_annee, p.mois));
-    setStatut("manquant");
-    setEtatPret(false);
-  }
-
-  /** Aligne la période SROT sur les dates d'extraction (maquette). */
-  function resoudrePeriodeDepuisDates(debut: string, anneeStr: string) {
-    const parts = debut.split("-");
-    const mois = parts[1] ? Number(parts[1]) : NaN;
-    const annee = Number(anneeStr);
-    if (!Number.isFinite(mois) || !Number.isFinite(annee)) return;
-    const p = periodes.find(
-      (x) => x.exercice_annee === annee && x.mois === mois,
-    );
-    if (p) {
-      setPeriodeId(p.id);
-      setStatut("manquant");
-      setVue("extraction");
-    }
-  }
-
   async function ouvrirModalModele(fichier: File | null, nbLignes?: number) {
     let trouves: string[] | null = null;
     if (fichier) {
@@ -385,12 +317,12 @@ export default function ComptesDouanes() {
   }
 
   async function extraireOracle() {
-    if (!estChef || periodeId === "") return;
+    if (!estChef || periodeId === "" || !dateDebutIso || !dateFinIso) return;
     setImportEnCours(true);
     try {
       const res = await importerOperationsIgDouanes({
-        date_debut: dateDebut,
-        date_fin: dateFin,
+        date_debut: dateDebutIso,
+        date_fin: dateFinIso,
         periode_id: periodeId,
       });
       const n = res.comptes.reduce((s, c) => s + c.nb_lignes, 0);
@@ -433,8 +365,6 @@ export default function ComptesDouanes() {
 
   const champRo =
     "flex min-h-[38px] items-center rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-2.5 text-[14px] text-[#0f172a]";
-  const champIn =
-    "h-[38px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[14px] text-[#0f172a] outline-none";
 
   const actionsHeader =
     vue === "resultats" && statut === "chargé" ? (
@@ -478,10 +408,10 @@ export default function ComptesDouanes() {
         title="Comptes douanes"
         description="Source IG. L'import validé remplace le lot précédent de la même source et de la même période."
         remplace="VIDR 4784-*, 1812-1* · MCPT 4663-218"
-        actions={!etatPret ? null : actionsHeader}
+        actions={!pret || !etatPret ? null : actionsHeader}
       />
 
-      {!etatPret ? (
+      {!pret || !etatPret ? (
         <div className="flex min-h-[220px] items-center justify-center gap-2 text-[13.5px] text-[#64748b]">
           <Loader2 size={18} className="animate-spin" />
           Vérification des données…
@@ -504,51 +434,22 @@ export default function ComptesDouanes() {
                   "repeat(auto-fill, minmax(min(100%, 180px), 1fr))",
               }}
             >
-              <label className="flex flex-col gap-1.5">
-                <span className="text-[12.5px] font-semibold text-[#334155]">
-                  Exercice
-                </span>
-                <select
-                  value={exercice}
-                  onChange={(e) => {
-                    const an = e.target.value;
-                    setExercice(an);
-                    const p = periodes.find(
-                      (x) => String(x.exercice_annee) === an,
-                    );
-                    if (p) appliquerPeriode(p);
-                  }}
-                  className={champIn}
-                >
-                  {exercices.map((a) => (
-                    <option key={a} value={a}>
-                      {a}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SofPeriodeSelect periodes={periodes} value={periodeId} />
               <label className="flex flex-col gap-1.5">
                 <span className="text-[12.5px] font-semibold text-[#334155]">
                   Période du
                 </span>
-                <SofDateInput
-                  value={dateDebut}
-                  onChange={(v) => {
-                    setDateDebut(v);
-                    resoudrePeriodeDepuisDates(v, exercice);
-                  }}
-                  aria-label="Période du"
-                />
+                <span className={champRo} aria-label="Période du">
+                  {dateFr(dateDebutIso)}
+                </span>
               </label>
               <label className="flex flex-col gap-1.5">
                 <span className="text-[12.5px] font-semibold text-[#334155]">
                   Au
                 </span>
-                <SofDateInput
-                  value={dateFin}
-                  onChange={setDateFin}
-                  aria-label="Au"
-                />
+                <span className={champRo} aria-label="Au">
+                  {dateFr(dateFinIso)}
+                </span>
               </label>
               <label className="flex flex-col gap-1.5" style={{ gridColumn: "1 / -1" }}>
                 <span className="text-[12.5px] font-semibold text-[#334155]">
@@ -741,12 +642,12 @@ export default function ComptesDouanes() {
             />
             <Kpi
               label="Première date"
-              valeur={dateDebut ? dateFrIso(dateDebut) : "—"}
+              valeur={dateFr(dateDebutIso)}
               sous="Date comptable"
             />
             <Kpi
               label="Dernière date"
-              valeur={dateFin ? dateFrIso(dateFin) : "—"}
+              valeur={dateFr(dateFinIso)}
               sous="Date comptable"
             />
             <Kpi

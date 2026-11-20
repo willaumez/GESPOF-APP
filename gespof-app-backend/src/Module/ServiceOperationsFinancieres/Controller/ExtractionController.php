@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
+use App\Module\ServiceOperationsFinancieres\Attribute\PlageActive;
 use App\Module\ServiceOperationsFinancieres\Extraction\CategorieExtraction;
+use App\Module\ServiceOperationsFinancieres\Service\ExtractionAssurerService;
 use App\Module\ServiceOperationsFinancieres\Service\ExtractionOrchestrateurService;
+use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -26,7 +29,33 @@ final class ExtractionController extends AbstractController
 
     public function __construct(
         private readonly ExtractionOrchestrateurService $orchestrateur,
+        private readonly ExtractionAssurerService $assurerService,
     ) {
+    }
+
+    /**
+     * Lot 18 — assure les données Oracle pour la plage topbar.
+     */
+    #[Route('/assurer', name: 'sof_extractions_assurer', methods: ['POST'])]
+    public function assurer(Request $request, #[PlageActive] PlageDates $plage): JsonResponse
+    {
+        set_time_limit(300);
+
+        return $this->run(function () use ($request, $plage) {
+            $payload = $this->payload($request);
+            $presets = $payload['presets'] ?? [];
+            if (!\is_array($presets)) {
+                $presets = [];
+            }
+            /** @var list<string> $codes */
+            $codes = array_values(array_filter(
+                array_map(static fn ($c): string => \is_string($c) ? trim($c) : '', $presets),
+                static fn (string $c): bool => $c !== '',
+            ));
+            $forcer = (bool) ($payload['forcer'] ?? false);
+
+            return new JsonResponse($this->assurerService->assurer($plage, $codes, $forcer));
+        });
     }
 
     #[Route('/definitions', name: 'sof_extractions_definitions', methods: ['GET'])]

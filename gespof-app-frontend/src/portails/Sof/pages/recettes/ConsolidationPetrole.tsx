@@ -1,67 +1,58 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
+import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import {
   obtenirConsolidation,
   type ConsolidationPage,
 } from "@/portails/Sof/api/recettes-petrolieres-pages";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
+import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
   type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
-import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
-import { cn } from "@/shared/lib/utils";
 
-const champCls =
-  "h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[13px] text-[#0f172a] outline-none";
+const SOF_VERT = "#2a7f62";
+const PRESETS_PETROLE = ["ig-petrole-comptes", "ig-petrole-1812-201"];
 
 export default function ConsolidationPetrole() {
-  const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
-  const [periodeId, setPeriodeId] = useState<number | "">("");
+  const navigate = useNavigate();
+  const { periodeSof } = usePeriode();
+  const periodeId = periodeSof?.id ?? null;
+
   const [unite, setUnite] = useState<UniteMontant>("M");
   const [data, setData] = useState<ConsolidationPage | null>(null);
   const [chargement, setChargement] = useState(true);
   const [enCours, setEnCours] = useState(false);
 
-  useEffect(() => {
-    listerPeriodes()
-      .then((res) => {
-        const liste = [...(res.periodes ?? [])].sort(
-          (a, b) => b.exercice_annee - a.exercice_annee || b.mois - a.mois,
-        );
-        setPeriodes(liste);
-        if (liste[0]) setPeriodeId(liste[0].id);
-      })
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Périodes indisponibles."),
-      );
-  }, []);
-
-  async function recharger(pid: number) {
+  const recharger = useCallback(async () => {
+    if (periodeId == null) return;
     setChargement(true);
     try {
-      setData(await obtenirConsolidation(pid));
+      setData(await obtenirConsolidation(periodeId));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Chargement impossible.");
     } finally {
       setChargement(false);
     }
-  }
-
-  useEffect(() => {
-    if (periodeId === "") return;
-    void recharger(periodeId);
   }, [periodeId]);
 
+  const oracle = useDonneesOracle(PRESETS_PETROLE, recharger);
+
+  const moisLibelle = periodeSof?.mois_libelle
+    ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
+      periodeSof.mois_libelle.slice(1)
+    : "Mois";
+
   async function lancerRecalcul() {
-    if (periodeId === "") return;
+    if (periodeId == null) return;
     setEnCours(true);
     try {
-      // GET synchronise BEAC + fléchage automatiquement.
       const res = await obtenirConsolidation(periodeId);
       setData(res);
       const auto = (res as ConsolidationPage & { nb_auto_qualifiees?: number })
@@ -97,10 +88,10 @@ export default function ConsolidationPetrole() {
             <button
               type="button"
               onClick={() => void lancerRecalcul()}
-              disabled={enCours || periodeId === ""}
+              disabled={enCours || periodeId == null}
               title="Rafraîchir (déjà automatique à l’ouverture)"
               className="inline-flex h-[38px] cursor-pointer items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold text-white"
-              style={{ background: "#2a7f62", borderColor: "#2a7f62" }}
+              style={{ background: SOF_VERT, borderColor: SOF_VERT }}
             >
               {enCours ? (
                 <Loader2 size={16} className="animate-spin" />
@@ -113,33 +104,32 @@ export default function ConsolidationPetrole() {
         }
       />
 
+      <BandeauSourceDonnees
+        presets={oracle.presets}
+        statutGlobal={oracle.statutGlobal}
+        mode={oracle.mode}
+        message={oracle.message}
+        onRafraichir={oracle.rafraichir}
+        onRemplacerParOracle={oracle.remplacerParOracle}
+        onImporter={() => navigate("/sof/imports/extractions")}
+      />
+
       <div
         className="flex flex-wrap items-end gap-3 rounded-lg border border-[#e2e8f0] bg-white"
         style={{ padding: "12px 14px" }}
       >
-        <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-          Période
-          <select
-            value={periodeId === "" ? "" : String(periodeId)}
-            onChange={(e) =>
-              setPeriodeId(e.target.value === "" ? "" : Number(e.target.value))
-            }
-            className={cn(champCls, "min-w-[200px]")}
-          >
-            {periodes.map((p) => (
-              <option key={p.id} value={p.id}>
-                {(p.mois_libelle
-                  ? p.mois_libelle.charAt(0).toUpperCase() + p.mois_libelle.slice(1)
-                  : p.mois) +
-                  " " +
-                  p.exercice_annee}
-              </option>
-            ))}
-          </select>
-        </label>
+        <p className="text-[13px] text-[#64748b]">
+          Période topbar
+          {moisLibelle !== "Mois" ? ` · ${moisLibelle}` : ""}
+          {periodeSof?.exercice_annee ? ` ${periodeSof.exercice_annee}` : ""}
+        </p>
         <span className="flex-1" />
         <SofUniteSeg value={unite} onChange={setUnite} />
       </div>
+
+      {oracle.etat === "chargement" && oracle.progression && (
+        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
+      )}
 
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
         <div

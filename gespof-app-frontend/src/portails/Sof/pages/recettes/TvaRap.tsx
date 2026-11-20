@@ -1,11 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, Loader2, Search } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
+import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import {
   CardShell,
   MONO,
+  SOF_VERT,
   SofBarreFiltres,
   SofPeriodeSelect,
   SofTag,
@@ -26,6 +31,8 @@ import {
   type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
 import { cn } from "@/shared/lib/utils";
+
+const PRESETS_TVA = ["dc-xrgm-tva", "dc-xram-tva"];
 
 function exporterCsv(lignes: LigneRapTva[]) {
   const entete = [
@@ -65,7 +72,8 @@ function exporterCsv(lignes: LigneRapTva[]) {
 }
 
 export default function TvaRap() {
-  const { periodes, periodeId, setPeriodeId } = usePeriodesSof();
+  const navigate = useNavigate();
+  const { periodes, periodeId } = usePeriodesSof();
   const [unite, setUnite] = useState<UniteMontant>("M");
   const [recherche, setRecherche] = useState("");
   const [data, setData] = useState<Awaited<
@@ -73,16 +81,23 @@ export default function TvaRap() {
   > | null>(null);
   const [chargement, setChargement] = useState(false);
 
-  useEffect(() => {
+  const recharger = useCallback(async () => {
     if (periodeId === "") return;
     setChargement(true);
-    obtenirRapTva(periodeId)
-      .then(setData)
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Chargement impossible."),
-      )
-      .finally(() => setChargement(false));
+    try {
+      setData(await obtenirRapTva(periodeId));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Chargement impossible.");
+    } finally {
+      setChargement(false);
+    }
   }, [periodeId]);
+
+  const oracle = useDonneesOracle(PRESETS_TVA, recharger);
+
+  useEffect(() => {
+    void recharger();
+  }, [recharger]);
 
   const lignes = useMemo(() => {
     const q = recherche.trim().toLowerCase();
@@ -119,12 +134,21 @@ export default function TvaRap() {
         }
       />
 
+      <BandeauSourceDonnees
+        presets={oracle.presets}
+        statutGlobal={oracle.statutGlobal}
+        mode={oracle.mode}
+        message={oracle.message}
+        onRafraichir={oracle.rafraichir}
+        onRemplacerParOracle={oracle.remplacerParOracle}
+        onImporter={() => navigate("/sof/imports/extractions")}
+      />
+      {oracle.etat === "chargement" && oracle.progression ? (
+        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
+      ) : null}
+
       <SofBarreFiltres>
-        <SofPeriodeSelect
-          periodes={periodes}
-          value={periodeId}
-          onChange={setPeriodeId}
-        />
+        <SofPeriodeSelect periodes={periodes} value={periodeId} />
         <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
           Recherche
           <span className="relative">

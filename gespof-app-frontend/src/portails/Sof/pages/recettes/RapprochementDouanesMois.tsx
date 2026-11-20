@@ -1,8 +1,13 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import { Check, ChevronRight, Loader2, MessageSquare, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
+import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import {
+  ExtractionProgress,
+} from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import {
   enregistrerLigneRapprochementDouane,
   obtenirRapprochementDouane,
@@ -16,21 +21,18 @@ import {
   celluleVidr,
   type LigneIgOperationVidr,
 } from "@/portails/Sof/components/imports/ig-vidr";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
+import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
   type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
-import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
 const SOF_VERT = "#2a7f62";
 const MONO = '"IBM Plex Mono", ui-monospace, monospace';
-
-const champCls =
-  "h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[13px] text-[#0f172a] outline-none";
 
 function parseMontant(v: string): number {
   const n = Number(
@@ -76,12 +78,15 @@ function libelleTotalGroupe(groupeLibelle: string, type: string): string {
   }
 }
 
+const PRESETS_DOUANES = ["ig-douanes", "ig-rusid"];
+
 export default function RapprochementDouanesMois() {
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
+  const navigate = useNavigate();
+  const { periodeSof } = usePeriode();
+  const periodeId = periodeSof?.id ?? null;
 
-  const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
-  const [periodeId, setPeriodeId] = useState<number | "">("");
   const [unite, setUnite] = useState<UniteMontant>("M");
   const [data, setData] = useState<RapprochementDouanePage | null>(null);
   const [chargement, setChargement] = useState(true);
@@ -101,24 +106,10 @@ export default function RapprochementDouanesMois() {
   const [opsDetailNombre, setOpsDetailNombre] = useState(0);
   const [chargementDetail, setChargementDetail] = useState(false);
 
-  useEffect(() => {
-    listerPeriodes()
-      .then((res) => {
-        const liste = [...(res.periodes ?? [])].sort(
-          (a, b) => b.exercice_annee - a.exercice_annee || b.mois - a.mois,
-        );
-        setPeriodes(liste);
-        if (liste[0]) setPeriodeId(liste[0].id);
-      })
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Périodes indisponibles."),
-      );
-  }, []);
-
-  async function recharger(pid: number) {
+  const recharger = useCallback(async () => {
     setChargement(true);
     try {
-      const res = await obtenirRapprochementDouane(pid);
+      const res = await obtenirRapprochementDouane(periodeId ?? undefined);
       setData(res);
       setBrouillonsExt({});
     } catch (e) {
@@ -126,12 +117,10 @@ export default function RapprochementDouanesMois() {
     } finally {
       setChargement(false);
     }
-  }
-
-  useEffect(() => {
-    if (periodeId === "") return;
-    void recharger(periodeId);
   }, [periodeId]);
+
+  const oracle = useDonneesOracle(PRESETS_DOUANES, recharger);
+  const modeApercu = oracle.mode === "apercu" || data?.mode === "apercu";
 
   const groupes = data?.groupes ?? [];
   const lignes = useMemo(
@@ -156,7 +145,7 @@ export default function RapprochementDouanesMois() {
   }
 
   async function sauverExterne(l: LigneRapprochement) {
-    if (!estChef || periodeId === "") return;
+    if (!estChef || periodeId == null) return;
     const brut = brouillonsExt[l.cle];
     if (brut === undefined) return;
     try {
@@ -170,7 +159,7 @@ export default function RapprochementDouanesMois() {
         delete n[l.cle];
         return n;
       });
-      await recharger(periodeId);
+      await recharger();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Enregistrement impossible.");
     }
@@ -182,7 +171,7 @@ export default function RapprochementDouanesMois() {
   }
 
   async function enregistrerCommentaire() {
-    if (!estChef || periodeId === "" || !commentaireCle) return;
+    if (!estChef || periodeId == null || !commentaireCle) return;
     setEnCours(true);
     try {
       await enregistrerLigneRapprochementDouane({
@@ -192,7 +181,7 @@ export default function RapprochementDouanesMois() {
       });
       setCommentaireCle(null);
       toast.success("Commentaire enregistré.");
-      await recharger(periodeId);
+      await recharger();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Enregistrement impossible.");
     } finally {
@@ -201,7 +190,13 @@ export default function RapprochementDouanesMois() {
   }
 
   async function valider() {
-    if (!estChef || periodeId === "") return;
+    if (!estChef || periodeId == null) return;
+    if (modeApercu) {
+      toast.error(
+        "Validation refusée : aperçu (plage partielle). Placez le début au 1er du mois.",
+      );
+      return;
+    }
     if (!ecartsCommentes) {
       toast.error("Commentez d'abord les écarts.");
       return;
@@ -219,7 +214,7 @@ export default function RapprochementDouanesMois() {
   }
 
   async function chargerOpsDetail(l: LigneRapprochement, pageCible = 1) {
-    if (periodeId === "") return;
+    if (periodeId == null) return;
     setChargementDetail(true);
     try {
       if (l.cle === "4663-218") {
@@ -251,7 +246,7 @@ export default function RapprochementDouanesMois() {
   }
 
   async function ouvrirDetail(l: LigneRapprochement) {
-    if (periodeId === "") return;
+    if (periodeId == null) return;
     setDetailLigne(l);
     setOpsDetail([]);
     setOpsDetailPage(1);
@@ -290,11 +285,13 @@ export default function RapprochementDouanesMois() {
               <button
                 type="button"
                 onClick={() => void valider()}
-                disabled={enCours || !ecartsCommentes}
+                disabled={enCours || !ecartsCommentes || modeApercu}
                 title={
-                  ecartsCommentes
-                    ? undefined
-                    : "Commentez d'abord les écarts"
+                  modeApercu
+                    ? "Validation refusée en mode aperçu"
+                    : ecartsCommentes
+                      ? undefined
+                      : "Commentez d'abord les écarts"
                 }
                 className="inline-flex h-[38px] items-center gap-2 rounded-md px-3.5 text-[13.5px] font-semibold text-white hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50"
                 style={{
@@ -314,34 +311,34 @@ export default function RapprochementDouanesMois() {
         }
       />
 
+      <BandeauSourceDonnees
+        presets={oracle.presets}
+        statutGlobal={oracle.statutGlobal}
+        mode={oracle.mode}
+        message={oracle.message}
+        onRafraichir={oracle.rafraichir}
+        onRemplacerParOracle={oracle.remplacerParOracle}
+        onImporter={() => navigate("/sof/imports/extractions")}
+      />
+
       <div
         className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
         style={{ padding: "12px 14px" }}
       >
-        <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-          Période
-          <select
-            value={periodeId === "" ? "" : String(periodeId)}
-            onChange={(e) =>
-              setPeriodeId(e.target.value === "" ? "" : Number(e.target.value))
-            }
-            className={cn(champCls, "min-w-[200px]")}
-          >
-            {periodes.map((p) => (
-              <option key={p.id} value={p.id}>
-                {(p.mois_libelle
-                  ? p.mois_libelle.charAt(0).toUpperCase() +
-                    p.mois_libelle.slice(1)
-                  : p.mois) +
-                  " " +
-                  p.exercice_annee}
-              </option>
-            ))}
-          </select>
-        </label>
+        <p className="text-[13px] text-[#64748b]">
+          Période topbar
+          {moisLibelle !== "Mois" ? ` · ${moisLibelle}` : ""}
+          {data?.periode?.exercice_annee
+            ? ` ${data.periode.exercice_annee}`
+            : ""}
+        </p>
         <span className="flex-1" />
         <SofUniteSeg value={unite} onChange={setUnite} />
       </div>
+
+      {oracle.etat === "chargement" && oracle.progression && (
+        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
+      )}
 
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
         <div

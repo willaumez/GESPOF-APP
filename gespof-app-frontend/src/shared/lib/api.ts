@@ -1,6 +1,24 @@
 import { API_CONFIG } from "@/shared/config/app";
-import { lirePeriodeActiveHeader } from "@/portails/Sof/lib/periode-active";
+import {
+  lireDateDebutHeader,
+  lireDateFinHeader,
+  lirePeriodeActiveHeader,
+} from "@/portails/Sof/lib/periode-active";
 import { lireJeton } from "./auth-stockage";
+
+/** En-têtes SOF (période + plage topbar) sur les routes /api/v1/sof/. */
+function appliquerEnTetesSof(
+  headers: Record<string, string>,
+  chemin: string,
+): void {
+  if (!chemin.startsWith("/api/v1/sof/")) return;
+  const periodeSof = lirePeriodeActiveHeader();
+  if (periodeSof) headers["X-SOF-Periode"] = periodeSof;
+  const debut = lireDateDebutHeader();
+  const fin = lireDateFinHeader();
+  if (debut) headers["X-SOF-Date-Debut"] = debut;
+  if (fin) headers["X-SOF-Date-Fin"] = fin;
+}
 
 export type OptionsRequete = {
   method?: string;
@@ -86,10 +104,7 @@ export async function requeteApi<T>(chemin: string, options: OptionsRequete = {}
 
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const periodeSof = lirePeriodeActiveHeader();
-  if (periodeSof && chemin.startsWith("/api/v1/sof/")) {
-    headers["X-SOF-Periode"] = periodeSof;
-  }
+  appliquerEnTetesSof(headers, chemin);
 
   const controller = new AbortController();
   const delai = timeoutMs ?? API_CONFIG.TIMEOUT;
@@ -156,10 +171,7 @@ export async function envoyerFichier<T>(
 
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const periodeSof = lirePeriodeActiveHeader();
-  if (periodeSof && chemin.startsWith("/api/v1/sof/")) {
-    headers["X-SOF-Periode"] = periodeSof;
-  }
+  appliquerEnTetesSof(headers, chemin);
 
   const controller = new AbortController();
   const delai = options.timeoutMs ?? API_CONFIG.TIMEOUT;
@@ -209,10 +221,7 @@ export async function requeteApiBlob(
   const token = lireJeton();
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const periodeSof = lirePeriodeActiveHeader();
-  if (periodeSof && chemin.startsWith("/api/v1/sof/")) {
-    headers["X-SOF-Periode"] = periodeSof;
-  }
+  appliquerEnTetesSof(headers, chemin);
 
   const controller = new AbortController();
   const delai = options.timeoutMs ?? API_CONFIG.TIMEOUT;

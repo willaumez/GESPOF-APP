@@ -1,22 +1,28 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
+import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import {
   obtenirDetailParSociete,
   type DetailParSocietePage,
   type DetailSocieteGroupe,
 } from "@/portails/Sof/api/recettes-petrolieres-pages";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
+import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
   libelleUniteCourt,
   type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
-import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { cn } from "@/shared/lib/utils";
+
+const SOF_VERT = "#2a7f62";
+const PRESETS_PETROLE = ["ig-petrole-comptes", "ig-petrole-1812-201"];
 
 const champCls =
   "h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[13px] text-[#0f172a] outline-none";
@@ -53,8 +59,10 @@ function totalSelonMode(vals: string[], cumul: boolean): string {
 }
 
 export default function DetailParSociete() {
-  const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
-  const [periodeId, setPeriodeId] = useState<number | "">("");
+  const navigate = useNavigate();
+  const { periodeSof } = usePeriode();
+  const periodeId = periodeSof?.id ?? null;
+
   const [unite, setUnite] = useState<UniteMontant>("M");
   const [affichage, setAffichage] = useState<"mois" | "cumul">("mois");
   const [societe, setSociete] = useState("Toutes");
@@ -62,33 +70,34 @@ export default function DetailParSociete() {
   const [chargement, setChargement] = useState(true);
   const [replie, setReplie] = useState<Record<string, boolean>>({});
 
-  useEffect(() => {
-    listerPeriodes()
-      .then((res) => {
-        const liste = [...(res.periodes ?? [])].sort(
-          (a, b) => b.exercice_annee - a.exercice_annee || b.mois - a.mois,
-        );
-        setPeriodes(liste);
-        if (liste[0]) setPeriodeId(liste[0].id);
-      })
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Périodes indisponibles."),
+  const recharger = useCallback(async () => {
+    if (periodeId == null) return;
+    setChargement(true);
+    try {
+      setData(
+        await obtenirDetailParSociete({
+          periodeId,
+          societe: societe === "Toutes" ? undefined : societe,
+        }),
       );
-  }, []);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Chargement impossible.");
+    } finally {
+      setChargement(false);
+    }
+  }, [periodeId, societe]);
+
+  const oracle = useDonneesOracle(PRESETS_PETROLE, recharger);
+
+  const moisLibelle = periodeSof?.mois_libelle
+    ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
+      periodeSof.mois_libelle.slice(1)
+    : "Mois";
 
   useEffect(() => {
-    if (periodeId === "") return;
-    setChargement(true);
-    obtenirDetailParSociete({
-      periodeId,
-      societe: societe === "Toutes" ? undefined : societe,
-    })
-      .then(setData)
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "Chargement impossible."),
-      )
-      .finally(() => setChargement(false));
-  }, [periodeId, societe]);
+    if (periodeId == null) return;
+    void recharger();
+  }, [periodeId, societe, recharger]);
 
   const moisLib = data?.mois_libelles ?? [
     "Janv.",
@@ -299,6 +308,16 @@ export default function DetailParSociete() {
         remplace='Feuille « Pétrole »'
       />
 
+      <BandeauSourceDonnees
+        presets={oracle.presets}
+        statutGlobal={oracle.statutGlobal}
+        mode={oracle.mode}
+        message={oracle.message}
+        onRafraichir={oracle.rafraichir}
+        onRemplacerParOracle={oracle.remplacerParOracle}
+        onImporter={() => navigate("/sof/imports/extractions")}
+      />
+
       <div
         className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
         style={{ padding: "12px 14px" }}
@@ -317,27 +336,11 @@ export default function DetailParSociete() {
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-          Période (exercice)
-          <select
-            value={periodeId === "" ? "" : String(periodeId)}
-            onChange={(e) =>
-              setPeriodeId(e.target.value === "" ? "" : Number(e.target.value))
-            }
-            className={cn(champCls, "min-w-[180px]")}
-          >
-            {periodes.map((p) => (
-              <option key={p.id} value={p.id}>
-                {(p.mois_libelle
-                  ? p.mois_libelle.charAt(0).toUpperCase() +
-                    p.mois_libelle.slice(1)
-                  : p.mois) +
-                  " " +
-                  p.exercice_annee}
-              </option>
-            ))}
-          </select>
-        </label>
+        <p className="pb-2 text-[13px] text-[#64748b]">
+          Exercice topbar
+          {moisLibelle !== "Mois" ? ` · situation ${moisLibelle}` : ""}
+          {periodeSof?.exercice_annee ? ` ${periodeSof.exercice_annee}` : ""}
+        </p>
         <span className="flex-1" />
         <SofUniteSeg value={unite} onChange={setUnite} />
         <SofSeg
@@ -350,6 +353,10 @@ export default function DetailParSociete() {
           onChange={(v) => setAffichage(v as "mois" | "cumul")}
         />
       </div>
+
+      {oracle.etat === "chargement" && oracle.progression && (
+        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
+      )}
 
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
         <div

@@ -1,7 +1,11 @@
-﻿import { useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
 import { Loader2, Save } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
+import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import {
   CardShell,
   MONO,
@@ -17,7 +21,11 @@ import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
 
+const SOF_VERT = "#2a7f62";
+const PRESETS_MVM = ["ig-mvm-fe"];
+
 export default function Page() {
+  const navigate = useNavigate();
   const { periodeSof } = usePeriode();
   const { hasAnyRole } = useAuth();
   const peutSaisir = hasAnyRole(["CHEF_SOF"]);
@@ -33,7 +41,7 @@ export default function Page() {
     Record<string, { m01: string; msit: string }>
   >({});
 
-  async function charger() {
+  const recharger = useCallback(async () => {
     setChargement(true);
     try {
       const data = await listerFicheDepots(periodeSof?.id ?? null);
@@ -54,12 +62,13 @@ export default function Page() {
     } finally {
       setChargement(false);
     }
-  }
+  }, [periodeSof?.id]);
+
+  const oracle = useDonneesOracle(PRESETS_MVM, recharger);
 
   useEffect(() => {
-    void charger();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [periodeSof?.id]);
+    void recharger();
+  }, [recharger]);
 
   async function sauver() {
     if (!peutSaisir || exercice == null) return;
@@ -112,6 +121,19 @@ export default function Page() {
           ) : undefined
         }
       />
+
+      <BandeauSourceDonnees
+        presets={oracle.presets}
+        statutGlobal={oracle.statutGlobal}
+        mode={oracle.mode}
+        message={oracle.message}
+        onRafraichir={oracle.rafraichir}
+        onRemplacerParOracle={oracle.remplacerParOracle}
+        onImporter={() => navigate("/sof/imports/extractions")}
+      />
+      {oracle.etat === "chargement" && oracle.progression ? (
+        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
+      ) : null}
 
       <CardShell
         title="Fiche de dépôts (CUT)"

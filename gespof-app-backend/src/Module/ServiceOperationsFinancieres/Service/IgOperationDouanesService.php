@@ -194,7 +194,10 @@ class IgOperationDouanesService
      *
      * @return array<string, mixed>
      */
-    public function importer(string $dateDebut, string $dateFin, ?int $periodeId = null): array
+    /**
+     * @param array{apercu?: bool} $options
+     */
+    public function importer(string $dateDebut, string $dateFin, ?int $periodeId = null, array $options = []): array
     {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $periode = $this->resoudrePeriode($periodeId, $fin);
@@ -207,6 +210,8 @@ class IgOperationDouanesService
                 ),
             );
         }
+
+        $apercu = (bool) ($options['apercu'] ?? false);
 
         $comptes = array_map(
             static fn (CompteDouane $c): string => $c->getCompte(),
@@ -251,7 +256,7 @@ class IgOperationDouanesService
         foreach ($this->comptesHorsRusid() as $def) {
             $cp = $def->getCompte();
             $lignes = $parCompte[$cp] ?? [];
-            $lot = $this->creerLotCompte($periode, $def, $lignes, $debut, $fin, $acteur);
+            $lot = $this->creerLotCompte($periode, $def, $lignes, $debut, $fin, $acteur, $apercu);
             $resultats[] = [
                 'compte' => $cp,
                 'libelle' => $def->getLibelleCompte(),
@@ -261,7 +266,7 @@ class IgOperationDouanesService
             ];
         }
 
-        $rusid = $this->importerRusid($periode, $dateDeb, $dateFinFmt);
+        $rusid = $this->importerRusid($periode, $dateDeb, $dateFinFmt, $debut, $fin, $apercu);
 
         $this->journalAuditService->enregistrer(
             'IMPORTER',
@@ -291,8 +296,14 @@ class IgOperationDouanesService
     /**
      * @return array{compte: string, montant: string, sens: string, source: string}
      */
-    private function importerRusid(Periode $periode, string $dateDeb, string $dateFinFmt): array
-    {
+    private function importerRusid(
+        Periode $periode,
+        string $dateDeb,
+        string $dateFinFmt,
+        ?\DateTimeImmutable $debut = null,
+        ?\DateTimeImmutable $fin = null,
+        bool $apercu = false,
+    ): array {
         try {
             $lignes = $this->scriptPoolSof->extraireRecettesDouanieresRusid($dateDeb, $dateFinFmt);
         } catch (\Throwable $e) {
@@ -315,44 +326,60 @@ class IgOperationDouanesService
         $totalFcfa = bcmul($totalMillions, '1000000', 2);
 
         $pid = $periode->getId() ?? 0;
-        $row = $this->montantSaisiCompteRepository->trouver(
-            $pid,
-            self::COMPTE_RUSID,
-            SensMontantCompte::RECETTE,
-        );
-        if (!$row instanceof MontantSaisiCompte) {
-            $row = new MontantSaisiCompte(
-                $periode,
+
+        // Aperçu : ne pas écraser le montant SROT enregistré.
+        if (!$apercu) {
+            $row = $this->montantSaisiCompteRepository->trouver(
+                $pid,
                 self::COMPTE_RUSID,
                 SensMontantCompte::RECETTE,
-                $totalFcfa,
-                'F8',
             );
-            $this->em->persist($row);
-        } else {
-            $row->setMontant($totalFcfa);
-            $row->setSource('F8');
+            if (!$row instanceof MontantSaisiCompte) {
+                $row = new MontantSaisiCompte(
+                    $periode,
+                    self::COMPTE_RUSID,
+                    SensMontantCompte::RECETTE,
+                    $totalFcfa,
+                    'F8',
+                );
+                $this->em->persist($row);
+            } else {
+                $row->setMontant($totalFcfa);
+                $row->setSource('F8');
+            }
         }
 
-        // Lot F8 pour historique des imports (libérer l'index unique ACTIF avant insert)
+        // Lot F8 pour historique (ne remplace que les lots du même mode aperçu/enregistré).
         foreach ($this->listerLotsActifsFormat($pid, FormatImport::F8) as $ancien) {
             $p = $ancien->getParametres();
-            if (($p['compte'] ?? null) === self::COMPTE_RUSID
-                || ($p['etape'] ?? null) === 'montant_saisi_compte'
+            if (($p['compte'] ?? null) !== self::COMPTE_RUSID
+                && ($p['etape'] ?? null) !== 'montant_saisi_compte'
             ) {
-                $ancien->setStatut(StatutLotImport::REMPLACE);
+                continue;
             }
+            if ((bool) ($p['apercu'] ?? false) !== $apercu) {
+                continue;
+            }
+            $ancien->setStatut(StatutLotImport::REMPLACE);
         }
         $this->em->flush();
 
-        $lot = new LotImport($periode, FormatImport::F8, [
+        $params = [
             'source' => self::SOURCE,
             'source_libelle' => 'RUSID 4663-218',
             'compte' => self::COMPTE_RUSID,
             'etape' => 'montant_saisi_compte',
-            'date_debut' => null,
-            'date_fin' => null,
-        ]);
+            'mode' => 'oracle',
+            'date_debut' => $debut?->format('Y-m-d'),
+            'date_fin' => $fin?->format('Y-m-d'),
+        ];
+        if ($apercu) {
+            $params['apercu'] = true;
+            $params['plage_debut'] = $debut?->format('Y-m-d');
+            $params['plage_fin'] = $fin?->format('Y-m-d');
+        }
+
+        $lot = new LotImport($periode, FormatImport::F8, $params);
         $lot->setNbLignes(1);
         $lot->setMontantTotal($totalFcfa);
         $lot->setFichierNom(sprintf('rusid_%s_%s', $dateDeb, $dateFinFmt));
@@ -381,25 +408,44 @@ class IgOperationDouanesService
         \DateTimeImmutable $debut,
         \DateTimeImmutable $fin,
         ?Utilisateur $acteur,
+        bool $apercu = false,
     ): LotImport {
         $params = [
             'source' => self::SOURCE,
             'source_libelle' => 'Comptes douanes · '.$def->getLibelleCompte(),
             'etape' => self::ETAPE,
             'compte' => $def->getCompte(),
+            'mode' => 'oracle',
             'date_debut' => $debut->format('Y-m-d'),
             'date_fin' => $fin->format('Y-m-d'),
         ];
+        if ($apercu) {
+            $params['apercu'] = true;
+            $params['plage_debut'] = $debut->format('Y-m-d');
+            $params['plage_fin'] = $fin->format('Y-m-d');
+        }
 
         $anciens = $this->listerLotsActifsCompte($periode->getId() ?? 0, $def->getCompte());
-        // Ne jamais remplacer un lot ACTIF par un lot vide (conserve le précédent).
-        if ($lignes === [] && $anciens !== []) {
-            return $anciens[0];
+        // Ne jamais remplacer un lot enregistré par un lot vide.
+        if ($lignes === [] && !$apercu && $anciens !== []) {
+            foreach ($anciens as $a) {
+                if (!($a->getParametres()['apercu'] ?? false)) {
+                    return $a;
+                }
+            }
         }
+
+        // Remplace uniquement les lots du même mode (aperçu ↔ aperçu, enregistré ↔ enregistré).
+        $aRemplacer = [];
         foreach ($anciens as $ancien) {
+            if ((bool) ($ancien->getParametres()['apercu'] ?? false) === $apercu) {
+                $aRemplacer[] = $ancien;
+            }
+        }
+        foreach ($aRemplacer as $ancien) {
             $ancien->setStatut(StatutLotImport::REMPLACE);
         }
-        if ($anciens !== []) {
+        if ($aRemplacer !== []) {
             $this->em->flush();
         }
 

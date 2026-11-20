@@ -19,6 +19,8 @@ export type DepensesAutomatiseesPageConfig = {
   showTitreFilter?: boolean;
   /** Code source ImportSource (lot 5) — ex. dc-xrgv. */
   importSourceCode?: string;
+  /** Lot 19 — extractions Oracle assurées à l'ouverture. */
+  oraclePresets?: string[];
   showDoublonsFilter?: boolean;
 };
 
@@ -33,6 +35,7 @@ export const DEPENSES_AUTOMATISEES_CONFIG: Record<
       "Dépenses calculées à partir des imports DC et des règles de fléchage. Les lignes NONE restent à traiter.",
     showTitreFilter: true,
     importSourceCode: "dc-xrgv",
+    oraclePresets: ["dc-xrgv"],
     showDoublonsFilter: true,
     detailColumns: [
       { key: "categorie", label: "Catégorie" },
@@ -51,6 +54,7 @@ export const DEPENSES_AUTOMATISEES_CONFIG: Record<
     description:
       "Dépenses calculées à partir des imports IG crédits délégués et des règles de fléchage. Anomalie AD_FORMAT_ANORMAL si C_REF1 ≠ 10 chiffres (à confirmer).",
     importSourceCode: "ig-cdel-4742",
+    oraclePresets: ["ig-cdel-4742", "dc-cdel"],
     detailColumns: [
       {
         key: "exercice",
@@ -77,6 +81,7 @@ export const DEPENSES_AUTOMATISEES_CONFIG: Record<
     description:
       "Dépenses calculées à partir des imports IG avances et des règles de fléchage.",
     importSourceCode: "ig-avances-etat",
+    oraclePresets: ["ig-avances-etat", "ig-avances-postes"],
     detailColumns: [
       { key: "compte", label: "Compte", mono: true },
       { key: "mode", label: "Mode", mono: true },

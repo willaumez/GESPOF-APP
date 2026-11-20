@@ -1,6 +1,7 @@
-﻿import { useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { FraicheurSources } from "@/portails/Sof/components/FraicheurSources";
 import { SofEtatTablePage } from "@/portails/Sof/components/SofEtatTablePage";
 import { obtenirSituationSrot } from "@/portails/Sof/api/srot";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
@@ -13,7 +14,7 @@ export default function Page() {
   const [sousTitre, setSousTitre] = useState<string | undefined>();
   const [chargement, setChargement] = useState(true);
 
-  useEffect(() => {
+  const recharger = useCallback(() => {
     setChargement(true);
     obtenirSituationSrot(periodeSof?.id ?? null)
       .then((data) => {
@@ -41,6 +42,10 @@ export default function Page() {
       .finally(() => setChargement(false));
   }, [periodeSof?.id]);
 
+  useEffect(() => {
+    recharger();
+  }, [recharger]);
+
   if (chargement) {
     return (
       <div className="flex min-h-[240px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
@@ -50,27 +55,30 @@ export default function Page() {
   }
 
   return (
-    <SofEtatTablePage
-      config={{
-        titre: "Situation résumée",
-        description:
-          "De la balance d'entrée à l'équilibre de trésorerie (SPEC §8.2).",
-        remplace: "RD Synthèse Analyse · SROT · srot-situation",
-        colonnes: [
-          { key: "code", label: "Code", mono: true, width: "80px" },
-          { key: "libelle", label: "Rubrique" },
-          {
-            key: "cumul_precedent",
-            label: "Cumul fin mois préc.",
-            align: "r",
-            montant: true,
-          },
-          { key: "mois", label: "Mois", align: "r", montant: true },
-          { key: "cumul", label: "Cumul à date", align: "r", montant: true },
-        ],
-        lignes,
-        sousTitre,
-      }}
-    />
+    <div className="flex flex-col gap-4">
+      <FraicheurSources onApresMiseAJour={recharger} />
+      <SofEtatTablePage
+        config={{
+          titre: "Situation résumée",
+          description:
+            "De la balance d'entrée à l'équilibre de trésorerie (SPEC §8.2).",
+          remplace: "RD Synthèse Analyse · SROT · srot-situation",
+          colonnes: [
+            { key: "code", label: "Code", mono: true, width: "80px" },
+            { key: "libelle", label: "Rubrique" },
+            {
+              key: "cumul_precedent",
+              label: "Cumul fin mois préc.",
+              align: "r",
+              montant: true,
+            },
+            { key: "mois", label: "Mois", align: "r", montant: true },
+            { key: "cumul", label: "Cumul à date", align: "r", montant: true },
+          ],
+          lignes,
+          sousTitre,
+        }}
+      />
+    </div>
   );
-}
+}
