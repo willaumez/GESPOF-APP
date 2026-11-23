@@ -39,6 +39,8 @@ final class DepensesAutomatiseesController extends AbstractController
                     'search' => $request->query->get('search'),
                     'code' => $request->query->get('code'),
                     'titre' => $request->query->get('titre'),
+                    'page' => $request->query->get('page'),
+                    'page_size' => $request->query->get('page_size'),
                 ],
             ),
         ));
@@ -62,6 +64,8 @@ final class DepensesAutomatiseesController extends AbstractController
                         'search' => $payload['search'] ?? null,
                         'code' => $payload['code'] ?? null,
                         'titre' => $payload['titre'] ?? null,
+                        'page' => $payload['page'] ?? null,
+                        'page_size' => $payload['page_size'] ?? null,
                     ],
                 ),
             );

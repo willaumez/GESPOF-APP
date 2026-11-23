@@ -14,7 +14,6 @@ import {
   type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
 
-const SOF_VERT = "#2a7f62";
 const PRESETS_BEAC = ["ig-beac"];
 
 const GRILLE = "90px minmax(240px, 2fr) 130px 160px";

@@ -15,6 +15,7 @@ use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Support\ExtractionVerrou;
 use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Exception\DonneesInvalidesException;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 
@@ -246,28 +247,55 @@ final class ExtractionAssurerService
         if (!$apercu) {
             return;
         }
-        $modifie = false;
+
+        $debutIso = $debut->format('Y-m-d');
+        $finIso = $fin->format('Y-m-d');
+        $dejaApercu = false;
+        /** @var list<LotImport> $candidats */
+        $candidats = [];
+
         foreach ($this->lotImportRepository->listerActifsParPeriode((int) $periode->getId()) as $lot) {
             $p = $lot->getParametres();
             if (($p['source'] ?? null) !== $sourceLot) {
                 continue;
             }
-            if (($p['date_debut'] ?? null) !== $debut->format('Y-m-d')
-                || ($p['date_fin'] ?? null) !== $fin->format('Y-m-d')
+            if (($p['date_debut'] ?? null) !== $debutIso
+                || ($p['date_fin'] ?? null) !== $finIso
             ) {
                 continue;
             }
             if (($p['apercu'] ?? false) === true) {
+                $dejaApercu = true;
                 continue;
             }
-            $p['apercu'] = true;
-            $p['plage_debut'] = $debut->format('Y-m-d');
-            $p['plage_fin'] = $fin->format('Y-m-d');
-            $lot->setParametres($p);
-            $modifie = true;
+            $candidats[] = $lot;
         }
-        if ($modifie) {
+
+        // Un lot aperçu existe déjà pour cette plage : ne pas retoucher les autres
+        // (sinon collision sur uniq_sof_lot_import_actif_periode_format_params).
+        if ($dejaApercu || $candidats === []) {
+            return;
+        }
+
+        foreach ($candidats as $lot) {
+            $p = $lot->getParametres();
+            $p['apercu'] = true;
+            $p['plage_debut'] = $debutIso;
+            $p['plage_fin'] = $finIso;
+            $lot->setParametres($p);
+        }
+
+        try {
             $this->em->flush();
+        } catch (UniqueConstraintViolationException $e) {
+            // Affichage temps réel : ne pas faire échouer assurer pour un marquage aperçu.
+            $this->em->clear();
+            $this->logger->warning('sof.extraction.assurer.apercu_collision', [
+                'source' => $sourceLot,
+                'debut' => $debutIso,
+                'fin' => $finIso,
+                'message' => $e->getMessage(),
+            ]);
         }
     }
 

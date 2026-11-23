@@ -1,8 +1,12 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import {
+  SofPageSizeSelect,
+  SofTablePager,
+} from "@/portails/Sof/components/SofTablePager";
 import {
   CardShell,
   MONO,
@@ -17,14 +21,13 @@ import {
   obtenirFiscalesAppariement,
   type FiscalesAppariementPage,
   type LigneAppariementFiscal,
+  type OngletAppariementFiscal,
 } from "@/portails/Sof/api/recettes-fiscales";
 import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { formatMontant } from "@/shared/lib/format";
 
-type Tab = "ok" | "amb" | "non";
-
 const PRESETS = ["ig-recettes-fiscales"];
-const SOF_VERT = "#2a7f62";
+const PAGE_SIZE_DEFAUT = 50;
 
 function dateFr(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -39,33 +42,63 @@ function dateFr(iso: string | null | undefined): string {
 export default function FiscalesAppariement() {
   const navigate = useNavigate();
   const { periodes, periodeId } = usePeriodesSof();
-  const [tab, setTab] = useState<Tab>("ok");
+  const [tab, setTab] = useState<OngletAppariementFiscal>("ok");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE_DEFAUT);
   const [data, setData] = useState<FiscalesAppariementPage | null>(null);
   const [chargement, setChargement] = useState(false);
 
-  const recharger = useCallback(async () => {
-    if (periodeId === "") return;
-    setChargement(true);
-    try {
-      setData(await obtenirFiscalesAppariement(Number(periodeId)));
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Chargement impossible.");
-    } finally {
-      setChargement(false);
-    }
-  }, [periodeId]);
+  const recharger = useCallback(
+    async (
+      ongletCible: OngletAppariementFiscal = tab,
+      pageCible = page,
+      taille = pageSize,
+    ) => {
+      if (periodeId === "") return;
+      setChargement(true);
+      try {
+        const res = await obtenirFiscalesAppariement(Number(periodeId), {
+          page: pageCible,
+          pageSize: taille,
+          onglet: ongletCible,
+        });
+        setData(res);
+        setPage(res.page ?? pageCible);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Chargement impossible.");
+      } finally {
+        setChargement(false);
+      }
+    },
+    [periodeId, tab, page, pageSize],
+  );
 
-  const oracle = useDonneesOracle(PRESETS, recharger);
+  const oracle = useDonneesOracle(PRESETS, () =>
+    recharger(tab, 1, pageSize),
+  );
   const enChargementPage = chargement || oracle.etat === "chargement";
 
+  useEffect(() => {
+    void recharger(tab, 1, pageSize);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- période / onglet / taille
+  }, [periodeId, tab, pageSize]);
+
   const lignes: LigneAppariementFiscal[] =
-    tab === "ok"
+    data?.lignes ??
+    (tab === "ok"
       ? (data?.apparies ?? [])
       : tab === "amb"
         ? (data?.ambigus ?? [])
-        : (data?.non_apparies ?? []);
+        : (data?.non_apparies ?? []));
 
   const stats = data?.stats;
+  const pages = data?.pages ?? 0;
+  const nombreFiltre = data?.nombre_filtre ?? lignes.length;
+
+  const changerOnglet = (id: OngletAppariementFiscal) => {
+    setTab(id);
+    setPage(1);
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -88,6 +121,20 @@ export default function FiscalesAppariement() {
 
       <SofBarreFiltres>
         <SofPeriodeSelect periodes={periodes} value={periodeId} />
+        <SofPageSizeSelect
+          value={pageSize}
+          onChange={(n) => {
+            setPageSize(n);
+            setPage(1);
+          }}
+        />
+        <span className="flex-1" />
+        <SofTablePager
+          page={page}
+          pages={pages}
+          disabled={chargement}
+          onPage={(p) => void recharger(tab, p, pageSize)}
+        />
       </SofBarreFiltres>
 
       {data?.message ? (
@@ -105,7 +152,7 @@ export default function FiscalesAppariement() {
           <button
             key={id}
             type="button"
-            onClick={() => setTab(id)}
+            onClick={() => changerOnglet(id)}
             className="px-3.5 py-2 text-[13.5px] font-medium"
             style={{
               color: tab === id ? "#1e6650" : "#64748b",
@@ -124,7 +171,10 @@ export default function FiscalesAppariement() {
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
-          <CardShell title="Transferts 1812" sub={`${lignes.length} lignes`}>
+          <CardShell
+            title="Transferts 1812"
+            sub={`${nombreFiltre.toLocaleString("fr-FR")} ligne(s)${pages > 1 ? ` · page ${page}/${pages}` : ""}`}
+          >
             <div className="overflow-x-auto">
               <table className="w-full border-collapse">
                 <thead>
@@ -195,7 +245,7 @@ export default function FiscalesAppariement() {
 
           <CardShell
             title="Prises en charge 4781 / 4783"
-            sub={`${lignes.length} lignes`}
+            sub={`${nombreFiltre.toLocaleString("fr-FR")} ligne(s)${pages > 1 ? ` · page ${page}/${pages}` : ""}`}
           >
             <div className="overflow-x-auto">
               <table className="w-full border-collapse">
@@ -244,7 +294,9 @@ export default function FiscalesAppariement() {
                             {pec?.c_nat ?? "—"}
                           </td>
                           <td className={tdCls} style={{ fontFamily: MONO }}>
-                            {tab === "non" ? "—" : (pec?.n_mattir ?? x.n_mattir ?? "—")}
+                            {tab === "non"
+                              ? "—"
+                              : (pec?.n_mattir ?? x.n_mattir ?? "—")}
                           </td>
                           <td
                             className={tdCls}
@@ -276,6 +328,17 @@ export default function FiscalesAppariement() {
           </CardShell>
         </div>
       )}
+
+      {pages > 1 && !enChargementPage ? (
+        <div className="flex justify-end">
+          <SofTablePager
+            page={page}
+            pages={pages}
+            disabled={chargement}
+            onPage={(p) => void recharger(tab, p, pageSize)}
+          />
+        </div>
+      ) : null}
 
       {stats ? (
         <p className="text-[12.5px] text-[#64748b]">

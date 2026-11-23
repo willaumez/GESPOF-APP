@@ -40,32 +40,52 @@ class RecettesFiscalesAppariementService
     }
 
     /**
+     * @param 'ok'|'amb'|'non'|null $onglet
+     *
      * @return array<string, mixed>
      */
-    public function obtenir(?int $periodeId = null): array
-    {
+    public function obtenir(
+        ?int $periodeId = null,
+        int $page = 1,
+        int $pageSize = 50,
+        ?string $onglet = null,
+    ): array {
+        $page = max(1, $page);
+        $pageSize = min(200, max(1, $pageSize));
+        $onglet = match ($onglet) {
+            'amb', 'ambigus' => 'amb',
+            'non', 'non_apparies', 'non-apparies' => 'non',
+            default => 'ok',
+        };
+
+        $vide = [
+            'periode' => null,
+            'lot' => null,
+            'apparies' => [],
+            'ambigus' => [],
+            'non_apparies' => [],
+            'lignes' => [],
+            'stats' => $this->statsVides(),
+            'page' => 1,
+            'page_size' => $pageSize,
+            'pages' => 0,
+            'nombre_filtre' => 0,
+            'onglet' => $onglet,
+            'message' => null,
+        ];
+
         $periode = $this->resoudrePeriode($periodeId);
         if (!$periode instanceof Periode || $periode->getId() === null) {
-            return [
-                'periode' => null,
-                'lot' => null,
-                'apparies' => [],
-                'ambigus' => [],
-                'non_apparies' => [],
-                'stats' => $this->statsVides(),
-                'message' => 'Aucune période SROT.',
-            ];
+            $vide['message'] = 'Aucune période SROT.';
+
+            return $vide;
         }
 
         $lot = $this->lotFiscalActif($periode->getId());
         if (!$lot instanceof LotImport || $lot->getId() === null) {
             return [
+                ...$vide,
                 'periode' => $this->serialiserPeriode($periode),
-                'lot' => null,
-                'apparies' => [],
-                'ambigus' => [],
-                'non_apparies' => [],
-                'stats' => $this->statsVides(),
                 'message' => 'Aucun lot IG recettes fiscales (ig-fiscal) actif. Importez le preset ig-recettes-fiscales.',
             ];
         }
@@ -170,21 +190,38 @@ class RecettesFiscalesAppariementService
             ];
         }
 
-        // PEC non utilisées (info).
-        $pecOrphelines = [];
+        // PEC non utilisées (info, plafonnées — pas affichées en liste principale).
+        $nbPecOrphelines = 0;
         foreach ($pecs as $pec) {
             if ($pec->getId() !== null && !isset($pecUtilisees[$pec->getId()])) {
-                $pecOrphelines[] = $this->serialiserOp($pec);
+                ++$nbPecOrphelines;
             }
         }
+
+        $bucket = match ($onglet) {
+            'amb' => $ambigus,
+            'non' => $nonApparies,
+            default => $apparies,
+        };
+        $nombreFiltre = \count($bucket);
+        $pages = $nombreFiltre > 0 ? (int) ceil($nombreFiltre / $pageSize) : 0;
+        if ($pages > 0 && $page > $pages) {
+            $page = $pages;
+        }
+        $offset = ($page - 1) * $pageSize;
+        $lignesPage = $nombreFiltre > 0
+            ? array_values(array_slice($bucket, $offset, $pageSize))
+            : [];
 
         return [
             'periode' => $this->serialiserPeriode($periode),
             'lot' => $this->lotImportService->obtenir($lot->getId()),
-            'apparies' => $apparies,
-            'ambigus' => $ambigus,
-            'non_apparies' => $nonApparies,
-            'pec_orphelines' => $pecOrphelines,
+            // Compat : seuls les buckets de l'onglet courant sont peuplés (page).
+            'apparies' => $onglet === 'ok' ? $lignesPage : [],
+            'ambigus' => $onglet === 'amb' ? $lignesPage : [],
+            'non_apparies' => $onglet === 'non' ? $lignesPage : [],
+            'lignes' => $lignesPage,
+            'pec_orphelines' => [],
             'stats' => [
                 'nb_ops_lot' => \count($ops),
                 'nb_retenues' => \count($retenues),
@@ -193,8 +230,13 @@ class RecettesFiscalesAppariementService
                 'nb_apparies' => \count($apparies),
                 'nb_ambigus' => \count($ambigus),
                 'nb_non_apparies' => \count($nonApparies),
-                'nb_pec_orphelines' => \count($pecOrphelines),
+                'nb_pec_orphelines' => $nbPecOrphelines,
             ],
+            'page' => $page,
+            'page_size' => $pageSize,
+            'pages' => $pages,
+            'nombre_filtre' => $nombreFiltre,
+            'onglet' => $onglet,
             'message' => null,
         ];
     }

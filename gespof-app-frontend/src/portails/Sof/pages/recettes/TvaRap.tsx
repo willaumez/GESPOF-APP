@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Download, Loader2, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -7,9 +7,12 @@ import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDon
 import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import {
+  SofPageSizeSelect,
+  SofTablePager,
+} from "@/portails/Sof/components/SofTablePager";
+import {
   CardShell,
   MONO,
-  SOF_VERT,
   SofBarreFiltres,
   SofPeriodeSelect,
   SofTag,
@@ -24,6 +27,7 @@ import {
 import {
   obtenirRapTva,
   type LigneRapTva,
+  type RapTvaPage,
 } from "@/portails/Sof/api/recettes-tva";
 import {
   formaterSelonUnite,
@@ -32,6 +36,7 @@ import {
 import { cn } from "@/shared/lib/utils";
 
 const PRESETS_TVA = ["dc-xrgm-tva", "dc-xram-tva"];
+const PAGE_SIZE_DEFAUT = 50;
 
 function exporterCsv(lignes: LigneRapTva[]) {
   const entete = [
@@ -75,42 +80,55 @@ export default function TvaRap() {
   const { periodes, periodeId } = usePeriodesSof();
   const [unite, setUnite] = useState<UniteMontant>("M");
   const [recherche, setRecherche] = useState("");
-  const [data, setData] = useState<Awaited<
-    ReturnType<typeof obtenirRapTva>
-  > | null>(null);
+  const [rechercheAppliquee, setRechercheAppliquee] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE_DEFAUT);
+  const [data, setData] = useState<RapTvaPage | null>(null);
   const [chargement, setChargement] = useState(false);
 
-  const recharger = useCallback(async () => {
-    if (periodeId === "") return;
-    setChargement(true);
-    try {
-      setData(await obtenirRapTva(periodeId));
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Chargement impossible.");
-    } finally {
-      setChargement(false);
-    }
-  }, [periodeId]);
+  const recharger = useCallback(
+    async (pageCible = page, taille = pageSize, q = rechercheAppliquee) => {
+      if (periodeId === "") return;
+      setChargement(true);
+      try {
+        const res = await obtenirRapTva(periodeId, {
+          page: pageCible,
+          pageSize: taille,
+          q: q || undefined,
+        });
+        setData(res);
+        setPage(res.page ?? pageCible);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Chargement impossible.");
+      } finally {
+        setChargement(false);
+      }
+    },
+    [periodeId, page, pageSize, rechercheAppliquee],
+  );
 
-  const oracle = useDonneesOracle(PRESETS_TVA, recharger);
+  const oracle = useDonneesOracle(PRESETS_TVA, () =>
+    recharger(1, pageSize, rechercheAppliquee),
+  );
   const enChargementPage = chargement || oracle.etat === "chargement";
 
   useEffect(() => {
-    void recharger();
-  }, [recharger]);
+    void recharger(1, pageSize, rechercheAppliquee);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- période / critères
+  }, [periodeId, pageSize, rechercheAppliquee]);
 
-  const lignes = useMemo(() => {
-    const q = recherche.trim().toLowerCase();
-    const l = data?.lignes ?? [];
-    if (!q) return l;
-    return l.filter((x) =>
-      [x.pc, x.mandat, x.matric, x.nom, x.mois_libelle]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q)),
-    );
-  }, [data, recherche]);
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setRechercheAppliquee(recherche.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [recherche]);
 
-  const totalFiltre = lignes.reduce((s, l) => s + Number(l.rap ?? 0), 0);
+  const lignes = data?.lignes ?? [];
+  const pages = data?.pages ?? 0;
+  const nombre = data?.nombre_filtre ?? data?.nombre ?? 0;
+  const totalGlobal = Number(data?.total ?? 0);
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -124,7 +142,7 @@ export default function TvaRap() {
             disabled={lignes.length === 0}
             onClick={() => {
               exporterCsv(lignes);
-              toast.success("Export CSV généré.");
+              toast.success("Export CSV de la page courante.");
             }}
             className={btnSecondaire}
           >
@@ -163,13 +181,31 @@ export default function TvaRap() {
             />
           </span>
         </label>
+        <SofPageSizeSelect
+          value={pageSize}
+          onChange={(n) => {
+            setPageSize(n);
+            setPage(1);
+          }}
+        />
         <span className="flex-1" />
         <SofUniteSeg value={unite} onChange={setUnite} />
       </SofBarreFiltres>
 
       <CardShell
         title="RAP TVA"
-        sub={data?.message ?? `${lignes.length.toLocaleString("fr-FR")} mandat(s)`}
+        sub={
+          data?.message ??
+          `${nombre.toLocaleString("fr-FR")} mandat(s)${pages > 1 ? ` · page ${page}/${pages}` : ""}`
+        }
+        headRight={
+          <SofTablePager
+            page={page}
+            pages={pages}
+            disabled={chargement}
+            onPage={(p) => void recharger(p, pageSize, rechercheAppliquee)}
+          />
+        }
       >
         {enChargementPage ? (
           <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
@@ -250,7 +286,7 @@ export default function TvaRap() {
                   ))
                 )}
               </tbody>
-              {lignes.length > 0 ? (
+              {nombre > 0 ? (
                 <tfoot>
                   <tr
                     className="text-[13px] font-semibold"
@@ -260,10 +296,10 @@ export default function TvaRap() {
                     }}
                   >
                     <td className={tdCls} colSpan={4}>
-                      Total
+                      Total (filtre)
                     </td>
                     <td className={tdCls} style={tdMontant}>
-                      {formaterSelonUnite(totalFiltre, unite)}
+                      {formaterSelonUnite(totalGlobal, unite)}
                     </td>
                     <td className={tdCls} colSpan={2} />
                   </tr>
@@ -272,6 +308,16 @@ export default function TvaRap() {
             </table>
           </div>
         )}
+        {pages > 1 && !enChargementPage ? (
+          <div className="flex justify-end border-t border-[#e2e8f0] px-4 py-3">
+            <SofTablePager
+              page={page}
+              pages={pages}
+              disabled={chargement}
+              onPage={(p) => void recharger(p, pageSize, rechercheAppliquee)}
+            />
+          </div>
+        ) : null}
       </CardShell>
     </div>
   );

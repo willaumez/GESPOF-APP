@@ -84,12 +84,15 @@ export type LigneAppariementFiscal = OpFiscaleIg & {
   candidats?: OpFiscaleIg[];
 };
 
+export type OngletAppariementFiscal = "ok" | "amb" | "non";
+
 export type FiscalesAppariementPage = {
   periode: { id: number; exercice_annee: number; mois: number } | null;
   lot: unknown;
   apparies: LigneAppariementFiscal[];
   ambigus: LigneAppariementFiscal[];
   non_apparies: LigneAppariementFiscal[];
+  lignes?: LigneAppariementFiscal[];
   pec_orphelines?: OpFiscaleIg[];
   stats: {
     nb_ops_lot: number;
@@ -101,12 +104,27 @@ export type FiscalesAppariementPage = {
     nb_non_apparies: number;
     nb_pec_orphelines: number;
   };
+  page?: number;
+  page_size?: number;
+  pages?: number;
+  nombre_filtre?: number;
+  onglet?: OngletAppariementFiscal;
   message: string | null;
 };
 
 export function obtenirFiscalesAppariement(
   periodeId?: number,
+  opts?: {
+    page?: number;
+    pageSize?: number;
+    onglet?: OngletAppariementFiscal;
+  },
 ): Promise<FiscalesAppariementPage> {
-  const q = periodeId != null ? `?periode_id=${periodeId}` : "";
-  return requeteApi(`${BASE}/appariement${q}`);
+  const q = new URLSearchParams();
+  if (periodeId != null) q.set("periode_id", String(periodeId));
+  q.set("page", String(opts?.page ?? 1));
+  q.set("page_size", String(opts?.pageSize ?? 50));
+  q.set("onglet", opts?.onglet ?? "ok");
+  const s = q.toString();
+  return requeteApi(`${BASE}/appariement${s ? `?${s}` : ""}`);
 }

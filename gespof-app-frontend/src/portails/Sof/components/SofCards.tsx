@@ -50,7 +50,7 @@ export function dateFr(iso: string | null | undefined): string {
   return formaterDateIsoFr(iso);
 }
 
-export function moisPeriodeLibelle(p: PeriodeSof | undefined): string {
+export function moisPeriodeLibelle(p: PeriodeSof | null | undefined): string {
   if (!p) return "";
   const m = NOMS_MOIS[p.mois] ?? String(p.mois);
   return `${m.charAt(0).toUpperCase()}${m.slice(1)} ${p.exercice_annee}`;

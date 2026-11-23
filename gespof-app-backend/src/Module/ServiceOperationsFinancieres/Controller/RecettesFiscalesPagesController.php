@@ -32,12 +32,22 @@ final class RecettesFiscalesPagesController extends AbstractController
     #[Route('/appariement', name: 'sof_recettes_fiscales_appariement', methods: ['GET'])]
     public function appariement(Request $request): JsonResponse
     {
-        $periode = $request->query->get('periode_id');
-        $periodeId = $periode !== null && $periode !== '' ? (int) $periode : null;
+        return $this->run(function () use ($request) {
+            $periode = $request->query->get('periode_id');
+            $periodeId = $periode !== null && $periode !== '' ? (int) $periode : null;
+            $page = $request->query->get('page');
+            $pageSize = $request->query->get('page_size');
+            $onglet = $request->query->get('onglet') ?? $request->query->get('tab');
 
-        return $this->run(fn () => new JsonResponse(
-            $this->recettesFiscalesAppariementService->obtenir($periodeId),
-        ));
+            return new JsonResponse(
+                $this->recettesFiscalesAppariementService->obtenir(
+                    $periodeId,
+                    is_numeric($page) ? (int) $page : 1,
+                    is_numeric($pageSize) ? (int) $pageSize : 50,
+                    \is_string($onglet) ? $onglet : null,
+                ),
+            );
+        });
     }
 
     #[Route('/mode', name: 'sof_recettes_fiscales_mode', methods: ['GET'])]

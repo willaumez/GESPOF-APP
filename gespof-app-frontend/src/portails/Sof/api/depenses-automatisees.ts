@@ -68,7 +68,12 @@ export interface DepensesAutomatiseesDetailPage {
   vue: "detail";
   affichage: AffichageDepensesAutomatisees;
   lignes: LigneDetailDepenseAutomatisee[];
+  nombre?: number;
+  nombre_filtre?: number;
   nombre_none: number;
+  page_courante?: number;
+  page_size?: number;
+  pages?: number;
   message: string | null;
 }
 
@@ -85,6 +90,8 @@ export function obtenirDepensesAutomatisees(params: {
   search?: string;
   code?: string;
   titre?: string;
+  page_num?: number;
+  page_size?: number;
 }): Promise<ReponseDepensesAutomatisees> {
   const q = new URLSearchParams();
   if (params.periode_id != null) q.set("periode_id", String(params.periode_id));
@@ -94,6 +101,8 @@ export function obtenirDepensesAutomatisees(params: {
   if (params.search) q.set("search", params.search);
   if (params.code) q.set("code", params.code);
   if (params.titre) q.set("titre", params.titre);
+  if (params.page_num != null) q.set("page", String(params.page_num));
+  if (params.page_size != null) q.set("page_size", String(params.page_size));
 
   const qs = q.toString();
   return requeteApi(

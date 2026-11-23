@@ -56,13 +56,18 @@ export interface LigneRapprochementTva {
   ecart: string;
 }
 
+export type FiltreRapprochementTva = "tous" | "non-trouves" | "trouves";
+
 export interface RapprochementTvaPage {
   periode: PeriodeImportSof | null;
   lot_dc: LotImportSof | null;
   lot_ig: LotImportSof | null;
   lignes: LigneRapprochementTva[];
   ig_non_appariees: OperationIgTva[];
+  /** Total mandats DC (tous filtres). */
   nombre: number;
+  /** Total après filtre courant (pour le pager). */
+  nombre_filtre: number;
   nb_apparies: number;
   nb_non_apparies: number;
   total_dc: string;
@@ -72,13 +77,29 @@ export interface RapprochementTvaPage {
   total_petrole: string;
   total_hors_petrole: string;
   par_statut: Record<StatutTva, { nombre: number; total_dc: string }>;
+  page: number;
+  page_size: number;
+  pages: number;
+  filtre: FiltreRapprochementTva;
   message: string | null;
 }
 
 export function obtenirRapprochementTva(
   periodeId?: number,
+  opts?: {
+    page?: number;
+    pageSize?: number;
+    filtre?: FiltreRapprochementTva;
+  },
 ): Promise<RapprochementTvaPage> {
-  return requeteApi(`${BASE}/rapprochement${qs({ periode_id: periodeId })}`);
+  return requeteApi(
+    `${BASE}/rapprochement${qs({
+      periode_id: periodeId,
+      page: opts?.page ?? 1,
+      page_size: opts?.pageSize ?? 50,
+      filtre: opts?.filtre ?? "tous",
+    })}`,
+  );
 }
 
 export function recalculerRapprochementTva(
@@ -179,16 +200,30 @@ export interface RapTvaPage {
   lignes: LigneRapTva[];
   par_pc: Array<{ pc: string; nombre: number; total: string }>;
   nombre: number;
+  nombre_filtre?: number;
   total: string;
   total_petrole?: string;
   total_hors_petrole?: string;
   total_bloque: string;
   total_non_bloque: string;
+  page?: number;
+  page_size?: number;
+  pages?: number;
   message: string | null;
 }
 
-export function obtenirRapTva(periodeId?: number): Promise<RapTvaPage> {
-  return requeteApi(`${BASE}/rap${qs({ periode_id: periodeId })}`);
+export function obtenirRapTva(
+  periodeId?: number,
+  opts?: { page?: number; pageSize?: number; q?: string },
+): Promise<RapTvaPage> {
+  return requeteApi(
+    `${BASE}/rap${qs({
+      periode_id: periodeId,
+      page: opts?.page ?? 1,
+      page_size: opts?.pageSize ?? 50,
+      q: opts?.q || undefined,
+    })}`,
+  );
 }
 
 // ── Synthèse TOFE & taux de change ───────────────────────────────────
