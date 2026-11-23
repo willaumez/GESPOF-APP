@@ -366,13 +366,17 @@ export function PreviewFicheBleueDialog({
                       lignes.flatMap((ligne) => {
                         if (ligne.estRacine) ordreRacine += 1;
                         const cochee = idsCoches.has(ligne.id);
+                        const typeGroupe =
+                          ligne.type === "recette" || ligne.type === "depense"
+                            ? ligne.type
+                            : null;
                         const afficherGroupe =
                           ligne.estRacine
-                          && (ligne.type === "recette" || ligne.type === "depense")
-                          && ligne.id === (ligne.type === "recette"
+                          && typeGroupe !== null
+                          && ligne.id === (typeGroupe === "recette"
                             ? idPremiereRecette
                             : idPremiereDepense)
-                          && !estConteneurTypeSection(ligne.nom, ligne.type, true);
+                          && !estConteneurTypeSection(ligne.nom, typeGroupe, true);
                         const row = (
                           <TableRow
                             key={ligne.id}
@@ -409,11 +413,11 @@ export function PreviewFicheBleueDialog({
                             </TableCell>
                           </TableRow>
                         );
-                        return afficherGroupe
+                        return afficherGroupe && typeGroupe
                           ? [
                               <LigneGroupeType
-                                key={`groupe-${ligne.type}`}
-                                type={ligne.type}
+                                key={`groupe-${typeGroupe}`}
+                                type={typeGroupe}
                                 colSpan={nbColonnes}
                               />,
                               row,

@@ -506,7 +506,6 @@ function WorkbookFileActionsMenu({
           <>
             <DropdownMenuCheckboxItem
               checked={Boolean(isDark)}
-              variant="switch"
               onCheckedChange={(checked) => onIsDarkChange?.(checked === true)}
             >
               <span className="flex min-w-0 items-center gap-2">
@@ -896,7 +895,6 @@ function WorkbookToolbar({
             <Select
               value={currentZoom.toString()}
               onValueChange={(value) => setZoomScale(Number(value))}
-              modal={false}
             >
               <SelectTrigger
                 size="sm"
@@ -907,7 +905,7 @@ function WorkbookToolbar({
               </SelectTrigger>
               <SelectContent
                 align="end"
-                alignItemWithTrigger={false}
+                position="popper"
                 className={XLSX_DROPDOWN_Z_INDEX_CLASS}
               >
                 {ZOOM_OPTIONS.map((value) => (

@@ -74,7 +74,7 @@ export default function HistoriqueLots() {
   const [periodeId, setPeriodeId] = useState<number | "toutes">("toutes");
   const [chargement, setChargement] = useState(true);
   const [recherche, setRecherche] = useState("");
-  const [page, setPage] = useState(PAGINATION.PAGE_PAR_DEFAUT);
+  const [page, setPage] = useState<number>(PAGINATION.PAGE_PAR_DEFAUT);
   const [pageSize, setPageSize] = useState(String(PAGINATION.TAILLE_PAR_DEFAUT));
   const [selection, setSelection] = useState<Record<number, boolean>>({});
   const [enCours, setEnCours] = useState(false);

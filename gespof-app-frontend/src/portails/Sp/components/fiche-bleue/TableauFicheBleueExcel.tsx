@@ -86,23 +86,25 @@ function construireLignes(sections: SectionFicheBleue[]): LigneExcelDef[] {
 
   for (const ligne of lignes) {
     if (ligne.estRacine) ordreRacine += 1;
+    const typeGroupe =
+      ligne.type === "recette" || ligne.type === "depense" ? ligne.type : null;
     const afficherGroupe =
       ligne.estRacine &&
-      (ligne.type === "recette" || ligne.type === "depense") &&
+      typeGroupe !== null &&
       ligne.id ===
-        (ligne.type === "recette" ? idPremiereRecette : idPremiereDepense) &&
-      !estConteneurTypeSection(ligne.nom, ligne.type, true);
+        (typeGroupe === "recette" ? idPremiereRecette : idPremiereDepense) &&
+      !estConteneurTypeSection(ligne.nom, typeGroupe, true);
 
-    if (afficherGroupe) {
+    if (afficherGroupe && typeGroupe) {
       out.push({
-        key: `groupe-${ligne.type}`,
+        key: `groupe-${typeGroupe}`,
         groupe: true,
         groupeClassName:
-          ligne.type === "recette" ? "bg-emerald-100/90" : "bg-orange-100/90",
+          typeGroupe === "recette" ? "bg-emerald-100/90" : "bg-orange-100/90",
         cells: {
           numero: (
             <span className="truncate text-[12px] font-bold tracking-wide">
-              {LIBELLE_GROUPE_TYPE[ligne.type]}
+              {LIBELLE_GROUPE_TYPE[typeGroupe]}
             </span>
           ),
           bancaire: null,

@@ -152,8 +152,6 @@ export function JourneeTresorerieVue({
     useState(creerFicheBleueUrl && journeeInitiale.etat !== "cloture");
   const [ouvrirEditionFicheBleue, setOuvrirEditionFicheBleue] = useState(false);
   const [pleinEcranFicheBleue, setPleinEcranFicheBleue] = useState(false);
-  const [actionsEditionFicheBleue, setActionsEditionFicheBleue] =
-    useState<HTMLDivElement | null>(null);
   const [programmationFicheBleue, setProgrammationFicheBleue] =
     useState<ProgrammationFicheBleue | null>(null);
   const [ficheExecution, setFicheExecution] =
@@ -478,7 +476,6 @@ export function JourneeTresorerieVue({
               onFermerCreation={() => setOuvrirCreationFicheBleue(false)}
               ouvrirEdition={ouvrirEditionFicheBleue}
               onFermerEdition={() => setOuvrirEditionFicheBleue(false)}
-              conteneurActionsEdition={actionsEditionFicheBleue}
               pleinEcran={pleinEcranFicheBleue}
               onPleinEcranChange={setPleinEcranFicheBleue}
               actif={ongletActif === "fiche-bleue"}

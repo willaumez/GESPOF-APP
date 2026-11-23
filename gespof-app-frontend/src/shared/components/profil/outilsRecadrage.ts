@@ -39,8 +39,8 @@ export type DecalagePhoto = { x: number; y: number };
 export function echelleDeBase(
   largeur: number,
   hauteur: number,
-  vueLargeur = FORMAT_AVATAR.vueLargeur,
-  vueHauteur = FORMAT_AVATAR.vueHauteur,
+  vueLargeur: number = FORMAT_AVATAR.vueLargeur,
+  vueHauteur: number = FORMAT_AVATAR.vueHauteur,
 ): number {
   return Math.max(vueLargeur / largeur, vueHauteur / hauteur);
 }
@@ -51,8 +51,8 @@ export function bornerDecalage(
   hauteur: number,
   zoom: number,
   decalage: DecalagePhoto,
-  vueLargeur = FORMAT_AVATAR.vueLargeur,
-  vueHauteur = FORMAT_AVATAR.vueHauteur,
+  vueLargeur: number = FORMAT_AVATAR.vueLargeur,
+  vueHauteur: number = FORMAT_AVATAR.vueHauteur,
 ): DecalagePhoto {
   const echelle = echelleDeBase(largeur, hauteur, vueLargeur, vueHauteur) * zoom;
   const afficheeL = largeur * echelle;
@@ -71,10 +71,10 @@ export function exporterCarre(
   image: HTMLImageElement,
   zoom: number,
   decalage: DecalagePhoto,
-  vueLargeur = FORMAT_AVATAR.vueLargeur,
-  vueHauteur = FORMAT_AVATAR.vueHauteur,
-  sortieLargeur = FORMAT_AVATAR.sortieLargeur,
-  sortieHauteur = FORMAT_AVATAR.sortieHauteur,
+  vueLargeur: number = FORMAT_AVATAR.vueLargeur,
+  vueHauteur: number = FORMAT_AVATAR.vueHauteur,
+  sortieLargeur: number = FORMAT_AVATAR.sortieLargeur,
+  sortieHauteur: number = FORMAT_AVATAR.sortieHauteur,
 ): Promise<File> {
   const echelle =
     echelleDeBase(image.naturalWidth, image.naturalHeight, vueLargeur, vueHauteur) *
