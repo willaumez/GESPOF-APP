@@ -44,6 +44,8 @@ import type {
   ReferentielLigneParam,
   ReferentielParamDetail,
   ReferentielVersionParam,
+  RoleColonneReferentielParam,
+  TypeColonneReferentielParam,
   VarianteRegleParam,
 } from "@/portails/Sof/types/referentiel-parametrable.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
@@ -105,11 +107,11 @@ function analyserImport(
     .split(sep)
     .map((h) => h.trim().replace(/^"|"$/g, ""));
   const codes = new Set(colonnes.map((c) => c.code));
-  const reconnues = entetes.filter((h) => codes.has(h.toUpperCase()) || codes.has(h));
   const mapEntete = entetes.map((h) => {
     const up = h.toUpperCase();
     return codes.has(up) ? up : codes.has(h) ? h : h;
   });
+  const reconnues = mapEntete.filter((h) => codes.has(h));
   const inconnues = mapEntete.filter((h) => !codes.has(h));
   const obligatoires = colonnes.filter((c) => c.obligatoire).map((c) => c.code);
   const manquantes = obligatoires.filter((c) => !mapEntete.includes(c));
@@ -122,7 +124,7 @@ function analyserImport(
     });
     lignes.push(row);
   }
-  return { reconnues: mapEntete.filter((h) => codes.has(h)), inconnues, manquantes, lignes };
+  return { reconnues, inconnues, manquantes, lignes };
 }
 
 export default function DetailReferentielParametrable() {
@@ -150,7 +152,12 @@ export default function DetailReferentielParametrable() {
   const [testResultat, setTestResultat] = useState<Record<string, unknown> | null>(null);
   const [testChaine, setTestChaine] = useState("");
 
-  const [nouvelleCol, setNouvelleCol] = useState({
+  const [nouvelleCol, setNouvelleCol] = useState<{
+    code: string;
+    libelle: string;
+    type: TypeColonneReferentielParam;
+    role: RoleColonneReferentielParam;
+  }>({
     code: "",
     libelle: "",
     type: "texte",
@@ -393,7 +400,7 @@ export default function DetailReferentielParametrable() {
       </div>
 
       {onglet === "donnees" ? (
-        <CardShell>
+        <CardShell title="Données">
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-[13px] text-[#475569]">
               Version
@@ -512,7 +519,7 @@ export default function DetailReferentielParametrable() {
       ) : null}
 
       {onglet === "structure" ? (
-        <CardShell>
+        <CardShell title="Structure">
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">
               <thead>
@@ -622,7 +629,10 @@ export default function DetailReferentielParametrable() {
                   className={champCls}
                   value={nouvelleCol.type}
                   onChange={(e) =>
-                    setNouvelleCol((s) => ({ ...s, type: e.target.value }))
+                    setNouvelleCol((s) => ({
+                      ...s,
+                      type: e.target.value as TypeColonneReferentielParam,
+                    }))
                   }
                 >
                   {["texte", "entier", "decimal", "montant", "date", "booleen", "liste", "reference"].map(
@@ -642,7 +652,10 @@ export default function DetailReferentielParametrable() {
                   className={champCls}
                   value={nouvelleCol.role}
                   onChange={(e) =>
-                    setNouvelleCol((s) => ({ ...s, role: e.target.value }))
+                    setNouvelleCol((s) => ({
+                      ...s,
+                      role: e.target.value as RoleColonneReferentielParam,
+                    }))
                   }
                 >
                   {["CLE", "ATTRIBUT", "ENTREE", "DERIVEE", "SORTIE"].map((r) => (
@@ -685,7 +698,7 @@ export default function DetailReferentielParametrable() {
       ) : null}
 
       {onglet === "versions" ? (
-        <CardShell>
+        <CardShell title="Versions">
           <div className="mb-4 flex flex-wrap gap-2">
             {!lectureSeule && versionNum != null ? (
               <>
@@ -806,7 +819,7 @@ export default function DetailReferentielParametrable() {
       ) : null}
 
       {onglet === "tester" && ref.nature === "TABLE_DECISION" ? (
-        <CardShell>
+        <CardShell title="Tester">
           <div className="grid gap-4 md:grid-cols-2">
             <div className="flex flex-col gap-3">
               <div className="flex flex-wrap gap-2">

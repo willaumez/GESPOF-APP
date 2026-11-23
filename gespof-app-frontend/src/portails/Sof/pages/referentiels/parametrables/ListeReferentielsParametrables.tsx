@@ -70,7 +70,7 @@ export default function ListeReferentielsParametrables() {
         description="Listes, grilles et tables de décision — structure et données pilotées par l'API."
       />
 
-      <CardShell>
+      <CardShell title="Catalogue">
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-[13px] text-[#475569]">
             Nature
