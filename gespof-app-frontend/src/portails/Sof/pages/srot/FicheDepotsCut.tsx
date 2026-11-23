@@ -20,7 +20,6 @@ import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
 
-const SOF_VERT = "#2a7f62";
 const PRESETS_MVM = ["ig-mvm-fe"];
 
 export default function Page() {

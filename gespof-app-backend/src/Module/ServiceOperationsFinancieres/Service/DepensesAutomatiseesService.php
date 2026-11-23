@@ -600,11 +600,28 @@ class DepensesAutomatiseesService
         array $lignes,
         array $filtres,
     ): array {
+        $pageNum = max(1, (int) ($filtres['page'] ?? 1));
+        $pageSize = min(200, max(1, (int) ($filtres['page_size'] ?? 50)));
         $filtrees = $this->filtrerDetail($page, $lignes, $filtres);
+        $nombreFiltre = \count($filtrees);
+        $pages = $nombreFiltre > 0 ? (int) ceil($nombreFiltre / $pageSize) : 0;
+        if ($pages > 0 && $pageNum > $pages) {
+            $pageNum = $pages;
+        }
+        $slice = $nombreFiltre > 0
+            ? array_slice($filtrees, ($pageNum - 1) * $pageSize, $pageSize)
+            : [];
         $serialisees = array_map(
             fn (array $ligne): array => $this->serialiserDetailLigne($page, $ligne),
-            $filtrees,
+            $slice,
         );
+        $nombreNone = 0;
+        foreach ($filtrees as $ligne) {
+            $code = (string) ($ligne['rubrique_code'] ?? $ligne['code'] ?? self::NONE);
+            if ($code === self::NONE || $code === '') {
+                ++$nombreNone;
+            }
+        }
 
         return [
             'page' => $page,
@@ -614,10 +631,12 @@ class DepensesAutomatiseesService
             'vue' => 'detail',
             'affichage' => $affichage,
             'lignes' => $serialisees,
-            'nombre_none' => count(array_filter(
-                $serialisees,
-                static fn (array $ligne): bool => ($ligne['code'] ?? self::NONE) === self::NONE,
-            )),
+            'nombre' => $nombreFiltre,
+            'nombre_filtre' => $nombreFiltre,
+            'nombre_none' => $nombreNone,
+            'page_courante' => $pageNum,
+            'page_size' => $pageSize,
+            'pages' => $pages,
             'message' => [] === $serialisees
                 ? ([] === $lignes ? $this->messageVide($page) : 'Aucune ligne pour les filtres sélectionnés.')
                 : null,

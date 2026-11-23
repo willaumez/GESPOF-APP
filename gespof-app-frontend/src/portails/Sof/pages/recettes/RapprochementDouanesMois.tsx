@@ -26,7 +26,6 @@ import {
 } from "@/portails/Sof/lib/unite-montant";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
-import { cn } from "@/shared/lib/utils";
 
 const SOF_VERT = "#2a7f62";
 const MONO = '"IBM Plex Mono", ui-monospace, monospace';

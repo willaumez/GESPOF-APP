@@ -7,6 +7,10 @@ import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
+import {
+  SofPageSizeSelect,
+  SofTablePager,
+} from "@/portails/Sof/components/SofTablePager";
 import { ImportSource } from "@/portails/Sof/components/imports/ImportSource";
 import {
   obtenirDepensesAutomatisees,
@@ -34,7 +38,7 @@ import {
 import { cn } from "@/shared/lib/utils";
 import type { DepensesAutomatiseesPageConfig } from "./depensesAutomatiseesConfig";
 
-const SOF_VERT = "#2a7f62";
+const PAGE_SIZE_DEFAUT = 50;
 
 const MOIS_ABR = [
   "Janv.",
@@ -98,8 +102,11 @@ export function DepensesAutomatiseesPage({
   const [lignesFilter, setLignesFilter] =
     useState<FiltreLignesDepenses>("toutes");
   const [search, setSearch] = useState("");
+  const [searchAppliquee, setSearchAppliquee] = useState("");
   const [code, setCode] = useState("");
   const [titre, setTitre] = useState("");
+  const [pageNum, setPageNum] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE_DEFAUT);
   const [data, setData] = useState<
     DepensesAutomatiseesAgregeesPage | DepensesAutomatiseesDetailPage | null
   >(null);
@@ -112,69 +119,98 @@ export function DepensesAutomatiseesPage({
 
   const codeOptions = useMemo(() => {
     const set = new Set<string>();
+    if (code) set.add(code);
     for (const ligne of detailData?.lignes ?? []) {
       if (ligne.code) set.add(ligne.code);
     }
     return ["", ...Array.from(set).sort((a, b) => a.localeCompare(b))];
-  }, [detailData]);
+  }, [detailData, code]);
 
   const titreOptions = useMemo(() => {
     const set = new Set<string>();
+    if (titre) set.add(titre);
     for (const ligne of detailData?.lignes ?? []) {
       if (ligne.titre) set.add(ligne.titre);
     }
     return ["", ...Array.from(set).sort((a, b) => a.localeCompare(b))];
-  }, [detailData]);
+  }, [detailData, titre]);
 
-  const selectedCode = codeOptions.includes(code) ? code : "";
-  const selectedTitre = titreOptions.includes(titre) ? titre : "";
+  const selectedCode = code;
+  const selectedTitre = titre;
 
-  const recharger = useCallback(async () => {
-    if (periodeId === "") return;
-    setChargement(true);
-    try {
-      setData(
-        await obtenirDepensesAutomatisees({
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setSearchAppliquee(search.trim());
+      setPageNum(1);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  const recharger = useCallback(
+    async (pageCible: number) => {
+      if (periodeId === "") return;
+      setChargement(true);
+      try {
+        const res = await obtenirDepensesAutomatisees({
           page: config.slug,
           periode_id: periodeId,
           vue,
           affichage,
           lignes: lignesFilter,
-          search: search || undefined,
+          search: searchAppliquee || undefined,
           code: selectedCode || undefined,
           titre: config.showTitreFilter ? selectedTitre || undefined : undefined,
-        }),
-      );
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Chargement impossible.");
-    } finally {
-      setChargement(false);
-    }
-  }, [
-    affichage,
-    config.showTitreFilter,
-    config.slug,
-    lignesFilter,
-    periodeId,
-    search,
-    selectedCode,
-    selectedTitre,
-    vue,
-  ]);
+          page_num: vue === "detail" ? pageCible : undefined,
+          page_size: vue === "detail" ? pageSize : undefined,
+        });
+        setData(res);
+        if (vue === "detail" && "page_courante" in res) {
+          setPageNum(res.page_courante ?? pageCible);
+        }
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Chargement impossible.");
+      } finally {
+        setChargement(false);
+      }
+    },
+    [
+      affichage,
+      config.showTitreFilter,
+      config.slug,
+      lignesFilter,
+      pageSize,
+      periodeId,
+      searchAppliquee,
+      selectedCode,
+      selectedTitre,
+      vue,
+    ],
+  );
 
   const oraclePresets = config.oraclePresets ?? [];
-  const oracle = useDonneesOracle(oraclePresets, recharger);
+  const oracle = useDonneesOracle(oraclePresets, () => recharger(1));
   const enChargementPage = chargement || oracle.etat === "chargement";
 
   useEffect(() => {
-    void recharger();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reloadTick force refresh
+    setPageNum(1);
+    void recharger(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- critères métier
   }, [reloadTick, recharger]);
+
+  useEffect(() => {
+    if (pageNum === 1) return;
+    void recharger(pageNum);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- navigation pager
+  }, [pageNum]);
 
   const moisCourant = periode?.mois ?? 12;
   const lignesAgregees = aggregateData?.codes ?? [];
   const totauxAgreges = aggregateData?.totaux?.mois?.map(Number) ?? [];
   const totauxAffiches = cumul ? cumulSerie(totauxAgreges) : totauxAgreges;
+  const detailPages = detailData?.pages ?? 0;
+  const detailPageCourante = detailData?.page_courante ?? pageNum;
+  const detailNombre =
+    detailData?.nombre_filtre ?? detailData?.nombre ?? detailData?.lignes.length ?? 0;
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -268,9 +304,24 @@ export function DepensesAutomatiseesPage({
                 </select>
               </label>
             ) : null}
+            <SofPageSizeSelect
+              value={pageSize}
+              onChange={(n) => {
+                setPageSize(n);
+                setPageNum(1);
+              }}
+            />
           </>
         ) : null}
         <span className="flex-1" />
+        {vue === "detail" ? (
+          <SofTablePager
+            page={detailPageCourante}
+            pages={detailPages}
+            disabled={chargement}
+            onPage={(p) => setPageNum(p)}
+          />
+        ) : null}
         <SofUniteSeg value={unite} onChange={setUnite} />
       </SofBarreFiltres>
 
@@ -297,17 +348,31 @@ export function DepensesAutomatiseesPage({
             ? `Codes de fléchage par mois${cumul ? " · cumul" : ""}`
             : lignesFilter === "doublons"
               ? "Lignes en double (clé 20 colonnes XRGV) — exclues du calcul"
-              : `${detailData?.nombre_none ?? 0} ligne(s) NONE`)
+              : `${detailNombre.toLocaleString("fr-FR")} ligne(s)${
+                  detailPages > 1
+                    ? ` · page ${detailPageCourante}/${detailPages}`
+                    : ""
+                } · ${detailData?.nombre_none ?? 0} NONE`)
         }
         headRight={
-          <button
-            type="button"
-            className={btnSecondaire}
-            onClick={() => toast("Export bientôt disponible.")}
-          >
-            <Download size={14} />
-            Exporter
-          </button>
+          <div className="flex items-center gap-2">
+            {vue === "detail" ? (
+              <SofTablePager
+                page={detailPageCourante}
+                pages={detailPages}
+                disabled={chargement}
+                onPage={(p) => setPageNum(p)}
+              />
+            ) : null}
+            <button
+              type="button"
+              className={btnSecondaire}
+              onClick={() => toast("Export bientôt disponible.")}
+            >
+              <Download size={14} />
+              Exporter
+            </button>
+          </div>
         }
       >
         {enChargementPage ? (
@@ -439,66 +504,78 @@ export function DepensesAutomatiseesPage({
             </div>
           )
         ) : detailData?.lignes.length ? (
-          <div className="overflow-x-auto">
-            <table className="min-w-full border-separate border-spacing-0">
-              <thead className="sticky top-0 z-10 bg-[#f8fafc]">
-                <tr>
-                  {config.detailColumns.map((col) => (
-                    <th
-                      key={col.key}
-                      className={`${thCls} border-b border-[#e2e8f0] ${
-                        col.align === "right" ? "text-right" : "text-left"
-                      }`}
-                    >
-                      {col.label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {detailData.lignes.map((ligne, index) => {
-                  const none = estNone(ligne.code);
-                  return (
-                    <tr
-                      key={`${ligne.source_id}-${index}`}
-                      style={{ background: none ? "#fef3c7" : undefined }}
-                    >
-                      {config.detailColumns.map((col) => {
-                        const valeur = col.render
-                          ? col.render(ligne)
-                          : valeurColonne(ligne, col.key);
-                        const isAmount = col.key === "montant";
-                        return (
-                          <td
-                            key={col.key}
-                            className={`border-b border-[#eef2f4] px-2.5 py-2 text-[13px] ${
-                              col.align === "right" ? "text-right" : "text-left"
-                            }`}
-                            style={
-                              col.mono || isAmount
-                                ? {
-                                    fontFamily: MONO,
-                                    fontVariantNumeric: "tabular-nums",
-                                  }
-                                : undefined
-                            }
-                          >
-                            {col.key === "code" && none ? (
-                              <SofTag ton="ambre">NONE</SofTag>
-                            ) : isAmount ? (
-                              formaterSelonUnite(ligne.montant, unite)
-                            ) : (
-                              (valeur ?? "—")
-                            )}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-separate border-spacing-0">
+                <thead className="sticky top-0 z-10 bg-[#f8fafc]">
+                  <tr>
+                    {config.detailColumns.map((col) => (
+                      <th
+                        key={col.key}
+                        className={`${thCls} border-b border-[#e2e8f0] ${
+                          col.align === "right" ? "text-right" : "text-left"
+                        }`}
+                      >
+                        {col.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {detailData.lignes.map((ligne, index) => {
+                    const none = estNone(ligne.code);
+                    return (
+                      <tr
+                        key={`${ligne.source_id}-${index}`}
+                        style={{ background: none ? "#fef3c7" : undefined }}
+                      >
+                        {config.detailColumns.map((col) => {
+                          const valeur = col.render
+                            ? col.render(ligne)
+                            : valeurColonne(ligne, col.key);
+                          const isAmount = col.key === "montant";
+                          return (
+                            <td
+                              key={col.key}
+                              className={`border-b border-[#eef2f4] px-2.5 py-2 text-[13px] ${
+                                col.align === "right" ? "text-right" : "text-left"
+                              }`}
+                              style={
+                                col.mono || isAmount
+                                  ? {
+                                      fontFamily: MONO,
+                                      fontVariantNumeric: "tabular-nums",
+                                    }
+                                  : undefined
+                              }
+                            >
+                              {col.key === "code" && none ? (
+                                <SofTag ton="ambre">NONE</SofTag>
+                              ) : isAmount ? (
+                                formaterSelonUnite(ligne.montant, unite)
+                              ) : (
+                                (valeur ?? "—")
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {detailPages > 1 ? (
+              <div className="flex justify-end border-t border-[#e2e8f0] px-4 py-3">
+                <SofTablePager
+                  page={detailPageCourante}
+                  pages={detailPages}
+                  disabled={chargement}
+                  onPage={(p) => setPageNum(p)}
+                />
+              </div>
+            ) : null}
+          </>
         ) : (
           <div className="px-4 py-6 text-center text-[13.5px] text-[#64748b]">
             {detailData?.message ?? "Aucune donnée."}

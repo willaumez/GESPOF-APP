@@ -20,7 +20,6 @@ import {
 } from "@/portails/Sof/lib/unite-montant";
 import { cn } from "@/shared/lib/utils";
 
-const SOF_VERT = "#2a7f62";
 const PRESETS_PETROLE = ["ig-petrole-comptes", "ig-petrole-1812-201"];
 
 const champCls =

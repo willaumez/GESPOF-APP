@@ -85,52 +85,66 @@ class TvaRecettesService
     // ------------------------------------------------------------------
 
     /**
+     * @param 'tous'|'non-trouves'|'trouves'|null $filtre
+     *
      * @return array<string, mixed>
      */
-    public function obtenirRapprochement(?int $periodeId = null): array
-    {
+    public function obtenirRapprochement(
+        ?int $periodeId = null,
+        int $page = 1,
+        int $pageSize = 50,
+        ?string $filtre = null,
+    ): array {
+        $page = max(1, $page);
+        $pageSize = min(200, max(1, $pageSize));
+        $apparie = match ($filtre) {
+            'non-trouves' => false,
+            'trouves' => true,
+            default => null,
+        };
+
         $periode = $this->resoudrePeriode($periodeId);
         if (!$periode instanceof Periode || $periode->getId() === null) {
-            return ['periode' => null, 'lignes' => [], 'message' => 'Aucune période SROT.'] + $this->totauxRapprochementVides();
+            return [
+                'periode' => null,
+                'lignes' => [],
+                'message' => 'Aucune période SROT.',
+                'page' => 1,
+                'page_size' => $pageSize,
+                'pages' => 0,
+                'nombre_filtre' => 0,
+            ] + $this->totauxRapprochementVides();
         }
 
         $pid = $periode->getId();
-        $rows = $this->tvaRapprochementRepository->listerParPeriode($pid);
         $lotDc = $this->lotActif($pid, FormatImport::F4, self::SOURCE_DC_REGLE);
         $lotIg = $this->lotActif($pid, FormatImport::F1, self::SOURCE_IG);
 
-        $lignes = [];
-        $totalDc = '0.00';
-        $totalIgApparie = '0.00';
-        $nbApparies = 0;
-        $parStatut = [
-            StatutTvaRapprochement::ARRIERE->value => ['nombre' => 0, 'total_dc' => '0.00'],
-            StatutTvaRapprochement::COURANT->value => ['nombre' => 0, 'total_dc' => '0.00'],
-        ];
-        $igUtilises = [];
-        $totalPetrole = '0.00';
+        $agg = $this->tvaRapprochementRepository->agregatsParPeriode($pid);
+        $nombreFiltre = $this->tvaRapprochementRepository->compterParPeriode($pid, $apparie);
+        $pages = $nombreFiltre > 0 ? (int) ceil($nombreFiltre / $pageSize) : 0;
+        if ($pages > 0 && $page > $pages) {
+            $page = $pages;
+        }
 
+        $rows = $nombreFiltre > 0
+            ? $this->tvaRapprochementRepository->listerParPeriodePagine(
+                $pid,
+                $pageSize,
+                ($page - 1) * $pageSize,
+                $apparie,
+            )
+            : [];
+
+        $lignes = [];
         foreach ($rows as $r) {
             $dc = $r->getDcMandat();
             $ig = $r->getIgOperation();
             $mDc = $dc->getMontant() ?? '0.00';
             $mIg = $ig?->getMRegl();
-            $totalDc = bcadd($totalDc, $mDc, 2);
-            if ($ig instanceof IgOperation && $ig->getId() !== null) {
-                $igUtilises[$ig->getId()] = true;
-                $totalIgApparie = bcadd($totalIgApparie, $mIg ?? '0.00', 2);
-                ++$nbApparies;
-            }
-            $s = $r->getStatut()->value;
-            ++$parStatut[$s]['nombre'];
-            $parStatut[$s]['total_dc'] = bcadd($parStatut[$s]['total_dc'], $mDc, 2);
-            if ($r->isPetrole()) {
-                $totalPetrole = bcadd($totalPetrole, $mDc, 2);
-            }
-
             $lignes[] = [
                 'id' => $r->getId(),
-                'statut' => $s,
+                'statut' => $r->getStatut()->value,
                 'statut_libelle' => $r->getStatut()->libelle(),
                 'petrole' => $r->isPetrole(),
                 'apparie' => $ig instanceof IgOperation,
@@ -140,16 +154,18 @@ class TvaRecettesService
             ];
         }
 
-        // Opérations IG du lot actif non rapprochées
-        $igNonAppariees = [];
         $totalIgNonApparie = '0.00';
-        if ($lotIg instanceof LotImport && $lotIg->getId() !== null) {
-            foreach ($this->igOperationRepository->listerParLot($lotIg->getId(), 50000) as $op) {
-                if ($op->getId() !== null && !isset($igUtilises[$op->getId()])) {
-                    $igNonAppariees[] = $this->serialiserIg($op);
-                    $totalIgNonApparie = bcadd($totalIgNonApparie, $op->getMRegl() ?? '0.00', 2);
-                }
-            }
+        if ($lotIg instanceof LotImport && $lotIg->getId() !== null && $agg['nombre'] > 0) {
+            $totalIgNonApparie = $this->tvaRapprochementRepository->totalIgNonApparie($pid, $lotIg->getId());
+        }
+
+        $message = null;
+        if ($agg['nombre'] === 0) {
+            $message = $lotDc instanceof LotImport
+                ? 'Rapprochement non calculé. Lancez « Recalculer ».'
+                : 'Aucun lot F4 (règlements TVA DC) actif pour cette période.';
+        } elseif ($nombreFiltre === 0 && $apparie === false) {
+            $message = 'Aucun mandat non trouvé.';
         }
 
         return [
@@ -157,22 +173,23 @@ class TvaRecettesService
             'lot_dc' => $lotDc?->getId() !== null ? $this->lotImportService->obtenir($lotDc->getId()) : null,
             'lot_ig' => $lotIg?->getId() !== null ? $this->lotImportService->obtenir($lotIg->getId()) : null,
             'lignes' => $lignes,
-            'ig_non_appariees' => $igNonAppariees,
-            'nombre' => count($lignes),
-            'nb_apparies' => $nbApparies,
-            'nb_non_apparies' => count($lignes) - $nbApparies,
-            'total_dc' => $totalDc,
-            'total_ig_apparie' => $totalIgApparie,
+            'ig_non_appariees' => [],
+            'nombre' => $agg['nombre'],
+            'nombre_filtre' => $nombreFiltre,
+            'nb_apparies' => $agg['nb_apparies'],
+            'nb_non_apparies' => $agg['nb_non_apparies'],
+            'total_dc' => $agg['total_dc'],
+            'total_ig_apparie' => $agg['total_ig_apparie'],
             'total_ig_non_apparie' => $totalIgNonApparie,
-            'ecart' => bcsub($totalDc, $totalIgApparie, 2),
-            'total_petrole' => $totalPetrole,
-            'total_hors_petrole' => bcsub($totalDc, $totalPetrole, 2),
-            'par_statut' => $parStatut,
-            'message' => $rows === []
-                ? ($lotDc instanceof LotImport
-                    ? 'Rapprochement non calculé. Lancez « Recalculer ».'
-                    : 'Aucun lot F4 (règlements TVA DC) actif pour cette période.')
-                : null,
+            'ecart' => bcsub($agg['total_dc'], $agg['total_ig_apparie'], 2),
+            'total_petrole' => $agg['total_petrole'],
+            'total_hors_petrole' => bcsub($agg['total_dc'], $agg['total_petrole'], 2),
+            'par_statut' => $agg['par_statut'],
+            'page' => $page,
+            'page_size' => $pageSize,
+            'pages' => $pages,
+            'filtre' => $filtre === 'non-trouves' || $filtre === 'trouves' ? $filtre : 'tous',
+            'message' => $message,
         ];
     }
 
@@ -249,7 +266,7 @@ class TvaRecettesService
 
         $srot = $this->recalculerRemboursementsSrot($pid);
 
-        return $this->obtenirRapprochement($pid) + ['srot_remboursements' => $srot];
+        return $this->obtenirRapprochement($pid, 1, 50, null) + ['srot_remboursements' => $srot];
     }
 
     /**
@@ -593,22 +610,37 @@ class TvaRecettesService
     /**
      * @return array<string, mixed>
      */
-    public function obtenirRap(?int $periodeId = null): array
-    {
-        $periode = $this->resoudrePeriode($periodeId);
+    public function obtenirRap(
+        ?int $periodeId = null,
+        int $page = 1,
+        int $pageSize = 50,
+        ?string $recherche = null,
+    ): array {
+        $page = max(1, $page);
+        $pageSize = min(200, max(1, $pageSize));
+        $recherche = $recherche !== null ? trim($recherche) : null;
+        if ($recherche === '') {
+            $recherche = null;
+        }
+
         $base = [
             'periode' => null,
             'lot' => null,
             'lignes' => [],
             'par_pc' => [],
             'nombre' => 0,
+            'nombre_filtre' => 0,
             'total' => '0.00',
             'total_petrole' => '0.00',
             'total_hors_petrole' => '0.00',
             'total_bloque' => '0.00',
             'total_non_bloque' => '0.00',
+            'page' => 1,
+            'page_size' => $pageSize,
+            'pages' => 0,
             'message' => null,
         ];
+        $periode = $this->resoudrePeriode($periodeId);
         if (!$periode instanceof Periode || $periode->getId() === null) {
             $base['message'] = 'Aucune période SROT.';
 
@@ -623,45 +655,56 @@ class TvaRecettesService
             return $base;
         }
 
+        $agg = $this->dcMandatRepository->agregatsParLot($lot->getId(), $recherche);
+        $nombreFiltre = $agg['nombre'];
+        $pages = $nombreFiltre > 0 ? (int) ceil($nombreFiltre / $pageSize) : 0;
+        if ($pages > 0 && $page > $pages) {
+            $page = $pages;
+        }
+
         $petroliers = $this->matriculesPetroliers();
+        $matriculesPet = array_keys($petroliers);
+        $totalPetrole = $this->dcMandatRepository->sommePetroleParLot(
+            $lot->getId(),
+            $matriculesPet,
+            $recherche,
+        );
+
         $lignes = [];
-        $total = '0.00';
-        $totalPetrole = '0.00';
-        $bloque = '0.00';
         $parPc = [];
-        foreach ($this->dcMandatRepository->listerParLot($lot->getId()) as $d) {
-            $m = $d->getMontant() ?? '0.00';
-            $total = bcadd($total, $m, 2);
-            $petrole = $d->getMatric() !== null && isset($petroliers[$d->getMatric()]);
-            if ($petrole) {
-                $totalPetrole = bcadd($totalPetrole, $m, 2);
+        if ($nombreFiltre > 0) {
+            foreach ($this->dcMandatRepository->listerParLotPagine(
+                $lot->getId(),
+                $pageSize,
+                ($page - 1) * $pageSize,
+                $recherche,
+            ) as $d) {
+                $m = $d->getMontant() ?? '0.00';
+                $petrole = $d->getMatric() !== null && isset($petroliers[$d->getMatric()]);
+                $estBloque = $d->getCBlocag() !== null && $d->getCBlocag() !== '';
+                $pc = $d->getPc() ?? '—';
+                $parPc[$pc] ??= ['pc' => $pc, 'nombre' => 0, 'total' => '0.00'];
+                ++$parPc[$pc]['nombre'];
+                $parPc[$pc]['total'] = bcadd($parPc[$pc]['total'], $m, 2);
+                $mois = $d->getDEmis()?->format('n');
+                $lignes[] = [
+                    'id' => $d->getId(),
+                    'pc' => $d->getPc(),
+                    'mandat' => $d->getNEmis(),
+                    'd_emis' => $d->getDEmis()?->format('Y-m-d'),
+                    'mdr' => $d->getMdr(),
+                    'matric' => $d->getMatric(),
+                    'nom' => $d->getNom(),
+                    'rap' => $m,
+                    'd_visa' => $d->getDVisa()?->format('Y-m-d'),
+                    'objet' => $d->getObjet(),
+                    'c_blocag' => $d->getCBlocag(),
+                    'bloque' => $estBloque,
+                    'petrole' => $petrole,
+                    'mois' => $mois !== null ? (int) $mois : null,
+                    'mois_libelle' => $mois !== null ? Mois::tryFrom((int) $mois)?->libelle() : null,
+                ];
             }
-            $estBloque = $d->getCBlocag() !== null && $d->getCBlocag() !== '';
-            if ($estBloque) {
-                $bloque = bcadd($bloque, $m, 2);
-            }
-            $pc = $d->getPc() ?? '—';
-            $parPc[$pc] ??= ['pc' => $pc, 'nombre' => 0, 'total' => '0.00'];
-            ++$parPc[$pc]['nombre'];
-            $parPc[$pc]['total'] = bcadd($parPc[$pc]['total'], $m, 2);
-            $mois = $d->getDEmis()?->format('n');
-            $lignes[] = [
-                'id' => $d->getId(),
-                'pc' => $d->getPc(),
-                'mandat' => $d->getNEmis(),
-                'd_emis' => $d->getDEmis()?->format('Y-m-d'),
-                'mdr' => $d->getMdr(),
-                'matric' => $d->getMatric(),
-                'nom' => $d->getNom(),
-                'rap' => $m,
-                'd_visa' => $d->getDVisa()?->format('Y-m-d'),
-                'objet' => $d->getObjet(),
-                'c_blocag' => $d->getCBlocag(),
-                'bloque' => $estBloque,
-                'petrole' => $petrole,
-                'mois' => $mois !== null ? (int) $mois : null,
-                'mois_libelle' => $mois !== null ? Mois::tryFrom((int) $mois)?->libelle() : null,
-            ];
         }
         ksort($parPc);
 
@@ -670,13 +713,17 @@ class TvaRecettesService
             'lot' => $this->lotImportService->obtenir($lot->getId()),
             'lignes' => $lignes,
             'par_pc' => array_values($parPc),
-            'nombre' => count($lignes),
-            'total' => $total,
+            'nombre' => $nombreFiltre,
+            'nombre_filtre' => $nombreFiltre,
+            'total' => $agg['total'],
             'total_petrole' => $totalPetrole,
-            'total_hors_petrole' => bcsub($total, $totalPetrole, 2),
-            'total_bloque' => $bloque,
-            'total_non_bloque' => bcsub($total, $bloque, 2),
-            'message' => $lignes === [] ? 'Aucun reste à payer TVA.' : null,
+            'total_hors_petrole' => bcsub($agg['total'], $totalPetrole, 2),
+            'total_bloque' => $agg['total_bloque'],
+            'total_non_bloque' => bcsub($agg['total'], $agg['total_bloque'], 2),
+            'page' => $page,
+            'page_size' => $pageSize,
+            'pages' => $pages,
+            'message' => $nombreFiltre === 0 ? 'Aucun reste à payer TVA.' : null,
         ];
     }
 
@@ -1002,6 +1049,7 @@ class TvaRecettesService
             'lot_ig' => null,
             'ig_non_appariees' => [],
             'nombre' => 0,
+            'nombre_filtre' => 0,
             'nb_apparies' => 0,
             'nb_non_apparies' => 0,
             'total_dc' => '0.00',
@@ -1014,6 +1062,7 @@ class TvaRecettesService
                 'ARRIERE' => ['nombre' => 0, 'total_dc' => '0.00'],
                 'COURANT' => ['nombre' => 0, 'total_dc' => '0.00'],
             ],
+            'filtre' => 'tous',
         ];
     }
 

@@ -30,9 +30,24 @@ final class RecettesTvaPagesController extends AbstractController
     #[Route('/rapprochement', name: 'sof_recettes_tva_rapprochement', methods: ['GET'])]
     public function rapprochement(Request $request): JsonResponse
     {
-        return $this->run(fn () => new JsonResponse(
-            $this->tvaRecettesService->obtenirRapprochement($this->periodeId($request)),
-        ));
+        return $this->run(function () use ($request) {
+            $page = $request->query->get('page');
+            $pageSize = $request->query->get('page_size');
+            $filtre = $request->query->get('filtre') ?? $request->query->get('afficher');
+            $filtreNorm = \is_string($filtre) ? trim($filtre) : null;
+            if ($filtreNorm !== 'tous' && $filtreNorm !== 'non-trouves' && $filtreNorm !== 'trouves') {
+                $filtreNorm = null;
+            }
+
+            return new JsonResponse(
+                $this->tvaRecettesService->obtenirRapprochement(
+                    $this->periodeId($request),
+                    is_numeric($page) ? (int) $page : 1,
+                    is_numeric($pageSize) ? (int) $pageSize : 50,
+                    $filtreNorm,
+                ),
+            );
+        });
     }
 
     #[Route('/rapprochement/recalculer', name: 'sof_recettes_tva_rapprochement_recalculer', methods: ['POST'])]
@@ -81,9 +96,20 @@ final class RecettesTvaPagesController extends AbstractController
     #[Route('/rap', name: 'sof_recettes_tva_rap', methods: ['GET'])]
     public function rap(Request $request): JsonResponse
     {
-        return $this->run(fn () => new JsonResponse(
-            $this->tvaRecettesService->obtenirRap($this->periodeId($request)),
-        ));
+        return $this->run(function () use ($request) {
+            $page = $request->query->get('page');
+            $pageSize = $request->query->get('page_size');
+            $q = $request->query->get('q') ?? $request->query->get('recherche');
+
+            return new JsonResponse(
+                $this->tvaRecettesService->obtenirRap(
+                    $this->periodeId($request),
+                    is_numeric($page) ? (int) $page : 1,
+                    is_numeric($pageSize) ? (int) $pageSize : 50,
+                    \is_string($q) ? $q : null,
+                ),
+            );
+        });
     }
 
     #[Route('/tofe', name: 'sof_recettes_tva_tofe', methods: ['GET'])]

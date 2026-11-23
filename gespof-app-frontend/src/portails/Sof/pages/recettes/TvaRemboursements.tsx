@@ -10,7 +10,6 @@ import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import {
   CardShell,
   MONO,
-  SOF_VERT,
   SofBarreFiltres,
   SofPeriodeSelect,
   thCls,
