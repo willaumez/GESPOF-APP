@@ -6,7 +6,6 @@ import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
-import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import {
   obtenirDetailParSociete,
   type DetailParSocietePage,
@@ -88,6 +87,7 @@ export default function DetailParSociete() {
   }, [periodeId, societe]);
 
   const oracle = useDonneesOracle(PRESETS_PETROLE, recharger);
+  const enChargementPage = chargement || oracle.etat === "chargement";
 
   const moisLibelle = periodeSof?.mois_libelle
     ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
@@ -313,6 +313,7 @@ export default function DetailParSociete() {
         statutGlobal={oracle.statutGlobal}
         mode={oracle.mode}
         message={oracle.message}
+        enChargement={oracle.etat === "chargement"}
         onRafraichir={oracle.rafraichir}
         onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
@@ -354,10 +355,6 @@ export default function DetailParSociete() {
         />
       </div>
 
-      {oracle.etat === "chargement" && oracle.progression && (
-        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
-      )}
-
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
         <div
           className="border-b border-[#e2e8f0]"
@@ -373,7 +370,7 @@ export default function DetailParSociete() {
           </p>
         </div>
 
-        {chargement ? (
+        {enChargementPage ? (
           <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
             <Loader2 size={16} className="animate-spin" /> Chargement…
           </div>

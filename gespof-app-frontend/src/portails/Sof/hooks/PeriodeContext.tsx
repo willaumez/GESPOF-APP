@@ -8,25 +8,23 @@ import {
 } from "react";
 import type { DateRange } from "react-day-picker";
 import { isoLocal } from "@/shared/components/date/PeriodDatePicker";
+import { listerPeriodes } from "@/portails/Sof/api/referentiel";
 import {
   ecrirePeriodeActiveHeader,
   ecrirePlageActiveHeaders,
   formatPeriodeActiveHeader,
 } from "@/portails/Sof/lib/periode-active";
+import {
+  exerciceDepuisPeriodeDev,
+  periodeDevVersDateRange,
+  resoudrePeriodeDev,
+} from "@/portails/Sof/lib/exercice-dev";
 import type {
   ExerciceSof,
   PeriodeSof,
 } from "@/portails/Sof/types/referentiel.interface";
 
-function debutMois(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), 1);
-}
-
 export { isoLocal };
-
-function periodeParDefaut(): DateRange {
-  return { from: debutMois(new Date()), to: new Date() };
-}
 
 interface PeriodeContextValue {
   periode: DateRange | undefined;
@@ -34,7 +32,7 @@ interface PeriodeContextValue {
   /** Période SROT sélectionnée (API sof_periode). */
   periodeSof: PeriodeSof | null;
   setPeriodeSof: (p: PeriodeSof | null) => void;
-  /** Exercice de travail (année globale du shell SOF). */
+  /** Exercice de travail (année globale du shell SOF — Dev topbar). */
   exerciceSof: ExerciceSof | null;
   setExerciceSof: (e: ExerciceSof | null) => void;
   dateDebutIso: string | null;
@@ -43,11 +41,23 @@ interface PeriodeContextValue {
 
 const PeriodeContext = createContext<PeriodeContextValue | null>(null);
 
+function bootstrapDev() {
+  const plage = resoudrePeriodeDev();
+  return {
+    plage,
+    periode: periodeDevVersDateRange(plage),
+    exercice: exerciceDepuisPeriodeDev(plage.debut, plage.fin),
+  };
+}
+
 /** Période unique du portail SOF — partagée par toutes les pages. */
 export function PeriodeProvider({ children }: { children: ReactNode }) {
-  const [periode, setPeriode] = useState<DateRange | undefined>(periodeParDefaut);
+  const initial = useMemo(() => bootstrapDev(), []);
+  const [periode, setPeriode] = useState<DateRange | undefined>(initial.periode);
   const [periodeSof, setPeriodeSof] = useState<PeriodeSof | null>(null);
-  const [exerciceSof, setExerciceSof] = useState<ExerciceSof | null>(null);
+  const [exerciceSof, setExerciceSof] = useState<ExerciceSof | null>(
+    initial.exercice,
+  );
   const dateDebutIso = periode?.from ? isoLocal(periode.from) : null;
   const dateFinIso = periode?.to ? isoLocal(periode.to) : null;
 
@@ -58,7 +68,7 @@ export function PeriodeProvider({ children }: { children: ReactNode }) {
         formatPeriodeActiveHeader(periodeSof.exercice_annee, periodeSof.mois),
       );
     } else if (dateFinIso && /^\d{4}-\d{2}/.test(dateFinIso)) {
-      // Repli : mois de la date de fin topbar.
+      // Repli : mois de la date de fin topbar (Dev).
       ecrirePeriodeActiveHeader(dateFinIso.slice(0, 7));
     } else {
       ecrirePeriodeActiveHeader(null);
@@ -69,6 +79,54 @@ export function PeriodeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     ecrirePlageActiveHeaders(dateDebutIso, dateFinIso);
   }, [dateDebutIso, dateFinIso]);
+
+  /**
+   * Aligne toujours le mois SROT sur la date de fin topbar (Dev).
+   * Évite qu'une visite « Période en cours » (ex. 2026-10) laisse periodeSof
+   * décalée : la page Transferts listait alors un lot vide alors qu'Oracle
+   * avait chargé sur le mois de la plage (ex. 2022-03).
+   * Retries : pendant un assurer Oracle long, le serveur PHP mono-worker
+   * peut faire timeouter ce GET — on réessaie pour ne pas rester sans mois.
+   */
+  useEffect(() => {
+    if (!dateFinIso || !/^\d{4}-\d{2}-\d{2}$/.test(dateFinIso)) return;
+    const annee = Number(dateFinIso.slice(0, 4));
+    const mois = Number(dateFinIso.slice(5, 7));
+    if (!Number.isFinite(annee) || mois < 1 || mois > 12) return;
+
+    let actif = true;
+
+    async function sync(essai = 0): Promise<void> {
+      try {
+        const res = await listerPeriodes(annee);
+        if (!actif) return;
+        const liste = res.periodes ?? [];
+        const cible =
+          liste.find((p) => p.exercice_annee === annee && p.mois === mois) ??
+          liste.find((p) => p.exercice_annee === annee) ??
+          null;
+        if (!cible) {
+          setPeriodeSof(null);
+          return;
+        }
+        setPeriodeSof((prev) =>
+          prev?.id === cible.id && prev.exercice_annee === cible.exercice_annee
+            ? prev
+            : cible,
+        );
+      } catch {
+        if (!actif || essai >= 4) return;
+        await new Promise((r) => setTimeout(r, 1500 * (essai + 1)));
+        if (actif) await sync(essai + 1);
+      }
+    }
+
+    void sync();
+
+    return () => {
+      actif = false;
+    };
+  }, [dateFinIso, exerciceSof?.annee]);
 
   const value = useMemo(
     () => ({

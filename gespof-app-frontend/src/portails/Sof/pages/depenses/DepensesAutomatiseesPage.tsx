@@ -3,7 +3,6 @@ import { Download, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
-import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
@@ -165,6 +164,7 @@ export function DepensesAutomatiseesPage({
 
   const oraclePresets = config.oraclePresets ?? [];
   const oracle = useDonneesOracle(oraclePresets, recharger);
+  const enChargementPage = chargement || oracle.etat === "chargement";
 
   useEffect(() => {
     void recharger();
@@ -187,16 +187,11 @@ export function DepensesAutomatiseesPage({
             statutGlobal={oracle.statutGlobal}
             mode={oracle.mode}
             message={oracle.message}
+            enChargement={oracle.etat === "chargement"}
             onRafraichir={oracle.rafraichir}
             onRemplacerParOracle={oracle.remplacerParOracle}
             onImporter={() => navigate("/sof/imports/extractions")}
           />
-          {oracle.etat === "chargement" && oracle.progression ? (
-            <ExtractionProgress
-              progression={oracle.progression}
-              accent={SOF_VERT}
-            />
-          ) : null}
         </>
       ) : null}
 
@@ -315,7 +310,7 @@ export function DepensesAutomatiseesPage({
           </button>
         }
       >
-        {chargement ? (
+        {enChargementPage ? (
           <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
             <Loader2 size={16} className="animate-spin" /> Chargement…
           </div>

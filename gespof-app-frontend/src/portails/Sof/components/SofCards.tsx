@@ -61,28 +61,32 @@ export function moisPeriodeLibelle(p: PeriodeSof | undefined): string {
  * Plus de sélecteur local : la liste sert au fallback / affichage.
  */
 export function usePeriodesSof() {
-  const { periodeSof, setPeriodeSof } = usePeriode();
+  const { periodeSof, setPeriodeSof, exerciceSof } = usePeriode();
   const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
   const [pret, setPret] = useState(false);
 
   useEffect(() => {
-    listerPeriodes()
+    let actif = true;
+    setPret(false);
+    // Liste pour affichage uniquement — PeriodeContext aligne periodeSof sur la topbar Dev.
+    listerPeriodes(exerciceSof?.annee)
       .then((res) => {
+        if (!actif) return;
         const liste = [...(res.periodes ?? [])].sort(
           (a, b) => b.exercice_annee - a.exercice_annee || b.mois - a.mois,
         );
         setPeriodes(liste);
-        if (!periodeSof && liste[0]) {
-          setPeriodeSof(liste[0]);
-        }
       })
       .catch((e) =>
         toast.error(e instanceof Error ? e.message : "Périodes indisponibles."),
       )
-      .finally(() => setPret(true));
-    // Intentionnel : ne pas re-sync à chaque changement topbar.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- bootstrap une fois
-  }, []);
+      .finally(() => {
+        if (actif) setPret(true);
+      });
+    return () => {
+      actif = false;
+    };
+  }, [exerciceSof?.annee]);
 
   const periodeId: number | "" = periodeSof?.id ?? "";
   const setPeriodeId = (id: number | "") => {
@@ -112,9 +116,13 @@ export function SofPeriodeSelect({
   onChange?: (id: number | "") => void;
   label?: string;
 }) {
+  const { periodeSof } = usePeriode();
   const p =
-    (value === "" ? undefined : periodes.find((x) => x.id === value)) ??
-    periodes[0];
+    (value !== "" ? periodes.find((x) => x.id === value) : undefined) ??
+    (periodeSof && (value === "" || periodeSof.id === value)
+      ? periodeSof
+      : undefined) ??
+    null;
   return (
     <div className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
       {label}

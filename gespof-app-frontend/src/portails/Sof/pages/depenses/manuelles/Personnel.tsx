@@ -1,8 +1,6 @@
 ﻿import { useNavigate } from "react-router-dom";
 import { SofGrilleMensuellePage } from "@/portails/Sof/components/SofGrilleMensuellePage";
 import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
-import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
-import { SOF_VERT } from "@/portails/Sof/components/SofCards";
 import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { useDepensesManuellesPage } from "./useDepensesManuellesPage";
 
@@ -14,6 +12,7 @@ export default function Page() {
     useDepensesManuellesPage("PERSONNEL");
 
   const oracle = useDonneesOracle(PRESETS_RCDD, recharger);
+  const enChargementPage = chargement || oracle.etat === "chargement";
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -22,15 +21,13 @@ export default function Page() {
         statutGlobal={oracle.statutGlobal}
         mode={oracle.mode}
         message={oracle.message}
+        enChargement={oracle.etat === "chargement"}
         onRafraichir={oracle.rafraichir}
         onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() =>
           navigate("/sof/imports/extractions?onglet=ig-recaps&preset=ig-rcdd")
         }
       />
-      {oracle.etat === "chargement" && oracle.progression ? (
-        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
-      ) : null}
       <SofGrilleMensuellePage
         config={{
           titre: "Solde, MONP et pensions",
@@ -39,7 +36,7 @@ export default function Page() {
           importLabel: "Importer",
           lignes,
           editable: !lectureSeule,
-          chargement,
+          chargement: enChargementPage,
           enCours,
           onEnregistrer,
         }}

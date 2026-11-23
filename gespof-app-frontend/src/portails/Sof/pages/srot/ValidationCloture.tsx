@@ -26,9 +26,14 @@ export default function ValidationCloture() {
   const [enCours, setEnCours] = useState(false);
 
   async function charger() {
+    if (periodeSof?.id == null) {
+      setData(null);
+      setChargement(false);
+      return;
+    }
     setChargement(true);
     try {
-      const res = await obtenirControlesPeriode(periodeSof?.id ?? null);
+      const res = await obtenirControlesPeriode(periodeSof.id);
       setData(res);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Chargement impossible.");

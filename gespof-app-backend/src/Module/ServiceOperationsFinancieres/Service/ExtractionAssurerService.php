@@ -41,6 +41,13 @@ final class ExtractionAssurerService
      */
     public function assurer(PlageDates $plage, array $presets, bool $forcer = false): array
     {
+        // Lectures Oracle volumineuses (pétrole / douanes) : éviter OOM 128M
+        // qui coupe la réponse HTTP → le navigateur affiche à tort une erreur CORS.
+        if (\function_exists('ini_set')) {
+            @ini_set('memory_limit', '512M');
+            @ini_set('max_execution_time', '300');
+        }
+
         if ($presets === []) {
             throw new DonneesInvalidesException('Au moins un preset est requis.');
         }

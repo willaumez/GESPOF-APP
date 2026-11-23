@@ -1,8 +1,14 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, Landmark } from "lucide-react";
 import { toast } from "sonner";
-import type { ExerciceSof } from "@/portails/Sof/types/referentiel.interface";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
+import {
+  ecrirePeriodeDevStockee,
+  exerciceDepuisPeriodeDev,
+  isoValide,
+  parseIsoLocal,
+  resoudrePeriodeDev,
+} from "@/portails/Sof/lib/exercice-dev";
 import { getPortalMenu } from "@/shared/config/menu";
 import { formaterDateIsoFr } from "@/shared/lib/format-date-heure";
 import { Badge } from "@/shared/components/ui/badge";
@@ -16,130 +22,46 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 
-const STORAGE_KEY = "sof-exercice-dev-periode";
-
-type PeriodeDev = { debut: string; fin: string };
-
 const champDateCls =
   "h-[42px] w-full rounded-md border border-[#cbd5e1] bg-white px-2.5 text-sm text-[#0f172a] outline-none focus:border-[#2a7f62] focus:ring-2 focus:ring-[rgba(42,127,98,.12)]";
-
-/** Construit un exercice de travail local (phase de développement). */
-function exerciceDepuisPeriode(debut: string, fin: string): ExerciceSof {
-  const annee = Number(fin.slice(0, 4));
-  return {
-    annee,
-    balance_initiale: "0",
-    loi_en_vigueur: null,
-    loi_en_vigueur_libelle: null,
-    prefixe_ad: annee % 100,
-    delai_arriere_jours: 90,
-    statut: "ouvert",
-    statut_libelle: "Dev",
-    date_ouverture: debut,
-    date_cloture: null,
-    ouvert: true,
-    date_situation: fin,
-  };
-}
-
-function dateIsoAujourdhui(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-function debutAnneeIso(annee: number): string {
-  return `${annee}-01-01`;
-}
-
-function isoValide(v: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(v);
-}
-
-function parseIsoLocal(iso: string): Date {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-
-function lirePeriodeStockee(): PeriodeDev | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const p = JSON.parse(raw) as PeriodeDev;
-    if (isoValide(p.debut) && isoValide(p.fin)) return p;
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function ecrirePeriodeStockee(p: PeriodeDev) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(p));
-  } catch {
-    /* ignore */
-  }
-}
 
 /**
  * Sélecteur d’exercice SOF (phase de développement) —
  * période (deux dates) ; l’année de la date de fin devient l’exercice.
+ * Mémorisé dans localStorage (défaut 01/01/2022 → 20/02/2022).
  */
 export function SofExercicePicker() {
   const theme = getPortalMenu("sof").theme;
   const {
     exerciceSof,
     setExerciceSof,
-    periodeSof,
     setPeriode,
     dateDebutIso,
     dateFinIso,
   } = usePeriode();
   const [ouvert, setOuvert] = useState(false);
-  const [debut, setDebut] = useState(debutAnneeIso(new Date().getFullYear()));
-  const [fin, setFin] = useState(dateIsoAujourdhui());
+  const init = resoudrePeriodeDev();
+  const [debut, setDebut] = useState(init.debut);
+  const [fin, setFin] = useState(init.fin);
 
+  // Persiste le défaut si aucune valeur stockée (1re visite Dev).
   useEffect(() => {
-    if (exerciceSof) return;
-    const stockee = lirePeriodeStockee();
-    let d: string;
-    let f: string;
-    if (stockee) {
-      d = stockee.debut;
-      f = stockee.fin;
-    } else if (periodeSof) {
-      const annee = periodeSof.exercice_annee;
-      d = debutAnneeIso(annee);
-      f =
-        periodeSof.date_situation?.slice(0, 10) ||
-        `${annee}-${String(periodeSof.mois).padStart(2, "0")}-01`;
-    } else {
-      const y = new Date().getFullYear();
-      d = debutAnneeIso(y);
-      f = dateIsoAujourdhui();
-    }
-    setExerciceSof(exerciceDepuisPeriode(d, f));
-    setPeriode({ from: parseIsoLocal(d), to: parseIsoLocal(f) });
-    setDebut(d);
-    setFin(f);
+    const plage = resoudrePeriodeDev();
+    ecrirePeriodeDevStockee(plage);
+    setExerciceSof(exerciceDepuisPeriodeDev(plage.debut, plage.fin));
+    setPeriode({ from: parseIsoLocal(plage.debut), to: parseIsoLocal(plage.fin) });
+    setDebut(plage.debut);
+    setFin(plage.fin);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- init once
   }, []);
 
   useEffect(() => {
     if (!ouvert) return;
-    const d =
-      dateDebutIso ??
-      exerciceSof?.date_ouverture?.slice(0, 10) ??
-      (exerciceSof ? debutAnneeIso(exerciceSof.annee) : debutAnneeIso(new Date().getFullYear()));
-    const f =
-      dateFinIso ??
-      exerciceSof?.date_situation?.slice(0, 10) ??
-      dateIsoAujourdhui();
+    const d = dateDebutIso ?? exerciceSof?.date_ouverture?.slice(0, 10) ?? init.debut;
+    const f = dateFinIso ?? exerciceSof?.date_situation?.slice(0, 10) ?? init.fin;
     setDebut(d);
     setFin(f);
-  }, [ouvert, exerciceSof, dateDebutIso, dateFinIso]);
+  }, [ouvert, exerciceSof, dateDebutIso, dateFinIso, init.debut, init.fin]);
 
   function valider() {
     if (!isoValide(debut) || !isoValide(fin)) {
@@ -155,20 +77,17 @@ export function SofExercicePicker() {
       toast.error("Année hors plage (1990–2100).");
       return;
     }
-    const exo = exerciceDepuisPeriode(debut, fin);
+    const exo = exerciceDepuisPeriodeDev(debut, fin);
     setExerciceSof(exo);
     setPeriode({ from: parseIsoLocal(debut), to: parseIsoLocal(fin) });
-    ecrirePeriodeStockee({ debut, fin });
+    ecrirePeriodeDevStockee({ debut, fin });
     toast.success(
       `Période ${formaterDateIsoFr(debut)} → ${formaterDateIsoFr(fin)} · exercice ${exo.annee}`,
     );
     setOuvert(false);
   }
 
-  const anneeAffichee =
-    exerciceSof?.annee ??
-    periodeSof?.exercice_annee ??
-    new Date().getFullYear();
+  const anneeAffichee = exerciceSof?.annee ?? Number(fin.slice(0, 4));
 
   const libellePlage =
     dateDebutIso && dateFinIso
@@ -221,7 +140,8 @@ export function SofExercicePicker() {
             </DialogTitle>
             <DialogDescription className="text-[12.5px] leading-relaxed text-[#64748b]">
               Définissez la période (début → fin). L&apos;année de la date de fin
-              devient l&apos;exercice actif (phase de développement).
+              devient l&apos;exercice actif (mémorisé pour toute la phase de
+              développement).
             </DialogDescription>
           </DialogHeader>
 

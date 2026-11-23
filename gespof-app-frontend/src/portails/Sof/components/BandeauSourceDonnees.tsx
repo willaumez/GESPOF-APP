@@ -1,4 +1,4 @@
-import { FileUp, RefreshCw } from "lucide-react";
+import { FileUp, Loader2, RefreshCw } from "lucide-react";
 import type { PresetAssurer, StatutAssurer } from "@/portails/Sof/api/extractions-assurer";
 import { cn } from "@/shared/lib/utils";
 
@@ -36,9 +36,9 @@ function libelleStatut(statut: StatutAssurer | null, mode: string | null): strin
     case "fichier":
       return "Source fichier uniquement";
     case "erreur":
-      return "Oracle injoignable";
+      return "Chargement impossible";
     case "en_cours":
-      return "Extraction en cours";
+      return "Chargement en cours";
     default:
       return "";
   }
@@ -49,6 +49,8 @@ interface BandeauSourceDonneesProps {
   statutGlobal: StatutAssurer | null;
   mode: "enregistre" | "apercu" | null;
   message?: string | null;
+  /** Affiche « Chargement… » sur le bouton pendant le chargement Oracle. */
+  enChargement?: boolean;
   onRafraichir: () => void;
   onRemplacerParOracle?: () => void;
   onImporter?: () => void;
@@ -60,6 +62,7 @@ export function BandeauSourceDonnees({
   statutGlobal,
   mode,
   message,
+  enChargement = false,
   onRafraichir,
   onRemplacerParOracle,
   onImporter,
@@ -84,10 +87,12 @@ export function BandeauSourceDonnees({
 
   const texte =
     estErreur && message
-      ? `Oracle injoignable : données du lot du ${formaterDateHeure(principal?.extrait_le)}. ${message}`
+      ? message
+      : estErreur
+        ? `Chargement impossible (dernier lot : ${formaterDateHeure(principal?.extrait_le)}).`
       : estExcel
         ? `Données importées du fichier ${principal?.fichier_nom ?? "Excel"} le ${formaterDateHeure(principal?.extrait_le)}.`
-        : `Oracle · extrait le ${formaterDateHeure(principal?.extrait_le)} · ${formaterJour(plage?.debut)} → ${formaterJour(plage?.fin)} · ${libelleStatut(statutGlobal, mode)}`;
+        : `Oracle · chargé le ${formaterDateHeure(principal?.extrait_le)} · ${formaterJour(plage?.debut)} → ${formaterJour(plage?.fin)} · ${libelleStatut(statutGlobal, mode)}`;
 
   return (
     <div
@@ -103,28 +108,43 @@ export function BandeauSourceDonnees({
           <button
             type="button"
             onClick={onRemplacerParOracle}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-current/20 bg-white/70 px-2.5 text-[12.5px] font-medium"
+            disabled={enChargement}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-current/20 bg-white/70 px-2.5 text-[12.5px] font-medium disabled:opacity-60"
           >
-            <RefreshCw className="size-3.5" />
-            {estFige ? "Aperçu Oracle" : "Remplacer par Oracle"}
+            {enChargement ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="size-3.5" />
+            )}
+            {enChargement
+              ? "Chargement…"
+              : estFige
+                ? "Aperçu Oracle"
+                : "Charger depuis Oracle"}
           </button>
         )}
         {!estExcel && !estFige && (
           <button
             type="button"
             onClick={onRafraichir}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-current/20 bg-white/70 px-2.5 text-[12.5px] font-medium"
+            disabled={enChargement}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-current/20 bg-white/70 px-2.5 text-[12.5px] font-medium disabled:opacity-60"
             style={{ color: SOF_VERT }}
           >
-            <RefreshCw className="size-3.5" />
-            Rafraîchir depuis Oracle
+            {enChargement ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="size-3.5" />
+            )}
+            {enChargement ? "Chargement…" : "Charger depuis Oracle"}
           </button>
         )}
         {onImporter && (
           <button
             type="button"
             onClick={onImporter}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-current/20 bg-white/70 px-2.5 text-[12.5px] font-medium"
+            disabled={enChargement}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-current/20 bg-white/70 px-2.5 text-[12.5px] font-medium disabled:opacity-60"
           >
             <FileUp className="size-3.5" />
             Importer un fichier

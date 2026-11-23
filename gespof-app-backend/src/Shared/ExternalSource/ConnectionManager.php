@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\ExternalSource;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Platforms\OraclePlatform;
 use Doctrine\Persistence\ManagerRegistry;
 
 class ConnectionManager
@@ -58,7 +59,11 @@ class ConnectionManager
     public function isConnectionActive(Connection $connection): bool
     {
         try {
-            $connection->executeQuery('SELECT 1');
+            // Oracle (oci8) refuse « SELECT 1 » sans FROM DUAL ; Postgres accepte les deux.
+            $sql = $connection->getDatabasePlatform() instanceof OraclePlatform
+                ? 'SELECT 1 FROM DUAL'
+                : 'SELECT 1';
+            $connection->executeQuery($sql);
 
             return true;
         } catch (\Throwable) {

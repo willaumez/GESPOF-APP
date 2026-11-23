@@ -57,11 +57,11 @@ final class PlageActiveValueResolver implements ValueResolverInterface
         $finBrut = $request->headers->get(self::HEADER_FIN)
             ?? $request->query->get('date_fin');
 
-        $periode = $this->periodeResolver->resoudre($request);
+        $datesAbsentes = (!is_string($debutBrut) || trim($debutBrut) === '')
+            && (!is_string($finBrut) || trim($finBrut) === '');
 
-        if ((!is_string($debutBrut) || trim($debutBrut) === '')
-            && (!is_string($finBrut) || trim($finBrut) === '')
-        ) {
+        if ($datesAbsentes) {
+            $periode = $this->resoudrePeriodeSouple($request);
             if ($periode === null) {
                 return null;
             }
@@ -94,14 +94,26 @@ final class PlageActiveValueResolver implements ValueResolverInterface
             ));
         }
 
-        // Mois SROT = période qui contient la date de fin.
-        if (!$periode instanceof Periode) {
-            $periode = $this->periodeRepository->trouver(
-                (int) $fin->format('Y'),
-                (int) $fin->format('n'),
-            );
-        }
+        // Avec dates topbar : la période SROT = mois de la date de fin (Dev 2022, etc.).
+        // Ne jamais garder l'exercice « courant » API (ex. 2026) qui écraserait la plage.
+        $periode = $this->periodeRepository->trouver(
+            (int) $fin->format('Y'),
+            (int) $fin->format('n'),
+        );
 
         return new PlageDates($debut, $fin, $periode);
+    }
+
+    /**
+     * Comme {@see PeriodeActiveValueResolver::resoudre}, mais sans 500 si la clé
+     * AAAA-MM n'existe pas encore en base (extraction en aperçu possible).
+     */
+    private function resoudrePeriodeSouple(Request $request): ?Periode
+    {
+        try {
+            return $this->periodeResolver->resoudre($request);
+        } catch (DonneesInvalidesException) {
+            return null;
+        }
     }
 }

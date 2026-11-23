@@ -15,10 +15,16 @@ export function useAnalysePage(analyse: AnalyseId) {
   const [chargement, setChargement] = useState(true);
 
   useEffect(() => {
+    if (periodeSof?.exercice_annee == null || periodeSof?.mois == null) {
+      setLignes([]);
+      setSousTitre(undefined);
+      setChargement(false);
+      return;
+    }
     setChargement(true);
     obtenirAnalyse(analyse, {
-      exercice: periodeSof?.exercice_annee ?? 2025,
-      mois: periodeSof?.mois ?? 11,
+      exercice: periodeSof.exercice_annee,
+      mois: periodeSof.mois,
       reference: true,
     })
       .then((data) => {

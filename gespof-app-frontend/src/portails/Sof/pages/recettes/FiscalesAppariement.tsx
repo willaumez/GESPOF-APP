@@ -13,7 +13,6 @@ import {
   usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
 import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
-import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import {
   obtenirFiscalesAppariement,
   type FiscalesAppariementPage,
@@ -57,6 +56,7 @@ export default function FiscalesAppariement() {
   }, [periodeId]);
 
   const oracle = useDonneesOracle(PRESETS, recharger);
+  const enChargementPage = chargement || oracle.etat === "chargement";
 
   const lignes: LigneAppariementFiscal[] =
     tab === "ok"
@@ -80,14 +80,11 @@ export default function FiscalesAppariement() {
         statutGlobal={oracle.statutGlobal}
         mode={oracle.mode}
         message={oracle.message}
+        enChargement={oracle.etat === "chargement"}
         onRafraichir={oracle.rafraichir}
         onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
       />
-
-      {oracle.etat === "chargement" && oracle.progression && (
-        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
-      )}
 
       <SofBarreFiltres>
         <SofPeriodeSelect periodes={periodes} value={periodeId} />
@@ -121,7 +118,7 @@ export default function FiscalesAppariement() {
         ))}
       </div>
 
-      {chargement ? (
+      {enChargementPage ? (
         <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
           <Loader2 size={16} className="animate-spin" /> Chargement…
         </div>
