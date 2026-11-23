@@ -10,7 +10,10 @@ export const APP_CONFIG = {
 
 export const API_CONFIG = {
   BASE_URL: ENV.VITE_API_BASE_URL,
-  TIMEOUT: 60000,
+  /** Timeout par défaut (lectures API, pages). */
+  TIMEOUT: 120_000,
+  /** Extractions / imports Oracle (souvent > 1–2 min). */
+  TIMEOUT_ORACLE: 600_000,
 } as const;
 
 export const API_ENDPOINTS = {

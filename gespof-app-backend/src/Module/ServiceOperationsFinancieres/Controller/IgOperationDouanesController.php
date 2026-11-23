@@ -53,6 +53,8 @@ final class IgOperationDouanesController extends AbstractController
     #[IsGranted('ROLE_CHEF_SOF')]
     public function importer(Request $request): JsonResponse
     {
+        set_time_limit(600);
+
         return $this->run(function () use ($request) {
             $payload = $this->payload($request);
             $periode = $payload['periode_id'] ?? null;

@@ -39,7 +39,7 @@ final class ExtractionController extends AbstractController
     #[Route('/assurer', name: 'sof_extractions_assurer', methods: ['POST'])]
     public function assurer(Request $request, #[PlageActive] PlageDates $plage): JsonResponse
     {
-        set_time_limit(300);
+        set_time_limit(600);
 
         return $this->run(function () use ($request, $plage) {
             $payload = $this->payload($request);

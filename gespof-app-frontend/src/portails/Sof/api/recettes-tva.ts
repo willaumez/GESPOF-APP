@@ -1,3 +1,4 @@
+import { API_CONFIG } from "@/shared/config/app";
 import { requeteApi } from "@/shared/lib/api";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 import type { PeriodeImportSof } from "./import-extraction";
@@ -108,7 +109,7 @@ export function recalculerRapprochementTva(
   return requeteApi(`${BASE}/rapprochement/recalculer`, {
     method: "POST",
     body: JSON.stringify(periodeId != null ? { periode_id: periodeId } : {}),
-    timeoutMs: 180_000,
+    timeoutMs: API_CONFIG.TIMEOUT_ORACLE,
   });
 }
 
@@ -170,7 +171,7 @@ export function recalculerRemboursementsTvaSrot(periodeId?: number): Promise<{
   return requeteApi(`${BASE}/remboursements/recalculer`, {
     method: "POST",
     body: JSON.stringify(periodeId != null ? { periode_id: periodeId } : {}),
-    timeoutMs: 180_000,
+    timeoutMs: API_CONFIG.TIMEOUT_ORACLE,
   });
 }
 

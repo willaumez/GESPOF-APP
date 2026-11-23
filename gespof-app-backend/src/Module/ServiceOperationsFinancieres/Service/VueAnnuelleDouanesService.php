@@ -73,17 +73,18 @@ class VueAnnuelleDouanesService
         $annee = $periode->getExercice()->getAnnee();
         $moisCourant = $periode->getMois();
         $comptesEntites = $this->comptesDouaneActifsEntites();
-        $montants = $this->montantMensuelRepository->listerParExercice(
-            $annee,
-            OrigineMontantMensuel::AUTO,
-        );
 
         /** @var array<string, list<string>> $parCompte */
         $parCompte = [];
         foreach ($comptesEntites as $c) {
             $parCompte[$c->getCompte()] = $this->zeros();
         }
-        foreach ($montants as $m) {
+
+        // 1) Archive SROT (montant_mensuel AUTO) si déjà recalculée.
+        foreach ($this->montantMensuelRepository->listerParExercice(
+            $annee,
+            OrigineMontantMensuel::AUTO,
+        ) as $m) {
             $code = $m->getRubriqueCode();
             if (!isset($parCompte[$code])) {
                 continue;
@@ -93,6 +94,26 @@ class VueAnnuelleDouanesService
                 continue;
             }
             $parCompte[$code][$mois - 1] = $m->getMontant();
+        }
+
+        // 2) Affichage « en direct » : pour chaque mois, lots F1/F8 (enregistrés
+        //    puis aperçu) complètent les cases encore à 0 — sans attendre Recalculer.
+        foreach ($this->periodeRepository->listerParExercice($annee) as $pMois) {
+            $pid = $pMois->getId();
+            $mois = $pMois->getMois();
+            if ($pid === null || $mois < 1 || $mois > 12) {
+                continue;
+            }
+            foreach ($comptesEntites as $c) {
+                $compte = $c->getCompte();
+                if (bccomp($parCompte[$compte][$mois - 1], '0.00', 2) !== 0) {
+                    continue;
+                }
+                $montant = $this->montantDomfCompteAffichage($pid, $compte);
+                if (bccomp($montant, '0.00', 2) !== 0) {
+                    $parCompte[$compte][$mois - 1] = $montant;
+                }
+            }
         }
 
         $lignes = [];
@@ -224,43 +245,81 @@ class VueAnnuelleDouanesService
 
     private function montantDomfCompte(int $periodeId, string $compte): string
     {
+        return $this->montantDomfCompteAffichage($periodeId, $compte, false);
+    }
+
+    /**
+     * DOMF d'un compte pour une période.
+     * - enregistré uniquement : alimente Recalculer / SROT
+     * - affichage : enregistré, sinon aperçu Oracle (vue annuelle « en direct »)
+     */
+    private function montantDomfCompteAffichage(
+        int $periodeId,
+        string $compte,
+        bool $accepterApercu = true,
+    ): string {
         if ($compte === self::COMPTE_RUSID) {
             $row = $this->montantSaisiCompteRepository->trouver(
                 $periodeId,
                 self::COMPTE_RUSID,
                 SensMontantCompte::RECETTE,
             );
+            if ($row instanceof MontantSaisiCompte) {
+                return $row->getMontant();
+            }
+            if ($accepterApercu) {
+                $lot = $this->trouverLotCompte($periodeId, $compte, true, FormatImport::F8);
+                if ($lot instanceof LotImport) {
+                    return $lot->getMontantTotal() ?? '0.00';
+                }
+            }
 
-            return $row instanceof MontantSaisiCompte ? $row->getMontant() : '0.00';
+            return '0.00';
         }
 
-        $lot = $this->trouverLotCompte($periodeId, $compte);
+        $lot = $this->trouverLotCompte($periodeId, $compte, false, FormatImport::F1);
+        if ($lot instanceof LotImport) {
+            return $lot->getMontantTotal() ?? '0.00';
+        }
+        if ($accepterApercu) {
+            $lot = $this->trouverLotCompte($periodeId, $compte, true, FormatImport::F1);
+            if ($lot instanceof LotImport) {
+                return $lot->getMontantTotal() ?? '0.00';
+            }
+        }
 
-        return $lot instanceof LotImport ? ($lot->getMontantTotal() ?? '0.00') : '0.00';
+        return '0.00';
     }
 
-    private function trouverLotCompte(int $periodeId, string $compte): ?LotImport
-    {
+    private function trouverLotCompte(
+        int $periodeId,
+        string $compte,
+        bool $apercu = false,
+        FormatImport $format = FormatImport::F1,
+    ): ?LotImport {
         /** @var list<LotImport> $candidats */
         $candidats = $this->lotImportRepository->createQueryBuilder('l')
             ->andWhere('l.periode = :pid')
             ->andWhere('l.format = :format')
             ->andWhere('l.statut = :actif')
             ->setParameter('pid', $periodeId)
-            ->setParameter('format', FormatImport::F1)
+            ->setParameter('format', $format)
             ->setParameter('actif', StatutLotImport::ACTIF)
             ->orderBy('l.importeLe', 'DESC')
             ->getQuery()
             ->getResult();
 
+        $etapeAttendue = $format === FormatImport::F8
+            ? 'montant_saisi_compte'
+            : 'ig_operation';
+
         foreach ($candidats as $lot) {
             $p = $lot->getParametres();
-            // Lot 18 : les aperçus n'alimentent pas la vue / SROT.
-            if (($p['apercu'] ?? false) === true) {
+            if ((bool) ($p['apercu'] ?? false) !== $apercu) {
                 continue;
             }
             if (($p['source'] ?? null) === self::SOURCE
-                && ($p['etape'] ?? null) === 'ig_operation'
+                && ($p['etape'] ?? null) === $etapeAttendue
                 && ($p['compte'] ?? null) === $compte
             ) {
                 return $lot;

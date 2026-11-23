@@ -1,3 +1,4 @@
+import { API_CONFIG } from "@/shared/config/app";
 import { requeteApi } from "@/shared/lib/api";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 
@@ -167,7 +168,7 @@ export function executerExtractions(payload: {
   return requeteApi<LancementExtraction>(`${BASE}/executer`, {
     method: "POST",
     body: JSON.stringify(payload),
-    timeoutMs: 60_000,
+    timeoutMs: API_CONFIG.TIMEOUT,
   });
 }
 
@@ -178,7 +179,7 @@ export function obtenirLancement(id: number) {
 export function avancerLancement(id: number) {
   return requeteApi<LancementExtraction>(`${BASE}/lancements/${id}/avancer`, {
     method: "POST",
-    timeoutMs: 300_000,
+    timeoutMs: API_CONFIG.TIMEOUT_ORACLE,
   });
 }
 

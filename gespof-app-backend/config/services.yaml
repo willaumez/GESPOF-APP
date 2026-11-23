@@ -8,7 +8,7 @@
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
     sof.extraction.fraicheur_minutes: 30
-    sof.extraction.timeout_secondes: 120
+    sof.extraction.timeout_secondes: 600
 
 services:
     # default configuration for services in *this* file

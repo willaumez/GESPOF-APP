@@ -1,3 +1,4 @@
+import { API_CONFIG } from "@/shared/config/app";
 import { requeteApi } from "@/shared/lib/api";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
@@ -107,5 +108,6 @@ export function obtenirDepensesAutomatisees(params: {
   const qs = q.toString();
   return requeteApi(
     `${SERVICE_OPERATIONS_ENDPOINTS.DEPENSES_AUTOMATISEES}/${params.page}${qs ? `?${qs}` : ""}`,
+    { timeoutMs: API_CONFIG.TIMEOUT_ORACLE },
   );
 }

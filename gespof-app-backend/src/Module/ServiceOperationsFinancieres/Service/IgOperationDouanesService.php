@@ -199,6 +199,7 @@ class IgOperationDouanesService
      */
     public function importer(string $dateDebut, string $dateFin, ?int $periodeId = null, array $options = []): array
     {
+        @set_time_limit(600);
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $periode = $this->resoudrePeriode($periodeId, $fin);
         if (!$periode instanceof Periode || $periode->getId() === null) {

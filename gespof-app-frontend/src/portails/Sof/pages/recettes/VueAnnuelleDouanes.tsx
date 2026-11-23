@@ -160,32 +160,48 @@ export default function VueAnnuelleDouanes() {
     /** Ligne de total (groupe / général) — teinte SOF */
     accent?: "groupe" | "general";
   }) {
-    const grey =
-      moisIndex != null && moisIndex + 1 >= moisCourant;
+    const futur = moisIndex != null && moisIndex + 1 > moisCourant;
+    const courant = moisIndex != null && moisIndex + 1 === moisCourant;
     const vide = valeur == null || parseMontant(valeur) === 0;
     const couleur =
       accent === "general"
-        ? grey
+        ? futur
           ? "#64748b"
-          : "#14533f"
+          : courant
+            ? "#0f5132"
+            : "#14533f"
         : accent === "groupe"
-          ? grey
+          ? futur
             ? "#64748b"
-            : "#1e6650"
-          : grey
+            : courant
+              ? "#14533f"
+              : "#1e6650"
+          : futur
             ? "#64748b"
-            : vide
-              ? "#94a3b8"
-              : "#0f172a";
+            : courant
+              ? "#14533f"
+              : vide
+                ? "#94a3b8"
+                : "#0f172a";
+    const fond =
+      courant
+        ? accent === "general"
+          ? "#b7dfcc"
+          : accent === "groupe"
+            ? "#c5e6d6"
+            : "#dff5ea"
+        : futur && !accent
+          ? "#f4f6f7"
+          : undefined;
     return (
       <td
         className={accent ? "px-2 py-2 text-right" : "px-2 py-1.5 text-right"}
         style={{
           fontFamily: MONO,
           fontVariantNumeric: "tabular-nums",
-          fontWeight: gras || accent ? 600 : 400,
+          fontWeight: gras || accent || courant ? 600 : 400,
           color: couleur,
-          background: grey && !accent ? "#f4f6f7" : undefined,
+          background: fond,
         }}
       >
         {valeur == null ? "—" : formaterSelonUnite(valeur, unite)}
@@ -292,7 +308,7 @@ export default function VueAnnuelleDouanes() {
             DOMF = somme M_REGL du compte · montants en {uL}
             {cumul ? " · cumul" : ""}
             {data?.exercice_annee ? ` · exercice ${data.exercice_annee}` : ""}
-            {" · mois non clos grisés"}
+            {" · mois courant mis en évidence · mois futurs grisés"}
           </p>
         </div>
 
@@ -341,19 +357,30 @@ export default function VueAnnuelleDouanes() {
                   >
                     Libellés comptes
                   </th>
-                  {moisLib.map((m, i) => (
-                    <th
-                      key={m}
-                      className="border border-[#14533f] px-2 py-2 text-right whitespace-nowrap"
-                      style={{
-                        background:
-                          i + 1 >= moisCourant ? "#1a5a46" : "#2a7f62",
-                        color: i + 1 >= moisCourant ? "#94a3b8" : undefined,
-                      }}
-                    >
-                      {m}
-                    </th>
-                  ))}
+                  {moisLib.map((m, i) => {
+                    const courant = i + 1 === moisCourant;
+                    const futur = i + 1 > moisCourant;
+                    return (
+                      <th
+                        key={m}
+                        className="border border-[#14533f] px-2 py-2 text-right whitespace-nowrap"
+                        style={{
+                          background: courant
+                            ? "#0f5132"
+                            : futur
+                              ? "#1a5a46"
+                              : "#2a7f62",
+                          color: futur ? "#94a3b8" : "#ffffff",
+                          boxShadow: courant
+                            ? "inset 0 -3px 0 #fbbf24"
+                            : undefined,
+                        }}
+                      >
+                        {m}
+                        {courant ? " ·" : ""}
+                      </th>
+                    );
+                  })}
                   <th
                     className="border border-[#14533f] px-2 py-2 text-right"
                     style={{ background: "#2a7f62" }}

@@ -1,3 +1,4 @@
+import { API_CONFIG } from "@/shared/config/app";
 import { requeteApi } from "@/shared/lib/api";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 import type { RecapBeacSof } from "./recap-beac";
@@ -179,6 +180,7 @@ export function recalculerConsolidation(periodeId?: number): Promise<Consolidati
   return requeteApi(`${BASE}/consolidation/recalculer`, {
     method: "POST",
     body: JSON.stringify(periodeId != null ? { periode_id: periodeId } : {}),
+    timeoutMs: API_CONFIG.TIMEOUT_ORACLE,
   });
 }
 

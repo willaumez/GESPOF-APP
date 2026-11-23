@@ -141,7 +141,10 @@ export async function requeteApi<T>(chemin: string, options: OptionsRequete = {}
       throw erreur;
     }
     if (erreur instanceof DOMException && erreur.name === "AbortError") {
-      throw new ErreurApi(408, "La requête a expiré. Réessayez ou réduisez la période.");
+      throw new ErreurApi(
+        408,
+        "La requête a expiré (délai dépassé). Réessayez, réduisez la plage de dates, ou rechargez plus tard.",
+      );
     }
     // fetch échoué (réseau coupé, CORS, serveur down…)
     throw new ErreurApi(0, MESSAGE_SERVEUR_INACCESSIBLE);
