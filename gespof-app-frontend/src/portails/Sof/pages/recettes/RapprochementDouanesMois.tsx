@@ -6,9 +6,6 @@ import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
 import {
-  ExtractionProgress,
-} from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
-import {
   enregistrerLigneRapprochementDouane,
   obtenirRapprochementDouane,
   validerRapprochementDouane,
@@ -107,9 +104,14 @@ export default function RapprochementDouanesMois() {
   const [chargementDetail, setChargementDetail] = useState(false);
 
   const recharger = useCallback(async () => {
+    if (periodeId == null) {
+      setData(null);
+      setChargement(false);
+      return;
+    }
     setChargement(true);
     try {
-      const res = await obtenirRapprochementDouane(periodeId ?? undefined);
+      const res = await obtenirRapprochementDouane(periodeId);
       setData(res);
       setBrouillonsExt({});
     } catch (e) {
@@ -121,6 +123,8 @@ export default function RapprochementDouanesMois() {
 
   const oracle = useDonneesOracle(PRESETS_DOUANES, recharger);
   const modeApercu = oracle.mode === "apercu" || data?.mode === "apercu";
+  const enChargementOracle = oracle.etat === "chargement";
+  const enChargementPage = chargement || enChargementOracle;
 
   const groupes = data?.groupes ?? [];
   const lignes = useMemo(
@@ -316,6 +320,7 @@ export default function RapprochementDouanesMois() {
         statutGlobal={oracle.statutGlobal}
         mode={oracle.mode}
         message={oracle.message}
+        enChargement={enChargementOracle}
         onRafraichir={oracle.rafraichir}
         onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
@@ -336,10 +341,6 @@ export default function RapprochementDouanesMois() {
         <SofUniteSeg value={unite} onChange={setUnite} />
       </div>
 
-      {oracle.etat === "chargement" && oracle.progression && (
-        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
-      )}
-
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
         <div
           className="border-b border-[#e2e8f0]"
@@ -355,7 +356,7 @@ export default function RapprochementDouanesMois() {
           </p>
         </div>
 
-        {chargement ? (
+        {enChargementPage ? (
           <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
             <Loader2 size={16} className="animate-spin" /> Chargement…
           </div>

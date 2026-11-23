@@ -21,7 +21,6 @@ import {
   usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
 import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
-import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import {
   obtenirRapprochementTva,
   recalculerRapprochementTva,
@@ -64,6 +63,7 @@ export default function TvaRapprochement() {
   }, [periodeId]);
 
   const oracle = useDonneesOracle(PRESETS_TVA, recharger);
+  const enChargementPage = chargement || oracle.etat === "chargement";
 
   async function recalculer() {
     if (!estChef || periodeId === "") return;
@@ -118,14 +118,11 @@ export default function TvaRapprochement() {
         statutGlobal={oracle.statutGlobal}
         mode={oracle.mode}
         message={oracle.message}
+        enChargement={oracle.etat === "chargement"}
         onRafraichir={oracle.rafraichir}
         onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
       />
-
-      {oracle.etat === "chargement" && oracle.progression && (
-        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
-      )}
 
       <SofBarreFiltres>
         <SofPeriodeSelect periodes={periodes} value={periodeId} />
@@ -172,7 +169,7 @@ export default function TvaRapprochement() {
             : "Non trouvé surligné")
         }
       >
-        {chargement ? (
+        {enChargementPage ? (
           <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
             <Loader2 size={16} className="animate-spin" /> Chargement…
           </div>

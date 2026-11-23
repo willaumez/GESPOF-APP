@@ -33,7 +33,7 @@ export function useDonneesOracle(
   presets: string[],
   onPret?: () => void | Promise<void>,
 ): DonneesOracleEtat {
-  const { dateDebutIso, dateFinIso } = usePeriode();
+  const { dateDebutIso, dateFinIso, periodeSof } = usePeriode();
   const [etat, setEtat] = useState<EtatOracle>("idle");
   const [liste, setListe] = useState<PresetAssurer[]>([]);
   const [progression, setProgression] = useState<ProgressionExtraction | null>(
@@ -47,6 +47,8 @@ export function useDonneesOracle(
   const cles = presets.join(",");
   const plageCle =
     dateDebutIso && dateFinIso ? `${dateDebutIso}|${dateFinIso}` : null;
+  /** Mois SROT aligné sur la topbar Dev — peut arriver après le 1er assurer. */
+  const periodeId = periodeSof?.id ?? null;
 
   const executer = useCallback(
     async (forcer: boolean) => {
@@ -58,7 +60,7 @@ export function useDonneesOracle(
         actuel: 0,
         total: presets.length,
         compte: "lot",
-        libelle: "Lecture Oracle…",
+        libelle: "Chargement Oracle…",
       });
       try {
         let res = await assurerExtractions(presets, forcer);
@@ -75,7 +77,7 @@ export function useDonneesOracle(
               actuel: Math.max(1, 40 - ticks),
               total: 40,
               compte: enCours.preset,
-              libelle: enCours.libelle,
+              libelle: enCours.libelle || "Chargement Oracle…",
             });
             const lan = await avancerLancementExtraction(enCours.lancement_id);
             if (gen !== generatrice.current) return;
@@ -88,7 +90,7 @@ export function useDonneesOracle(
         setListe(res.presets);
         const err = res.presets.find((p) => p.statut === "erreur");
         if (err) {
-          setMessage(err.message ?? "Oracle injoignable.");
+          setMessage(err.message ?? "Chargement impossible.");
           setEtat("erreur");
         } else {
           setEtat("pret");
@@ -97,7 +99,7 @@ export function useDonneesOracle(
         await onPretRef.current?.();
       } catch (e) {
         if (gen !== generatrice.current) return;
-        setMessage(e instanceof Error ? e.message : "Extraction impossible.");
+        setMessage(e instanceof Error ? e.message : "Chargement impossible.");
         setEtat("erreur");
         setProgression(null);
         // Recharge quand même le dernier lot.
@@ -110,6 +112,14 @@ export function useDonneesOracle(
   useEffect(() => {
     void executer(false);
   }, [executer]);
+
+  // Si la période SROT (topbar Dev) se résout après l'assurer, relancer le
+  // chargement métier — sinon les pages gardent un état vide (période null / 2026).
+  useEffect(() => {
+    if (periodeId == null) return;
+    if (etat !== "pret" && etat !== "erreur") return;
+    void onPretRef.current?.();
+  }, [periodeId, etat]);
 
   const statutGlobal: StatutAssurer | null =
     liste.find((p) => p.statut === "erreur")?.statut ??

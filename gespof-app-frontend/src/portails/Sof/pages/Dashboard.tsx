@@ -235,7 +235,7 @@ function PointsAttention({
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { periodeSof, setPeriodeSof, setPeriode } = usePeriode();
+  const { periodeSof } = usePeriode();
   const [data, setData] = useState<PeriodeEnCoursSof | null>(null);
   const [chargement, setChargement] = useState(true);
   const [busyPoint, setBusyPoint] = useState<string | null>(null);
@@ -246,16 +246,8 @@ export default function Dashboard() {
     try {
       const res = await obtenirPeriodeEnCours(periodeId);
       setData(res);
-      if (res.periode) {
-        setPeriodeSof(res.periode);
-        const [y, m, d] = (res.periode.date_situation ?? "").split("-").map(Number);
-        const from = new Date(res.periode.exercice_annee, res.periode.mois - 1, 1);
-        const to =
-          y && m && d
-            ? new Date(y, m - 1, d)
-            : new Date(res.periode.exercice_annee, res.periode.mois, 0);
-        setPeriode({ from, to });
-      }
+      // Ne pas appeler setPeriodeSof ici : la topbar Dev (date de fin) est
+      // la source de vérité — sinon on retombe sur l'exercice API courant (ex. 2026-10).
     } catch (e) {
       toast.error(
         e instanceof Error
@@ -265,12 +257,16 @@ export default function Dashboard() {
     } finally {
       setChargement(false);
     }
-  }, [setPeriode, setPeriodeSof]);
+  }, []);
 
   useEffect(() => {
-    void charger(periodeSof?.id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recharge quand la période topbar change
-  }, [periodeSof?.id]);
+    if (periodeSof?.id == null) {
+      setData(null);
+      setChargement(false);
+      return;
+    }
+    void charger(periodeSof.id);
+  }, [periodeSof?.id, charger]);
 
   async function togglePoint(p: PointAttentionSof) {
     if (!data?.periode?.id || p.lecture_seule) return;
@@ -297,7 +293,7 @@ export default function Dashboard() {
     try {
       const res = await ouvrirPeriodeSuivante(data.periode.id);
       setData(res.synthese);
-      setPeriodeSof(res.periode);
+      // Ne pas écraser la topbar Dev : l'utilisateur fixe la plage via EXERCICE.
       toast.success(
         `${res.periode.mois_libelle ? res.periode.mois_libelle.charAt(0).toUpperCase() + res.periode.mois_libelle.slice(1) : res.periode.mois} ${res.periode.exercice_annee} ouverte.`,
       );

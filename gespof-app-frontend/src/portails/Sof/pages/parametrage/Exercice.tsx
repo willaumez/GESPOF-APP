@@ -6,9 +6,10 @@ import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
   cloturerExercice,
   enregistrerExercice,
-  obtenirExerciceCourant,
+  obtenirExercice,
   ouvrirNouvelExercice,
 } from "@/portails/Sof/api/referentiel";
+import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import type {
   ExerciceSof,
   LoiEnVigueur,
@@ -98,6 +99,7 @@ function BoutonAction({
 export default function ExercicePage() {
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
+  const { exerciceSof } = usePeriode();
 
   const [exercice, setExercice] = useState<ExerciceSof | null>(null);
   const [chargement, setChargement] = useState(true);
@@ -122,16 +124,32 @@ export default function ExercicePage() {
     setDelai(String(e.delai_arriere_jours));
   }
 
+  // Suit l'exercice Dev topbar (année de la date de fin), pas l'exercice « courant » API.
   useEffect(() => {
-    obtenirExerciceCourant()
+    const annee = exerciceSof?.annee;
+    if (annee == null) {
+      setChargement(false);
+      return;
+    }
+    let actif = true;
+    setChargement(true);
+    obtenirExercice(annee)
       .then(({ exercice: e }) => {
-        if (e) appliquerExercice(e);
+        if (!actif) return;
+        appliquerExercice(e);
       })
-      .catch((err) =>
-        toast.error(err instanceof Error ? err.message : "Impossible de charger l'exercice."),
-      )
-      .finally(() => setChargement(false));
-  }, []);
+      .catch(() => {
+        if (!actif) return;
+        // Pas encore en base : affiche l'exercice Dev topbar (phase développement).
+        if (exerciceSof) appliquerExercice(exerciceSof);
+      })
+      .finally(() => {
+        if (actif) setChargement(false);
+      });
+    return () => {
+      actif = false;
+    };
+  }, [exerciceSof?.annee]);
 
   async function onEnregistrer() {
     if (!exercice || lectureSeule) return;

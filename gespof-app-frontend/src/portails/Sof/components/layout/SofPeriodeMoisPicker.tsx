@@ -7,6 +7,11 @@ import type {
   StatutPeriodeSof,
 } from "@/portails/Sof/types/referentiel.interface";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
+import {
+  ecrirePeriodeDevStockee,
+  exerciceDepuisPeriodeDev,
+  parseIsoLocal,
+} from "@/portails/Sof/lib/exercice-dev";
 import { getPortalMenu } from "@/shared/config/menu";
 import { formaterDateIsoFr } from "@/shared/lib/format-date-heure";
 import { cn } from "@/shared/lib/utils";
@@ -17,6 +22,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/shared/components/ui/popover";
+
+function dernierJourMoisIso(annee: number, mois: number): string {
+  const d = new Date(annee, mois, 0);
+  const jj = String(d.getDate()).padStart(2, "0");
+  return `${annee}-${String(mois).padStart(2, "0")}-${jj}`;
+}
 
 const LIB_STATUT: Record<StatutPeriodeSof, string> = {
   ouverte: "Ouverte",
@@ -76,16 +87,28 @@ function libelleStatut(p: PeriodeSof): string {
  */
 export function SofPeriodeMoisPicker() {
   const theme = getPortalMenu("sof").theme;
-  /** La plage de dates est portée par l’exercice (dev) — ce picker ne gère que le mois SROT. */
-  const { setPeriodeSof, periodeSof, exerciceSof } = usePeriode();
+  /** Phase Dev : le mois SROT suit la topbar ; un choix ici met aussi à jour la plage EXERCICE. */
+  const {
+    setPeriodeSof,
+    periodeSof,
+    exerciceSof,
+    setExerciceSof,
+    setPeriode,
+  } = usePeriode();
   const [periodes, setPeriodes] = useState<PeriodeSof[]>([]);
   const [ouvert, setOuvert] = useState(false);
   const [chargement, setChargement] = useState(true);
 
+  const exercice =
+    exerciceSof?.annee ??
+    periodeSof?.exercice_annee ??
+    periodes[0]?.exercice_annee ??
+    new Date().getFullYear();
+
   useEffect(() => {
     let actif = true;
     setChargement(true);
-    listerPeriodes()
+    listerPeriodes(exerciceSof?.annee)
       .then((res) => {
         if (!actif) return;
         const liste = [...(res.periodes ?? [])].sort(
@@ -93,14 +116,6 @@ export function SofPeriodeMoisPicker() {
             b.exercice_annee - a.exercice_annee || b.mois - a.mois,
         );
         setPeriodes(liste);
-        if (!periodeSof && liste.length > 0) {
-          const anneeCible = exerciceSof?.annee;
-          const initiale =
-            (anneeCible != null
-              ? liste.find((p) => p.exercice_annee === anneeCible)
-              : null) ?? liste[0];
-          setPeriodeSof(initiale);
-        }
       })
       .catch((e) =>
         toast.error(
@@ -113,31 +128,22 @@ export function SofPeriodeMoisPicker() {
     return () => {
       actif = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- init once
-  }, []);
-
-  const exercice =
-    exerciceSof?.annee ??
-    periodeSof?.exercice_annee ??
-    periodes[0]?.exercice_annee ??
-    new Date().getFullYear();
+  }, [exerciceSof?.annee]);
 
   const duMemeExercice = useMemo(
     () => periodes.filter((p) => p.exercice_annee === exercice),
     [periodes, exercice],
   );
 
-  /** Aligner le mois SROT sur l’exercice sans toucher à la plage de dates. */
-  useEffect(() => {
-    if (!exerciceSof || periodes.length === 0) return;
-    if (periodeSof?.exercice_annee === exerciceSof.annee) return;
-    const cible =
-      periodes.find((p) => p.exercice_annee === exerciceSof.annee) ?? null;
-    setPeriodeSof(cible);
-  }, [exerciceSof, periodes, periodeSof, setPeriodeSof]);
-
   function choisir(p: PeriodeSof) {
+    const debut = `${p.exercice_annee}-${String(p.mois).padStart(2, "0")}-01`;
+    const fin =
+      p.date_situation?.slice(0, 10) ??
+      dernierJourMoisIso(p.exercice_annee, p.mois);
     setPeriodeSof(p);
+    setPeriode({ from: parseIsoLocal(debut), to: parseIsoLocal(fin) });
+    setExerciceSof(exerciceDepuisPeriodeDev(debut, fin));
+    ecrirePeriodeDevStockee({ debut, fin });
     setOuvert(false);
   }
 

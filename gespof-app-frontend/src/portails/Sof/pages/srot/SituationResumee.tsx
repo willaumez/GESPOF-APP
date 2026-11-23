@@ -15,8 +15,14 @@ export default function Page() {
   const [chargement, setChargement] = useState(true);
 
   const recharger = useCallback(() => {
+    if (periodeSof?.id == null) {
+      setLignes([]);
+      setSousTitre(undefined);
+      setChargement(false);
+      return;
+    }
     setChargement(true);
-    obtenirSituationSrot(periodeSof?.id ?? null)
+    obtenirSituationSrot(periodeSof.id)
       .then((data) => {
         setLignes(
           data.lignes.map((l) => ({

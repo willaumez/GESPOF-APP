@@ -13,20 +13,20 @@ const MOIS = [
 ];
 
 export default function Page() {
-  const { periodeSof } = usePeriode();
-  const exercice = periodeSof?.exercice_annee ?? 2025;
+  const { periodeSof, exerciceSof } = usePeriode();
+  const exercice = exerciceSof?.annee ?? periodeSof?.exercice_annee ?? null;
   const [mois, setMois] = useState<Array<{ mois: number; millions: string }>>([]);
   const [cumul, setCumul] = useState("0");
   const [chargement, setChargement] = useState(true);
   const [enCours, setEnCours] = useState(false);
 
-  async function charger() {
+  async function charger(annee: number) {
     setChargement(true);
     try {
       const data = await requeteApi<{
         mois: Array<{ mois: number; millions: string; fcfa: string }>;
         cumul_millions: string;
-      }>(`/api/v1/sof/recettes/dgi/drhp?exercice=${exercice}`);
+      }>(`/api/v1/sof/recettes/dgi/drhp?exercice=${annee}`);
       setMois(data.mois.map((m) => ({ mois: m.mois, millions: m.millions })));
       setCumul(data.cumul_millions);
     } catch (e) {
@@ -37,11 +37,16 @@ export default function Page() {
   }
 
   useEffect(() => {
-    void charger();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (exercice == null) {
+      setMois([]);
+      setChargement(false);
+      return;
+    }
+    void charger(exercice);
   }, [exercice]);
 
   async function sauver() {
+    if (exercice == null) return;
     setEnCours(true);
     try {
       const data = await requeteApi<{ cumul_millions: string }>(

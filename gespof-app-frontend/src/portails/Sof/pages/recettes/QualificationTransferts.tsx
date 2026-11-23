@@ -6,7 +6,6 @@ import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
-import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import {
   listerQualifications,
   obtenirDetailBeacTransfert,
@@ -396,7 +395,11 @@ export default function QualificationTransferts() {
 
   const recharger = useCallback(
     async (na = afficherNa, pageCible = page) => {
-      if (periodeId == null) return;
+      if (periodeId == null) {
+        setData(null);
+        setChargement(false);
+        return;
+      }
       setChargement(true);
       try {
         const res = await listerQualifications(
@@ -433,6 +436,7 @@ export default function QualificationTransferts() {
   }, [recharger, afficherNa, page]);
 
   const oracle = useDonneesOracle(PRESETS_1812, rechargerOracle);
+  const enChargementPage = chargement || oracle.etat === "chargement";
 
   const moisLibelle = periodeSof?.mois_libelle
     ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
@@ -440,7 +444,6 @@ export default function QualificationTransferts() {
     : "Mois";
 
   useEffect(() => {
-    if (periodeId == null) return;
     setPage(1);
     void recharger(afficherNa, 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -617,6 +620,7 @@ export default function QualificationTransferts() {
         statutGlobal={oracle.statutGlobal}
         mode={oracle.mode}
         message={oracle.message}
+        enChargement={oracle.etat === "chargement"}
         onRafraichir={oracle.rafraichir}
         onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
@@ -643,10 +647,6 @@ export default function QualificationTransferts() {
           onChange={(v) => setAfficherNa(v === "Affichées")}
         />
       </div>
-
-      {oracle.etat === "chargement" && oracle.progression && (
-        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
-      )}
 
       <div
         className="grid gap-3"
@@ -692,7 +692,7 @@ export default function QualificationTransferts() {
           {pagination}
         </div>
 
-        {chargement ? (
+        {enChargementPage ? (
           <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
             <Loader2 size={16} className="animate-spin" /> Chargement…
           </div>

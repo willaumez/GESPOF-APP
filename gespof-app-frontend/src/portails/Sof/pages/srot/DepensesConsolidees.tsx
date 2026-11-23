@@ -26,12 +26,14 @@ export default function Page() {
   const [drill, setDrill] = useState<DrillRdModel | null>(null);
 
   async function charger() {
+    if (periodeSof?.id == null) {
+      setEtat(null);
+      setChargement(false);
+      return;
+    }
     setChargement(true);
     try {
-      const { etat: e } = await obtenirEtatDepensesRdModel(
-        periodeSof?.id ?? null,
-        mode,
-      );
+      const { etat: e } = await obtenirEtatDepensesRdModel(periodeSof.id, mode);
       setEtat(e);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Chargement impossible.");

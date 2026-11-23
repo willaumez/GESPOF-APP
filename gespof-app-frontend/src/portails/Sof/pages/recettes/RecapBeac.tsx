@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
-import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import { obtenirRecapBeacPage } from "@/portails/Sof/api/recettes-petrolieres-pages";
 import type { LigneRecapBeac, RecapBeacSof } from "@/portails/Sof/api/recap-beac";
 import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
@@ -57,6 +56,7 @@ export default function RecapBeac() {
   }, [periodeId]);
 
   const oracle = useDonneesOracle(PRESETS_BEAC, recharger);
+  const enChargementPage = chargement || oracle.etat === "chargement";
 
   const lignes = data?.lignes ?? [];
   const moisLibelle = periodeSof?.mois_libelle
@@ -99,6 +99,7 @@ export default function RecapBeac() {
         statutGlobal={oracle.statutGlobal}
         mode={oracle.mode}
         message={oracle.message}
+        enChargement={oracle.etat === "chargement"}
         onRafraichir={oracle.rafraichir}
         onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
@@ -120,10 +121,6 @@ export default function RecapBeac() {
         <SofUniteSeg value={unite} onChange={setUnite} />
       </div>
 
-      {oracle.etat === "chargement" && oracle.progression && (
-        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
-      )}
-
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
         <div
           className="border-b border-[#e2e8f0]"
@@ -138,7 +135,7 @@ export default function RecapBeac() {
               : (data?.message ?? "Aucun import BEAC")}
           </p>
         </div>
-        {chargement ? (
+        {enChargementPage ? (
           <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
             <Loader2 size={16} className="animate-spin" /> Chargement…
           </div>

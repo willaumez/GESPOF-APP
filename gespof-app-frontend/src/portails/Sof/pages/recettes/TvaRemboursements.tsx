@@ -4,7 +4,6 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
-import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
@@ -106,6 +105,7 @@ export default function TvaRemboursements() {
   }, [periodeId, perimetre]);
 
   const oracle = useDonneesOracle(PRESETS_TVA, recharger);
+  const enChargementPage = chargement || oracle.etat === "chargement";
 
   useEffect(() => {
     void recharger();
@@ -186,13 +186,11 @@ export default function TvaRemboursements() {
         statutGlobal={oracle.statutGlobal}
         mode={oracle.mode}
         message={oracle.message}
+        enChargement={oracle.etat === "chargement"}
         onRafraichir={oracle.rafraichir}
         onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
       />
-      {oracle.etat === "chargement" && oracle.progression ? (
-        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
-      ) : null}
 
       <SofBarreFiltres>
         <SofPeriodeSelect periodes={periodes} value={periodeId} />
@@ -225,7 +223,7 @@ export default function TvaRemboursements() {
           `Mois > période en cours grisés${cumul ? " · cumul" : ""}`
         }
       >
-        {chargement ? (
+        {enChargementPage ? (
           <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
             <Loader2 size={16} className="animate-spin" /> Chargement…
           </div>

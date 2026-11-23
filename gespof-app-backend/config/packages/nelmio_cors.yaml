@@ -3,8 +3,8 @@ nelmio_cors:
         origin_regex: true
         allow_origin: ['%env(CORS_ALLOW_ORIGIN)%']
         allow_methods: ['GET', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE']
-        # X-SOF-Periode : période topbar SOF (AAAA-MM) — sans lui le préflight
-        # échoue et le FE affiche « Serveur inaccessible ».
+        # X-SOF-Periode / dates topbar SOF — sans eux le préflight échoue
+        # et le FE affiche « Serveur inaccessible » / CORS.
         allow_headers: ['Content-Type', 'Authorization', 'X-SOF-Periode', 'X-SOF-Date-Debut', 'X-SOF-Date-Fin']
         expose_headers: ['Link']
         max_age: 3600

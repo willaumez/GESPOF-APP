@@ -3,8 +3,6 @@ import { Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
-import { ExtractionProgress } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
-import { SOF_VERT } from "@/portails/Sof/components/SofCards";
 import { SofEtatTablePage } from "@/portails/Sof/components/SofEtatTablePage";
 import { obtenirSituationRap } from "@/portails/Sof/api/execution";
 import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
@@ -76,6 +74,7 @@ export default function Page() {
   }, [periodeSof?.id, vue]);
 
   const oracle = useDonneesOracle(PRESETS_XRAV, recharger);
+  const enChargementPage = chargement || oracle.etat === "chargement";
 
   useEffect(() => {
     recharger();
@@ -88,14 +87,12 @@ export default function Page() {
         statutGlobal={oracle.statutGlobal}
         mode={oracle.mode}
         message={oracle.message}
+        enChargement={oracle.etat === "chargement"}
         onRafraichir={oracle.rafraichir}
         onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
       />
-      {oracle.etat === "chargement" && oracle.progression ? (
-        <ExtractionProgress progression={oracle.progression} accent={SOF_VERT} />
-      ) : null}
-      {chargement ? (
+      {enChargementPage ? (
         <div className="flex min-h-[240px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
           <Loader2 size={16} className="animate-spin" /> Chargement…
         </div>
