@@ -419,7 +419,7 @@ export default function ReglementsTvaDc() {
   function validerImport() {
     setStatut("reçu");
     setVue("resultats");
-    toast.success("Import validé : le lot précédent est remplacé.");
+    toast.success("Import validé : les données précédentes sont remplacées.");
   }
 
   function annulerCharge() {
@@ -487,7 +487,7 @@ export default function ReglementsTvaDc() {
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
         title="Règlements TVA"
-        description="Source DC. L'import validé remplace le lot précédent de la même source et de la même période."
+        description="Source DC. L'import validé remplace les données précédentes de la même source et de la même période."
         remplace="XRGM 4781-31/81 → TVA DC.xlsx"
         actions={enVerification ? null : actionsHeader}
       />

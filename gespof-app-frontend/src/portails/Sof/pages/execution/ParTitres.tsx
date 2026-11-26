@@ -1,11 +1,14 @@
-﻿import { useCallback, useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+﻿import { useCallback, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { BandeauRechargerDonnees } from "@/portails/Sof/components/BandeauRechargerDonnees";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import { SofEtatTablePage } from "@/portails/Sof/components/SofEtatTablePage";
 import { obtenirExecutionTitres } from "@/portails/Sof/api/execution";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import {
+  sofPageEnChargement,
+  useDonneesOracle,
+} from "@/portails/Sof/hooks/useDonneesOracle";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 
 const PRESETS_XLOP = ["dc-xlop"];
@@ -18,6 +21,7 @@ export default function Page() {
   >([]);
   const [sousTitre, setSousTitre] = useState<string>();
   const [chargement, setChargement] = useState(true);
+  const [contenuPret, setContenuPret] = useState(false);
 
   const recharger = useCallback(() => {
     setChargement(true);
@@ -51,32 +55,30 @@ export default function Page() {
         toast.error(e instanceof Error ? e.message : "Chargement impossible.");
         setLignes([]);
       })
-      .finally(() => setChargement(false));
+      .finally(() => {
+        setChargement(false);
+        setContenuPret(true);
+      });
   }, [periodeSof?.id]);
 
   const oracle = useDonneesOracle(PRESETS_XLOP, recharger);
-  const enChargementPage = chargement || oracle.etat === "chargement";
-
-  useEffect(() => {
-    recharger();
-  }, [recharger]);
+  const enChargementPage = sofPageEnChargement(
+    oracle.enChargement,
+    chargement,
+    contenuPret,
+  );
 
   return (
     <div className="flex flex-col gap-[18px]">
-      <BandeauSourceDonnees
-        presets={oracle.presets}
-        statutGlobal={oracle.statutGlobal}
-        mode={oracle.mode}
+      <BandeauRechargerDonnees
+        onRecharger={() => oracle.recharger()}
+        enCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
         message={oracle.message}
-        enChargement={oracle.etat === "chargement"}
-        onRafraichir={oracle.rafraichir}
-        onRemplacerParOracle={oracle.remplacerParOracle}
-        onImporter={() => navigate("/sof/imports/extractions")}
       />
       {enChargementPage ? (
-        <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-          <Loader2 size={16} className="animate-spin" /> Chargement…
-        </div>
+        <OracleChargement progression={oracle.progression} />
       ) : (
         <SofEtatTablePage
           config={{
@@ -100,6 +102,8 @@ export default function Page() {
             ],
             lignes,
             sousTitre,
+            onImporter: () => navigate("/sof/imports/extractions"),
+            importDisabled: oracle.enChargement,
           }}
         />
       )}

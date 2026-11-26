@@ -12,7 +12,6 @@ import {
   ChevronRight,
   Circle,
   ClipboardList,
-  History,
   List,
   Loader2,
   Minus,
@@ -1238,13 +1237,9 @@ export default function ExtractionsPage() {
     <div className="flex flex-col gap-5">
       <SofPageHeader
         title="Extractions et dépôts"
-        description={
-          extractionActive
-            ? "Suivi de l’extraction en cours. Les catégories sont masquées jusqu’à la fermeture du panneau."
-            : "Toutes les données du mois au même endroit, rangées par métier. Extractions Oracle et fichiers des autres services."
-        }
+        description="Toutes les données du mois au même endroit, rangées par métier. Extractions Oracle et fichiers des autres services."
         actions={
-          estChef && !extractionActive ? (
+          estChef ? (
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -1436,13 +1431,6 @@ export default function ExtractionsPage() {
                       <ClipboardList className="h-3.5 w-3.5" />
                       Voir le résultat
                     </button>
-                    <Link
-                      to="/sof/imports/historique-lots"
-                      className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#cce3d8] bg-white px-4 text-[13px] font-semibold text-[#1e6650]"
-                    >
-                      <History className="h-3.5 w-3.5" />
-                      Voir les lots
-                    </Link>
                     <button
                       type="button"
                       onClick={() => {
@@ -1456,7 +1444,7 @@ export default function ExtractionsPage() {
                       className="inline-flex h-10 items-center gap-1.5 rounded-[10px] px-4 text-[13px] font-semibold text-white"
                       style={{ background: ACCENT }}
                     >
-                      Revenir aux catégories
+                      Fermer le suivi
                     </button>
                   </div>
                 ) : null}
@@ -1490,8 +1478,8 @@ export default function ExtractionsPage() {
             </div>
           ) : null}
         </div>
-      ) : (
-        <>
+      ) : null}
+
           <div
             role="tablist"
             aria-label="Catégories d'extraction"
@@ -1543,7 +1531,7 @@ export default function ExtractionsPage() {
 
           <p className="text-[12.5px] leading-relaxed text-[#64748b]">
             Une extraction « Cumul » couvre l&apos;exercice jusqu&apos;à la date
-            de situation et remplace le lot précédent de l&apos;exercice. Une
+            de situation et remplace les données précédentes de l&apos;exercice. Une
             extraction « Mois » ne couvre que le mois et remplace le lot du même
             mois.
           </p>
@@ -2150,8 +2138,6 @@ export default function ExtractionsPage() {
           ) : null}
         </DialogContent>
       </Dialog>
-        </>
-      )}
 
       <Dialog
         open={dialogResultatOuvert && Boolean(lancement)}
@@ -2319,24 +2305,6 @@ export default function ExtractionsPage() {
                           ← Tableau comptes
                         </button>
                       </div>
-                    ) : estResultatDouanes ? (
-                      <Link
-                        to="/sof/imports/historique-lots"
-                        className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#cce3d8] bg-white px-3 text-[12.5px] font-semibold text-[#1e6650]"
-                        onClick={() => setDialogResultatOuvert(false)}
-                      >
-                        <History className="h-3.5 w-3.5" />
-                        Historique des lots
-                      </Link>
-                    ) : lotApercuId != null ? (
-                      <Link
-                        to={`/sof/imports/historique-lots?lot=${lotApercuId}`}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#cce3d8] bg-white px-3 text-[12.5px] font-semibold text-[#1e6650]"
-                        onClick={() => setDialogResultatOuvert(false)}
-                      >
-                        <History className="h-3.5 w-3.5" />
-                        Voir le lot
-                      </Link>
                     ) : null}
                   </div>
 
@@ -2618,15 +2586,7 @@ export default function ExtractionsPage() {
                 </div>
               </div>
 
-              <DialogFooter className="shrink-0 border-t border-[#e2e8f0] px-6 py-4 sm:justify-between">
-                <Link
-                  to="/sof/imports/historique-lots"
-                  className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#cce3d8] bg-white px-4 text-[13px] font-semibold text-[#1e6650]"
-                  onClick={() => setDialogResultatOuvert(false)}
-                >
-                  <History className="h-3.5 w-3.5" />
-                  Tous les lots
-                </Link>
+              <DialogFooter className="shrink-0 border-t border-[#e2e8f0] px-6 py-4 sm:justify-end">
                 <button
                   type="button"
                   onClick={() => setDialogResultatOuvert(false)}

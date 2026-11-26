@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import {
   obtenirDetailParSociete,
   type DetailParSocietePage,
   type DetailSocieteGroupe,
 } from "@/portails/Sof/api/recettes-petrolieres-pages";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
@@ -86,7 +86,11 @@ export default function DetailParSociete() {
   }, [periodeId, societe]);
 
   const oracle = useDonneesOracle(PRESETS_PETROLE, recharger);
-  const enChargementPage = chargement || oracle.etat === "chargement";
+  const enChargementPage = sofPageEnChargement(
+    oracle.enChargement,
+    chargement,
+    data != null,
+  );
 
   const moisLibelle = periodeSof?.mois_libelle
     ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
@@ -95,8 +99,10 @@ export default function DetailParSociete() {
 
   useEffect(() => {
     if (periodeId == null) return;
+    if (oracle.etat !== "pret" && oracle.etat !== "erreur") return;
     void recharger();
-  }, [periodeId, societe, recharger]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- société ; 1er load = onPret
+  }, [societe, recharger]);
 
   const moisLib = data?.mois_libelles ?? [
     "Janv.",
@@ -302,20 +308,16 @@ export default function DetailParSociete() {
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
+        onRecharger={() => oracle.recharger()}
+        rechargementEnCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={oracle.message}
         title="Détail par société"
         description="Recettes pétrolières par société, groupées par type."
         remplace='Feuille « Pétrole »'
-      />
-
-      <BandeauSourceDonnees
-        presets={oracle.presets}
-        statutGlobal={oracle.statutGlobal}
-        mode={oracle.mode}
-        message={oracle.message}
-        enChargement={oracle.etat === "chargement"}
-        onRafraichir={oracle.rafraichir}
-        onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
+        importDisabled={oracle.enChargement}
       />
 
       <div
@@ -370,9 +372,7 @@ export default function DetailParSociete() {
         </div>
 
         {enChargementPage ? (
-          <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
+          <OracleChargement progression={oracle.progression} />
         ) : (
           <div className="overflow-x-auto">
             <div style={{ minWidth: 1680 }}>

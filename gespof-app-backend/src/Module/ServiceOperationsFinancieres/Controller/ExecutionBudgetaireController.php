@@ -28,10 +28,15 @@ final class ExecutionBudgetaireController extends AbstractController
     #[Route('/rap', name: 'sof_execution_rap', methods: ['GET'])]
     public function rap(Request $request): JsonResponse
     {
+        $page = max(1, (int) $request->query->get('page', 1));
+        $pageSize = max(1, (int) $request->query->get('page_size', 50));
+
         return $this->run(fn () => new JsonResponse(
             $this->executionRapService->situation(
                 $this->periodeId($request),
                 $request->query->get('vue'),
+                $page,
+                $pageSize,
             ),
         ));
     }

@@ -7,8 +7,16 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
-    sof.extraction.fraicheur_minutes: 30
+    sof.extraction.fraicheur_minutes: '%env(int:SOF_SYNC_FRESHNESS)%'
+    sof.extraction.sync_interval_minutes: '%env(int:SOF_SYNC_INTERVAL)%'
+    sof.extraction.activity_window_minutes: '%env(int:SOF_SYNC_ACTIVITY_WINDOW)%'
+    sof.extraction.activity_write_throttle_seconds: '%env(int:SOF_ACTIVITY_WRITE_THROTTLE)%'
     sof.extraction.timeout_secondes: 600
+    sof.extraction.lock_ttl_seconds: 700
+    env(SOF_SYNC_FRESHNESS): '30'
+    env(SOF_SYNC_INTERVAL): '30'
+    env(SOF_SYNC_ACTIVITY_WINDOW): '30'
+    env(SOF_ACTIVITY_WRITE_THROTTLE): '60'
 
 services:
     # default configuration for services in *this* file
@@ -22,6 +30,7 @@ services:
         resource: '../src/'
         exclude:
             - '../src/Module/ServiceOperationsFinancieres/Support/PlageDates.php'
+            - '../src/Module/ServiceOperationsFinancieres/Support/PlageCle.php'
             - '../src/Module/ServiceOperationsFinancieres/Support/ExtractionVerrou.php'
             - '../src/Module/ServiceOperationsFinancieres/Attribute/'
             - '../src/Kernel.php'
@@ -78,6 +87,30 @@ services:
     App\Module\ServiceOperationsFinancieres\Service\ExtractionAssurerService:
         arguments:
             $fraicheurMinutes: '%sof.extraction.fraicheur_minutes%'
+
+    App\Module\ServiceOperationsFinancieres\Service\ExtractionSyncService:
+        arguments:
+            $syncIntervalMinutes: '%sof.extraction.sync_interval_minutes%'
+            $lockTtlSeconds: '%sof.extraction.lock_ttl_seconds%'
+            $logger: '@monolog.logger.sof_sync'
+
+    App\Module\ServiceOperationsFinancieres\Service\SofSyncActivityChecker:
+        arguments:
+            $activityWindowMinutes: '%sof.extraction.activity_window_minutes%'
+
+    App\Module\ServiceOperationsFinancieres\Service\SofSyncActiviteTracker:
+        arguments:
+            $throttleSeconds: '%sof.extraction.activity_write_throttle_seconds%'
+            $logger: '@monolog.logger.sof_sync'
+
+    App\Module\ServiceOperationsFinancieres\MessageHandler\SyncExtractionLancementHandler:
+        arguments:
+            $lockTtlSeconds: '%sof.extraction.lock_ttl_seconds%'
+            $logger: '@monolog.logger.sof_sync'
+
+    App\Module\ServiceOperationsFinancieres\EventSubscriber\SofSyncActiviteSubscriber:
+        arguments:
+            $logger: '@monolog.logger.sof_sync'
 
     # Le dossier des fiches generees passe desormais par Shared/Config/AppConfig
     # (injecte automatiquement, plus besoin de bind explicite ici).

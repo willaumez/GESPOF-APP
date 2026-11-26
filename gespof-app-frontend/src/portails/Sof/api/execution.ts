@@ -14,6 +14,7 @@ function q(periodeId?: number | null, extra?: Record<string, string>): string {
 export function obtenirSituationRap(
   periodeId?: number | null,
   vue?: string,
+  opts?: { page?: number; pageSize?: number },
 ): Promise<{
   periode: { id: number; exercice_annee: number; mois: number };
   kpis: {
@@ -42,13 +43,19 @@ export function obtenirSituationRap(
     reference?: { antérieurs: string; exercice: string; total: string };
   };
   lignes: Array<Record<string, string | number | null>>;
+  nombre: number;
+  nombre_filtre: number;
+  page: number;
+  page_size: number;
+  pages: number;
   note?: string;
 }> {
+  const extra: Record<string, string> = {};
+  if (vue) extra.vue = vue;
+  if (opts?.page != null) extra.page = String(opts.page);
+  if (opts?.pageSize != null) extra.page_size = String(opts.pageSize);
   return requeteApi(
-    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/rap${q(
-      periodeId,
-      vue ? { vue } : undefined,
-    )}`,
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/rap${q(periodeId, extra)}`,
   );
 }
 

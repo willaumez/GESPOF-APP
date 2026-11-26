@@ -91,12 +91,6 @@ export const MENU_SOF: MenuPortal = {
             path: "/sof/imports/extractions",
             icon: Database,
           },
-          {
-            id: "sof-imports-lots",
-            label: "Historique des lots",
-            path: "/sof/imports/historique-lots",
-            icon: History,
-          },
         ]),
         group("sof-recettes", "Recettes", "/sof/recettes", Landmark, [
           group("sof-rec-petrole", "Pétrolières", "/sof/recettes/petrolieres", Fuel, [

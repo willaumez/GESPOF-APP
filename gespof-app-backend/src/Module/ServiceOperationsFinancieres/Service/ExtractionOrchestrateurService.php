@@ -19,6 +19,7 @@ use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
+use App\Shared\ExternalSource\DatabaseReader;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 
@@ -34,6 +35,7 @@ class ExtractionOrchestrateurService
         private readonly ExtractionLancementRepository $lancementRepository,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
+        private readonly DatabaseReader $databaseReader,
         private readonly IgCreditsDeleguesService $igCreditsDeleguesService,
         private readonly IgAvancesBudgetService $igAvancesBudgetService,
         private readonly IgReglementsTvaService $igReglementsTvaService,
@@ -304,7 +306,7 @@ class ExtractionOrchestrateurService
                         }
                     }
                     $el->setStatut(ExtractionElement::TERMINE);
-                    $el->setMessage(sprintf('%d lot(s) créé(s) ou remplacé(s)', $nbLots));
+                    $el->setMessage(sprintf('%d snapshot(s) créé(s) ou remplacé(s)', $nbLots));
                     $el->setPourcentage(100);
                     $el->setFin(new \DateTimeImmutable());
                 }
@@ -329,10 +331,31 @@ class ExtractionOrchestrateurService
 
         $suivant->setStatut(ExtractionElement::EN_COURS);
         $suivant->setDebut(new \DateTimeImmutable());
-        $suivant->setPourcentage(5);
+        $suivant->setPourcentage(8);
+        $this->recalculerPourcentage($lancement);
         $this->em->flush();
 
         $code = $suivant->getCodePreset();
+        $dernierFlush = microtime(true);
+        $this->databaseReader->setProgressCallback(function (int $lignes) use ($suivant, $lancement, &$dernierFlush): void {
+            try {
+                // Courbe asymptotique 8 → 90 % selon le volume lu (total Oracle inconnu).
+                $pct = (int) min(90, 8 + (log($lignes + 1) / log(10)) * 22);
+                $suivant->setPourcentage($pct);
+                $suivant->setLignesTraitees($lignes);
+                $suivant->setMessage(sprintf('%d lignes lues…', $lignes));
+                $this->recalculerPourcentage($lancement);
+                $now = microtime(true);
+                // Flush au plus toutes les ~800 ms pour que le GET /lancements voie la progression.
+                if ($now - $dernierFlush >= 0.8) {
+                    $this->em->flush();
+                    $dernierFlush = $now;
+                }
+            } catch (\Throwable) {
+                // Ne jamais faire échouer l'extraction Oracle pour un flush de progression.
+            }
+        });
+
         try {
             if ($code === null) {
                 $suivant->setStatut(ExtractionElement::TERMINE);
@@ -356,6 +379,8 @@ class ExtractionOrchestrateurService
             $suivant->setStatut(ExtractionElement::ERREUR);
             $suivant->setMessage(mb_substr($e->getMessage(), 0, 500));
             $suivant->setPourcentage(100);
+        } finally {
+            $this->databaseReader->setProgressCallback(null);
         }
         $suivant->setFin(new \DateTimeImmutable());
         $this->recalculerPourcentage($lancement);
@@ -375,6 +400,21 @@ class ExtractionOrchestrateurService
         }
 
         return $this->serialiserLancement($lancement);
+    }
+
+    /**
+     * Lancement EN_COURS pour la période (réutilisé par assurer async).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function lancementEnCoursPourPeriode(int $periodeId): ?array
+    {
+        $existant = $this->lancementRepository->trouverEnCours($periodeId);
+        if (!$existant instanceof ExtractionLancement) {
+            return null;
+        }
+
+        return $this->serialiserLancement($existant);
     }
 
     /**

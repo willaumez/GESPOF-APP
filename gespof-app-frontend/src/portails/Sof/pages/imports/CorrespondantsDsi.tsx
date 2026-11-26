@@ -190,7 +190,7 @@ export default function CorrespondantsDsi() {
   function validerImport() {
     setStatut("reçu");
     setVue("resultats");
-    toast.success("Import validé : le lot précédent est remplacé.");
+    toast.success("Import validé : les données précédentes sont remplacées.");
   }
 
   function annulerCharge() {
@@ -251,7 +251,7 @@ export default function CorrespondantsDsi() {
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
         title="Correspondants (DSI)"
-        description="Source Service · DSI. Deux onglets : dépenses et recettes. L'import validé remplace le lot précédent du même sens et de la même période."
+        description="Source Service · DSI. Deux onglets : dépenses et recettes. L'import validé remplace les données précédentes du même sens et de la même période."
         remplace="F10 · Correspondants DSI.xlsx"
         actions={enVerification ? null : actionsHeader}
       />

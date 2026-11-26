@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { Download, Loader2, Search } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
+import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import {
   SofPageSizeSelect,
@@ -110,12 +110,17 @@ export default function TvaRap() {
   const oracle = useDonneesOracle(PRESETS_TVA, () =>
     recharger(1, pageSize, rechercheAppliquee),
   );
-  const enChargementPage = chargement || oracle.etat === "chargement";
+  const enChargementPage = sofPageEnChargement(
+    oracle.enChargement,
+    chargement,
+    data != null,
+  );
 
   useEffect(() => {
+    if (oracle.etat !== "pret" && oracle.etat !== "erreur") return;
     void recharger(1, pageSize, rechercheAppliquee);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- période / critères
-  }, [periodeId, pageSize, rechercheAppliquee]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- critères UI ; 1er load = onPret
+  }, [pageSize, rechercheAppliquee]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -133,6 +138,11 @@ export default function TvaRap() {
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
+        onRecharger={() => oracle.recharger()}
+        rechargementEnCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={oracle.message}
         title="RAP TVA"
         description="Mandats TVA en attente de paiement."
         remplace="Analyse TVA.xlsm"
@@ -150,17 +160,8 @@ export default function TvaRap() {
             Exporter
           </button>
         }
-      />
-
-      <BandeauSourceDonnees
-        presets={oracle.presets}
-        statutGlobal={oracle.statutGlobal}
-        mode={oracle.mode}
-        message={oracle.message}
-        enChargement={oracle.etat === "chargement"}
-        onRafraichir={oracle.rafraichir}
-        onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
+        importDisabled={oracle.enChargement}
       />
 
       <SofBarreFiltres>
@@ -208,9 +209,7 @@ export default function TvaRap() {
         }
       >
         {enChargementPage ? (
-          <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
+          <OracleChargement progression={oracle.progression} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse" style={{ minWidth: 920 }}>

@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
 use App\Module\ServiceOperationsFinancieres\Attribute\PlageActive;
+use App\Module\ServiceOperationsFinancieres\Enum\OrigineSyncExtraction;
 use App\Module\ServiceOperationsFinancieres\Extraction\CategorieExtraction;
 use App\Module\ServiceOperationsFinancieres\Service\ExtractionAssurerService;
 use App\Module\ServiceOperationsFinancieres\Service\ExtractionOrchestrateurService;
+use App\Module\ServiceOperationsFinancieres\Service\ExtractionSyncService;
 use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Controller\DomainExceptionResponseTrait;
+use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -30,28 +33,67 @@ final class ExtractionController extends AbstractController
     public function __construct(
         private readonly ExtractionOrchestrateurService $orchestrateur,
         private readonly ExtractionAssurerService $assurerService,
+        private readonly ExtractionSyncService $syncService,
     ) {
     }
 
     /**
-     * Lot 18 — assure les données Oracle pour la plage topbar.
+     * Sync Oracle : enqueue (fond) ou attendre (Recharger).
+     * Body : { presets, forcer?, attendre? }
+     * — attendre=true : traite le lancement dans la requête (bouton Recharger).
+     * — attendre=false (défaut) : file Messenger async.
+     */
+    #[Route('/sync', name: 'sof_extractions_sync', methods: ['POST'])]
+    public function sync(Request $request, #[PlageActive] PlageDates $plage): JsonResponse
+    {
+        return $this->run(function () use ($request, $plage) {
+            $payload = $this->payload($request);
+            $codes = $this->codesDepuisPayload($payload);
+            $forcer = (bool) ($payload['forcer'] ?? false);
+            $attendre = (bool) ($payload['attendre'] ?? false);
+            if ($attendre) {
+                set_time_limit(600);
+            } else {
+                set_time_limit(120);
+            }
+
+            $user = $this->getUser();
+            $userId = $user instanceof Utilisateur ? $user->getId() : null;
+            $origine = $forcer
+                ? OrigineSyncExtraction::MANUAL
+                : OrigineSyncExtraction::SCHEDULED;
+            $res = $this->syncService->sync($plage, $codes, $forcer, $attendre, $origine, $userId);
+
+            return new JsonResponse($res, $attendre ? Response::HTTP_OK : Response::HTTP_ACCEPTED);
+        });
+    }
+
+    /**
+     * Statuts snapshot + reprise async (RESUME) si périmé / absent.
+     */
+    #[Route('/consulter', name: 'sof_extractions_consulter', methods: ['POST'])]
+    public function consulter(Request $request, #[PlageActive] PlageDates $plage): JsonResponse
+    {
+        return $this->run(function () use ($request, $plage) {
+            $codes = $this->codesDepuisPayload($this->payload($request));
+            $user = $this->getUser();
+            $userId = $user instanceof Utilisateur ? $user->getId() : null;
+
+            return new JsonResponse($this->syncService->consulter($plage, $codes, $userId));
+        });
+    }
+
+    /**
+     * @deprecated Préférer POST /sync — conservé pour compat temporaire.
      */
     #[Route('/assurer', name: 'sof_extractions_assurer', methods: ['POST'])]
     public function assurer(Request $request, #[PlageActive] PlageDates $plage): JsonResponse
     {
-        set_time_limit(600);
+        set_time_limit(120);
 
         return $this->run(function () use ($request, $plage) {
             $payload = $this->payload($request);
-            $presets = $payload['presets'] ?? [];
-            if (!\is_array($presets)) {
-                $presets = [];
-            }
-            /** @var list<string> $codes */
-            $codes = array_values(array_filter(
-                array_map(static fn ($c): string => \is_string($c) ? trim($c) : '', $presets),
-                static fn (string $c): bool => $c !== '',
-            ));
+            $codes = $this->codesDepuisPayload($payload);
             $forcer = (bool) ($payload['forcer'] ?? false);
 
             return new JsonResponse($this->assurerService->assurer($plage, $codes, $forcer));
@@ -144,11 +186,14 @@ final class ExtractionController extends AbstractController
         return $this->run(fn () => new JsonResponse($this->orchestrateur->obtenirLancement($id)));
     }
 
+    /**
+     * Avance un lancement (1 preset Oracle). Ouvert aux agents : les pages métier
+     * pollent cette route après POST /assurer (progression %).
+     */
     #[Route('/lancements/{id}/avancer', name: 'sof_extractions_avancer', methods: ['POST'], requirements: ['id' => '\d+'])]
-    #[IsGranted('ROLE_CHEF_SOF')]
     public function avancer(int $id): JsonResponse
     {
-        set_time_limit(300);
+        set_time_limit(600);
 
         return $this->run(fn () => new JsonResponse($this->orchestrateur->avancer($id)));
     }
@@ -168,5 +213,23 @@ final class ExtractionController extends AbstractController
         $data = json_decode($request->getContent(), true);
 
         return is_array($data) ? $data : [];
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return list<string>
+     */
+    private function codesDepuisPayload(array $payload): array
+    {
+        $presets = $payload['presets'] ?? [];
+        if (!\is_array($presets)) {
+            $presets = [];
+        }
+
+        return array_values(array_filter(
+            array_map(static fn ($c): string => \is_string($c) ? trim($c) : '', $presets),
+            static fn (string $c): bool => $c !== '',
+        ));
     }
 }

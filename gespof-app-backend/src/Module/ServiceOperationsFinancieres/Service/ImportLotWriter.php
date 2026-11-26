@@ -124,6 +124,16 @@ final class ImportLotWriter
         if (\function_exists('ini_set')) {
             @ini_set('memory_limit', '512M');
         }
+        // En CLI / worker Messenger : ne jamais redescendre à 300 s
+        // (sinon Oracle > 5 min tue le job : max_execution_time exceeded).
+        if (\PHP_SAPI === 'cli') {
+            @set_time_limit(0);
+            if (\function_exists('ini_set')) {
+                @ini_set('max_execution_time', '0');
+            }
+
+            return;
+        }
         @set_time_limit(300);
     }
 

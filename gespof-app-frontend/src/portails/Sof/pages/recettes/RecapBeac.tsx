@@ -1,13 +1,12 @@
 import { useCallback, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import { obtenirRecapBeacPage } from "@/portails/Sof/api/recettes-petrolieres-pages";
 import type { LigneRecapBeac, RecapBeacSof } from "@/portails/Sof/api/recap-beac";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
@@ -55,7 +54,11 @@ export default function RecapBeac() {
   }, [periodeId]);
 
   const oracle = useDonneesOracle(PRESETS_BEAC, recharger);
-  const enChargementPage = chargement || oracle.etat === "chargement";
+  const enChargementPage = sofPageEnChargement(
+    oracle.enChargement,
+    chargement,
+    data != null,
+  );
 
   const lignes = data?.lignes ?? [];
   const moisLibelle = periodeSof?.mois_libelle
@@ -68,40 +71,21 @@ export default function RecapBeac() {
       <SofPageHeader
         title="Récapitulatif BEAC"
         description="Recettes reçues sur le compte BEAC pour la période, par code et type de recette. Calculées depuis l'import F7."
+        onRecharger={() => oracle.recharger()}
+        rechargementEnCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={oracle.message}
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/sof/imports/extractions?onglet=ig-operations&preset=ig-petrole-1812-201"
-              className="inline-flex h-[38px] items-center rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95"
-            >
-              Import IG
-            </Link>
-            <button
-              type="button"
-              onClick={() => oracle.rafraichir()}
-              disabled={chargement || periodeId == null}
-              className="inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95 disabled:opacity-50"
-            >
-              {chargement ? (
-                <Loader2 size={16} className="animate-spin" />
-              ) : (
-                <RefreshCw size={16} />
-              )}
-              Rafraîchir
-            </button>
-          </div>
+          <Link
+            to="/sof/imports/extractions?onglet=ig-operations&preset=ig-petrole-1812-201"
+            className="inline-flex h-[38px] items-center rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95"
+          >
+            Import IG
+          </Link>
         }
-      />
-
-      <BandeauSourceDonnees
-        presets={oracle.presets}
-        statutGlobal={oracle.statutGlobal}
-        mode={oracle.mode}
-        message={oracle.message}
-        enChargement={oracle.etat === "chargement"}
-        onRafraichir={oracle.rafraichir}
-        onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
+        importDisabled={oracle.enChargement}
       />
 
       <div
@@ -130,14 +114,12 @@ export default function RecapBeac() {
           </span>
           <p className="text-[12.5px] text-[#64748b]">
             {data?.lot
-              ? `Lot ${data.lot.reference} · ${data.nombre} ligne(s) · table recap_beac`
+              ? `Snapshot ${data.lot.reference} · ${data.nombre} ligne(s) · table recap_beac`
               : (data?.message ?? "Aucun import BEAC")}
           </p>
         </div>
         {enChargementPage ? (
-          <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
+          <OracleChargement progression={oracle.progression} />
         ) : (
           <div className="overflow-x-auto">
             <div style={{ minWidth: 640 }}>

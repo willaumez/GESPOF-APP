@@ -1,15 +1,18 @@
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { assurerExtractions } from "@/portails/Sof/api/extractions-assurer";
+import type { ProgressionAssurerLot } from "@/portails/Sof/api/extractions-assurer";
+import { rechargerExtractions } from "@/portails/Sof/api/extractions-sync";
 import { obtenirStatutsExtractions } from "@/portails/Sof/api/extractions";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
+import { ErreurApi } from "@/shared/lib/api";
 import { cn } from "@/shared/lib/utils";
 
 const SOF_VERT = "#2a7f62";
 const MONO = '"IBM Plex Mono", ui-monospace, monospace';
 
-/** Presets Oracle à rafraîchir depuis une page de synthèse (lot 19). */
+/** Presets Oracle à rafraîchir depuis une page de synthèse. */
 export const PRESETS_ORACLE_SYNTHESE = [
   "ig-douanes",
   "ig-rusid",
@@ -46,8 +49,8 @@ interface FraicheurSourcesProps {
 }
 
 /**
- * Lot 19 — pages de synthèse : pas d'extraction à l'ouverture ;
- * panneau de fraîcheur + bouton « Mettre à jour les sources ».
+ * Pages de synthèse : pas d'extraction à l'ouverture ;
+ * panneau de fraîcheur + bouton « Recharger les données ».
  */
 export function FraicheurSources({
   presets,
@@ -59,6 +62,9 @@ export function FraicheurSources({
   const codes = presets?.length ? presets : [...PRESETS_ORACLE_SYNTHESE];
   const [lignes, setLignes] = useState<LigneFraicheur[]>([]);
   const [enCours, setEnCours] = useState(false);
+  const [progression, setProgression] = useState<ProgressionAssurerLot | null>(
+    null,
+  );
 
   const chargerStatuts = useCallback(async () => {
     try {
@@ -81,6 +87,7 @@ export function FraicheurSources({
       }
       setLignes(out);
     } catch (e) {
+      if (e instanceof ErreurApi && e.status === 408) return;
       toast.error(e instanceof Error ? e.message : "Fraîcheur indisponible.");
     }
   }, [codes, periodeSof?.id, dateFinIso]);
@@ -91,15 +98,26 @@ export function FraicheurSources({
 
   async function mettreAJour() {
     setEnCours(true);
+    setProgression({
+      preset: codes[0] ?? "",
+      libelle: "Préparation…",
+      index: 0,
+      total: codes.length,
+      pourcentage: 1,
+      message: `0 / ${codes.length}`,
+    });
     try {
-      await assurerExtractions(codes, true);
-      toast.success("Sources mises à jour.");
+      await rechargerExtractions(codes, (p) => {
+        setProgression(p);
+      });
       await chargerStatuts();
       await onApresMiseAJour?.();
+      toast.success("Données rechargées depuis Oracle.");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Mise à jour impossible.");
+      toast.error(e instanceof Error ? e.message : "Rechargement impossible.");
     } finally {
       setEnCours(false);
+      setProgression(null);
     }
   }
 
@@ -111,8 +129,8 @@ export function FraicheurSources({
             Fraîcheur des sources
           </h2>
           <p className="text-[12px] text-[#64748b]">
-            Lecture des lots enregistrés — aucune extraction automatique à
-            l&apos;ouverture.
+            Lecture des snapshots locaux — sync fond toutes les 30 min.
+            Rechargement manuel source par source.
           </p>
         </div>
         <button
@@ -123,9 +141,28 @@ export function FraicheurSources({
           style={{ background: SOF_VERT }}
         >
           <RefreshCw className={cn("size-3.5", enCours && "animate-spin")} />
-          Mettre à jour les sources
+          {enCours && progression
+            ? `${progression.index}/${progression.total} · ${progression.pourcentage} %`
+            : "Recharger les données"}
         </button>
       </div>
+
+      {enCours && progression ? (
+        <OracleChargement
+          minHeight={120}
+          progression={{
+            actuel: progression.pourcentage,
+            total: 100,
+            pourcentage: progression.pourcentage,
+            compte: progression.preset || "sync",
+            libelle: progression.libelle || "Rechargement des données…",
+            message:
+              progression.message ??
+              `${progression.index} / ${progression.total}`,
+          }}
+        />
+      ) : null}
+
       <div className="max-h-[280px] overflow-auto">
         <table className="w-full text-left text-[12.5px]">
           <thead className="sticky top-0 bg-[#f8fafc] text-[11px] uppercase tracking-wide text-[#64748b]">

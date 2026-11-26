@@ -3,8 +3,8 @@ import { Loader2, RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
+import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import {
@@ -104,11 +104,16 @@ export default function TvaRemboursements() {
   }, [periodeId, perimetre]);
 
   const oracle = useDonneesOracle(PRESETS_TVA, recharger);
-  const enChargementPage = chargement || oracle.etat === "chargement";
+  const enChargementPage = sofPageEnChargement(
+    oracle.enChargement,
+    chargement,
+    data != null,
+  );
 
   useEffect(() => {
+    if (oracle.etat !== "pret" && oracle.etat !== "erreur") return;
     void recharger();
-  }, [recharger]);
+  }, [recharger]); // eslint-disable-line react-hooks/exhaustive-deps -- pas oracle.etat (onPret gère le 1er chargement)
 
   const petrole = perimetre === "petrole";
   const moisCourant = periode?.mois ?? 12;
@@ -158,6 +163,11 @@ export default function TvaRemboursements() {
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
+        onRecharger={() => oracle.recharger()}
+        rechargementEnCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={oracle.message}
         title="Remboursements (arriérés / courants)"
         description="Mandats DC appariés IG uniquement (REG). Codes SROT 400 courant / 401 arriéré."
         remplace="Analyse TVA.xlsm · RD Model › Analyse TVA"
@@ -178,17 +188,8 @@ export default function TvaRemboursements() {
             </button>
           ) : undefined
         }
-      />
-
-      <BandeauSourceDonnees
-        presets={oracle.presets}
-        statutGlobal={oracle.statutGlobal}
-        mode={oracle.mode}
-        message={oracle.message}
-        enChargement={oracle.etat === "chargement"}
-        onRafraichir={oracle.rafraichir}
-        onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
+        importDisabled={oracle.enChargement}
       />
 
       <SofBarreFiltres>
@@ -223,9 +224,7 @@ export default function TvaRemboursements() {
         }
       >
         {enChargementPage ? (
-          <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
+          <OracleChargement progression={oracle.progression} />
         ) : (
           <div className="overflow-x-auto">
             <div style={{ minWidth: 1560 }}>

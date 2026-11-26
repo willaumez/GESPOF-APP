@@ -1,10 +1,10 @@
-import { Fragment, useCallback, useMemo, useState } from "react";
+﻿import { Fragment, useCallback, useMemo, useState } from "react";
 import { Check, ChevronRight, Loader2, MessageSquare, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import {
   enregistrerLigneRapprochementDouane,
   obtenirRapprochementDouane,
@@ -18,7 +18,7 @@ import {
   celluleVidr,
   type LigneIgOperationVidr,
 } from "@/portails/Sof/components/imports/ig-vidr";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
@@ -122,8 +122,11 @@ export default function RapprochementDouanesMois() {
 
   const oracle = useDonneesOracle(PRESETS_DOUANES, recharger);
   const modeApercu = oracle.mode === "apercu" || data?.mode === "apercu";
-  const enChargementOracle = oracle.etat === "chargement";
-  const enChargementPage = chargement || enChargementOracle;
+  const enChargementPage = sofPageEnChargement(
+    oracle.enChargement,
+    chargement,
+    data != null,
+  );
 
   const groupes = data?.groupes ?? [];
   const lignes = useMemo(
@@ -265,6 +268,11 @@ export default function RapprochementDouanesMois() {
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
+        onRecharger={() => oracle.recharger()}
+        rechargementEnCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={oracle.message}
         title="Rapprochement du mois"
         description="Montants DOMF et DRPHP par compte. Tout écart non nul doit être commenté avant validation."
         remplace='Feuille « Douanes »'
@@ -312,17 +320,8 @@ export default function RapprochementDouanesMois() {
             </div>
           ) : null
         }
-      />
-
-      <BandeauSourceDonnees
-        presets={oracle.presets}
-        statutGlobal={oracle.statutGlobal}
-        mode={oracle.mode}
-        message={oracle.message}
-        enChargement={enChargementOracle}
-        onRafraichir={oracle.rafraichir}
-        onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
+        importDisabled={oracle.enChargement}
       />
 
       <div
@@ -356,9 +355,7 @@ export default function RapprochementDouanesMois() {
         </div>
 
         {enChargementPage ? (
-          <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
+          <OracleChargement progression={oracle.progression} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px] border-collapse text-[13px]">

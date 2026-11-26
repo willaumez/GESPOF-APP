@@ -350,7 +350,7 @@ export default function ComptesDouanes() {
   function validerImport() {
     setStatut("reçu");
     setVue("resultats");
-    toast.success("Import validé : le lot précédent est remplacé.");
+    toast.success("Import validé : les données précédentes sont remplacées.");
   }
 
   function annulerCharge() {
@@ -406,7 +406,7 @@ export default function ComptesDouanes() {
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
         title="Comptes douanes"
-        description="Source IG. L'import validé remplace le lot précédent de la même source et de la même période."
+        description="Source IG. L'import validé remplace les données précédentes de la même source et de la même période."
         remplace="VIDR 4784-*, 1812-1* · MCPT 4663-218"
         actions={!pret || !etatPret ? null : actionsHeader}
       />

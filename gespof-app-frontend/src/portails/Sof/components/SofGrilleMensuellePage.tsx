@@ -119,6 +119,8 @@ export function SofGrilleMensuellePage({ config }: { config: ConfigGrilleMensuel
         title={config.titre}
         description={config.description}
         remplace={config.remplace}
+        onImporter={config.onImporter}
+        importDisabled={config.enCours || config.chargement}
         actions={
           <div className="flex flex-wrap gap-2">
             {config.actionsExtra}
@@ -132,15 +134,12 @@ export function SofGrilleMensuellePage({ config }: { config: ConfigGrilleMensuel
                 {config.actionSecondaire.label}
               </button>
             ) : null}
-            {config.importLabel && (config.onImporter || peutEcrire) ? (
+            {config.importLabel && !config.onImporter && peutEcrire ? (
               <button
                 type="button"
                 disabled={config.enCours}
-                onClick={() => {
-                  if (config.onImporter) config.onImporter();
-                  else toast.message("Import Excel — à brancher.");
-                }}
-                className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#e2e8f0] bg-white px-3.5 text-sm font-medium text-[#334155] disabled:opacity-50"
+                onClick={() => toast.message("Import Excel — à brancher.")}
+                className="inline-flex h-[38px] items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95 disabled:opacity-50"
               >
                 <Upload className="size-4" />
                 {config.importLabel}

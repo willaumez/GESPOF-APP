@@ -21,11 +21,17 @@ export type ConfigEtatTable = {
   colonnes: ColonneEtat[];
   lignes: Array<Record<string, string | number | null>>;
   sousTitre?: string;
+  /** Contrôles à droite de l’en-tête CardShell (pager, taille de page…). */
+  headRight?: ReactNode;
+  /** Zone sous le tableau (2ᵉ pager). */
+  pied?: ReactNode;
   tabs?: Array<{ id: string; label: string }>;
   /** Filtre lignes par tab si une colonne `tab` est présente. */
   tabKey?: string;
   totalKeys?: string[];
   actionsExtra?: ReactNode;
+  onImporter?: () => void;
+  importDisabled?: boolean;
   /** Clic ligne (ex. drill AUTO / MANUEL / AJUSTEMENT). */
   onRowClick?: (row: Record<string, string | number | null>) => void;
 };
@@ -56,6 +62,8 @@ export function SofEtatTablePage({ config }: { config: ConfigEtatTable }) {
         title={config.titre}
         description={config.description}
         remplace={config.remplace}
+        onImporter={config.onImporter}
+        importDisabled={config.importDisabled}
         actions={
           <div className="flex flex-wrap gap-2">
             {config.actionsExtra}
@@ -64,7 +72,7 @@ export function SofEtatTablePage({ config }: { config: ConfigEtatTable }) {
               onClick={() =>
                 toast.info("Export Excel à venir.", { duration: 3000 })
               }
-              className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#e2e8f0] bg-white px-3.5 text-sm font-medium text-[#334155]"
+              className="inline-flex h-[38px] items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95"
             >
               <Download className="size-4" />
               Exporter .xlsx
@@ -95,6 +103,7 @@ export function SofEtatTablePage({ config }: { config: ConfigEtatTable }) {
       <CardShell
         title={config.titre}
         sub={config.sousTitre ?? `${lignes.length} lignes`}
+        headRight={config.headRight}
       >
         <div className="overflow-auto">
           <table className="w-full min-w-[720px] border-collapse">
@@ -189,6 +198,11 @@ export function SofEtatTablePage({ config }: { config: ConfigEtatTable }) {
             </tbody>
           </table>
         </div>
+        {config.pied ? (
+          <div className="flex justify-end border-t border-[#e2e8f0] px-4 py-3">
+            {config.pied}
+          </div>
+        ) : null}
       </CardShell>
     </div>
   );

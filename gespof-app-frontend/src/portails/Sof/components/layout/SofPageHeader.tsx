@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { FileUp } from "lucide-react";
+import { BandeauRechargerDonnees } from "@/portails/Sof/components/BandeauRechargerDonnees";
 import { getPortalMenu } from "@/shared/config/menu";
 
 const theme = getPortalMenu("sof").theme;
@@ -6,6 +8,7 @@ const theme = getPortalMenu("sof").theme;
 /**
  * En-tête de page SOF — maquette GESPOF SOF v2
  * (fil mono · titre Serif · description · actions).
+ * « Importer un fichier » est aligné sur la même ligne que les autres actions.
  */
 export function SofPageHeader({
   eyebrow,
@@ -13,6 +16,13 @@ export function SofPageHeader({
   description,
   remplace,
   actions,
+  onImporter,
+  importDisabled = false,
+  onRecharger,
+  rechargementEnCours = false,
+  synchroEnCours = false,
+  extraitLe = null,
+  messageSync = null,
 }: {
   /** Fil mono (optionnel — absent sur certaines pages SOF v2). */
   eyebrow?: string;
@@ -21,7 +31,19 @@ export function SofPageHeader({
   /** Pastille « Remplace » (maquette SOF v2). */
   remplace?: string;
   actions?: ReactNode;
+  /** Bouton import — même ligne que Recalculer / Persister / Qualifier… */
+  onImporter?: () => void;
+  importDisabled?: boolean;
+  /** Sync Oracle forcée (pages alimentées IG/GC). */
+  onRecharger?: () => void;
+  rechargementEnCours?: boolean;
+  synchroEnCours?: boolean;
+  extraitLe?: string | null;
+  messageSync?: string | null;
 }) {
+  const hasActions =
+    Boolean(actions) || Boolean(onImporter) || Boolean(onRecharger);
+
   return (
     <div className="flex flex-col" style={{ gap: 10 }}>
       <div
@@ -70,8 +92,31 @@ export function SofPageHeader({
             </div>
           ) : null}
         </div>
-        {actions ? (
-          <div className="flex flex-wrap items-center gap-2">{actions}</div>
+        {hasActions ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {onRecharger ? (
+              <BandeauRechargerDonnees
+                compact
+                onRecharger={onRecharger}
+                enCours={rechargementEnCours}
+                synchroEnCours={synchroEnCours}
+                extraitLe={extraitLe}
+                message={messageSync}
+              />
+            ) : null}
+            {actions}
+            {onImporter ? (
+              <button
+                type="button"
+                onClick={onImporter}
+                disabled={importDisabled}
+                className="inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95 disabled:opacity-50"
+              >
+                <FileUp size={16} />
+                Importer un fichier
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </div>

@@ -5,14 +5,14 @@ import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import {
   obtenirVueAnnuelleDouane,
   recalculerVueAnnuelleDouane,
   type GroupeVueAnnuelleDouane,
   type VueAnnuelleDouanePage,
 } from "@/portails/Sof/api/recettes-douanieres-pages";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
@@ -102,7 +102,11 @@ export default function VueAnnuelleDouanes() {
   }, [periodeId]);
 
   const oracle = useDonneesOracle(PRESETS_DOUANES, recharger);
-  const enChargementPage = chargement || oracle.etat === "chargement";
+  const enChargementPage = sofPageEnChargement(
+    oracle.enChargement,
+    chargement,
+    data != null,
+  );
 
   const moisLibelle = periodeSof?.mois_libelle
     ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
@@ -222,6 +226,11 @@ export default function VueAnnuelleDouanes() {
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
+        onRecharger={() => oracle.recharger()}
+        rechargementEnCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={oracle.message}
         title="Vue annuelle"
         description="Recettes douanières par compte et par mois."
         remplace='Feuille « Douanes »'
@@ -258,17 +267,8 @@ export default function VueAnnuelleDouanes() {
             </button>
           </div>
         }
-      />
-
-      <BandeauSourceDonnees
-        presets={oracle.presets}
-        statutGlobal={oracle.statutGlobal}
-        mode="apercu"
-        message={oracle.message}
-        enChargement={oracle.etat === "chargement"}
-        onRafraichir={oracle.rafraichir}
-        onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
+        importDisabled={oracle.enChargement}
       />
 
       <div
@@ -313,9 +313,7 @@ export default function VueAnnuelleDouanes() {
         </div>
 
         {enChargementPage ? (
-          <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
+          <OracleChargement progression={oracle.progression} />
         ) : (
           <div className="overflow-x-auto">
             <table

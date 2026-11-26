@@ -47,8 +47,14 @@ class ExecutionRapService
     /**
      * @return array<string, mixed>
      */
-    public function situation(?int $periodeId = null, ?string $vue = null): array
-    {
+    public function situation(
+        ?int $periodeId = null,
+        ?string $vue = null,
+        int $page = 1,
+        int $pageSize = 50,
+    ): array {
+        $page = max(1, $page);
+        $pageSize = min(200, max(1, $pageSize));
         $periode = $this->exigerPeriode($periodeId);
         $annee = $periode->getExercice()->getAnnee();
         $dateValeur = $periode->getDateSituation()
@@ -278,6 +284,16 @@ class ExecutionRapService
                 static fn (array $l): bool => ($l['vue'] ?? '') === $vueNorm,
             ));
 
+        $nombreFiltre = count($lignesFiltrees);
+        $pages = $nombreFiltre > 0 ? (int) ceil($nombreFiltre / $pageSize) : 0;
+        if ($pages > 0 && $page > $pages) {
+            $page = $pages;
+        }
+        $offset = ($page - 1) * $pageSize;
+        $lignesPage = $nombreFiltre > 0
+            ? array_slice($lignesFiltrees, $offset, $pageSize)
+            : [];
+
         $totalRap = '0.00';
         $totalNegatifs = 0;
         foreach ($lignes as $l) {
@@ -317,8 +333,13 @@ class ExecutionRapService
             'vue' => $vueNorm,
             'agrege_vues' => $vues,
             'synthese' => $synthese,
-            'lignes' => array_slice($lignesFiltrees, 0, 500),
-            'lignes_tronquees' => count($lignesFiltrees) > 500,
+            'nombre' => count($lignes),
+            'nombre_filtre' => $nombreFiltre,
+            'page' => $page,
+            'page_size' => $pageSize,
+            'pages' => $pages,
+            'lignes' => $lignesPage,
+            'lignes_tronquees' => $nombreFiltre > $pageSize,
         ];
     }
 

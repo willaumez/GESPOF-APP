@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
@@ -16,14 +15,14 @@ import {
   thCls,
   usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import {
   obtenirFiscalesAppariement,
   type FiscalesAppariementPage,
   type LigneAppariementFiscal,
   type OngletAppariementFiscal,
 } from "@/portails/Sof/api/recettes-fiscales";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { formatMontant } from "@/shared/lib/format";
 
 const PRESETS = ["ig-recettes-fiscales"];
@@ -76,12 +75,17 @@ export default function FiscalesAppariement() {
   const oracle = useDonneesOracle(PRESETS, () =>
     recharger(tab, 1, pageSize),
   );
-  const enChargementPage = chargement || oracle.etat === "chargement";
+  const enChargementPage = sofPageEnChargement(
+    oracle.enChargement,
+    chargement,
+    data != null,
+  );
 
   useEffect(() => {
+    if (oracle.etat !== "pret" && oracle.etat !== "erreur") return;
     void recharger(tab, 1, pageSize);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- période / onglet / taille
-  }, [periodeId, tab, pageSize]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onglet / taille ; 1er load = onPret
+  }, [tab, pageSize]);
 
   const lignes: LigneAppariementFiscal[] =
     data?.lignes ??
@@ -103,20 +107,16 @@ export default function FiscalesAppariement() {
   return (
     <div className="flex flex-col gap-6">
       <SofPageHeader
+        onRecharger={() => oracle.recharger()}
+        rechargementEnCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={oracle.message}
         title="Transferts ↔ prises en charge"
         description="Appariement 1812 ↔ 4781/4783 sur matricule + montant (un à un). Cas ambigus à trancher par l'agent."
         remplace="Methods.RecettesImpots · SPEC §5.3"
-      />
-
-      <BandeauSourceDonnees
-        presets={oracle.presets}
-        statutGlobal={oracle.statutGlobal}
-        mode={oracle.mode}
-        message={oracle.message}
-        enChargement={oracle.etat === "chargement"}
-        onRafraichir={oracle.rafraichir}
-        onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
+        importDisabled={oracle.enChargement}
       />
 
       <SofBarreFiltres>
@@ -166,9 +166,7 @@ export default function FiscalesAppariement() {
       </div>
 
       {enChargementPage ? (
-        <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-          <Loader2 size={16} className="animate-spin" /> Chargement…
-        </div>
+        <OracleChargement progression={oracle.progression} />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <CardShell
@@ -342,7 +340,7 @@ export default function FiscalesAppariement() {
 
       {stats ? (
         <p className="text-[12.5px] text-[#64748b]">
-          Lot · {stats.nb_ops_lot} ops · {stats.nb_retenues} retenues ·{" "}
+          Snapshot · {stats.nb_ops_lot} ops · {stats.nb_retenues} retenues ·{" "}
           {stats.nb_transferts} transferts · {stats.nb_pec} PEC
           {stats.nb_pec_orphelines
             ? ` · ${stats.nb_pec_orphelines} PEC non utilisées`

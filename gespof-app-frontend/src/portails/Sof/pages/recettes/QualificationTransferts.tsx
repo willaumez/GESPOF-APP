@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import {
   listerQualifications,
   obtenirDetailBeacTransfert,
@@ -15,7 +15,7 @@ import {
   type LigneQualification,
   type QualificationPage,
 } from "@/portails/Sof/api/recettes-petrolieres-pages";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
@@ -436,7 +436,12 @@ export default function QualificationTransferts() {
   }, [recharger, afficherNa, page]);
 
   const oracle = useDonneesOracle(PRESETS_1812, rechargerOracle);
-  const enChargementPage = chargement || oracle.etat === "chargement";
+  // Un seul chargement (extraction + page) → barre %.
+  const enChargementPage = sofPageEnChargement(
+    oracle.enChargement,
+    chargement,
+    data != null,
+  );
 
   const moisLibelle = periodeSof?.mois_libelle
     ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
@@ -445,9 +450,15 @@ export default function QualificationTransferts() {
 
   useEffect(() => {
     setPage(1);
-    void recharger(afficherNa, 1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [periodeId, afficherNa]);
+  }, [periodeId]);
+
+  function changerAfficherNa(v: boolean) {
+    setAfficherNa(v);
+    setPage(1);
+    if (oracle.etat === "pret" || oracle.etat === "erreur") {
+      void recharger(v, 1);
+    }
+  }
 
   const lignes = data?.lignes ?? [];
   const types = data?.types ?? [];
@@ -510,6 +521,7 @@ export default function QualificationTransferts() {
 
   async function allerPage(pageCible: number) {
     if (periodeId == null) return;
+    if (oracle.etat !== "pret" && oracle.etat !== "erreur") return;
     await recharger(afficherNa, pageCible);
   }
 
@@ -585,6 +597,11 @@ export default function QualificationTransferts() {
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
+        onRecharger={() => oracle.recharger()}
+        rechargementEnCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={oracle.message}
         title="Qualification des transferts (1812-201)"
         description="Opérations du compte 1812-201 à affecter à un type de recette pétrolière avant consolidation."
         actions={
@@ -613,17 +630,8 @@ export default function QualificationTransferts() {
             </button>
           ) : null
         }
-      />
-
-      <BandeauSourceDonnees
-        presets={oracle.presets}
-        statutGlobal={oracle.statutGlobal}
-        mode={oracle.mode}
-        message={oracle.message}
-        enChargement={oracle.etat === "chargement"}
-        onRafraichir={oracle.rafraichir}
-        onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
+        importDisabled={oracle.enChargement}
       />
 
       <div
@@ -644,7 +652,7 @@ export default function QualificationTransferts() {
             { cle: "Affichées", libelle: "Affichées" },
           ]}
           value={afficherNa ? "Affichées" : "Masquées"}
-          onChange={(v) => setAfficherNa(v === "Affichées")}
+          onChange={(v) => changerAfficherNa(v === "Affichées")}
         />
       </div>
 
@@ -693,9 +701,7 @@ export default function QualificationTransferts() {
         </div>
 
         {enChargementPage ? (
-          <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
+          <OracleChargement progression={oracle.progression} />
         ) : lignes.length === 0 ? (
           <div
             className="text-center text-[13.5px] text-[#64748b]"

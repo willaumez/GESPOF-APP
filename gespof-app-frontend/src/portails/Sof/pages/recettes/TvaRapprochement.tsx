@@ -20,14 +20,14 @@ import {
   thCls,
   usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import {
   obtenirRapprochementTva,
   recalculerRapprochementTva,
   type FiltreRapprochementTva,
   type RapprochementTvaPage,
 } from "@/portails/Sof/api/recettes-tva";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import {
   formaterSelonUnite,
   libelleUniteCourt,
@@ -79,7 +79,11 @@ export default function TvaRapprochement() {
   const oracle = useDonneesOracle(PRESETS_TVA, () =>
     recharger(afficher, 1, pageSize),
   );
-  const enChargementPage = chargement || oracle.etat === "chargement";
+  const enChargementPage = sofPageEnChargement(
+    oracle.enChargement,
+    chargement,
+    data != null,
+  );
 
   async function recalculer() {
     if (!estChef || periodeId === "") return;
@@ -154,6 +158,11 @@ export default function TvaRapprochement() {
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
+        onRecharger={() => oracle.recharger()}
+        rechargementEnCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={oracle.message}
         title="Rapprochement DC ↔ IG"
         description="Mandats DC recherchés dans les règlements IG."
         remplace="Analyse TVA.xlsm"
@@ -175,17 +184,8 @@ export default function TvaRapprochement() {
             </button>
           ) : null
         }
-      />
-
-      <BandeauSourceDonnees
-        presets={oracle.presets}
-        statutGlobal={oracle.statutGlobal}
-        mode={oracle.mode}
-        message={oracle.message}
-        enChargement={oracle.etat === "chargement"}
-        onRafraichir={oracle.rafraichir}
-        onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
+        importDisabled={oracle.enChargement}
       />
 
       <SofBarreFiltres>
@@ -252,9 +252,7 @@ export default function TvaRapprochement() {
         headRight={pagination}
       >
         {enChargementPage ? (
-          <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
+          <OracleChargement progression={oracle.progression} />
         ) : (
           <div className="overflow-x-auto">
             <table

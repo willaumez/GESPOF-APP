@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { ChevronRight, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
@@ -250,12 +249,6 @@ export default function ComptesPetrole() {
         remplace="IG › Gestion des guichets › Opérations BEAC / recettes-dépenses"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to="/sof/imports/historique-lots"
-              className="inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95"
-            >
-              Historique des lots
-            </Link>
             <button
               type="button"
               onClick={() => void lancerImport()}
@@ -502,7 +495,7 @@ export default function ComptesPetrole() {
             </label>
             {feuilleSel?.lot ? (
               <span className="pb-2 text-[12.5px] text-[#64748b]">
-                Lot {feuilleSel.lot.reference} ·{" "}
+                Snapshot {feuilleSel.lot.reference} ·{" "}
                 {formatMontant(feuilleSel.montant_total)} FCFA
               </span>
             ) : null}

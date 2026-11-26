@@ -30,7 +30,6 @@ const SofSocietesPetrolieres = lazy(() => import("@/portails/Sof/pages/referenti
 const SofPostesComptables = lazy(() => import("@/portails/Sof/pages/referentiels/PostesComptables"));
 const SofTablesFiscales = lazy(() => import("@/portails/Sof/pages/referentiels/TablesFiscales"));
 const SofExclusionsRap = lazy(() => import("@/portails/Sof/pages/referentiels/ExclusionsRap"));
-const SofHistoriqueLots = lazy(() => import("@/portails/Sof/pages/imports/HistoriqueLots"));
 const SofExtractions = lazy(() => import("@/portails/Sof/pages/imports/ExtractionsPage"));
 const SofDetteTdp = lazy(() => import("@/portails/Sof/pages/imports/DetteTdp"));
 const SofEmissionsTitresSmc = lazy(
@@ -295,7 +294,6 @@ export function AppRoutes() {
           <Route path="referentiels/parametrables" element={<SofListeReferentielsParam />} />
           <Route path="referentiels/parametrables/:code" element={<SofDetailReferentielParam />} />
           <Route path="referentiels" element={<Navigate to="/sof/referentiels/nomenclature/rubriques-budgetaires" replace />} />
-          <Route path="imports/historique-lots" element={<SofHistoriqueLots />} />
           <Route path="imports/extractions" element={<SofExtractions />} />
           <Route
             path="imports/dc/reglements"

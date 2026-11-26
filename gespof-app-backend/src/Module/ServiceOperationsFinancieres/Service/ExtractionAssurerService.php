@@ -42,11 +42,39 @@ final class ExtractionAssurerService
      */
     public function assurer(PlageDates $plage, array $presets, bool $forcer = false): array
     {
+        return $this->evaluer($plage, $presets, $forcer, false);
+    }
+
+    /**
+     * Lecture seule : ne crée jamais de lancement (statut `absent` si pas de snapshot).
+     *
+     * @param list<string> $presets
+     *
+     * @return array{presets: list<array<string, mixed>>, plage: array<string, mixed>}
+     */
+    public function consulter(PlageDates $plage, array $presets): array
+    {
+        return $this->evaluer($plage, $presets, false, true);
+    }
+
+    /**
+     * @param list<string> $presets
+     *
+     * @return array{presets: list<array<string, mixed>>, plage: array<string, mixed>}
+     */
+    private function evaluer(PlageDates $plage, array $presets, bool $forcer, bool $lectureSeule): array
+    {
         // Lectures Oracle volumineuses (pétrole / douanes) : éviter OOM 128M
         // qui coupe la réponse HTTP → le navigateur affiche à tort une erreur CORS.
         if (\function_exists('ini_set')) {
             @ini_set('memory_limit', '512M');
-            @ini_set('max_execution_time', '300');
+            // HTTP : plafond court. CLI / worker : illimité (extractions Oracle longues).
+            if (\PHP_SAPI === 'cli') {
+                @ini_set('max_execution_time', '0');
+                @set_time_limit(0);
+            } else {
+                @ini_set('max_execution_time', '120');
+            }
         }
 
         if ($presets === []) {
@@ -56,6 +84,8 @@ final class ExtractionAssurerService
         $out = [];
         /** @var array<string, array<string, mixed>> $dejaExtraitParSource */
         $dejaExtraitParSource = [];
+        /** @var list<array{index: int, code: string, resultat: array<string, mixed>}> $aLancer */
+        $aLancer = [];
 
         foreach ($presets as $codeBrut) {
             $code = (string) $codeBrut;
@@ -73,10 +103,40 @@ final class ExtractionAssurerService
                 continue;
             }
 
-            $resultat = $this->assurerUn($plage, $code, $forcer);
+            // 1er passage : ne pas créer de lancement (batch ensuite).
+            $resultat = $this->assurerUn($plage, $code, $forcer, true);
+            $statutLu = (string) ($resultat['statut'] ?? '');
+            $doitLancer = false;
+            if (!$lectureSeule) {
+                if ($forcer) {
+                    $doitLancer = \in_array($statutLu, ['absent', 'perime', 'frais', 'excel'], true);
+                } else {
+                    // Soft sync : relancer si absent ou hors fenêtre de fraîcheur.
+                    $doitLancer = \in_array($statutLu, ['absent', 'perime'], true);
+                }
+            }
+            if ($doitLancer) {
+                $aLancer[] = ['index' => \count($out), 'code' => $code, 'resultat' => $resultat];
+            }
+
             $out[] = $resultat;
-            if (\in_array($resultat['statut'] ?? '', ['extrait', 'apercu', 'frais'], true)) {
+            if (\in_array($resultat['statut'] ?? '', ['extrait', 'apercu', 'frais', 'perime', 'excel'], true)) {
                 $dejaExtraitParSource[$sourceLot] = $resultat;
+            }
+        }
+
+        if (!$lectureSeule && $aLancer !== []) {
+            $codesLancer = array_values(array_unique(array_map(
+                static fn (array $i): string => $i['code'],
+                $aLancer,
+            )));
+            $lancementId = $this->demarrerLancementGroupe($plage, $codesLancer, $forcer);
+            foreach ($aLancer as $item) {
+                $idx = $item['index'];
+                $base = $item['resultat'];
+                $base['statut'] = 'en_cours';
+                $base['lancement_id'] = $lancementId;
+                $out[$idx] = $base;
             }
         }
 
@@ -91,9 +151,71 @@ final class ExtractionAssurerService
     }
 
     /**
+     * Un seul lancement pour N presets (sync fond / rechargement multi).
+     *
+     * @param list<string> $codes
+     */
+    private function demarrerLancementGroupe(PlageDates $plage, array $codes, bool $forcer): ?int
+    {
+        $periode = $plage->periode;
+        if (!$periode instanceof Periode || $codes === []) {
+            return null;
+        }
+
+        $existant = $this->orchestrateur->lancementEnCoursPourPeriode((int) $periode->getId());
+        if ($existant !== null) {
+            return (int) ($existant['id'] ?? 0) ?: null;
+        }
+
+        $surcharges = [];
+        $codesOk = [];
+        foreach ($codes as $code) {
+            $def = $this->registry->trouver($code);
+            if (!$def instanceof ExtractionDefinition || !$def->oracleDisponible()) {
+                continue;
+            }
+            $eff = $plage->effective($def->periode);
+            $modeEnregistre = $plage->estPlageMoisEnregistrable($def->periode)
+                && $periode->getStatut() === StatutPeriode::OUVERTE;
+            $figee = \in_array(
+                $periode->getStatut(),
+                [StatutPeriode::VALIDEE, StatutPeriode::PUBLIEE, StatutPeriode::EN_CONTROLE],
+                true,
+            );
+            if ($figee && $forcer) {
+                $modeEnregistre = false;
+            }
+            $surcharges[$code] = [
+                'date_debut' => $eff['debut']->format('Y-m-d'),
+                'date_fin' => $eff['fin']->format('Y-m-d'),
+                'apercu' => !$modeEnregistre,
+            ];
+            $codesOk[] = $code;
+        }
+        if ($codesOk === []) {
+            return null;
+        }
+
+        $finIso = $plage->finIso();
+        $lancement = $this->orchestrateur->creerLancement(
+            (int) $periode->getId(),
+            $codesOk,
+            $finIso,
+            $surcharges,
+        );
+
+        $this->logger->info('sof.extraction.assurer.groupe', [
+            'presets' => $codesOk,
+            'lancement_id' => $lancement['id'] ?? null,
+        ]);
+
+        return (int) ($lancement['id'] ?? 0) ?: null;
+    }
+
+    /**
      * @return array<string, mixed>
      */
-    private function assurerUn(PlageDates $plage, string $code, bool $forcer): array
+    private function assurerUn(PlageDates $plage, string $code, bool $forcer, bool $lectureSeule = false): array
     {
         $def = $this->registry->trouver($code);
         if (!$def instanceof ExtractionDefinition) {
@@ -147,13 +269,59 @@ final class ExtractionAssurerService
         if (!$forcer) {
             $lotFrais = $this->trouverLotOracleFrais($periode, $def, $debutEff, $finEff, $modeEnregistre);
             if ($lotFrais instanceof LotImport) {
+                if (!$modeEnregistre && !$lectureSeule) {
+                    $this->marquerLotsApercuSiBesoin(
+                        $periode,
+                        $def->sourceLot ?? $code,
+                        true,
+                        $debutEff,
+                        $finEff,
+                    );
+                }
+
                 return $this->serialiserPreset($def, $plage, 'frais', $mode, $lotFrais, null, $debutEff, $finEff);
             }
+
+            // Snapshot existant mais périmé (hors fenêtre de fraîcheur).
+            $lotPerime = $this->trouverLotOraclePlage($periode, $def, $debutEff, $finEff, $modeEnregistre);
+            if ($lotPerime instanceof LotImport) {
+                return $this->serialiserPreset($def, $plage, 'perime', $mode, $lotPerime, null, $debutEff, $finEff);
+            }
+        }
+
+        if ($lectureSeule) {
+            $existant = $this->orchestrateur->lancementEnCoursPourPeriode((int) $periode->getId());
+            if ($existant !== null) {
+                return $this->serialiserPreset(
+                    $def,
+                    $plage,
+                    'en_cours',
+                    $mode,
+                    null,
+                    (int) ($existant['id'] ?? 0) ?: null,
+                    $debutEff,
+                    $finEff,
+                );
+            }
+
+            return $this->serialiserPreset($def, $plage, 'absent', $mode, null, null, $debutEff, $finEff);
         }
 
         $verrou = ExtractionVerrou::pour($code, $debutEff->format('Y-m-d'), $finEff->format('Y-m-d'));
         if (!$verrou->acquerir()) {
-            return $this->serialiserPreset($def, $plage, 'en_cours', $mode, null, null, $debutEff, $finEff);
+            // Un autre chargement tourne déjà : rattacher au lancement en cours (pas de doublon).
+            $existant = $this->orchestrateur->lancementEnCoursPourPeriode((int) $periode->getId());
+
+            return $this->serialiserPreset(
+                $def,
+                $plage,
+                'en_cours',
+                $mode,
+                null,
+                (int) ($existant['id'] ?? 0) ?: null,
+                $debutEff,
+                $finEff,
+            );
         }
 
         try {
@@ -164,70 +332,27 @@ final class ExtractionAssurerService
                     'apercu' => !$modeEnregistre,
                 ],
             ];
+            // Non bloquant : worker Messenger (ou FE avancer en secours).
             $lancement = $this->orchestrateur->creerLancement(
                 (int) $periode->getId(),
                 [$code],
                 $finEff->format('Y-m-d'),
                 $surcharges,
             );
-            $max = 40;
-            while (($lancement['statut'] ?? '') === 'EN_COURS' && $max-- > 0) {
-                $lancement = $this->orchestrateur->avancer((int) $lancement['id']);
-            }
 
-            $this->marquerLotsApercuSiBesoin(
-                $periode,
-                $def->sourceLot ?? $code,
-                !$modeEnregistre,
-                $debutEff,
-                $finEff,
-            );
-
-            $lot = $this->lotAffichageResolver->resoudre(
-                $def->sourceLot ?? $code,
-                $plageEff,
-                !$modeEnregistre,
-            );
-
-            $this->logger->info('sof.extraction.assurer', [
+            $this->logger->info('sof.extraction.assurer.demarre', [
                 'preset' => $code,
                 'plage' => [$debutEff->format('Y-m-d'), $finEff->format('Y-m-d')],
                 'mode' => $mode,
-                'lot_id' => $lot?->getId(),
                 'lancement_id' => $lancement['id'] ?? null,
             ]);
-
-            $erreur = null;
-            foreach ($lancement['elements'] ?? [] as $el) {
-                if (($el['code_preset'] ?? null) === $code && ($el['statut'] ?? '') === 'ERREUR') {
-                    $erreur = (string) ($el['message'] ?? 'Erreur Oracle');
-                }
-            }
-            if (($lancement['statut'] ?? '') === 'ERREUR' && $erreur === null) {
-                $erreur = (string) ($lancement['message'] ?? 'Erreur Oracle');
-            }
-            if ($erreur !== null) {
-                $dernier = $this->lotAffichageResolver->resoudre($def->sourceLot ?? $code, $plageEff, false);
-
-                return $this->serialiserPreset(
-                    $def,
-                    $plage,
-                    'erreur',
-                    $mode,
-                    $dernier,
-                    (int) ($lancement['id'] ?? 0) ?: null,
-                    $debutEff,
-                    $finEff,
-                    $erreur,
-                );
-            }
 
             return $this->serialiserPreset(
                 $def,
                 $plage,
-                $modeEnregistre ? 'extrait' : 'apercu',
+                'en_cours',
                 $mode,
-                $lot,
+                null,
                 (int) ($lancement['id'] ?? 0) ?: null,
                 $debutEff,
                 $finEff,
@@ -335,8 +460,23 @@ final class ExtractionAssurerService
         \DateTimeImmutable $fin,
         bool $enregistre,
     ): ?LotImport {
-        $source = $def->sourceLot ?? $def->code;
+        $lot = $this->trouverLotOraclePlage($periode, $def, $debut, $fin, $enregistre);
+        if (!$lot instanceof LotImport) {
+            return null;
+        }
         $seuil = new \DateTimeImmutable(sprintf('-%d minutes', max(1, $this->fraicheurMinutes)));
+
+        return $lot->getImporteLe() >= $seuil ? $lot : null;
+    }
+
+    private function trouverLotOraclePlage(
+        Periode $periode,
+        ExtractionDefinition $def,
+        \DateTimeImmutable $debut,
+        \DateTimeImmutable $fin,
+        bool $enregistre,
+    ): ?LotImport {
+        $source = $def->sourceLot ?? $def->code;
         foreach ($this->lotImportRepository->listerActifsParPeriode((int) $periode->getId()) as $lot) {
             $p = $lot->getParametres();
             if (($p['source'] ?? null) !== $source) {
@@ -357,9 +497,8 @@ final class ExtractionAssurerService
             if ($d !== $debut->format('Y-m-d') || $f !== $fin->format('Y-m-d')) {
                 continue;
             }
-            if ($lot->getImporteLe() >= $seuil) {
-                return $lot;
-            }
+
+            return $lot;
         }
 
         return null;
@@ -383,6 +522,8 @@ final class ExtractionAssurerService
         $debut = $debutEff ?? $eff['debut'];
         $fin = $finEff ?? $eff['fin'];
 
+        $snapshotId = $lot?->getId();
+
         return [
             'preset' => $def->code,
             'libelle' => $def->libelle,
@@ -393,7 +534,9 @@ final class ExtractionAssurerService
                 'fin' => $fin->format('Y-m-d'),
                 'ignore_debut_topbar' => $eff['ignore_debut_topbar'],
             ],
-            'lot_id' => $lot?->getId(),
+            // snapshot_id = extraction courante (table sof_lot_import, sans historique).
+            'snapshot_id' => $snapshotId,
+            'lot_id' => $snapshotId,
             'extrait_le' => $lot?->getImporteLe()->format('c'),
             'nb_lignes' => $lot?->getNbLignes(),
             'montant_total' => $lot?->getMontantTotal(),
@@ -424,6 +567,7 @@ final class ExtractionAssurerService
                 'fin' => ($fin ?? $plage->fin)->format('Y-m-d'),
                 'ignore_debut_topbar' => false,
             ],
+            'snapshot_id' => null,
             'lot_id' => null,
             'extrait_le' => null,
             'nb_lignes' => null,
