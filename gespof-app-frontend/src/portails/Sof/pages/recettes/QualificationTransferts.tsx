@@ -7,6 +7,10 @@ import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import {
+  SofTableZoneChargement,
+  sofChargementPagination,
+} from "@/portails/Sof/components/SofTableChargement";
+import {
   listerQualifications,
   obtenirDetailBeacTransfert,
   qualifierEtRecalculer,
@@ -442,6 +446,11 @@ export default function QualificationTransferts() {
     chargement,
     data != null,
   );
+  const chargementPagination = sofChargementPagination(
+    chargement,
+    data != null,
+    oracle.enChargement,
+  );
 
   const moisLibelle = periodeSof?.mois_libelle
     ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
@@ -711,6 +720,7 @@ export default function QualificationTransferts() {
           </div>
         ) : (
           <>
+            <SofTableZoneChargement chargement={chargementPagination}>
             <div className="overflow-x-auto">
               <div style={{ minWidth: 1040 }}>
                 <div
@@ -901,6 +911,7 @@ export default function QualificationTransferts() {
                 })}
               </div>
             </div>
+            </SofTableZoneChargement>
             {pagination ? (
               <div
                 className="flex justify-end border-t border-[#e2e8f0] bg-[#f8fafc]"

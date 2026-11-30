@@ -6,16 +6,11 @@ namespace App\Module\ServiceOperationsFinancieres\Service;
 
 use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
 use App\Shared\Exception\DonneesInvalidesException;
-use Symfony\Contracts\Cache\CacheInterface;
-use Symfony\Contracts\Cache\ItemInterface;
 
 class RecettesPetrolieresService
 {
-    private const TTL_DETAIL_ETAX = 21_600; // 6 h
-
     public function __construct(
         private readonly ScriptPoolSof $scriptPoolSof,
-        private readonly CacheInterface $cache,
     ) {
     }
 
@@ -164,37 +159,31 @@ class RecettesPetrolieresService
             throw new DonneesInvalidesException('Le paramètre "ref_etax" est requis.');
         }
 
-        $cle = 'sof.detail_etax.'.hash('xxh128', $ref);
+        try {
+            $lignesBrutes = $this->scriptPoolSof->extraireRecettesPetrolieresEtatParCompteDetailEtax($ref);
+        } catch (\Throwable $e) {
+            throw new DonneesInvalidesException(
+                'Impossible d\'extraire le détail E-TAX : '.$e->getMessage(),
+            );
+        }
 
-        return $this->cache->get($cle, function (ItemInterface $item) use ($ref): array {
-            $item->expiresAfter(self::TTL_DETAIL_ETAX);
+        $lignes = [];
+        $total = 0.0;
+        foreach ($lignesBrutes as $ligne) {
+            $normalisee = $this->normaliserLigneDetailEtax($ligne);
+            $lignes[] = $normalisee;
+            $total += (float) $normalisee['montant'];
+        }
 
-            try {
-                $lignesBrutes = $this->scriptPoolSof->extraireRecettesPetrolieresEtatParCompteDetailEtax($ref);
-            } catch (\Throwable $e) {
-                throw new DonneesInvalidesException(
-                    'Impossible d\'extraire le détail E-TAX : '.$e->getMessage(),
-                );
-            }
-
-            $lignes = [];
-            $total = 0.0;
-            foreach ($lignesBrutes as $ligne) {
-                $normalisee = $this->normaliserLigneDetailEtax($ligne);
-                $lignes[] = $normalisee;
-                $total += (float) $normalisee['montant'];
-            }
-
-            return [
-                'ref_etax' => $ref,
-                'lignes' => $lignes,
-                'nombre' => \count($lignes),
-                'total' => number_format($total, 2, '.', ''),
-                'message' => $lignes === []
-                    ? 'Aucune ligne de détail E-TAX pour cette référence.'
-                    : null,
-            ];
-        });
+        return [
+            'ref_etax' => $ref,
+            'lignes' => $lignes,
+            'nombre' => \count($lignes),
+            'total' => number_format($total, 2, '.', ''),
+            'message' => $lignes === []
+                ? 'Aucune ligne de détail E-TAX pour cette référence.'
+                : null,
+        ];
     }
 
     /**
@@ -333,13 +322,6 @@ class RecettesPetrolieresService
                     : null,
             ];
             $details[$ref] = $payload;
-
-            $cle = 'sof.detail_etax.'.hash('xxh128', $ref);
-            $this->cache->get($cle, function (ItemInterface $item) use ($payload): array {
-                $item->expiresAfter(self::TTL_DETAIL_ETAX);
-
-                return $payload;
-            });
         }
 
         return $details;

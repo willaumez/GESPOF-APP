@@ -32,6 +32,10 @@ import {
   lireEntetesFichier,
   type ColonneModeleImport,
 } from "@/portails/Sof/components/imports/modele-fichier-import";
+import {
+  SofTableZoneChargement,
+  sofChargementPagination,
+} from "@/portails/Sof/components/SofTableChargement";
 
 const SOF_VERT = "#2a7f62";
 const PAGE_SIZE = 20;
@@ -355,6 +359,10 @@ export default function ReglementsTvaDc() {
   const anomalies: AnomalieImportSof[] = etat?.anomalies ?? [];
   const lignes = etat?.lignes ?? [];
   const pages = etat?.pages ?? 0;
+  const chargementPagination = sofChargementPagination(
+    chargement,
+    etat != null,
+  );
 
   async function extraireOracle() {
     if (!estChef || periodeId === "" || !dateDebutIso || !dateFinIso) return;
@@ -704,7 +712,7 @@ export default function ReglementsTvaDc() {
         </div>
       ) : (
         <>
-          {chargement ? (
+          {chargement && etat == null ? (
             <div className="flex items-center gap-2 text-[13.5px] text-[#64748b]">
               <Loader2 size={16} className="animate-spin" />
               Chargement…
@@ -783,6 +791,7 @@ export default function ReglementsTvaDc() {
               ) : null
             }
           >
+            <SofTableZoneChargement chargement={chargementPagination}>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[960px] border-collapse text-[13px]">
                 <thead>
@@ -841,6 +850,7 @@ export default function ReglementsTvaDc() {
                 </tbody>
               </table>
             </div>
+            </SofTableZoneChargement>
             {pages > 1 ? (
               <div
                 className="flex items-center justify-center gap-2.5 border-t border-[#e2e8f0] text-[13px] text-[#475569]"

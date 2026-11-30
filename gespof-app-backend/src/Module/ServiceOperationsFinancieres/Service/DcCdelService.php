@@ -109,7 +109,7 @@ class DcCdelService
     }
 
     /**
-     * Filtre F6 : RESTE_A_PAYER strictement > 0.
+     * Filtre F6 / règle 8 SPEC-RAP : RAP strictement > 0.
      *
      * @param array<string, mixed> $ligne
      *
@@ -133,14 +133,20 @@ class DcCdelService
      */
     private function normaliserOracle(array $ligne): ?array
     {
-        $rap = LigneImportUtilitaire::montant(LigneImportUtilitaire::cellule($ligne, 'RAP'));
+        $rap = LigneImportUtilitaire::montant(
+            LigneImportUtilitaire::cellule($ligne, 'RAP')
+                ?? LigneImportUtilitaire::cellule($ligne, 'RESTE_A_PAYER'),
+        );
+        $mDel = LigneImportUtilitaire::montant(LigneImportUtilitaire::cellule($ligne, 'M_DEL'));
+        $mRegl = LigneImportUtilitaire::montant(LigneImportUtilitaire::cellule($ligne, 'M_REGL'));
 
         return self::filtrerRapPositif([
             'aagest' => LigneImportUtilitaire::entier(LigneImportUtilitaire::cellule($ligne, 'AAGEST')),
             'n_ad' => LigneImportUtilitaire::texte(LigneImportUtilitaire::cellule($ligne, 'N_AD'), 32),
             'c_titr' => LigneImportUtilitaire::texte(LigneImportUtilitaire::cellule($ligne, 'C_TITR'), 16),
             'rap' => $rap,
-            'm_del' => LigneImportUtilitaire::montant(LigneImportUtilitaire::cellule($ligne, 'M_DEL')),
+            'm_del' => $mDel,
+            'm_regl' => $mRegl,
             'payload' => $ligne,
         ]);
     }

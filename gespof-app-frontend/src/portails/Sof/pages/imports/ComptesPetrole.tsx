@@ -92,8 +92,8 @@ export default function ComptesPetrole() {
     setDataBeac(res);
   }
 
-  async function chargerFeuilles(pid: number) {
-    const res = await listerFeuillesIgPetrole(pid);
+  async function chargerFeuilles(pid: number, force = false) {
+    const res = await listerFeuillesIgPetrole(pid, { force });
     setFeuilles(res.feuilles ?? []);
     const premiere = res.feuilles?.[0];
     const cle =
@@ -104,7 +104,7 @@ export default function ComptesPetrole() {
     if (cle && premiere) {
       const f =
         res.feuilles.find((x) => x.cle === cle) ?? premiere;
-      await chargerDetailFeuille(pid, f.compte, f.nature, 1);
+      await chargerDetailFeuille(pid, f.compte, f.nature, 1, force);
     } else {
       setLignesOp([]);
       setTotalOp("0");
@@ -120,6 +120,7 @@ export default function ComptesPetrole() {
     compte: string,
     nature: string | null,
     pageCible = 1,
+    force = false,
   ) {
     const res = await obtenirFeuilleIgPetrole({
       compte,
@@ -127,6 +128,7 @@ export default function ComptesPetrole() {
       periode_id: pid,
       page: pageCible,
       page_size: PAGE_SIZE_OP,
+      force,
     });
     setLignesOp(res.lignes ?? []);
     setTotalOp(res.total ?? "0");
@@ -153,7 +155,7 @@ export default function ComptesPetrole() {
     }
   }
 
-  async function recharger(pid: number | "") {
+  async function recharger(pid: number | "", force = false) {
     if (pid === "") {
       setDataBeac(null);
       setFeuilles([]);
@@ -166,7 +168,7 @@ export default function ComptesPetrole() {
       if (onglet === "beac") {
         await chargerBeac(pid);
       } else {
-        await chargerFeuilles(pid);
+        await chargerFeuilles(pid, force);
       }
     } catch (e) {
       toast.error(
@@ -247,6 +249,11 @@ export default function ComptesPetrole() {
             : "Étape 2 · Opérations IG VIDR, une feuille par compte / nature (format F1)."
         }
         remplace="IG › Gestion des guichets › Opérations BEAC / recettes-dépenses"
+        onRecharger={() => {
+          if (periodeId === "") return;
+          void recharger(periodeId, true);
+        }}
+        rechargementEnCours={chargement}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button

@@ -14,8 +14,10 @@ framework:
             failed: 'doctrine://default?queue_name=failed'
             sync: 'sync://'
 
+        # Production RAP : sync pour exécution immédiate (worker async optionnel).
         routing:
-            'App\Module\ServiceOperationsFinancieres\Message\SyncExtractionLancementMessage': async
+            'App\Module\ServiceOperationsFinancieres\Message\ProduireEtatBrutRapMessage': sync
+            'App\Module\ServiceOperationsFinancieres\Message\ProduireEtatFinalRapMessage': sync
 
 when@test:
     framework:

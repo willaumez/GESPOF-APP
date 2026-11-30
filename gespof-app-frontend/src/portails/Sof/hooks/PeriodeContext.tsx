@@ -75,19 +75,11 @@ export function PeriodeProvider({ children }: { children: ReactNode }) {
     }
   }, [periodeSof, dateFinIso]);
 
-  // Lot 18 : plage topbar → X-SOF-Date-Debut / X-SOF-Date-Fin.
   useEffect(() => {
     ecrirePlageActiveHeaders(dateDebutIso, dateFinIso);
   }, [dateDebutIso, dateFinIso]);
 
-  /**
-   * Aligne toujours le mois SROT sur la date de fin topbar (Dev).
-   * Évite qu'une visite « Période en cours » (ex. 2026-10) laisse periodeSof
-   * décalée : la page Transferts listait alors un lot vide alors qu'Oracle
-   * avait chargé sur le mois de la plage (ex. 2022-03).
-   * Retries : pendant un assurer Oracle long, le serveur PHP mono-worker
-   * peut faire timeouter ce GET — on réessaie pour ne pas rester sans mois.
-   */
+  // Aligne le mois SROT sur la date de fin topbar.
   useEffect(() => {
     if (!dateFinIso || !/^\d{4}-\d{2}-\d{2}$/.test(dateFinIso)) return;
     const annee = Number(dateFinIso.slice(0, 4));

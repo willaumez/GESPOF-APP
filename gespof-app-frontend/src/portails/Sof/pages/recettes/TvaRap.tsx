@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -10,6 +10,10 @@ import {
   SofPageSizeSelect,
   SofTablePager,
 } from "@/portails/Sof/components/SofTablePager";
+import {
+  SofTableZoneChargement,
+  sofChargementPagination,
+} from "@/portails/Sof/components/SofTableChargement";
 import {
   CardShell,
   MONO,
@@ -85,16 +89,20 @@ export default function TvaRap() {
   const [pageSize, setPageSize] = useState(PAGE_SIZE_DEFAUT);
   const [data, setData] = useState<RapTvaPage | null>(null);
   const [chargement, setChargement] = useState(false);
+  const forceOracleRef = useRef(false);
 
   const recharger = useCallback(
     async (pageCible = page, taille = pageSize, q = rechercheAppliquee) => {
       if (periodeId === "") return;
+      const force = forceOracleRef.current;
+      forceOracleRef.current = false;
       setChargement(true);
       try {
         const res = await obtenirRapTva(periodeId, {
           page: pageCible,
           pageSize: taille,
           q: q || undefined,
+          force,
         });
         setData(res);
         setPage(res.page ?? pageCible);
@@ -114,6 +122,11 @@ export default function TvaRap() {
     oracle.enChargement,
     chargement,
     data != null,
+  );
+  const chargementPagination = sofChargementPagination(
+    chargement,
+    data != null,
+    oracle.enChargement,
   );
 
   useEffect(() => {
@@ -138,7 +151,10 @@ export default function TvaRap() {
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
-        onRecharger={() => oracle.recharger()}
+        onRecharger={() => {
+          forceOracleRef.current = true;
+          oracle.recharger();
+        }}
         rechargementEnCours={oracle.enChargement}
         synchroEnCours={oracle.synchroEnCours}
         extraitLe={oracle.extraitLe}
@@ -204,13 +220,17 @@ export default function TvaRap() {
             page={page}
             pages={pages}
             disabled={chargement}
-            onPage={(p) => void recharger(p, pageSize, rechercheAppliquee)}
+            onPage={(p) => {
+              setPage(p);
+              void recharger(p, pageSize, rechercheAppliquee);
+            }}
           />
         }
       >
         {enChargementPage ? (
           <OracleChargement progression={oracle.progression} />
         ) : (
+          <SofTableZoneChargement chargement={chargementPagination}>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse" style={{ minWidth: 920 }}>
               <thead>
@@ -306,6 +326,7 @@ export default function TvaRap() {
               ) : null}
             </table>
           </div>
+          </SofTableZoneChargement>
         )}
         {pages > 1 && !enChargementPage ? (
           <div className="flex justify-end border-t border-[#e2e8f0] px-4 py-3">
@@ -313,7 +334,10 @@ export default function TvaRap() {
               page={page}
               pages={pages}
               disabled={chargement}
-              onPage={(p) => void recharger(p, pageSize, rechercheAppliquee)}
+              onPage={(p) => {
+                setPage(p);
+                void recharger(p, pageSize, rechercheAppliquee);
+              }}
             />
           </div>
         ) : null}

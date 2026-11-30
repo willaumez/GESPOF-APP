@@ -3,11 +3,9 @@ import {
   lireDateDebutHeader,
   lireDateFinHeader,
   lirePeriodeActiveHeader,
-  lireSyncPresetsHeader,
 } from "@/portails/Sof/lib/periode-active";
 import { lireJeton } from "./auth-stockage";
 
-/** En-têtes SOF (période + plage topbar + presets activité) sur les routes /api/v1/sof/. */
 function appliquerEnTetesSof(
   headers: Record<string, string>,
   chemin: string,
@@ -19,16 +17,6 @@ function appliquerEnTetesSof(
   const fin = lireDateFinHeader();
   if (debut) headers["X-SOF-Date-Debut"] = debut;
   if (fin) headers["X-SOF-Date-Fin"] = fin;
-  // Ne pas envoyer sur les endpoints de polling statut (évite de garder la sync active).
-  const estPollingStatut =
-    chemin.includes("/extractions/consulter") ||
-    chemin.includes("/extractions/statuts") ||
-    chemin.includes("/extractions/lancements/") ||
-    chemin.includes("/extractions/assurer");
-  if (!estPollingStatut) {
-    const presets = lireSyncPresetsHeader();
-    if (presets) headers["X-SOF-Sync-Presets"] = presets;
-  }
 }
 
 export type OptionsRequete = {

@@ -17,6 +17,10 @@ import {
 } from "@/portails/Sof/components/SofCards";
 import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import {
+  SofTableZoneChargement,
+  sofChargementPagination,
+} from "@/portails/Sof/components/SofTableChargement";
+import {
   obtenirFiscalesAppariement,
   type FiscalesAppariementPage,
   type LigneAppariementFiscal,
@@ -80,6 +84,11 @@ export default function FiscalesAppariement() {
     chargement,
     data != null,
   );
+  const chargementPagination = sofChargementPagination(
+    chargement,
+    data != null,
+    oracle.enChargement,
+  );
 
   useEffect(() => {
     if (oracle.etat !== "pret" && oracle.etat !== "erreur") return;
@@ -133,7 +142,10 @@ export default function FiscalesAppariement() {
           page={page}
           pages={pages}
           disabled={chargement}
-          onPage={(p) => void recharger(tab, p, pageSize)}
+          onPage={(p) => {
+            setPage(p);
+            void recharger(tab, p, pageSize);
+          }}
         />
       </SofBarreFiltres>
 
@@ -168,6 +180,7 @@ export default function FiscalesAppariement() {
       {enChargementPage ? (
         <OracleChargement progression={oracle.progression} />
       ) : (
+        <SofTableZoneChargement chargement={chargementPagination}>
         <div className="grid gap-4 lg:grid-cols-2">
           <CardShell
             title="Transferts 1812"
@@ -325,6 +338,7 @@ export default function FiscalesAppariement() {
             </div>
           </CardShell>
         </div>
+        </SofTableZoneChargement>
       )}
 
       {pages > 1 && !enChargementPage ? (
@@ -333,7 +347,10 @@ export default function FiscalesAppariement() {
             page={page}
             pages={pages}
             disabled={chargement}
-            onPage={(p) => void recharger(tab, p, pageSize)}
+            onPage={(p) => {
+              setPage(p);
+              void recharger(tab, p, pageSize);
+            }}
           />
         </div>
       ) : null}

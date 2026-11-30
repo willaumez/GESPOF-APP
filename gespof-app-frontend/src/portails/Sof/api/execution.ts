@@ -1,4 +1,4 @@
-import { requeteApi } from "@/shared/lib/api";
+import { requeteApi, requeteApiBlob } from "@/shared/lib/api";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 
 function q(periodeId?: number | null, extra?: Record<string, string>): string {
@@ -56,6 +56,106 @@ export function obtenirSituationRap(
   if (opts?.pageSize != null) extra.page_size = String(opts.pageSize);
   return requeteApi(
     `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/rap${q(periodeId, extra)}`,
+  );
+}
+
+export type ApercuRapBop = {
+  bloc: "bop";
+  preset: string;
+  periode: {
+    id: number;
+    exercice_annee: number;
+    mois: number;
+    date_valeur: string;
+  };
+  parametres: {
+    d_debut: string;
+    d_fin: string;
+    c_typ: string;
+    c_nop: string;
+    c_categ: string;
+    libelle: string;
+  };
+  lot: {
+    id: number;
+    nb_lignes: number;
+    montant_total: string;
+    importe_le: string | null;
+    date_debut: string | null;
+    date_fin: string | null;
+    mode: string | null;
+  } | null;
+  colonnes: string[];
+  kpis: { nb_lignes: number; total_rap: string; total_m_brut?: string };
+  page: number;
+  page_size: number;
+  pages: number;
+  nombre: number;
+  lignes: Array<Record<string, string | null>>;
+  message: string | null;
+};
+
+export type ApercuRapCdel = {
+  bloc: "cdel";
+  preset: string;
+  periode: {
+    id: number;
+    exercice_annee: number;
+    mois: number;
+    date_valeur: string;
+  };
+  parametres: {
+    exercice: number;
+    libelle: string;
+  };
+  lot: {
+    id: number;
+    nb_lignes: number;
+    montant_total: string;
+    importe_le: string | null;
+    date_debut: string | null;
+    date_fin: string | null;
+    mode: string | null;
+  } | null;
+  exercice: number;
+  colonnes: string[];
+  kpis: {
+    nb_lignes: number;
+    total_m_del: string;
+    total_m_regl: string;
+    total_rap: string;
+  };
+  page: number;
+  page_size: number;
+  pages: number;
+  nombre: number;
+  lignes: Array<Record<string, string | null>>;
+  message: string | null;
+};
+
+export function obtenirApercuRapBop(
+  periodeId?: number | null,
+  opts?: { page?: number; pageSize?: number; force?: boolean },
+): Promise<ApercuRapBop> {
+  const extra: Record<string, string> = {};
+  if (opts?.page != null) extra.page = String(opts.page);
+  if (opts?.pageSize != null) extra.page_size = String(opts.pageSize);
+  if (opts?.force) extra.force = "1";
+  return requeteApi(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/rap/bop${q(periodeId, extra)}`,
+  );
+}
+
+export function obtenirApercuRapCdel(
+  periodeId?: number | null,
+  opts?: { page?: number; pageSize?: number; force?: boolean },
+): Promise<ApercuRapCdel> {
+  const extra: Record<string, string> = {};
+  if (opts?.page != null) extra.page = String(opts.page);
+  if (opts?.pageSize != null) extra.page_size = String(opts.pageSize);
+  if (opts?.force) extra.force = "1";
+  return requeteApi(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/rap/cdel${q(periodeId, extra)}`,
   );
 }
 
@@ -128,4 +228,28 @@ export function obtenirResumeExecution(periodeId?: number | null) {
   return requeteApi<{
     lignes: Array<Record<string, string | number | null>>;
   }>(`${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/resume${q(periodeId)}`);
+}
+
+async function telechargerBlob(chemin: string, nomDefaut: string) {
+  const blob = await requeteApiBlob(chemin);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nomDefaut;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function telechargerRapBopXlsx(periodeId?: number | null) {
+  return telechargerBlob(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/rap/bop/export${q(periodeId)}`,
+    "RAP mode BOP.xlsx",
+  );
+}
+
+export function telechargerRapCdelXlsx(periodeId?: number | null) {
+  return telechargerBlob(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/rap/cdel/export${q(periodeId)}`,
+    "CDEL.xlsx",
+  );
 }

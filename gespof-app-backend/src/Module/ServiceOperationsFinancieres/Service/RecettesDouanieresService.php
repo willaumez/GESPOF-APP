@@ -7,6 +7,7 @@ namespace App\Module\ServiceOperationsFinancieres\Service;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeCompteDouane;
 use App\Module\ServiceOperationsFinancieres\Repository\CompteDouaneRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache;
 use App\Shared\Exception\DonneesInvalidesException;
 
 class RecettesDouanieresService
@@ -14,6 +15,7 @@ class RecettesDouanieresService
     public function __construct(
         private readonly CompteDouaneRepository $compteDouaneRepository,
         private readonly ScriptPoolSof $scriptPoolSof,
+        private readonly SofOracleLignesCache $oracleCache,
     ) {
     }
 
@@ -52,8 +54,12 @@ class RecettesDouanieresService
      *
      * @return array<string, mixed>
      */
-    public function extraireCompte(string $dateDebut, string $dateFin, string $numeroCompte): array
-    {
+    public function extraireCompte(
+        string $dateDebut,
+        string $dateFin,
+        string $numeroCompte,
+        bool $force = false,
+    ): array {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $compte = $this->compteDouaneRepository->trouverParCompte(trim($numeroCompte));
         if ($compte === null) {
@@ -65,60 +71,97 @@ class RecettesDouanieresService
         $dateDeb = $debut->format('d/m/Y');
         $dateFinFmt = $fin->format('d/m/Y');
         $estRusid = $compte->getType() === TypeCompteDouane::RUSID;
+        $numero = $compte->getCompte();
+        $cle = 'sof.ora.douanes-compte.'.preg_replace('/[^a-zA-Z0-9._-]/', '_', $numero)
+            .'.'.$debut->format('Ymd').'.'.$fin->format('Ymd');
 
-        try {
-            if ($estRusid) {
-                $lignes = $this->scriptPoolSof->extraireRecettesDouanieresRusid($dateDeb, $dateFinFmt);
-            } else {
-                $lignes = $this->scriptPoolSof->extraireRecettesDouanieresCompte(
-                    $dateDeb,
-                    $dateFinFmt,
-                    [$compte->getCompte()],
+        return $this->oracleCache->obtenir($cle, function () use (
+            $compte,
+            $dateDeb,
+            $dateFinFmt,
+            $estRusid,
+            $numero,
+        ): array {
+            try {
+                if ($estRusid) {
+                    $lignes = $this->scriptPoolSof->extraireRecettesDouanieresRusid($dateDeb, $dateFinFmt);
+                } else {
+                    $lignes = $this->scriptPoolSof->extraireRecettesDouanieresCompte(
+                        $dateDeb,
+                        $dateFinFmt,
+                        [$numero],
+                    );
+                }
+            } catch (\Throwable $e) {
+                throw new DonneesInvalidesException(
+                    sprintf(
+                        'Impossible d\'extraire le compte %s : %s',
+                        $numero,
+                        $e->getMessage(),
+                    ),
                 );
             }
-        } catch (\Throwable $e) {
-            throw new DonneesInvalidesException(
-                sprintf(
-                    'Impossible d\'extraire le compte %s : %s',
-                    $compte->getCompte(),
-                    $e->getMessage(),
-                ),
-            );
-        }
 
-        $operations = [];
-        $rusid = [];
-        if ($estRusid) {
-            foreach ($lignes as $ligne) {
-                $rusid[] = $this->normaliserRusid($ligne);
+            $operations = [];
+            $rusid = [];
+            if ($estRusid) {
+                foreach ($lignes as $ligne) {
+                    $rusid[] = $this->normaliserRusid($ligne);
+                }
+            } else {
+                foreach ($lignes as $ligne) {
+                    $operations[] = $this->normaliserOperation($ligne);
+                }
             }
-        } else {
-            foreach ($lignes as $ligne) {
-                $operations[] = $this->normaliserOperation($ligne);
-            }
-        }
 
-        $nombre = $estRusid ? \count($rusid) : \count($operations);
+            $nombre = $estRusid ? \count($rusid) : \count($operations);
 
-        return [
-            'date_debut' => $dateDeb,
-            'date_fin' => $dateFinFmt,
-            'compte' => $compte->getCompte(),
-            'libelle_compte' => $compte->getLibelleCompte(),
-            'type' => $compte->getType()->value,
-            'type_libelle' => $compte->getType()->libelle(),
-            'operations' => $operations,
-            'rusid' => $rusid,
-            'nombre' => $nombre,
-            'message' => $nombre === 0
-                ? sprintf('Aucune recette pour le compte %s sur cette période.', $compte->getCompte())
-                : null,
-        ];
+            return [
+                'date_debut' => $dateDeb,
+                'date_fin' => $dateFinFmt,
+                'compte' => $numero,
+                'libelle_compte' => $compte->getLibelleCompte(),
+                'type' => $compte->getType()->value,
+                'type_libelle' => $compte->getType()->libelle(),
+                'operations' => $operations,
+                'rusid' => $rusid,
+                'nombre' => $nombre,
+                'message' => $nombre === 0
+                    ? sprintf('Aucune recette pour le compte %s sur cette période.', $numero)
+                    : null,
+            ];
+        }, $force);
     }
 
     /**
-     * Extraction groupée : 1 requête Oracle pour tous les comptes hors RUSID,
-     * 1 pour le RUSID. En cas de coupure (ORA-03113…), bascule en lots puis compte à compte.
+     * Totaux DOMF par compte (Oracle live, sans lot).
+     *
+     * @return array<string, string> compte => montant
+     */
+    public function montantsParCompte(string $dateDebut, string $dateFin): array
+    {
+        $extraction = $this->extraireLot($dateDebut, $dateFin);
+        $out = [];
+        foreach ($extraction['comptes'] as $entree) {
+            $compte = (string) ($entree['compte'] ?? '');
+            if ($compte === '') {
+                continue;
+            }
+            $somme = '0.00';
+            foreach ($entree['operations'] as $op) {
+                $somme = bcadd($somme, (string) ($op['m_regl'] ?? $op['m_oper'] ?? '0'), 2);
+            }
+            foreach ($entree['rusid'] as $op) {
+                $somme = bcadd($somme, (string) ($op['m_oper'] ?? '0'), 2);
+            }
+            $out[$compte] = $somme;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Extraction groupée Oracle (sans persistance lot).
      *
      * @return array<string, mixed>
      */

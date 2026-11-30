@@ -160,7 +160,7 @@ export function CardShell({
   stretch,
 }: {
   title: string;
-  sub?: string;
+  sub?: ReactNode;
   headRight?: ReactNode;
   children: ReactNode;
   tone?: { bg: string; bd: string };
@@ -181,19 +181,23 @@ export function CardShell({
       }}
     >
       <div
-        className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#e2e8f0]"
+        className="flex items-start justify-between gap-3 border-b border-[#e2e8f0]"
         style={{ padding: "12px 16px" }}
       >
-        <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-[15px] font-semibold text-[#0f172a]">
             {title}
           </span>
           {sub ? (
-            <span className="text-[12.5px] text-[#64748b]">{sub}</span>
+            <span className="text-[12.5px] leading-snug text-[#64748b]">
+              {sub}
+            </span>
           ) : null}
         </span>
         {headRight ? (
-          <div className="flex flex-wrap items-center gap-2">{headRight}</div>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            {headRight}
+          </div>
         ) : null}
       </div>
       <div className={cn(stretch && "min-h-0 flex-1")}>{children}</div>

@@ -38,7 +38,6 @@ import {
 import {
   annulerLancement,
   avancerLancement,
-  executerExtractions,
   obtenirDefinitionsExtractions,
   obtenirLancement,
   obtenirStatutsExtractions,
@@ -521,7 +520,6 @@ export default function ExtractionsPage() {
     if (presetUrl) setPresetActif(presetUrl);
   }, [presetUrl]);
 
-  // Migrer ?onglet= vers ?categorie=
   useEffect(() => {
     const onglet = searchParams.get("onglet");
     if (!onglet || !ONGLET_VERS_CATEGORIE[onglet]) return;
@@ -690,64 +688,12 @@ export default function ExtractionsPage() {
   }
 
   async function lancer(codes: string[], categorie?: string): Promise<boolean> {
-    if (!periodeId) {
-      toast.error("Sélectionnez une période SROT dans la barre du haut.");
-      return false;
-    }
-    if ((!codes || codes.length === 0) && !categorie) {
-      toast.error("Aucune extraction à lancer.");
-      return false;
-    }
-    const aLancer =
-      codes.length > 0
-        ? codes
-        : presets
-            .filter(
-              (p) =>
-                p.categorie === categorieActive?.id &&
-                p.disponible &&
-                !p.depot_excel_uniquement &&
-                p.source !== "FICHIER",
-            )
-            .map((p) => p.code);
-    const sansDates = aLancer.filter((c) => {
-      const p = periodeEffective(c);
-      return !p.debut || !p.fin;
-    });
-    if (sansDates.length > 0) {
-      toast.error(
-        `Dates début/fin manquantes pour : ${sansDates.slice(0, 3).join(", ")}${sansDates.length > 3 ? "…" : ""}`,
-      );
-      return false;
-    }
-    const payloadSurcharges: Record<string, SurchargePreset> = {};
-    for (const c of aLancer) {
-      const p = periodeEffective(c);
-      payloadSurcharges[c] = {
-        date_debut: p.debut ?? undefined,
-        date_fin: p.fin ?? undefined,
-      };
-    }
-    setEnCoursLancement(true);
-    try {
-      const lanc = await executerExtractions({
-        periodeId,
-        codes: aLancer,
-        categorie: categorie || undefined,
-        date_situation: dateSituation || undefined,
-        surcharges: payloadSurcharges,
-      });
-      statutLancementPrec.current = lanc.statut;
-      setDialogResultatOuvert(false);
-      setLancement(lanc);
-      setLoaderOuvert(true);
-      return true;
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Lancement impossible.");
-      return false;
-    } finally {
-      setEnCoursLancement(false);
-    }
+    void codes;
+    void categorie;
+    toast.error(
+      "Lancements désactivés — Oracle : Actualiser / lecture live ; Excel : dépôt temporaire (hors lots).",
+    );
+    return false;
   }
 
   useEffect(() => {
@@ -784,7 +730,6 @@ export default function ExtractionsPage() {
     };
   }, [lancement?.id, lancement?.statut, charger]);
 
-  // Ouvre automatiquement le dialog résultat à la fin de l'extraction.
   useEffect(() => {
     if (!lancement) {
       statutLancementPrec.current = null;
@@ -851,7 +796,6 @@ export default function ExtractionsPage() {
     for (const el of elementsDonnees) {
       if (el.lot) {
         ++lots;
-        // Multi-comptes (douanes) : lignes_traitees = total SQL agrégé
         lignes +=
           el.lignes_traitees != null && el.lignes_traitees > el.lot.nb_lignes
             ? el.lignes_traitees
@@ -890,7 +834,6 @@ export default function ExtractionsPage() {
     [lotsRecuperes],
   );
 
-  // Recharge le lancement à l'ouverture du dialog pour avoir les lots à jour.
   useEffect(() => {
     if (!dialogResultatOuvert || !lancement?.id) return;
     let stop = false;
@@ -906,7 +849,6 @@ export default function ExtractionsPage() {
     };
   }, [dialogResultatOuvert, lancement?.id]);
 
-  // Sélectionne le premier lot (hors mode douanes unifié).
   useEffect(() => {
     if (!dialogResultatOuvert) {
       setLotApercuId(null);
@@ -933,7 +875,6 @@ export default function ExtractionsPage() {
     });
   }, [dialogResultatOuvert, lotsRecuperes, estResultatDouanes]);
 
-  // Douanes : une seule grille unifiée (34 comptes + RUSID).
   useEffect(() => {
     if (!dialogResultatOuvert || !estResultatDouanes || !lancement) {
       return;
@@ -967,7 +908,6 @@ export default function ExtractionsPage() {
     };
   }, [dialogResultatOuvert, estResultatDouanes, lancement?.periode_id]);
 
-  // Autres extractions : aperçu lignes du lot sélectionné.
   useEffect(() => {
     if (!dialogResultatOuvert || estResultatDouanes || lotApercuId == null) {
       if (!estResultatDouanes) setApercuLignes(null);
@@ -1237,7 +1177,7 @@ export default function ExtractionsPage() {
     <div className="flex flex-col gap-5">
       <SofPageHeader
         title="Extractions et dépôts"
-        description="Toutes les données du mois au même endroit, rangées par métier. Extractions Oracle et fichiers des autres services."
+        description="Lecture Oracle directe selon la plage topbar (sans lots). Dépôts Excel conservés pour les sources fichier."
         actions={
           estChef ? (
             <div className="flex flex-wrap items-center gap-2">

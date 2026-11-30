@@ -7,12 +7,10 @@ interface BandeauRechargerDonneesProps {
   onRecharger: () => void;
   disabled?: boolean;
   enCours?: boolean;
-  /** Reprise async (non bloquante) après inactivité. */
   synchroEnCours?: boolean;
   extraitLe?: string | null;
   message?: string | null;
   className?: string;
-  /** Variante bouton seul (actions header). */
   compact?: boolean;
 }
 
@@ -29,9 +27,6 @@ function formaterExtraitLe(iso: string | null | undefined): string | null {
   });
 }
 
-/**
- * Bouton « Recharger les données » (+ mention dernière sync / reprise) pour pages Oracle.
- */
 export function BandeauRechargerDonnees({
   onRecharger,
   disabled,
@@ -71,7 +66,7 @@ export function BandeauRechargerDonnees({
         ) : (
           <RefreshCw size={16} />
         )}
-        Recharger les données
+        Actualiser
       </button>
     );
   }
@@ -88,7 +83,7 @@ export function BandeauRechargerDonnees({
           ? texteReprise
           : libelleDate
             ? `Dernière mise à jour : ${libelleDate}`
-            : "Aucune extraction locale pour cette plage — la sync fond ou un rechargement alimentera la page."}
+            : "Aucun snapshot local pour cette plage."}
       </p>
       <button
         type="button"
@@ -102,7 +97,7 @@ export function BandeauRechargerDonnees({
         ) : (
           <RefreshCw className="size-3.5" />
         )}
-        Recharger les données
+        Actualiser
       </button>
     </div>
   );

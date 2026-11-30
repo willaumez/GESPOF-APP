@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
+import {
+  SofTableZoneChargement,
+  sofChargementPagination,
+} from "@/portails/Sof/components/SofTableChargement";
 import {
   sofPageEnChargement,
   useDonneesOracle,
@@ -149,9 +153,13 @@ export function DepensesAutomatiseesPage({
     return () => window.clearTimeout(t);
   }, [search]);
 
+  const forceOracleRef = useRef(false);
+
   const recharger = useCallback(
     async (pageCible: number) => {
       if (periodeId === "") return;
+      const force = forceOracleRef.current;
+      forceOracleRef.current = false;
       setChargement(true);
       try {
         const res = await obtenirDepensesAutomatisees({
@@ -165,6 +173,7 @@ export function DepensesAutomatiseesPage({
           titre: config.showTitreFilter ? selectedTitre || undefined : undefined,
           page_num: vue === "detail" ? pageCible : undefined,
           page_size: vue === "detail" ? pageSize : undefined,
+          force,
         });
         setData(res);
         if (vue === "detail" && "page_courante" in res) {
@@ -197,6 +206,11 @@ export function DepensesAutomatiseesPage({
     chargement,
     data != null,
   );
+  const chargementPagination = sofChargementPagination(
+    chargement,
+    data != null,
+    oraclePresets.length > 0 && oracle.enChargement,
+  );
 
   useEffect(() => {
     setPageNum(1);
@@ -228,7 +242,10 @@ export function DepensesAutomatiseesPage({
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
-        onRecharger={() => oracle.recharger()}
+        onRecharger={() => {
+          forceOracleRef.current = true;
+          oracle.recharger();
+        }}
         rechargementEnCours={oracle.enChargement}
         synchroEnCours={oracle.synchroEnCours}
         extraitLe={oracle.extraitLe}
@@ -385,7 +402,9 @@ export function DepensesAutomatiseesPage({
       >
         {enChargementPage ? (
           <OracleChargement progression={oracle.progression} />
-        ) : vue === "agregee" ? (
+        ) : (
+          <SofTableZoneChargement chargement={chargementPagination}>
+        {vue === "agregee" ? (
           lignesAgregees.length === 0 ? (
             <div className="px-4 py-6 text-center text-[13.5px] text-[#64748b]">
               {aggregateData?.message ?? "Aucune donnée."}
@@ -586,6 +605,8 @@ export function DepensesAutomatiseesPage({
           <div className="px-4 py-6 text-center text-[13.5px] text-[#64748b]">
             {detailData?.message ?? "Aucune donnée."}
           </div>
+        )}
+          </SofTableZoneChargement>
         )}
       </CardShell>
     </div>

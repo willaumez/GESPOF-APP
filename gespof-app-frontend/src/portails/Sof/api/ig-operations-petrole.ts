@@ -38,17 +38,18 @@ export interface LigneIgOperation {
 
 export function listerFeuillesIgPetrole(
   periodeId?: number,
+  opts?: { force?: boolean },
 ): Promise<{
   periode: { id: number } | null;
   feuilles: FeuilleIgPetrole[];
   message: string | null;
 }> {
-  const q =
-    periodeId != null
-      ? `?periode_id=${encodeURIComponent(String(periodeId))}`
-      : "";
+  const q = new URLSearchParams();
+  if (periodeId != null) q.set("periode_id", String(periodeId));
+  if (opts?.force) q.set("force", "1");
+  const qs = q.toString();
   return requeteApi(
-    `${SERVICE_OPERATIONS_ENDPOINTS.IG_OPERATIONS_PETROLE}${q}`,
+    `${SERVICE_OPERATIONS_ENDPOINTS.IG_OPERATIONS_PETROLE}${qs ? `?${qs}` : ""}`,
   );
 }
 
@@ -58,6 +59,7 @@ export function obtenirFeuilleIgPetrole(params: {
   periode_id?: number;
   page?: number;
   page_size?: number;
+  force?: boolean;
 }): Promise<{
   feuille: { compte: string; nature: string | null; libelle: string; cle: string };
   lot: LotImportSof | null;
@@ -79,6 +81,7 @@ export function obtenirFeuilleIgPetrole(params: {
   }
   if (params.page != null) q.set("page", String(params.page));
   if (params.page_size != null) q.set("page_size", String(params.page_size));
+  if (params.force) q.set("force", "1");
   return requeteApi(
     `${SERVICE_OPERATIONS_ENDPOINTS.IG_OPERATIONS_PETROLE}/feuille?${q}`,
   );

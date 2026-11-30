@@ -22,6 +22,10 @@ import {
 } from "@/portails/Sof/components/SofCards";
 import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import {
+  SofTableZoneChargement,
+  sofChargementPagination,
+} from "@/portails/Sof/components/SofTableChargement";
+import {
   obtenirRapprochementTva,
   recalculerRapprochementTva,
   type FiltreRapprochementTva,
@@ -83,6 +87,11 @@ export default function TvaRapprochement() {
     oracle.enChargement,
     chargement,
     data != null,
+  );
+  const chargementPagination = sofChargementPagination(
+    chargement,
+    data != null,
+    oracle.enChargement,
   );
 
   async function recalculer() {
@@ -254,6 +263,7 @@ export default function TvaRapprochement() {
         {enChargementPage ? (
           <OracleChargement progression={oracle.progression} />
         ) : (
+          <SofTableZoneChargement chargement={chargementPagination}>
           <div className="overflow-x-auto">
             <table
               className="w-full border-collapse"
@@ -308,6 +318,7 @@ export default function TvaRapprochement() {
               </tbody>
             </table>
           </div>
+          </SofTableZoneChargement>
         )}
         {pagination && !enChargementPage && lignes.length > 0 ? (
           <div className="flex justify-end border-t border-[#e2e8f0] px-4 py-3">

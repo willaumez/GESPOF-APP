@@ -331,7 +331,8 @@ class ScriptPoolSof
     }
 
     /**
-     * RAP mode BOP (F14 · XRAV) — :d_debut (souvent 2014-01-01) → :d_fin.
+     * RAP mode BOP (F14 · XRAV) — :d_debut (souvent 01/01/2014) → :d_fin (date de valeur).
+     * Reconstitue le RAP à la date de valeur (SPEC-RAP-situation §2.1).
      * Requête à vérifier par Williams.
      *
      * @return list<array<string, mixed>>
@@ -366,7 +367,8 @@ class ScriptPoolSof
     }
 
     /**
-     * Situation des crédits délégués (F6 · CDEL) — :exercice, :pc (NULL = tous).
+     * Situation des crédits délégués (F6 · CDEL) — :exercice (tous les postes).
+     * Lit P_CDEL + STAT.RECAP_AD_VECTIS (SPEC-RAP-situation §2.2).
      * Requête à vérifier par Williams.
      *
      * @return list<array<string, mixed>>
@@ -375,11 +377,11 @@ class ScriptPoolSof
         int $exercice,
         ?string $posteComptable = null,
     ): array {
+        unset($posteComptable);
         $sql = $this->chargerSql('dc-situation-credits-delegues-cdel.sql');
 
         return $this->databaseReader->executeQuery($sql, [
             'exercice' => $exercice,
-            'pc' => $posteComptable,
         ]);
     }
 

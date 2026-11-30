@@ -1,16 +1,11 @@
 # Pages métier Oracle — lecture locale
 
-Complète [SYNC-FOND-ORACLE.md](./SYNC-FOND-ORACLE.md).
-
 ## UX
 
-- `useDonneesOracle` : affiche immédiatement le snapshot local ; sync Oracle seulement si `absent` ou via **Recharger les données**.
-- `FraicheurSources` (SROT) : pas d’auto-extraction ; bouton Recharger.
+- `useDonneesOracle` : rappel du GET métier (pas de sync Oracle).
+- `FraicheurSources` (SROT) : lecture des statuts locaux ; bouton Actualiser.
 - `SofPageHeader` : props `onRecharger` / `extraitLe` sur les pages IG/GC.
 
 ## Ops
 
-```bash
-php bin/console sof:extraction:planifier-sync
-php bin/console messenger:consume async -vv --time-limit=1800
-```
+Les pages affichent les lots déjà en base. Aucun `messenger:consume` ni `sof:extraction:planifier-sync` n’est requis pour l’affichage.

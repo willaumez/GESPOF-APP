@@ -65,6 +65,7 @@ class RapprochementService
         private readonly MontantSaisiCompteRepository $montantSaisiCompteRepository,
         private readonly RapprochementRepository $rapprochementRepository,
         private readonly CompteDouaneRepository $compteDouaneRepository,
+        private readonly RecettesDouanieresService $recettesDouanieresService,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
     ) {
@@ -353,16 +354,28 @@ class RapprochementService
             return $out;
         }
 
+        // Douanes : Oracle live uniquement (plus de repli lots).
+        $debut = $plage?->debutIso();
+        $fin = $plage?->finIso();
+        if ($debut === null || $fin === null) {
+            $periode = $this->periodeRepository->find($periodeId);
+            if ($periode instanceof Periode) {
+                $annee = $periode->getExercice()->getAnnee();
+                $debut = sprintf('%d-%02d-01', $annee, $periode->getMois());
+                $fin = (new \DateTimeImmutable($debut))->modify('last day of this month')->format('Y-m-d');
+            }
+        }
+        $live = [];
+        if ($debut !== null && $fin !== null) {
+            try {
+                $live = $this->recettesDouanieresService->montantsParCompte($debut, $fin);
+            } catch (\Throwable) {
+                $live = [];
+            }
+        }
         $out = [];
         foreach (array_keys($this->clesDomaine(DomaineRapprochement::DOUANE)) as $compte) {
-            if ($compte === self::COMPTE_RUSID) {
-                $out[$compte] = $this->montantRusid($periodeId, $plage, $prefererApercu);
-                continue;
-            }
-            $lot = $this->trouverLotDouaneCompte($periodeId, $compte, $plage, $prefererApercu);
-            $out[$compte] = $lot instanceof LotImport
-                ? ($lot->getMontantTotal() ?? '0.00')
-                : '0.00';
+            $out[$compte] = $live[$compte] ?? '0.00';
         }
 
         return $out;

@@ -55,6 +55,36 @@ class LotImportRepository extends ServiceEntityRepository
     }
 
     /**
+     * Lots ACTIFS d'une source sur toutes les périodes d'un exercice.
+     *
+     * @return list<LotImport>
+     */
+    public function listerActifsParSourceExercice(int $exerciceAnnee, string $source): array
+    {
+        /** @var list<LotImport> $lots */
+        $lots = $this->createQueryBuilder('l')
+            ->leftJoin('l.periode', 'p')->addSelect('p')
+            ->andWhere('IDENTITY(p.exercice) = :annee')
+            ->andWhere('l.statut = :actif')
+            ->setParameter('annee', $exerciceAnnee)
+            ->setParameter('actif', StatutLotImport::ACTIF)
+            ->orderBy('l.importeLe', 'DESC')
+            ->addOrderBy('l.id', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        $out = [];
+        foreach ($lots as $lot) {
+            $src = (string) ($lot->getParametres()['source'] ?? '');
+            if ($src === $source || str_starts_with($src, $source)) {
+                $out[] = $lot;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Lots ACTIFS aperçu plus anciens que le seuil (purge lot 18).
      *
      * @return list<LotImport>

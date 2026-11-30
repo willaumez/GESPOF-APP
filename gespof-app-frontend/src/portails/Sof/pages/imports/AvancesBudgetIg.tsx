@@ -37,6 +37,10 @@ import {
   lireEntetesFichier,
   type ColonneModeleImport,
 } from "@/portails/Sof/components/imports/modele-fichier-import";
+import {
+  SofTableZoneChargement,
+  sofChargementPagination,
+} from "@/portails/Sof/components/SofTableChargement";
 
 const PAGE_SIZE = 20;
 const COMPTE_ETAT: CompteAvanceBudget = "4701-5";
@@ -74,6 +78,10 @@ export default function AvancesBudgetIg() {
   const anomalies: AnomalieImportSof[] = etat?.anomalies ?? [];
   const lignes = etat?.lignes ?? [];
   const pages = etat?.pages ?? 0;
+  const chargementPagination = sofChargementPagination(
+    chargement,
+    etat != null,
+  );
 
   async function recharger(
     pid: number,
@@ -456,7 +464,7 @@ export default function AvancesBudgetIg() {
             })}
           </div>
 
-          {chargement ? (
+          {chargement && etat == null ? (
             <div className="flex items-center gap-2 text-[13.5px] text-[#64748b]">
               <Loader2 size={16} className="animate-spin" />
               Chargement…
@@ -503,6 +511,7 @@ export default function AvancesBudgetIg() {
             sub={`${resumeActif.label} · ${moisPeriodeLibelle(periode)} · ${PAGE_SIZE} par page`}
             headRight={pages > 1 ? pagination : null}
           >
+            <SofTableZoneChargement chargement={chargementPagination}>
             <div className="overflow-x-auto">
               <table
                 className="w-full border-collapse text-[13px]"
@@ -563,6 +572,7 @@ export default function AvancesBudgetIg() {
                 </tbody>
               </table>
             </div>
+            </SofTableZoneChargement>
             {pages > 1 ? (
               <div
                 className="flex items-center justify-center border-t border-[#e2e8f0]"

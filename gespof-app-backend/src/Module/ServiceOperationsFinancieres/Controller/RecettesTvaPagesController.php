@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
+use App\Module\ServiceOperationsFinancieres\Attribute\PlageActive;
 use App\Module\ServiceOperationsFinancieres\Service\TvaRecettesService;
+use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -94,9 +96,9 @@ final class RecettesTvaPagesController extends AbstractController
     }
 
     #[Route('/rap', name: 'sof_recettes_tva_rap', methods: ['GET'])]
-    public function rap(Request $request): JsonResponse
+    public function rap(Request $request, #[PlageActive] ?PlageDates $plage = null): JsonResponse
     {
-        return $this->run(function () use ($request) {
+        return $this->run(function () use ($request, $plage) {
             $page = $request->query->get('page');
             $pageSize = $request->query->get('page_size');
             $q = $request->query->get('q') ?? $request->query->get('recherche');
@@ -107,6 +109,8 @@ final class RecettesTvaPagesController extends AbstractController
                     is_numeric($page) ? (int) $page : 1,
                     is_numeric($pageSize) ? (int) $pageSize : 50,
                     \is_string($q) ? $q : null,
+                    $plage,
+                    $request->query->getBoolean('force'),
                 ),
             );
         });

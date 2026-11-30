@@ -32,6 +32,17 @@ export type ConfigEtatTable = {
   actionsExtra?: ReactNode;
   onImporter?: () => void;
   importDisabled?: boolean;
+  onRecharger?: () => void;
+  rechargementEnCours?: boolean;
+  synchroEnCours?: boolean;
+  extraitLe?: string | null;
+  messageSync?: string | null;
+  /** Remplace onglets + tableau (ex. OracleChargement). */
+  remplacerContenu?: ReactNode;
+  /** Masque SofPageHeader (page parente gère titre / onglets). */
+  masquerEntete?: boolean;
+  /** Titre CardShell (défaut = titre page). */
+  titreCarte?: string;
   /** Clic ligne (ex. drill AUTO / MANUEL / AJUSTEMENT). */
   onRowClick?: (row: Record<string, string | number | null>) => void;
 };
@@ -58,29 +69,40 @@ export function SofEtatTablePage({ config }: { config: ConfigEtatTable }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <SofPageHeader
-        title={config.titre}
-        description={config.description}
-        remplace={config.remplace}
-        onImporter={config.onImporter}
-        importDisabled={config.importDisabled}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            {config.actionsExtra}
-            <button
-              type="button"
-              onClick={() =>
-                toast.info("Export Excel à venir.", { duration: 3000 })
-              }
-              className="inline-flex h-[38px] items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95"
-            >
-              <Download className="size-4" />
-              Exporter .xlsx
-            </button>
-          </div>
-        }
-      />
+      {config.masquerEntete ? null : (
+        <SofPageHeader
+          title={config.titre}
+          description={config.description}
+          remplace={config.remplace}
+          onImporter={config.onImporter}
+          importDisabled={config.importDisabled}
+          onRecharger={config.onRecharger}
+          rechargementEnCours={config.rechargementEnCours}
+          synchroEnCours={config.synchroEnCours}
+          extraitLe={config.extraitLe}
+          messageSync={config.messageSync}
+          actions={
+            <div className="flex flex-wrap gap-2">
+              {config.actionsExtra}
+              <button
+                type="button"
+                onClick={() =>
+                  toast.info("Export Excel à venir.", { duration: 3000 })
+                }
+                className="inline-flex h-[38px] items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95"
+              >
+                <Download className="size-4" />
+                Exporter .xlsx
+              </button>
+            </div>
+          }
+        />
+      )}
 
+      {config.remplacerContenu ? (
+        config.remplacerContenu
+      ) : (
+        <>
       {config.tabs?.length ? (
         <div className="flex gap-1 border-b border-[#e2e8f0]">
           {config.tabs.map((t) => (
@@ -101,7 +123,7 @@ export function SofEtatTablePage({ config }: { config: ConfigEtatTable }) {
       ) : null}
 
       <CardShell
-        title={config.titre}
+        title={config.titreCarte ?? config.titre}
         sub={config.sousTitre ?? `${lignes.length} lignes`}
         headRight={config.headRight}
       >
@@ -204,6 +226,8 @@ export function SofEtatTablePage({ config }: { config: ConfigEtatTable }) {
           </div>
         ) : null}
       </CardShell>
+        </>
+      )}
     </div>
   );
 }

@@ -42,6 +42,7 @@ final class ExerciceClotureOuvertureService
         private readonly MontantMensuelRepository $montantMensuelRepository,
         private readonly FicheDepotsService $ficheDepotsService,
         private readonly PeriodeService $periodeService,
+        private readonly RapParametreService $rapParametreService,
         private readonly EntityManagerInterface $em,
     ) {
     }
@@ -157,6 +158,7 @@ final class ExerciceClotureOuvertureService
         }
 
         $nbN1 = $this->copierExecutionVersN1($anneeSource, $nouvelleAnnee);
+        $nbRapParams = $this->rapParametreService->copierExercice($anneeSource, $nouvelleAnnee);
 
         return [
             'exercice' => $this->serialiserCourt($nouveau),
@@ -168,6 +170,7 @@ final class ExerciceClotureOuvertureService
             'solde_cloture_n' => $soldeClotureN,
             'ecart_balance' => bcsub($balance, $soldeClotureN, 2),
             'execution_n1_lignes' => $nbN1,
+            'rap_parametres_copies' => $nbRapParams,
             'assistant' => $this->etatAssistant($nouvelleAnnee),
         ];
     }

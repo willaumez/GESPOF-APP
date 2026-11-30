@@ -181,13 +181,10 @@ const SofAnaAutresRecettes = lazy(
   () => import("@/portails/Sof/pages/srot/analyses/AutresRecettes"),
 );
 const SofExeSituationRap = lazy(() => import("@/portails/Sof/pages/execution/SituationRap"));
-const SofExeParTitres = lazy(() => import("@/portails/Sof/pages/execution/ParTitres"));
-const SofExeParTitresNatures = lazy(
-  () => import("@/portails/Sof/pages/execution/ParTitresNatures"),
-);
-const SofExeParMissions = lazy(() => import("@/portails/Sof/pages/execution/ParMissions"));
-const SofExeHorsOrdonnances = lazy(
-  () => import("@/portails/Sof/pages/execution/HorsOrdonnances"),
+const SofExeProductionRap = lazy(() => import("@/portails/Sof/pages/execution/ProductionRap"));
+const SofParametresRap = lazy(() => import("@/portails/Sof/pages/parametrage/ParametresRap"));
+const SofExeDepenses = lazy(
+  () => import("@/portails/Sof/pages/execution/ExecutionDepenses"),
 );
 const SofExeResume = lazy(() => import("@/portails/Sof/pages/execution/ResumeExecution"));
 const SofExeAnalyseRap = lazy(() => import("@/portails/Sof/pages/execution/AnalyseRap"));
@@ -502,6 +499,7 @@ export function AppRoutes() {
           <Route path="parametrage/titres" element={<SofProgrammeTitres />} />
           <Route path="parametrage/execution-n1" element={<SofExecutionN1 />} />
           <Route path="parametrage/rap-anterieurs" element={<SofRapAnterieurs />} />
+          <Route path="parametrage/rap-parametres" element={<SofParametresRap />} />
           <Route
             path="referentiels/cadre-budgetaire/exercices"
             element={<Navigate to="/sof/parametrage/exercice" replace />}
@@ -558,10 +556,28 @@ export function AppRoutes() {
           <Route path="srot/analyses/tirages" element={<SofAnaTirages />} />
           <Route path="srot/analyses/autres-recettes" element={<SofAnaAutresRecettes />} />
           <Route path="execution/rap" element={<SofExeSituationRap />} />
-          <Route path="execution/depenses/titres" element={<SofExeParTitres />} />
-          <Route path="execution/depenses/titres-natures" element={<SofExeParTitresNatures />} />
-          <Route path="execution/depenses/missions" element={<SofExeParMissions />} />
-          <Route path="execution/depenses/hors-ordonnances" element={<SofExeHorsOrdonnances />} />
+          <Route path="execution/rap/production" element={<SofExeProductionRap />} />
+          <Route path="execution/depenses" element={<SofExeDepenses />} />
+          <Route
+            path="execution/depenses/titres"
+            element={<Navigate to="/sof/execution/depenses?onglet=titres" replace />}
+          />
+          <Route
+            path="execution/depenses/titres-natures"
+            element={
+              <Navigate to="/sof/execution/depenses?onglet=titres-natures" replace />
+            }
+          />
+          <Route
+            path="execution/depenses/missions"
+            element={<Navigate to="/sof/execution/depenses?onglet=missions" replace />}
+          />
+          <Route
+            path="execution/depenses/hors-ordonnances"
+            element={
+              <Navigate to="/sof/execution/depenses?onglet=hors-ordonnances" replace />
+            }
+          />
           <Route path="execution/resume" element={<SofExeResume />} />
           <Route path="execution/analyse-rap" element={<SofExeAnalyseRap />} />
           <Route path="rapports/tableau-de-bord" element={<SofRptTdb />} />

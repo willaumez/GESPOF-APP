@@ -21,6 +21,7 @@ use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\MontantSaisiCompteRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -49,78 +50,96 @@ class IgOperationDouanesService
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
         private readonly ComptesExtractionProvider $comptesExtractionProvider,
+        private readonly RecettesDouanieresService $recettesDouanieresService,
     ) {
     }
 
     /**
-     * Grille compte × montant (maquette ig-douanes).
+     * Grille compte × montant (Oracle live, sans lot).
      *
      * @return array<string, mixed>
      */
-    public function listerGrille(?int $periodeId = null): array
+    public function listerGrille(?int $periodeId = null, ?PlageDates $plage = null): array
     {
-        $periode = $this->resoudrePeriode($periodeId);
+        $periode = $plage?->periode ?? $this->resoudrePeriode($periodeId);
         if (!$periode instanceof Periode || $periode->getId() === null) {
             return [
                 'periode' => null,
                 'lignes' => [],
                 'rusid' => null,
                 'message' => 'Aucune période SROT.',
+                'source' => 'oracle_live',
             ];
+        }
+
+        $debut = $plage?->debutIso() ?? $this->debutMoisIso($periode);
+        $fin = $plage?->finIso() ?? $this->finMoisIso($periode);
+
+        $montants = [];
+        $nombres = [];
+        $rusidMontant = '0.00';
+        try {
+            $extraction = $this->recettesDouanieresService->extraireLot($debut, $fin);
+            foreach ($extraction['comptes'] ?? [] as $entree) {
+                $cp = (string) ($entree['compte'] ?? '');
+                if ($cp === '') {
+                    continue;
+                }
+                $somme = '0.00';
+                $nb = 0;
+                foreach ($entree['operations'] ?? [] as $op) {
+                    $somme = bcadd($somme, (string) ($op['m_regl'] ?? $op['m_oper'] ?? '0'), 2);
+                    ++$nb;
+                }
+                foreach ($entree['rusid'] ?? [] as $op) {
+                    $somme = bcadd($somme, (string) ($op['m_oper'] ?? '0'), 2);
+                    ++$nb;
+                }
+                if ($cp === self::COMPTE_RUSID) {
+                    $rusidMontant = $somme;
+                } else {
+                    $montants[$cp] = $somme;
+                    $nombres[$cp] = $nb;
+                }
+            }
+        } catch (\Throwable) {
+            // grille vide si Oracle indisponible
         }
 
         $lignes = [];
         foreach ($this->comptesHorsRusid() as $c) {
-            $lot = $this->trouverLotActif($periode->getId(), $c->getCompte());
-            $nb = $lot?->getId() !== null
-                ? $this->igOperationRepository->compterParLot($lot->getId())
-                : 0;
             $bancaireSeulement = $this->estBancaireSeulement($c);
             $lignes[] = [
                 'compte' => $c->getCompte(),
                 'libelle' => $c->getLibelleCompte(),
                 'type' => $c->getType()->value,
                 'type_libelle' => $c->getType()->libelle(),
-                'montant' => $lot?->getMontantTotal() ?? '0.00',
-                'nb_lignes' => $nb,
+                'montant' => $montants[$c->getCompte()] ?? '0.00',
+                'nb_lignes' => $nombres[$c->getCompte()] ?? 0,
                 'operations' => $bancaireSeulement ? 'Bancaires seulement' : 'Toutes',
                 'bancaire_seulement' => $bancaireSeulement,
-                'lot' => $lot instanceof LotImport && $lot->getId() !== null
-                    ? $this->lotImportService->obtenir($lot->getId())
-                    : null,
+                'lot' => null,
             ];
         }
-
-        $rusid = $this->montantSaisiCompteRepository->trouver(
-            $periode->getId(),
-            self::COMPTE_RUSID,
-            SensMontantCompte::RECETTE,
-        );
 
         return [
             'periode' => $this->serialiserPeriode($periode),
             'lignes' => $lignes,
-            'rusid' => $rusid instanceof MontantSaisiCompte
-                ? [
-                    'compte' => self::COMPTE_RUSID,
-                    'libelle' => 'RUSID',
-                    'montant' => $rusid->getMontant(),
-                    'sens' => $rusid->getSens()->value,
-                    'source' => $rusid->getSource(),
-                ]
-                : [
-                    'compte' => self::COMPTE_RUSID,
-                    'libelle' => 'RUSID',
-                    'montant' => '0.00',
-                    'sens' => SensMontantCompte::RECETTE->value,
-                    'source' => null,
-                ],
+            'rusid' => [
+                'compte' => self::COMPTE_RUSID,
+                'libelle' => 'RUSID',
+                'montant' => $rusidMontant,
+                'sens' => SensMontantCompte::RECETTE->value,
+                'source' => 'oracle_live',
+            ],
             'message' => null,
+            'source' => 'oracle_live',
+            'plage' => ['debut' => $debut, 'fin' => $fin],
         ];
     }
 
     /**
-     * Détail opérations d'un compte (lot F1 ACTIF), paginé.
+     * Détail opérations d'un compte (Oracle live), paginé.
      *
      * @return array<string, mixed>
      */
@@ -129,64 +148,100 @@ class IgOperationDouanesService
         ?int $periodeId = null,
         int $page = 1,
         int $pageSize = 100,
+        ?PlageDates $plage = null,
+        bool $force = false,
     ): array {
         $compte = trim($compte);
         $def = $this->exigerCompteHorsRusid($compte);
         $page = max(1, $page);
         $pageSize = min(200, max(1, $pageSize));
-        $periode = $this->resoudrePeriode($periodeId);
+        $periode = $plage?->periode ?? $this->resoudrePeriode($periodeId);
         if (!$periode instanceof Periode || $periode->getId() === null) {
             throw new DonneesInvalidesException('Aucune période SROT.');
         }
 
-        $lot = $this->trouverLotActif($periode->getId(), $compte);
-        if (!$lot instanceof LotImport || $lot->getId() === null) {
-            return [
-                'periode' => $this->serialiserPeriode($periode),
-                'compte' => $compte,
-                'libelle' => $def->getLibelleCompte(),
-                'lot' => null,
-                'lignes' => [],
-                'nombre' => 0,
-                'total' => '0.00',
-                'page' => 1,
-                'page_size' => $pageSize,
-                'pages' => 0,
-                'message' => 'Aucun lot F1 actif. Lancez une extraction.',
-            ];
+        $debut = $plage?->debutIso() ?? $this->debutMoisIso($periode);
+        $fin = $plage?->finIso() ?? $this->finMoisIso($periode);
+
+        try {
+            $extrait = $this->recettesDouanieresService->extraireCompte($debut, $fin, $compte, $force);
+        } catch (\Throwable $e) {
+            throw new DonneesInvalidesException(
+                sprintf('Lecture Oracle compte %s impossible : %s', $compte, $e->getMessage()),
+            );
         }
 
-        $nombre = $this->igOperationRepository->compterParLot($lot->getId());
+        $ops = $extrait['operations'] ?? [];
+        $nombre = \count($ops);
         $pages = $nombre > 0 ? (int) ceil($nombre / $pageSize) : 0;
         if ($pages > 0 && $page > $pages) {
             $page = $pages;
         }
+        $slice = $nombre > 0
+            ? \array_slice($ops, ($page - 1) * $pageSize, $pageSize)
+            : [];
+
+        $total = '0.00';
+        foreach ($ops as $op) {
+            $total = bcadd($total, (string) ($op['m_regl'] ?? $op['m_oper'] ?? '0'), 2);
+        }
 
         $lignes = [];
-        if ($nombre > 0) {
-            $entites = $this->igOperationRepository->listerParLot(
-                $lot->getId(),
-                $pageSize,
-                ($page - 1) * $pageSize,
-            );
-            foreach ($entites as $e) {
-                $lignes[] = $this->serialiserLigne($e);
-            }
+        foreach ($slice as $op) {
+            $lignes[] = [
+                'id' => null,
+                'c_pca' => $op['c_pca'] ?? null,
+                'd_cpta' => $op['d_cpta'] ?? null,
+                'n_regl' => $op['n_regl'] ?? null,
+                'n_lig_r' => $op['n_lig_r'] ?? null,
+                'c_typ_op' => $op['c_typ_op'] ?? null,
+                'n_op' => $op['n_op'] ?? null,
+                'c_guic' => $op['c_guic'] ?? null,
+                'n_mattir' => $op['n_mattir'] ?? null,
+                'l_np' => $op['l_np'] ?? null,
+                'c_ope' => $op['c_ope'] ?? null,
+                'c_it' => $op['c_it'] ?? null,
+                'c_nat' => $op['c_nat'] ?? null,
+                'c_ref1' => $op['c_ref1'] ?? null,
+                'c_ref2' => $op['c_ref2'] ?? null,
+                'm_regl' => $op['m_regl'] ?? $op['m_oper'] ?? null,
+                'c_nop' => $op['c_nop'] ?? null,
+                'c_mdr' => $op['c_mdr'] ?? null,
+                'n_cheq' => $op['n_cheq'] ?? null,
+                'c_cais' => $op['c_cais'] ?? null,
+                'l_tiers' => $op['l_tiers'] ?? null,
+            ];
         }
 
         return [
             'periode' => $this->serialiserPeriode($periode),
             'compte' => $compte,
             'libelle' => $def->getLibelleCompte(),
-            'lot' => $this->lotImportService->obtenir($lot->getId()),
+            'lot' => null,
             'lignes' => $lignes,
             'nombre' => $nombre,
-            'total' => $lot->getMontantTotal() ?? '0.00',
+            'total' => $total,
             'page' => $page,
             'page_size' => $pageSize,
             'pages' => $pages,
             'message' => $nombre === 0 ? 'Aucune opération.' : null,
+            'source' => 'oracle_live',
+            'plage' => ['debut' => $debut, 'fin' => $fin],
         ];
+    }
+
+    private function debutMoisIso(Periode $periode): string
+    {
+        $annee = $periode->getExercice()->getAnnee();
+
+        return sprintf('%d-%02d-01', $annee, $periode->getMois());
+    }
+
+    private function finMoisIso(Periode $periode): string
+    {
+        $debut = new \DateTimeImmutable($this->debutMoisIso($periode));
+
+        return $debut->modify('last day of this month')->format('Y-m-d');
     }
 
     /**
@@ -199,6 +254,11 @@ class IgOperationDouanesService
      */
     public function importer(string $dateDebut, string $dateFin, ?int $periodeId = null, array $options = []): array
     {
+        unset($dateDebut, $dateFin, $periodeId, $options);
+        throw new DonneesInvalidesException(
+            'Persistance lot désactivée — utilisez GET /api/v1/sof/oracle-live/ig-douanes.',
+        );
+
         @set_time_limit(600);
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $periode = $this->resoudrePeriode($periodeId, $fin);

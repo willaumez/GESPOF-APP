@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
 use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache;
 use App\Shared\Exception\DonneesInvalidesException;
 
 class TvaOracleService
 {
     public function __construct(
         private readonly ScriptPoolSof $scriptPoolSof,
+        private readonly SofOracleLignesCache $oracleCache,
     ) {
     }
 
@@ -19,40 +21,43 @@ class TvaOracleService
      *
      * @return array<string, mixed>
      */
-    public function extraireRap(string $dateDebut, string $dateFin): array
+    public function extraireRap(string $dateDebut, string $dateFin, bool $force = false): array
     {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $dateDeb = $debut->format('d/m/Y');
         $dateFinFmt = $fin->format('d/m/Y');
+        $cle = 'sof.ora.tva-rap.'.$debut->format('Ymd').'.'.$fin->format('Ymd');
 
-        try {
-            $lignesBrutes = $this->scriptPoolSof->extraireDepensesResteAPayer478131($dateDeb, $dateFinFmt);
-        } catch (\Throwable $e) {
-            throw new DonneesInvalidesException(
-                'Impossible d\'extraire les RAP TVA : '.$e->getMessage(),
-            );
-        }
+        return $this->oracleCache->obtenir($cle, function () use ($dateDeb, $dateFinFmt): array {
+            try {
+                $lignesBrutes = $this->scriptPoolSof->extraireDepensesResteAPayer478131($dateDeb, $dateFinFmt);
+            } catch (\Throwable $e) {
+                throw new DonneesInvalidesException(
+                    'Impossible d\'extraire les RAP TVA : '.$e->getMessage(),
+                );
+            }
 
-        $lignes = [];
-        $total = 0.0;
-        foreach ($lignesBrutes as $ligne) {
-            $normalisee = $this->normaliserRap($ligne);
-            $lignes[] = $normalisee;
-            $total += (float) $normalisee['rap'];
-        }
+            $lignes = [];
+            $total = 0.0;
+            foreach ($lignesBrutes as $ligne) {
+                $normalisee = $this->normaliserRap($ligne);
+                $lignes[] = $normalisee;
+                $total += (float) $normalisee['rap'];
+            }
 
-        return [
-            'date_debut' => $dateDeb,
-            'date_fin' => $dateFinFmt,
-            'etape' => 'rap_tva',
-            'etape_libelle' => 'RAP TVA (restes à payer, 4781-31)',
-            'lignes' => $lignes,
-            'nombre' => \count($lignes),
-            'total' => number_format($total, 2, '.', ''),
-            'message' => $lignes === []
-                ? 'Aucun reste à payer TVA pour cette période.'
-                : null,
-        ];
+            return [
+                'date_debut' => $dateDeb,
+                'date_fin' => $dateFinFmt,
+                'etape' => 'rap_tva',
+                'etape_libelle' => 'RAP TVA (restes à payer, 4781-31)',
+                'lignes' => $lignes,
+                'nombre' => \count($lignes),
+                'total' => number_format($total, 2, '.', ''),
+                'message' => $lignes === []
+                    ? 'Aucun reste à payer TVA pour cette période.'
+                    : null,
+            ];
+        }, $force);
     }
 
     /**

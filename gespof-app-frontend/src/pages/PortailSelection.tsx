@@ -282,8 +282,17 @@ const PortailSelection = () => {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Annuler</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={handleLogout}>
+            <AlertDialogCancel
+              size="lg"
+              className="h-[38px] rounded-md border-[#cbd5e1] bg-white px-4 text-[14px] text-[#0f172a] hover:bg-[#f8fafc] focus-visible:border-[#94a3b8] focus-visible:ring-[#94a3b8]/25"
+            >
+              Annuler
+            </AlertDialogCancel>
+            <AlertDialogAction
+              size="lg"
+              onClick={handleLogout}
+              className="h-[38px] rounded-md border-transparent bg-[#b91c1c] px-4 text-[14px] text-white hover:bg-[#991b1b] focus-visible:border-[#b91c1c]/40 focus-visible:ring-[#b91c1c]/25"
+            >
               Déconnexion
             </AlertDialogAction>
           </AlertDialogFooter>

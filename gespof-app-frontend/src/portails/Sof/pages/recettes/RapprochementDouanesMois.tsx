@@ -1,4 +1,4 @@
-﻿import { Fragment, useCallback, useMemo, useState } from "react";
+﻿import { Fragment, useCallback, useMemo, useRef, useState } from "react";
 import { Check, ChevronRight, Loader2, MessageSquare, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -101,6 +101,8 @@ export default function RapprochementDouanesMois() {
   const [opsDetailPages, setOpsDetailPages] = useState(0);
   const [opsDetailNombre, setOpsDetailNombre] = useState(0);
   const [chargementDetail, setChargementDetail] = useState(false);
+  /** Invalide le cache Oracle du détail compte au prochain ouverture après Recharger. */
+  const forceCompteOracleRef = useRef(false);
 
   const recharger = useCallback(async () => {
     if (periodeId == null) {
@@ -219,7 +221,11 @@ export default function RapprochementDouanesMois() {
     }
   }
 
-  async function chargerOpsDetail(l: LigneRapprochement, pageCible = 1) {
+  async function chargerOpsDetail(
+    l: LigneRapprochement,
+    pageCible = 1,
+    force = false,
+  ) {
     if (periodeId == null) return;
     setChargementDetail(true);
     try {
@@ -235,6 +241,7 @@ export default function RapprochementDouanesMois() {
         periode_id: periodeId,
         page: pageCible,
         page_size: 100,
+        force,
       });
       setOpsDetail((res.lignes ?? []) as LigneIgOperationVidr[]);
       setOpsDetailPage(res.page || pageCible);
@@ -258,7 +265,9 @@ export default function RapprochementDouanesMois() {
     setOpsDetailPage(1);
     setOpsDetailPages(0);
     setOpsDetailNombre(0);
-    await chargerOpsDetail(l, 1);
+    const force = forceCompteOracleRef.current;
+    forceCompteOracleRef.current = false;
+    await chargerOpsDetail(l, 1, force);
   }
 
   const totalDomf = lignes.reduce((s, l) => s + parseMontant(l.montant_domf), 0);
@@ -268,7 +277,10 @@ export default function RapprochementDouanesMois() {
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
-        onRecharger={() => oracle.recharger()}
+        onRecharger={() => {
+          forceCompteOracleRef.current = true;
+          oracle.recharger();
+        }}
         rechargementEnCours={oracle.enChargement}
         synchroEnCours={oracle.synchroEnCours}
         extraitLe={oracle.extraitLe}
