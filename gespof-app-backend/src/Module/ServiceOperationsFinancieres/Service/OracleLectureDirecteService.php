@@ -6,6 +6,7 @@ namespace App\Module\ServiceOperationsFinancieres\Service;
 
 use App\Module\ServiceOperationsFinancieres\Extraction\ExtractionRegistry;
 use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Support\OracleExtractionParallele;
 use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache;
 use App\Shared\Exception\DonneesInvalidesException;
@@ -24,7 +25,52 @@ final class OracleLectureDirecteService
         private readonly TvaOracleService $tvaOracleService,
         private readonly IgMouvementsFondsService $igMouvementsFondsService,
         private readonly SofOracleLignesCache $oracleCache,
+        private readonly OracleExtractionParallele $extractionParallele,
     ) {
+    }
+
+    /**
+     * Préchauffe plusieurs presets en parallèle (workers console).
+     * Si le cache est déjà chaud, chaque worker revient immédiatement.
+     *
+     * @param list<string> $presets
+     */
+    public function prechauffer(array $presets, PlageDates $plage, bool $force = false): void
+    {
+        $presets = array_values(array_unique(array_filter(
+            array_map(static fn (mixed $p): string => trim((string) $p), $presets),
+            static fn (string $p): bool => $p !== '',
+        )));
+        if ($presets === []) {
+            return;
+        }
+
+        if (\count($presets) === 1) {
+            $this->lireToutes($presets[0], $plage, $force);
+
+            return;
+        }
+
+        $jobs = [];
+        foreach ($presets as $preset) {
+            $argv = [
+                'sof:oracle:lire-preset',
+                $preset,
+                '--debut='.$plage->debutIso(),
+                '--fin='.$plage->finIso(),
+            ];
+            if ($force) {
+                $argv[] = '--force';
+            }
+            $jobs[] = $argv;
+        }
+
+        $this->extractionParallele->executer($jobs);
+    }
+
+    private function cleCache(string $preset, PlageDates $plage): string
+    {
+        return 'sof.ora.live.'.$preset.'.'.$plage->debut->format('Ymd').'.'.$plage->fin->format('Ymd');
     }
 
     /**
@@ -49,8 +95,9 @@ final class OracleLectureDirecteService
     ): array {
         if (\function_exists('ini_set')) {
             @ini_set('memory_limit', '2048M');
-            @ini_set('max_execution_time', '300');
+            @ini_set('max_execution_time', '0');
         }
+        @set_time_limit(0);
 
         $def = $this->registry->trouver($preset);
         if ($def === null) {
@@ -69,7 +116,7 @@ final class OracleLectureDirecteService
         $fin = $plage->finIso();
         $debutFr = $plage->debut->format('d/m/Y');
         $finFr = $plage->fin->format('d/m/Y');
-        $cle = 'sof.ora.live.'.$preset.'.'.$plage->debut->format('Ymd').'.'.$plage->fin->format('Ymd');
+        $cle = $this->cleCache($preset, $plage);
 
         try {
             /** @var list<array<string, mixed>> $brutes */
@@ -102,6 +149,72 @@ final class OracleLectureDirecteService
             'page_size' => $pageSize,
             'pages' => $pages,
             'lignes' => $slice,
+            'source' => 'oracle_live',
+        ];
+    }
+
+    /**
+     * Toutes les lignes Oracle (sans pagination) — exécution des dépenses SPEC §2.
+     *
+     * @return array{
+     *   preset: string,
+     *   libelle: string,
+     *   plage: array{debut: string, fin: string},
+     *   nombre: int,
+     *   lignes: list<array<string, mixed>>,
+     *   extrait_le: string,
+     *   source: string
+     * }
+     */
+    public function lireToutes(
+        string $preset,
+        PlageDates $plage,
+        bool $force = false,
+    ): array {
+        if (\function_exists('ini_set')) {
+            @ini_set('memory_limit', '2048M');
+            @ini_set('max_execution_time', '0');
+        }
+        @set_time_limit(0);
+
+        $def = $this->registry->trouver($preset);
+        if ($def === null) {
+            throw new DonneesInvalidesException(sprintf('Preset inconnu : %s', $preset));
+        }
+        if (!$def->oracleDisponible()) {
+            throw new DonneesInvalidesException(sprintf(
+                'Le preset %s n’a pas de source Oracle (dépôt fichier uniquement).',
+                $preset,
+            ));
+        }
+
+        $debut = $plage->debutIso();
+        $fin = $plage->finIso();
+        $debutFr = $plage->debut->format('d/m/Y');
+        $finFr = $plage->fin->format('d/m/Y');
+        $cle = $this->cleCache($preset, $plage);
+        $extraitLe = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+
+        try {
+            /** @var list<array<string, mixed>> $brutes */
+            $brutes = $this->oracleCache->obtenir(
+                $cle,
+                fn (): array => $this->extraire($preset, $debut, $fin, $debutFr, $finFr, $plage),
+                $force,
+            );
+        } catch (\Throwable $e) {
+            throw new DonneesInvalidesException(
+                sprintf('Lecture Oracle %s impossible : %s', $preset, $e->getMessage()),
+            );
+        }
+
+        return [
+            'preset' => $preset,
+            'libelle' => $def->libelle,
+            'plage' => ['debut' => $debut, 'fin' => $fin],
+            'nombre' => \count($brutes),
+            'lignes' => $brutes,
+            'extrait_le' => $extraitLe,
             'source' => 'oracle_live',
         ];
     }

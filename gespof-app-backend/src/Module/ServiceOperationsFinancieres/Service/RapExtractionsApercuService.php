@@ -71,6 +71,8 @@ class RapExtractionsApercuService
             );
         }
 
+        $kpisOracle = $this->kpisBopOracle($debut, $fin, $force);
+
         return $this->paginer(
             bloc: 'bop',
             preset: 'dc-xrav',
@@ -81,7 +83,10 @@ class RapExtractionsApercuService
             lignes: $lignes,
             page: $page,
             pageSize: $pageSize,
-            kpisDepuisLignes: static function (array $toutes): array {
+            kpisDepuisLignes: static function (array $toutes) use ($kpisOracle): array {
+                if ($kpisOracle !== null) {
+                    return $kpisOracle;
+                }
                 $totalRap = '0.00';
                 $totalBrut = '0.00';
                 foreach ($toutes as $l) {
@@ -128,6 +133,7 @@ class RapExtractionsApercuService
         }
 
         $params = $this->parametresCdel($periode, $plage);
+        $kpisOracle = $this->kpisCdelOracle($exercice, $force);
 
         $out = $this->paginer(
             bloc: 'cdel',
@@ -139,7 +145,10 @@ class RapExtractionsApercuService
             lignes: $lignes,
             page: $page,
             pageSize: $pageSize,
-            kpisDepuisLignes: static function (array $toutes): array {
+            kpisDepuisLignes: static function (array $toutes) use ($kpisOracle): array {
+                if ($kpisOracle !== null) {
+                    return $kpisOracle;
+                }
                 $mDel = '0.00';
                 $mRegl = '0.00';
                 $rap = '0.00';
@@ -193,17 +202,17 @@ class RapExtractionsApercuService
     /**
      * @return list<array<string, string|null>>
      */
-    public function toutesLignesBop(\DateTimeImmutable $debut, \DateTimeImmutable $fin): array
+    public function toutesLignesBop(\DateTimeImmutable $debut, \DateTimeImmutable $fin, bool $force = false): array
     {
-        return $this->lignesBopOracle($debut, $fin);
+        return $this->lignesBopOracle($debut, $fin, $force);
     }
 
     /**
      * @return list<array<string, string|null>>
      */
-    public function toutesLignesCdel(int $exercice): array
+    public function toutesLignesCdel(int $exercice, bool $force = false): array
     {
-        return $this->lignesCdelOracle($exercice);
+        return $this->lignesCdelOracle($exercice, $force);
     }
 
     /**
@@ -281,6 +290,52 @@ class RapExtractionsApercuService
         }, $force);
 
         return $this->cacheLignes[$cleMemoire] = $out;
+    }
+
+    /**
+     * @return array{nb_lignes: int, total_rap: string, total_m_brut: string}|null
+     */
+    private function kpisBopOracle(
+        \DateTimeImmutable $debut,
+        \DateTimeImmutable $fin,
+        bool $force = false,
+    ): ?array {
+        $cle = 'sof.rap.apercu.bop.kpis.'.$debut->format('Ymd').'.'.$fin->format('Ymd');
+        try {
+            /** @var array{nb_lignes: int, total_rap: string, total_m_brut: string} $kpis */
+            $kpis = $this->oracleCache->obtenir(
+                $cle,
+                fn (): array => $this->scriptPoolSof->extraireDcRapModeBopKpis(
+                    $debut->format('d/m/Y'),
+                    $fin->format('d/m/Y'),
+                ),
+                $force,
+            );
+
+            return $kpis;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * @return array{nb_lignes: int, total_m_del: string, total_m_regl: string, total_rap: string}|null
+     */
+    private function kpisCdelOracle(int $exercice, bool $force = false): ?array
+    {
+        $cle = 'sof.rap.apercu.cdel.kpis.'.$exercice;
+        try {
+            /** @var array{nb_lignes: int, total_m_del: string, total_m_regl: string, total_rap: string} $kpis */
+            $kpis = $this->oracleCache->obtenir(
+                $cle,
+                fn (): array => $this->scriptPoolSof->extraireDcSituationCreditsDeleguesKpis($exercice),
+                $force,
+            );
+
+            return $kpis;
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -582,7 +637,8 @@ class RapExtractionsApercuService
     {
         if (\function_exists('ini_set')) {
             @ini_set('memory_limit', '2048M');
-            @ini_set('max_execution_time', '300');
+            @ini_set('max_execution_time', '0');
         }
+        @set_time_limit(0);
     }
 }

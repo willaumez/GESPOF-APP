@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { PresetSync, StatutSync } from "@/portails/Sof/api/extractions-sync";
+import { prechaufferOracleLive } from "@/portails/Sof/api/oracle-live";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import type { ProgressionExtraction } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 
@@ -12,6 +13,14 @@ export function sofPageEnChargement(
   aContenu: boolean,
 ): boolean {
   return oracleEnChargement || (chargementMetier && !aContenu);
+}
+
+export interface DonneesOracleOptions {
+  /**
+   * Préchauffe les presets via GET oracle-live en parallèle avant onPret.
+   * À activer seulement si l’API métier partage le cache Oracle (sinon double extraction).
+   */
+  prechauffer?: boolean;
 }
 
 export interface DonneesOracleEtat {
@@ -33,6 +42,7 @@ export interface DonneesOracleEtat {
 export function useDonneesOracle(
   presets: string[],
   onPret?: () => void | Promise<void>,
+  options?: DonneesOracleOptions,
 ): DonneesOracleEtat {
   const { dateDebutIso, dateFinIso, periodeSof } = usePeriode();
   const [etat, setEtat] = useState<EtatOracle>("idle");
@@ -42,15 +52,23 @@ export function useDonneesOracle(
   const onPretRef = useRef(onPret);
   onPretRef.current = onPret;
   const periodeDejaChargeeRef = useRef<number | null>(null);
+  const forceRef = useRef(false);
+  const prechauffer = options?.prechauffer === true;
 
   const plageCle =
     dateDebutIso && dateFinIso ? `${dateDebutIso}|${dateFinIso}` : null;
   const periodeId = periodeSof?.id ?? null;
   const cles = presets.join(",");
 
-  const chargerPage = useCallback(async () => {
-    await onPretRef.current?.();
-  }, []);
+  const chargerPage = useCallback(
+    async (force = false) => {
+      if (prechauffer && presets.length > 0) {
+        await prechaufferOracleLive(presets, force);
+      }
+      await onPretRef.current?.();
+    },
+    [prechauffer, cles], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const initialiser = useCallback(async () => {
     if (!plageCle || presets.length === 0) return;
@@ -63,7 +81,9 @@ export function useDonneesOracle(
     }
 
     try {
-      await chargerPage();
+      const force = forceRef.current;
+      forceRef.current = false;
+      await chargerPage(force);
       if (gen !== generatrice.current) return;
       setEtat("pret");
     } catch (e) {
@@ -87,7 +107,7 @@ export function useDonneesOracle(
     setMessage(null);
 
     try {
-      await chargerPage();
+      await chargerPage(true);
       if (gen !== generatrice.current) return;
       toast.success("Affichage actualisé.");
       setEtat("pret");

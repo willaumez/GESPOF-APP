@@ -1,58 +1,25 @@
-﻿import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
-import { toast } from "sonner";
-import { SofEtatTablePage } from "@/portails/Sof/components/SofEtatTablePage";
-import { obtenirResumeExecution } from "@/portails/Sof/api/execution";
-import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
+﻿import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 
+/**
+ * Document résumé §2.3 — hors lot actuel (SPEC-EXECUTION-DEPENSES §7).
+ */
 export default function Page() {
-  const { periodeSof } = usePeriode();
-  const [lignes, setLignes] = useState<
-    Array<Record<string, string | number | null>>
-  >([]);
-  const [chargement, setChargement] = useState(true);
-
-  useEffect(() => {
-    setChargement(true);
-    obtenirResumeExecution(periodeSof?.id ?? null)
-      .then((data) => {
-        setLignes(
-          data.lignes.map((l) => ({
-            code: String(l.code ?? ""),
-            libelle: String(l.libelle ?? ""),
-            montant: Number(l.montant) || 0,
-            _fw: l._fw === 1 ? 1 : 0,
-          })),
-        );
-      })
-      .catch((e) => {
-        toast.error(e instanceof Error ? e.message : "Chargement impossible.");
-        setLignes([]);
-      })
-      .finally(() => setChargement(false));
-  }, [periodeSof?.id]);
-
-  if (chargement) {
-    return (
-      <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-        <Loader2 size={16} className="animate-spin" /> Chargement…
-      </div>
-    );
-  }
-
   return (
-    <SofEtatTablePage
-      config={{
-        titre: "Résumé de l'exécution",
-        description: "Synthèse dotation / ordonnancé / règlements / RAP.",
-        remplace: "Résumé-Titrisation · SPEC §10.3",
-        colonnes: [
-          { key: "code", label: "Code", mono: true, width: "80px" },
-          { key: "libelle", label: "Indicateur" },
-          { key: "montant", label: "Montant", align: "r", montant: true },
-        ],
-        lignes,
-      }}
-    />
+    <div className="flex flex-col gap-6">
+      <SofPageHeader
+        title="Résumé de l'exécution"
+        description="Document de synthèse (manuel §2.3) : garde, sommaire, équilibre, recettes, titres, missions, RAP."
+      />
+      <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-white px-6 py-10 text-center">
+        <p className="m-0 text-[15px] font-semibold text-[#0f172a]">
+          Document résumé — à venir
+        </p>
+        <p className="mx-auto mt-2 max-w-[520px] text-[13.5px] leading-relaxed text-[#64748b]">
+          Ce livrable dépend de l’Équilibre SROT et des analyses de recettes. Il
+          sera produit après les trois états d’exécution des dépenses
+          (SPEC-EXECUTION-DEPENSES §7).
+        </p>
+      </div>
+    </div>
   );
 }

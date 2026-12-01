@@ -130,6 +130,11 @@ function libelleSeparateurGroupe(type: string): string {
   }
 }
 
+/** Affichage vertical complet (comme DOUANE MANUELLE) : coupe sur espace / underscore. */
+function libelleTypeVertical(type: string): string {
+  return type.trim().replace(/[_\s]+/g, "\n");
+}
+
 function grouperDouanes(comptes: CompteExtraction[]): GroupeComptes[] {
   const map = new Map<string, CompteExtraction[]>();
   for (const c of comptes) {
@@ -432,7 +437,6 @@ export default function ComptesExtraction() {
       <SofPageHeader
         title="Comptes d'extraction"
         description="Référentiel unique lu par les extractions Oracle et les imports Excel (Douanes, Pétrole, TVA…)."
-        remplace="Comptes douanes et pétrole"
         actions={
           estChef && onglet !== "CODES_BEAC" ? (
             <button
@@ -622,16 +626,13 @@ export default function ComptesExtraction() {
                   <th className="border border-[#14533f] px-2 py-2 text-center">
                     Actif
                   </th>
-                  <th className="border border-[#14533f] px-2 py-2 text-right">
-                    Lots
-                  </th>
                 </tr>
               </thead>
               <tbody>
                 {groupes.length === 0 || comptes.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={onglet === "DOUANE" || onglet === "PETROLE" ? 6 : 5}
                       className="px-4 py-10 text-center text-[#64748b]"
                     >
                       Aucun compte « {titre} » — jouez la reprise / seed.
@@ -649,11 +650,7 @@ export default function ComptesExtraction() {
                           {idx === 0 ? (
                             <td
                               rowSpan={g.comptes.length}
-                              className={
-                                g.type === "DOUANE MANUELLE"
-                                  ? "relative w-[52px] border-r border-[#cce3d8] bg-[#f4faf7] p-0"
-                                  : "relative w-[44px] border-r border-[#cce3d8] bg-[#f4faf7] p-0"
-                              }
+                              className="relative w-[52px] border-r border-[#cce3d8] bg-[#f4faf7] p-0"
                               style={{ verticalAlign: "middle" }}
                             >
                               <div
@@ -668,20 +665,12 @@ export default function ComptesExtraction() {
                                   style={{
                                     writingMode: "vertical-rl",
                                     transform: "rotate(180deg)",
-                                    whiteSpace:
-                                      g.type === "DOUANE MANUELLE"
-                                        ? "pre-line"
-                                        : "nowrap",
-                                    lineHeight:
-                                      g.type === "DOUANE MANUELLE"
-                                        ? 1.2
-                                        : undefined,
+                                    whiteSpace: "pre-line",
+                                    lineHeight: 1.2,
                                     textAlign: "center",
                                   }}
                                 >
-                                  {g.type === "DOUANE MANUELLE"
-                                    ? "DOUANE\nMANUELLE"
-                                    : g.type}
+                                  {libelleTypeVertical(g.type)}
                                 </span>
                               </div>
                             </td>
@@ -726,23 +715,20 @@ export default function ComptesExtraction() {
                               {c.actif ? "Oui" : "Non"}
                             </span>
                           </td>
-                          <td
-                            className="px-2 py-1.5 text-right text-[#0f172a]"
-                            style={{ fontFamily: MONO }}
-                          >
-                            {c.nb_lots ?? 0}
-                          </td>
                         </tr>
                       ))}
                       {onglet === "DOUANE" ? (
                         <tr className="border-y border-[#9ecfba] bg-[#e3f1ea] text-[13px] font-semibold text-[#1e6650]">
-                          <td className="px-2 py-2 text-center" colSpan={7}>
+                          <td className="px-2 py-2 text-center" colSpan={6}>
                             {libelleSeparateurGroupe(g.type)}
                           </td>
                         </tr>
                       ) : (
                         <tr className="border-y border-[#9ecfba] bg-[#e3f1ea] text-[13px] font-semibold text-[#1e6650]">
-                          <td className="px-2 py-2" colSpan={6}>
+                          <td
+                            className="px-2 py-2"
+                            colSpan={onglet === "PETROLE" ? 5 : 4}
+                          >
                             Total {g.type}
                           </td>
                           <td
@@ -760,7 +746,7 @@ export default function ComptesExtraction() {
               {onglet === "DOUANE" && comptes.length > 0 ? (
                 <tfoot>
                   <tr className="bg-[#d8eee4] text-[13px] font-bold text-[#14533f]">
-                    <td className="px-2 py-2.5" colSpan={6}>
+                    <td className="px-2 py-2.5" colSpan={5}>
                       Total général
                     </td>
                     <td
@@ -797,16 +783,13 @@ export default function ComptesExtraction() {
                   <th className="border border-[#14533f] px-2 py-2 text-center">
                     Actif
                   </th>
-                  <th className="border border-[#14533f] px-2 py-2 text-right">
-                    Lots
-                  </th>
                 </tr>
               </thead>
               <tbody>
                 {comptes.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={6}
                       className="px-4 py-10 text-center text-[#64748b]"
                     >
                       Aucun compte « {titre} » — jouez la reprise / seed.
@@ -854,12 +837,6 @@ export default function ComptesExtraction() {
                         >
                           {c.actif ? "Oui" : "Non"}
                         </span>
-                      </td>
-                      <td
-                        className="px-2 py-1.5 text-right text-[#0f172a]"
-                        style={{ fontFamily: MONO }}
-                      >
-                        {c.nb_lots ?? 0}
                       </td>
                     </tr>
                   ))

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Lock } from "lucide-react";
+import { Lock, Trash2 } from "lucide-react";
 import {
   champCls,
   MONO,
@@ -34,6 +34,7 @@ export type GrilleReferentielProps = {
     cle: string,
     patch: { priorite?: number; variante?: VarianteRegleParam },
   ) => Promise<void> | void;
+  onSupprimerLigne?: (cle: string) => Promise<void> | void;
 };
 
 function BadgeVariante({ variante }: { variante: VarianteRegleParam }) {
@@ -174,9 +175,11 @@ export function GrilleReferentiel({
   lectureSeule,
   onModifierCellule,
   onModifierMeta,
+  onSupprimerLigne,
 }: GrilleReferentielProps) {
   const [filtre, setFiltre] = useState("");
   const tableDecision = nature === "TABLE_DECISION";
+  const peutSupprimer = !lectureSeule && Boolean(onSupprimerLigne);
 
   const visibles = useMemo(() => {
     const q = filtre.trim().toLowerCase();
@@ -237,6 +240,7 @@ export function GrilleReferentiel({
                   ) : null}
                 </th>
               ))}
+              {peutSupprimer ? <th className={thCls} /> : null}
             </tr>
           </thead>
           <tbody>
@@ -303,12 +307,36 @@ export function GrilleReferentiel({
                     />
                   </td>
                 ))}
+                {peutSupprimer ? (
+                  <td className={tdCls}>
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 rounded px-2 py-1 text-[12px] font-semibold text-[#b91c1c] hover:bg-[#fef2f2]"
+                      title="Supprimer la ligne"
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `Supprimer la ligne « ${ligne.cle} » ? Cette action est irréversible sur le brouillon.`,
+                          )
+                        ) {
+                          void onSupprimerLigne?.(ligne.cle);
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Supprimer
+                    </button>
+                  </td>
+                ) : null}
               </tr>
             ))}
             {triees.length === 0 ? (
               <tr>
                 <td
-                  colSpan={colonnes.length + (tableDecision ? 2 : 1)}
+                  colSpan={
+                    colonnes.length +
+                    (tableDecision ? 2 : 1) +
+                    (peutSupprimer ? 1 : 0)
+                  }
                   className="px-2.5 py-8 text-center text-[13px] text-[#64748b]"
                 >
                   Aucune ligne.

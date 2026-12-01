@@ -151,36 +151,102 @@ final class ExecutionBudgetaireController extends AbstractController
         return $response;
     }
 
-    #[Route('/depenses/titres', name: 'sof_execution_titres', methods: ['GET'])]
-    public function titres(Request $request): JsonResponse
-    {
+    #[Route('/depenses/sources', name: 'sof_execution_depenses_sources', methods: ['GET'])]
+    public function depensesSources(
+        Request $request,
+        #[PlageActive] ?PlageDates $plage = null,
+    ): JsonResponse {
+        $force = $request->query->getBoolean('force');
+
         return $this->run(fn () => new JsonResponse(
-            $this->executionDepensesService->parTitres($this->periodeId($request)),
+            $this->executionDepensesService->sources($this->periodeId($request), $plage, $force),
+        ));
+    }
+
+    #[Route('/depenses/titres', name: 'sof_execution_titres', methods: ['GET'])]
+    public function titres(
+        Request $request,
+        #[PlageActive] ?PlageDates $plage = null,
+    ): JsonResponse {
+        $force = $request->query->getBoolean('force');
+
+        return $this->run(fn () => new JsonResponse(
+            $this->executionDepensesService->parTitres($this->periodeId($request), $plage, $force),
         ));
     }
 
     #[Route('/depenses/titres-natures', name: 'sof_execution_titres_natures', methods: ['GET'])]
-    public function titresNatures(Request $request): JsonResponse
-    {
+    public function titresNatures(
+        Request $request,
+        #[PlageActive] ?PlageDates $plage = null,
+    ): JsonResponse {
+        $force = $request->query->getBoolean('force');
+
         return $this->run(fn () => new JsonResponse(
-            $this->executionDepensesService->parTitresNatures($this->periodeId($request)),
+            $this->executionDepensesService->parTitresNatures($this->periodeId($request), $plage, $force),
         ));
     }
 
     #[Route('/depenses/missions', name: 'sof_execution_missions', methods: ['GET'])]
-    public function missions(Request $request): JsonResponse
-    {
+    public function missions(
+        Request $request,
+        #[PlageActive] ?PlageDates $plage = null,
+    ): JsonResponse {
+        $force = $request->query->getBoolean('force');
+
         return $this->run(fn () => new JsonResponse(
-            $this->executionDepensesService->parMissions($this->periodeId($request)),
+            $this->executionDepensesService->parMissions($this->periodeId($request), $plage, $force),
         ));
     }
 
     #[Route('/depenses/hors-ordonnances', name: 'sof_execution_hors_ordos', methods: ['GET'])]
-    public function horsOrdos(Request $request): JsonResponse
-    {
+    public function horsOrdos(
+        Request $request,
+        #[PlageActive] ?PlageDates $plage = null,
+    ): JsonResponse {
+        $force = $request->query->getBoolean('force');
+        $page = max(1, (int) $request->query->get('page', 1));
+        $pageSize = max(1, (int) $request->query->get('page_size', 50));
+
         return $this->run(fn () => new JsonResponse(
-            $this->executionDepensesService->horsOrdonnances($this->periodeId($request)),
+            $this->executionDepensesService->horsOrdonnances(
+                $this->periodeId($request),
+                $plage,
+                $page,
+                $pageSize,
+                $force,
+            ),
         ));
+    }
+
+    #[Route('/depenses/controles', name: 'sof_execution_depenses_controles', methods: ['GET'])]
+    public function depensesControles(
+        Request $request,
+        #[PlageActive] ?PlageDates $plage = null,
+    ): JsonResponse {
+        $force = $request->query->getBoolean('force');
+
+        return $this->run(fn () => new JsonResponse(
+            $this->executionDepensesService->controles($this->periodeId($request), $plage, $force),
+        ));
+    }
+
+    #[Route('/depenses/export', name: 'sof_execution_depenses_export', methods: ['GET'])]
+    public function depensesExport(
+        Request $request,
+        #[PlageActive] ?PlageDates $plage = null,
+    ): BinaryFileResponse|JsonResponse {
+        try {
+            $fichier = $this->executionDepensesService->exporterExcel(
+                $this->periodeId($request),
+                $plage,
+                $request->query->getBoolean('force'),
+            );
+
+            return $this->reponseXlsx($fichier['chemin'], $fichier['nom']);
+        } catch (ApiExceptionInterface $e) {
+            return new JsonResponse(['message' => $e->getMessage()], $e->getStatusCode());
+        }
     }
 
     #[Route('/resume', name: 'sof_execution_resume', methods: ['GET'])]

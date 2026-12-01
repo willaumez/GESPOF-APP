@@ -168,6 +168,19 @@ class ReprendreListesService
             'PLANS_EXERCICE_LIGNES' => $this->lignesPlans($dossier, (string) $def['fichier']),
             'NATURES_LF_RECETTES' => $this->lignesNaturesLf($dossier, (string) $def['fichier']),
             'LF_FINANCEMENT_STRUCTURE' => $this->lignesLfFinancement($dossier, (string) $def['fichier']),
+            'POINTS_ATTENTION' => $this->lignesCsvCatalogue($dossier, (string) $def['fichier'], $def['colonnes_cle'], $def['colonnes']),
+            'EXEC_TITRES',
+            'EXEC_GRANDES_NATURES',
+            'EXEC_MISSIONS',
+            'EXEC_IMPUTATIONS_MANUELLES',
+            'EXEC_BLOCS',
+            'EXEC_NATURES_REGLES',
+            'EXEC_CATEGORIES_REGLES' => $this->lignesCsvCatalogue(
+                $dossier,
+                (string) $def['fichier'],
+                $def['colonnes_cle'],
+                $def['colonnes'],
+            ),
             default => [],
         };
     }
@@ -291,9 +304,69 @@ class ReprendreListesService
             ['PARAMETRE' => 'jour_fictif_solde', 'VALEUR' => '25', 'TYPE' => 'entier'],
             ['PARAMETRE' => 'jour_fictif_pensions', 'VALEUR' => '28', 'TYPE' => 'entier'],
             ['PARAMETRE' => 'rmp_assala_usd', 'VALEUR' => '3000000', 'TYPE' => 'entier'],
+            ['PARAMETRE' => 'exec_categ_reglement', 'VALEUR' => 'REG', 'TYPE' => 'texte'],
+            ['PARAMETRE' => 'exec_titre2_courant', 'VALEUR' => 'classeur', 'TYPE' => 'texte'],
+            ['PARAMETRE' => 'exec_titre2_natures_conservees', 'VALEUR' => '669,663,661103,661107', 'TYPE' => 'texte'],
+            ['PARAMETRE' => 'exec_tri_missions', 'VALEUR' => 'texte', 'TYPE' => 'texte'],
+            ['PARAMETRE' => 'exec_missions_sans_activite', 'VALEUR' => 'false', 'TYPE' => 'booleen'],
+            ['PARAMETRE' => 'exec_grouper_par_budget', 'VALEUR' => 'false', 'TYPE' => 'booleen'],
+            ['PARAMETRE' => 'exec_taille_page', 'VALEUR' => '50', 'TYPE' => 'entier'],
+            ['PARAMETRE' => 'exec_unite_affichage', 'VALEUR' => '1', 'TYPE' => 'entier'],
         ];
 
         return array_map(static fn (array $v): array => ['cle' => $v['PARAMETRE'], 'valeurs' => $v], $rows);
+    }
+
+    /**
+     * Charge un CSV catalogue : en-têtes = codes colonnes (insensible à la casse).
+     *
+     * @param list<string>             $colonnesCle
+     * @param list<array<string, mixed>> $colonnesDef
+     *
+     * @return list<array{cle: string, valeurs: array<string, mixed>, libelle?: ?string}>
+     */
+    private function lignesCsvCatalogue(
+        string $dossier,
+        string $fichier,
+        array $colonnesCle,
+        array $colonnesDef,
+    ): array {
+        $codes = [];
+        foreach ($colonnesDef as $col) {
+            $codes[] = (string) $col['code'];
+        }
+        $out = [];
+        foreach ($this->lireCsv($dossier.'/'.$fichier) as $row) {
+            $valeurs = [];
+            $vide = true;
+            foreach ($codes as $code) {
+                $brut = $row[mb_strtolower($code)] ?? null;
+                if ($brut === null || trim((string) $brut) === '') {
+                    $valeurs[$code] = '';
+                    continue;
+                }
+                $vide = false;
+                $valeurs[$code] = trim((string) $brut);
+            }
+            if ($vide) {
+                continue;
+            }
+            $parts = [];
+            foreach ($colonnesCle as $cleCol) {
+                $parts[] = (string) ($valeurs[$cleCol] ?? '');
+            }
+            $cle = implode('|', $parts);
+            if ($cle === '' || $cle === '|') {
+                continue;
+            }
+            $item = ['cle' => $cle, 'valeurs' => $valeurs];
+            if (isset($valeurs['LIBELLE']) && $valeurs['LIBELLE'] !== '') {
+                $item['libelle'] = $valeurs['LIBELLE'];
+            }
+            $out[] = $item;
+        }
+
+        return $out;
     }
 
     /** @return list<array{cle: string, valeurs: array<string, mixed>}> */

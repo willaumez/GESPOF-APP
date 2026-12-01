@@ -20,6 +20,7 @@ use App\Module\ServiceOperationsFinancieres\Repository\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Support\LotsCumules;
+use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -113,6 +114,7 @@ class DepensesAutomatiseesService
         private readonly FlechageDeterministeService $flechageDeterministe,
         private readonly EntityManagerInterface $em,
         private readonly DepensesOracleService $depensesOracleService,
+        private readonly OracleLectureDirecteService $oracleLecture,
     ) {
     }
 
@@ -360,9 +362,15 @@ class DepensesAutomatiseesService
         [$debut, $fin] = $this->plageExerciceADate($periodeSelectionnee);
         $brutes = [];
         try {
+            // Préchauffe ig-avances-etat ∥ ig-avances-postes (même cache sof.ora.*).
+            $this->oracleLecture->prechauffer(
+                ['ig-avances-etat', 'ig-avances-postes'],
+                new PlageDates(new \DateTimeImmutable($debut), new \DateTimeImmutable($fin)),
+                $force,
+            );
             $brutes = array_merge(
-                $this->depensesOracleService->extraireAvancesEtat($debut, $fin, $force)['lignes'] ?? [],
-                $this->depensesOracleService->extraireAvancesPoste($debut, $fin, $force)['lignes'] ?? [],
+                $this->depensesOracleService->extraireAvancesEtat($debut, $fin, false)['lignes'] ?? [],
+                $this->depensesOracleService->extraireAvancesPoste($debut, $fin, false)['lignes'] ?? [],
             );
         } catch (\Throwable) {
             return [];

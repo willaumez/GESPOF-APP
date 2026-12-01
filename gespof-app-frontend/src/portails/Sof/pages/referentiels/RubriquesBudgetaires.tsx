@@ -515,82 +515,72 @@ export default function RubriquesBudgetaires() {
         }
       />
 
-      <div
-        className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
-        style={{ padding: "12px 14px" }}
-      >
-        {modeDeplacement ? (
-          <span className="text-[12.5px] text-[#1e6650]">
-            Mode déplacement · glissez une ligne sur une autre du même niveau
-          </span>
-        ) : (
-          <span className="flex-1" />
-        )}
-        <span className="flex-1" />
-        <div className="flex flex-col gap-1">
-          <span className="text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-            Nomenclature
-          </span>
-          <div className="flex rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-0.5">
-            {(["Recettes", "Dépenses"] as const).map((opt) => {
-              const on = feuille === opt;
-              return (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => setFeuille(opt)}
-                  className="h-7 rounded px-2.5 text-[12.5px] font-semibold"
-                  style={{
-                    background: on ? "#fff" : "transparent",
-                    color: on ? "#1e6650" : "#475569",
-                    boxShadow: on ? "0 1px 2px rgba(15,23,42,.15)" : "none",
-                  }}
-                >
-                  {opt}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
           <div
             className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#e2e8f0]"
             style={{ padding: "12px 16px" }}
           >
-            <span className="text-[15px] font-semibold text-[#0f172a]">
-              {titreTableau}
-            </span>
-            <div className="flex rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-0.5">
-              {(
-                [
-                  { id: "liste" as const, label: "Liste" },
-                  { id: "arbre" as const, label: "Arbre" },
-                ] as const
-              ).map((opt) => {
-                const on = modeVue === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setModeVue(opt.id)}
-                    title={
-                      opt.id === "liste"
-                        ? "Code et libellé séparés, sans décalage"
-                        : "Code et libellé réunis, indentation et repli des parents"
-                    }
-                    className="h-7 rounded px-2.5 text-[12.5px] font-semibold"
-                    style={{
-                      background: on ? "#fff" : "transparent",
-                      color: on ? "#1e6650" : "#475569",
-                      boxShadow: on ? "0 1px 2px rgba(15,23,42,.15)" : "none",
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+              <span className="text-[15px] font-semibold text-[#0f172a]">
+                {titreTableau}
+              </span>
+              {modeDeplacement ? (
+                <span className="text-[12.5px] text-[#1e6650]">
+                  Mode déplacement · glissez une ligne sur une autre du même niveau
+                </span>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-0.5">
+                {(
+                  [
+                    { id: "liste" as const, label: "Liste" },
+                    { id: "arbre" as const, label: "Arbre" },
+                  ] as const
+                ).map((opt) => {
+                  const on = modeVue === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setModeVue(opt.id)}
+                      title={
+                        opt.id === "liste"
+                          ? "Code et libellé séparés, sans décalage"
+                          : "Code et libellé réunis, indentation et repli des parents"
+                      }
+                      className="h-7 rounded px-2.5 text-[12.5px] font-semibold"
+                      style={{
+                        background: on ? "#fff" : "transparent",
+                        color: on ? "#1e6650" : "#475569",
+                        boxShadow: on ? "0 1px 2px rgba(15,23,42,.15)" : "none",
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-0.5">
+                {(["Recettes", "Dépenses"] as const).map((opt) => {
+                  const on = feuille === opt;
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setFeuille(opt)}
+                      className="h-7 rounded px-2.5 text-[12.5px] font-semibold"
+                      style={{
+                        background: on ? "#fff" : "transparent",
+                        color: on ? "#1e6650" : "#475569",
+                        boxShadow: on ? "0 1px 2px rgba(15,23,42,.15)" : "none",
+                      }}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

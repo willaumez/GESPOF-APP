@@ -93,6 +93,13 @@ final class CatalogueListesSof
             self::plansExercice(),
             self::exclusionsRap(),
             self::pointsAttention(),
+            self::execTitres(),
+            self::execGrandesNatures(),
+            self::execMissions(),
+            self::execImputationsManuelles(),
+            self::execBlocs(),
+            self::execNaturesRegles(),
+            self::execCategoriesRegles(),
         ];
     }
 
@@ -106,7 +113,7 @@ final class CatalogueListesSof
             'colonnes_cle' => ['PARAMETRE'],
             'par_exercice' => true,
             'fichier' => null,
-            'lignes_attendues' => 5,
+            'lignes_attendues' => 13,
             'colonnes' => [
                 self::col('PARAMETRE', 'Paramètre', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::CLE, true),
                 self::col('VALEUR', 'Valeur', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT, true),
@@ -465,6 +472,163 @@ final class CatalogueListesSof
                 self::col('NUMERO', 'Numéro', TypeColonneReferentiel::ENTIER, RoleColonneReferentiel::CLE, true),
                 self::col('LIBELLE', 'Libellé', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT, true),
                 self::col('OBLIGATOIRE', 'Obligatoire', TypeColonneReferentiel::BOOLEEN, RoleColonneReferentiel::ATTRIBUT, true),
+            ],
+        ];
+    }
+
+    /** @return RefDef */
+    private static function execTitres(): array
+    {
+        return [
+            'code' => 'EXEC_TITRES',
+            'libelle' => 'Exécution · Titres budgétaires',
+            'nature' => NatureReferentiel::LISTE,
+            'colonnes_cle' => ['TITRE'],
+            'par_exercice' => true,
+            'fichier' => '90-exec-titres.csv',
+            'lignes_attendues' => 6,
+            'colonnes' => [
+                self::col('TITRE', 'Titre', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::CLE, true),
+                self::col('LIBELLE', 'Libellé', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT, true),
+                self::col('ORDRE', 'Ordre', TypeColonneReferentiel::ENTIER, RoleColonneReferentiel::ATTRIBUT),
+                self::col('TYPE_DEPENSE', 'Type de dépense', TypeColonneReferentiel::LISTE, RoleColonneReferentiel::ATTRIBUT, false, ['FCT', 'INV']),
+            ],
+        ];
+    }
+
+    /** @return RefDef */
+    private static function execGrandesNatures(): array
+    {
+        return [
+            'code' => 'EXEC_GRANDES_NATURES',
+            'libelle' => 'Exécution · Grandes natures',
+            'nature' => NatureReferentiel::LISTE,
+            'colonnes_cle' => ['TITRE', 'G_NAT'],
+            'par_exercice' => true,
+            'fichier' => '91-exec-grandes-natures.csv',
+            'lignes_attendues' => 20,
+            'colonnes' => [
+                self::col('TITRE', 'Titre', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::CLE, true),
+                self::col('G_NAT', 'Grande nature', TypeColonneReferentiel::ENTIER, RoleColonneReferentiel::CLE, true),
+                self::col('LIBELLE', 'Libellé', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT, true),
+                self::col('ORDRE', 'Ordre', TypeColonneReferentiel::ENTIER, RoleColonneReferentiel::ATTRIBUT),
+            ],
+        ];
+    }
+
+    /** @return RefDef */
+    private static function execMissions(): array
+    {
+        return [
+            'code' => 'EXEC_MISSIONS',
+            'libelle' => 'Exécution · Surcharges missions / programmes',
+            'nature' => NatureReferentiel::LISTE,
+            'colonnes_cle' => ['MISSION', 'PROG'],
+            'par_exercice' => true,
+            'fichier' => '92-exec-missions.csv',
+            'lignes_attendues' => 0,
+            'colonnes' => [
+                self::col('MISSION', 'Mission', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::CLE, true),
+                self::col('PROG', 'Programme (0 = mission)', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::CLE, true),
+                self::col('LIBELLE', 'Libellé', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('ORDRE', 'Ordre', TypeColonneReferentiel::ENTIER, RoleColonneReferentiel::ATTRIBUT),
+                self::col('AFFICHER', 'Afficher', TypeColonneReferentiel::BOOLEEN, RoleColonneReferentiel::ATTRIBUT),
+            ],
+        ];
+    }
+
+    /** @return RefDef */
+    private static function execImputationsManuelles(): array
+    {
+        return [
+            'code' => 'EXEC_IMPUTATIONS_MANUELLES',
+            'libelle' => 'Exécution · Imputations manuelles',
+            'nature' => NatureReferentiel::LISTE,
+            'colonnes_cle' => ['CODE'],
+            'par_exercice' => true,
+            'fichier' => '93-exec-imputations-manuelles.csv',
+            'lignes_attendues' => 3,
+            'colonnes' => [
+                self::col('CODE', 'Code', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::CLE, true),
+                self::col('ROLE_GRILLE', 'Rôle grille', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT, true),
+                self::col('PARAMETRE_JOUR', 'Paramètre jour fictif', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('MODE', 'Mode', TypeColonneReferentiel::LISTE, RoleColonneReferentiel::ATTRIBUT, false, ['FIXE', 'PRORATA_LF']),
+                self::col('MIN', 'Ministère', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('MISSION', 'Mission', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('PROG', 'Programme', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('TITRE', 'Titre', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('NAT', 'Nature', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('L_MIN', 'Libellé ministère', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('L_MIS', 'Libellé mission', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('L_PROG', 'Libellé programme', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('L_NAT', 'Libellé nature', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+            ],
+        ];
+    }
+
+    /** @return RefDef */
+    private static function execBlocs(): array
+    {
+        return [
+            'code' => 'EXEC_BLOCS',
+            'libelle' => 'Exécution · Blocs et trésorerie',
+            'nature' => NatureReferentiel::MODELE_GRILLE,
+            'colonnes_cle' => ['LIGNE'],
+            'par_exercice' => true,
+            'fichier' => '94-exec-blocs.csv',
+            'lignes_attendues' => 30,
+            'colonnes' => [
+                self::col('LIGNE', 'Ligne', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::CLE, true),
+                self::col('BLOC', 'Bloc', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT, true),
+                self::col('PARENT', 'Parent', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('LIBELLE', 'Libellé', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT, true),
+                self::col('ROLE', 'Rôle', TypeColonneReferentiel::LISTE, RoleColonneReferentiel::ATTRIBUT, false, ['DETAIL', 'SOUS_TOTAL', 'TOTAL']),
+                self::col('SOURCE', 'Source', TypeColonneReferentiel::LISTE, RoleColonneReferentiel::ATTRIBUT, false, ['AVANCES', 'CDEL', 'SROT', 'AJUSTEMENT', 'LF_FINANCEMENT']),
+                self::col('CODES_EX', 'Codes exercice', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('CODES_ANT', 'Codes antérieurs', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('CODES_EX_COMPAT', 'Codes exercice (compat Excel)', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('TITRE', 'Titre', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('CODE_LF_FINANCEMENT', 'Code LF financement', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
+                self::col('ORDRE', 'Ordre', TypeColonneReferentiel::ENTIER, RoleColonneReferentiel::ATTRIBUT),
+            ],
+        ];
+    }
+
+    /** @return RefDef */
+    private static function execNaturesRegles(): array
+    {
+        return [
+            'code' => 'EXEC_NATURES_REGLES',
+            'libelle' => 'Exécution · Natures à règle',
+            'nature' => NatureReferentiel::LISTE,
+            'colonnes_cle' => ['NATURE', 'REGLE'],
+            'par_exercice' => true,
+            'fichier' => '95-exec-natures-regles.csv',
+            'lignes_attendues' => 4,
+            'colonnes' => [
+                self::col('NATURE', 'Nature', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::CLE, true),
+                self::col('REGLE', 'Règle', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::CLE, true),
+                self::col('LIBELLE', 'Libellé', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT, true),
+            ],
+        ];
+    }
+
+    /** @return RefDef */
+    private static function execCategoriesRegles(): array
+    {
+        return [
+            'code' => 'EXEC_CATEGORIES_REGLES',
+            'libelle' => 'Exécution · Comptes, MDR, matricules',
+            'nature' => NatureReferentiel::LISTE,
+            'colonnes_cle' => ['CODE'],
+            'par_exercice' => true,
+            'fichier' => '96-exec-categories-regles.csv',
+            'lignes_attendues' => 10,
+            'colonnes' => [
+                self::col('CODE', 'Code', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::CLE, true),
+                self::col('LIBELLE', 'Libellé', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT, true),
+                self::col('VALEURS', 'Valeurs', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT, true),
+                self::col('REQUETES', 'Requêtes', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT),
             ],
         ];
     }

@@ -1,5 +1,16 @@
+import { API_CONFIG } from "@/shared/config/app";
 import { requeteApi, requeteApiBlob } from "@/shared/lib/api";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
+
+const optsOracle = { timeoutMs: API_CONFIG.TIMEOUT_ORACLE };
+
+type SourceMeta = {
+  nombre?: number;
+  total?: string;
+  extrait_le?: string | null;
+  libelle?: string;
+  erreur?: string;
+};
 
 function q(periodeId?: number | null, extra?: Record<string, string>): string {
   const params = new URLSearchParams();
@@ -185,53 +196,169 @@ export function obtenirRapSynthese(periodeId?: number | null): Promise<{
   );
 }
 
-export function obtenirExecutionTitres(periodeId?: number | null) {
+function qDepenses(
+  periodeId?: number | null,
+  extra?: Record<string, string | number | boolean | undefined>,
+) {
+  const p = new URLSearchParams();
+  if (periodeId != null && periodeId > 0) p.set("periode_id", String(periodeId));
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      if (v === undefined || v === false) continue;
+      p.set(k, String(v));
+    }
+  }
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
+export function obtenirExecutionSources(
+  periodeId?: number | null,
+  force = false,
+) {
+  return requeteApi<{
+    sources: Record<string, SourceMeta>;
+    stats: Record<string, string | number>;
+    manques: string[];
+  }>(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/sources${qDepenses(periodeId, { force: force || undefined })}`,
+    optsOracle,
+  );
+}
+
+export type ColonneExecution = {
+  etat?: string;
+  cle: string;
+  libelle: string;
+  ordre?: number;
+  visible_ecran?: boolean;
+  visible_export?: boolean;
+  largeur?: string;
+};
+
+export function obtenirExecutionTitres(
+  periodeId?: number | null,
+  force = false,
+) {
   return requeteApi<{
     lignes: Array<Record<string, string | number | null | boolean>>;
     blocage_publication?: boolean;
-    note?: string;
+    manques?: string[];
+    sources?: Record<string, SourceMeta>;
+    nb_restes_negatifs?: number;
+    colonnes?: ColonneExecution[];
   }>(
-    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/titres${q(periodeId)}`,
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/titres${qDepenses(periodeId, { force: force || undefined })}`,
+    optsOracle,
   );
 }
 
-export function obtenirExecutionTitresNatures(periodeId?: number | null) {
+export function obtenirExecutionTitresNatures(
+  periodeId?: number | null,
+  force = false,
+) {
   return requeteApi<{
     lignes: Array<Record<string, string | number | null | boolean>>;
+    manques?: string[];
+    sources?: Record<string, SourceMeta>;
+    colonnes?: ColonneExecution[];
   }>(
-    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/titres-natures${q(periodeId)}`,
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/titres-natures${qDepenses(periodeId, { force: force || undefined })}`,
+    optsOracle,
   );
 }
 
-export function obtenirExecutionMissions(periodeId?: number | null) {
+export function obtenirExecutionMissions(
+  periodeId?: number | null,
+  force = false,
+) {
   return requeteApi<{
     lignes: Array<Record<string, string | number | null | boolean>>;
+    hors_lf?: string[];
+    manques?: string[];
+    sources?: Record<string, SourceMeta>;
+    colonnes?: ColonneExecution[];
   }>(
-    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/missions${q(periodeId)}`,
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/missions${qDepenses(periodeId, { force: force || undefined })}`,
+    optsOracle,
   );
 }
 
-export function obtenirHorsOrdonnances(periodeId?: number | null) {
+export function obtenirHorsOrdonnances(
+  periodeId?: number | null,
+  opts?: { page?: number; pageSize?: number; force?: boolean },
+) {
   return requeteApi<{
     kpis: {
       nb_lignes: number;
       total_hors: string;
       part_pct: string;
-    };
+      total_reglements?: string;
+    } | null;
+    nombre: number;
+    page: number;
+    pages: number;
+    page_size: number;
     lignes: Array<Record<string, string | number | null>>;
+    manques?: string[];
+    sources?: Record<string, SourceMeta>;
+    colonnes?: ColonneExecution[];
   }>(
-    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/hors-ordonnances${q(periodeId)}`,
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/hors-ordonnances${qDepenses(periodeId, {
+      page: opts?.page,
+      page_size: opts?.pageSize,
+      force: opts?.force || undefined,
+    })}`,
+    optsOracle,
+  );
+}
+
+export function obtenirExecutionControles(
+  periodeId?: number | null,
+  force = false,
+) {
+  return requeteApi<{
+    controles: Array<{
+      code: string;
+      niveau: string;
+      message: string;
+      detail?: unknown;
+      ok?: boolean;
+      libelle?: string;
+      lien?: string | null;
+    }>;
+    nb_restes_negatifs: number;
+    manques: string[];
+    sources?: Record<string, SourceMeta>;
+    blocage_publication?: boolean;
+  }>(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/controles${qDepenses(periodeId, { force: force || undefined })}`,
+    optsOracle,
+  );
+}
+
+export function telechargerExecutionDepensesXlsx(periodeId?: number | null) {
+  return telechargerBlob(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/export${q(periodeId)}`,
+    "Execution_depenses.xlsx",
+    API_CONFIG.TIMEOUT_ORACLE,
   );
 }
 
 export function obtenirResumeExecution(periodeId?: number | null) {
   return requeteApi<{
+    a_venir?: boolean;
+    message?: string;
     lignes: Array<Record<string, string | number | null>>;
   }>(`${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/resume${q(periodeId)}`);
 }
 
-async function telechargerBlob(chemin: string, nomDefaut: string) {
-  const blob = await requeteApiBlob(chemin);
+async function telechargerBlob(
+  chemin: string,
+  nomDefaut: string,
+  timeoutMs?: number,
+) {
+  const blob = await requeteApiBlob(chemin, { timeoutMs });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

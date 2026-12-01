@@ -10,6 +10,9 @@ parameters:
     sof.extraction.fraicheur_minutes: '%env(int:SOF_SYNC_FRESHNESS)%'
     sof.extraction.timeout_secondes: 600
     env(SOF_SYNC_FRESHNESS): '30'
+    # Exécution des dépenses : agrégats Oracle (1) ou détail XRGV/XLOP (0)
+    env(SOF_EXEC_AGREG): '1'
+    sof.execution.agregat_oracle: '%env(bool:SOF_EXEC_AGREG)%'
 
 services:
     # default configuration for services in *this* file

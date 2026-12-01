@@ -1,24 +1,26 @@
--- =====================================================================
--- Preset dc-xrav · RAP sur ordonnances en mode BOP
+﻿-- A VERIFIER PAR WILLIAMS — Preset dc-xrav · RAP mode BOP (détail allégé)
 -- ---------------------------------------------------------------------
--- Params liés (format DD/MM/YYYY) = plage topbar :
---   :d_debut  début d'émission
---   :d_fin    fin d'émission + date de situation (journée incluse)
--- Présentation (défaut form) : c_typ=TOUT, c_nop=X, c_categ=TOUT
--- =====================================================================
+-- Params : :d_debut, :d_fin (DD/MM/YYYY) = plage topbar
+-- Mêmes 33 colonnes / même logique métier que le baseline Forms.
+-- Allègements : CTE p morte (TOUT/X/TOUT) + filtres toujours vrais retirés ;
+-- prédicat d_emis dupliqué retiré ; GROUP BY CTE rap conservé (répartition).
+-- Baseline Forms : dc-rap-mode-bop-xrav.baseline.sql
+--
+/*
+ * REQUETE DETAIL CONSERVEE (ne pas exécuter) — Forms / baseline
+ * Source : dc-rap-mode-bop-xrav.baseline.sql
+ * Différences lean : sans CTE p + CROSS JOIN / filtres TOUT|X|TOUT ;
+ * sans AND ra.d_emis < fin+1 dupliqué ; sans colonne intermédiaire pt.c_i_f
+ * hors DECODE TYPE.
+ */
+
+-- === REQUETE DETAIL ALLEGEE EXECUTABLE ===
 WITH
-p AS (
-  SELECT 'TOUT' AS c_typ,
-         'X'    AS c_nop,
-         'TOUT' AS c_categ
-  FROM dual
-),
 ratt_f AS (
   SELECT ra.c_orig, ra.n_emis, ra.m_brut, ra.m_rest, ra.n_benc, ra.n_mattir,
          ra.c_mdr, ra.d_emis, ra.d_visa, ra.d_eche, ra.c_blocag, ra.l_blocag
   FROM   dmc.ratt ra
   WHERE  ra.d_emis >= TO_DATE(:d_debut, 'DD/MM/YYYY')
-  AND    ra.d_emis <  TO_DATE(:d_fin,   'DD/MM/YYYY') + 1
   AND    ra.d_emis <  TO_DATE(:d_fin,   'DD/MM/YYYY') + 1
 ),
 montants AS (
@@ -53,7 +55,6 @@ rap AS (
 res AS (
   SELECT f.d_eche,
          DECODE(pt.c_i_f, 'F','FCT', 'I','INV', pt.c_i_f) AS type,
-         pt.c_i_f,
          d.aagest, g.n_emis AS n_ordo, g.n_lig, f.d_emis,
          d.c_min,  pm.l_min, d.c_mis, ps.l_mis, d.c_prog, pp.l_prog,
          d.c_act,  d.c_titr, pt.l_tit AS l_titr,
@@ -124,13 +125,5 @@ SELECT res.d_eche    AS "ECHÉANCE",
        res.l_blocag  AS "L_BLOCAG",
        res.c_categ   AS "C_CATEG",
        res.orig      AS "ORIG"
-FROM   res CROSS JOIN p
-WHERE  (   p.c_typ = 'TOUT'
-        OR (p.c_typ = 'INV' AND res.c_i_f = 'I')
-        OR (p.c_typ = 'FCT' AND res.c_i_f = 'F'))
-AND    (   p.c_nop = 'X'
-        OR (p.c_nop = 'N' AND (res.c_mdr IS NULL OR res.c_mdr <= 199 OR res.c_mdr BETWEEN 500 AND 599))
-        OR (p.c_nop = 'B' AND (res.c_mdr IS NULL OR res.c_mdr BETWEEN 200 AND 499))
-        OR (p.c_nop NOT IN ('X','N','B') AND (res.c_mdr IS NULL OR res.c_mdr >= 600)))
-AND    (p.c_categ NOT IN ('ENT','TPG','AGC') OR res.c_categ = p.c_categ OR res.c_categ IS NULL)
+FROM   res
 ORDER  BY res.d_eche, res.d_emis, res.n_ordo, res.n_lig

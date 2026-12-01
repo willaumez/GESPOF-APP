@@ -1,0 +1,7 @@
+TITRE;LIBELLE;ORDRE;TYPE_DEPENSE
+1;Charges financières de la dette;1;FCT
+2;Dépenses de personnel;2;FCT
+3;Dépenses de biens et services;3;FCT
+4;Dépenses de transfert;4;FCT
+5;Dépenses d'investissement;5;INV
+6;Autres dépenses;6;FCT

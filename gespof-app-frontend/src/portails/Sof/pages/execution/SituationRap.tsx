@@ -545,13 +545,6 @@ export default function Page() {
         messageSync={oracle.message}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to="/sof/execution/rap/production"
-              className="inline-flex h-10 items-center rounded-[10px] px-4 text-sm font-medium text-white"
-              style={{ background: SOF_VERT }}
-            >
-              Produire la situation des RAP
-            </Link>
             <button
               type="button"
               disabled={exportEnCours || nombre === 0}
@@ -565,6 +558,13 @@ export default function Page() {
               )}
               Exporter
             </button>
+            <Link
+              to="/sof/execution/rap/production"
+              className="inline-flex h-10 items-center rounded-[10px] px-4 text-sm font-medium text-white"
+              style={{ background: SOF_VERT }}
+            >
+              Produire la situation des RAP
+            </Link>
           </div>
         }
       />

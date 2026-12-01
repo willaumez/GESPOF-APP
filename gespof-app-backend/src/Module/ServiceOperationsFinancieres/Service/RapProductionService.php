@@ -10,6 +10,7 @@ use App\Module\ServiceOperationsFinancieres\Message\ProduireEtatBrutRapMessage;
 use App\Module\ServiceOperationsFinancieres\Message\ProduireEtatFinalRapMessage;
 use App\Module\ServiceOperationsFinancieres\Repository\RapProductionLigneRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RapProductionRepository;
+use App\Module\ServiceOperationsFinancieres\Support\OracleExtractionParallele;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -32,6 +33,7 @@ final class RapProductionService
         private readonly DepotExcelTemporaireService $depotExcelTemporaireService,
         private readonly MessageBusInterface $messageBus,
         private readonly EntityManagerInterface $em,
+        private readonly OracleExtractionParallele $extractionParallele,
         #[Autowire('%kernel.project_dir%')]
         private readonly string $projectDir,
     ) {
@@ -199,16 +201,27 @@ final class RapProductionService
         });
 
         try {
-            $prod->progresser(5, 'Lecture Oracle XRAV…');
+            $prod->progresser(5, 'Lecture Oracle XRAV ∥ CDEL…');
             $this->em->flush();
 
             $debut = $prod->getDateDebut();
             $fin = $prod->getDateFin();
+            $this->extractionParallele->executer([
+                [
+                    'sof:oracle:lire-preset',
+                    'rap-bop',
+                    '--debut='.$debut->format('Y-m-d'),
+                    '--fin='.$fin->format('Y-m-d'),
+                ],
+                [
+                    'sof:oracle:lire-preset',
+                    'rap-cdel',
+                    '--debut='.$debut->format('Y-m-d'),
+                    '--fin='.$fin->format('Y-m-d'),
+                ],
+            ]);
             $bop = $this->rapExtractionsApercuService->toutesLignesBop($debut, $fin);
             $prod->setExtractionXravAt(new \DateTimeImmutable());
-            $prod->progresser(25, 'Lecture Oracle CDEL…');
-            $this->em->flush();
-
             $cdel = $this->rapExtractionsApercuService->toutesLignesCdel((int) $fin->format('Y'));
             $prod->setExtractionCdelAt(new \DateTimeImmutable());
             $prod->progresser(40, 'Lecture RAP avant BOP…');

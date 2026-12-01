@@ -200,6 +200,8 @@ export function DepensesAutomatiseesPage({
   );
 
   const oraclePresets = config.oraclePresets ?? [];
+  // Avances : parallèle BE (ig-avances-etat ∥ postes). Autres pages multi : activer
+  // prechauffer seulement si l’API métier partage sof.ora.live.*
   const oracle = useDonneesOracle(oraclePresets, () => recharger(1));
   const enChargementPage = sofPageEnChargement(
     oraclePresets.length > 0 && oracle.enChargement,
