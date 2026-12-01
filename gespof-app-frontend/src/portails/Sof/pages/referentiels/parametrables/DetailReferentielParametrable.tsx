@@ -31,7 +31,6 @@ import {
   modifierColonneReferentiel,
   modifierLigneReferentiel,
   publierVersionReferentiel,
-  supprimerLigneReferentiel,
   terminerColonneReferentiel,
   testerChaineReferentiel,
   testerTableReferentiel,
@@ -242,11 +241,6 @@ export default function DetailReferentielParametrable() {
     const ligne = lignes.find((l) => l.cle === cle);
     if (!ligne) return;
     const valeurs = { ...ligne.valeurs, [colCode]: valeur };
-    const err = validerValeursLigne(valeurs);
-    if (err) {
-      toast.error(err);
-      return;
-    }
     try {
       const res = await modifierLigneReferentiel(code, versionNum, cle, {
         valeurs,
@@ -278,45 +272,6 @@ export default function DetailReferentielParametrable() {
     }
   }
 
-  function validerValeursLigne(
-    valeurs: Record<string, unknown>,
-  ): string | null {
-    if (code === "EXEC_NATURES_REGLES") {
-      const nature = String(valeurs.NATURE ?? "").trim();
-      if (nature !== "" && !/^\d+$/.test(nature)) {
-        return "NATURE doit être numérique.";
-      }
-      const regle = String(valeurs.REGLE ?? "").trim();
-      if (regle !== "" && !/^[A-Z0-9_]+$/i.test(regle)) {
-        return "REGLE invalide (lettres, chiffres, underscore).";
-      }
-    }
-    if (code === "EXEC_CATEGORIES_REGLES") {
-      const valeursCsv = String(valeurs.VALEURS ?? "").trim();
-      if (
-        valeursCsv !== "" &&
-        !valeursCsv
-          .split(/[,;|]/)
-          .every((p) => p.trim() === "" || /^\d+$/.test(p.trim()))
-      ) {
-        return "VALEURS doit être une liste d'entiers séparés par virgule.";
-      }
-    }
-    if (code === "EXEC_TITRES") {
-      const type = String(valeurs.TYPE_DEPENSE ?? "").trim().toUpperCase();
-      if (type !== "" && type !== "FCT" && type !== "INV") {
-        return "TYPE_DEPENSE doit être FCT ou INV.";
-      }
-    }
-    if (code === "EXEC_GRANDES_NATURES" || code === "EXEC_IMPUTATIONS_MANUELLES") {
-      const titre = String(valeurs.TITRE ?? "").trim();
-      if (titre !== "" && !/^\d+$/.test(titre)) {
-        return "TITRE doit être numérique et exister dans Titres.";
-      }
-    }
-    return null;
-  }
-
   async function ajouterLigneVide() {
     if (versionNum == null || lectureSeule || !ref) return;
     const valeurs: Record<string, string> = {};
@@ -332,20 +287,6 @@ export default function DetailReferentielParametrable() {
           : { valeurs };
       const res = await ajouterLigneReferentiel(code, versionNum, payload);
       setLignes((prev) => [...prev, res.ligne]);
-    } catch (e) {
-      toast.error(messageErreurApi(e));
-    } finally {
-      setEnCours(false);
-    }
-  }
-
-  async function onSupprimerLigne(cle: string) {
-    if (versionNum == null || lectureSeule) return;
-    setEnCours(true);
-    try {
-      await supprimerLigneReferentiel(code, versionNum, cle);
-      setLignes((prev) => prev.filter((l) => l.cle !== cle));
-      toast.success("Ligne supprimée.");
     } catch (e) {
       toast.error(messageErreurApi(e));
     } finally {
@@ -411,16 +352,13 @@ export default function DetailReferentielParametrable() {
   return (
     <div className="flex flex-col gap-6">
       <SofPageHeader
+        eyebrow="Configuration · Référentiels"
         title={ref.libelle}
-        description={
-          lectureSeule
-            ? `Version publiée ou non modifiable${
-                versionCourante
-                  ? ` · #${versionCourante.numero} (${versionCourante.statut})`
-                  : ""
-              }. Créez un brouillon pour modifier.`
-            : `Brouillon #${versionCourante?.numero ?? "—"} — les modifications sont enregistrées immédiatement.`
-        }
+        description={`${ref.code} · ${ref.nature}${
+          versionCourante
+            ? ` · version #${versionCourante.numero} (${versionCourante.statut})`
+            : ""
+        }`}
         actions={
           <div className="flex flex-wrap gap-2">
             <Link to="/sof/referentiels/parametrables" className={btnSecondaire}>
@@ -435,17 +373,6 @@ export default function DetailReferentielParametrable() {
                 onClick={() => void creerBrouillon()}
               >
                 Créer un brouillon
-              </button>
-            ) : null}
-            {!lectureSeule && versionNum != null ? (
-              <button
-                type="button"
-                className={btnPrimaire}
-                style={{ background: SOF_VERT }}
-                disabled={enCours}
-                onClick={() => void publier()}
-              >
-                Publier
               </button>
             ) : null}
           </div>
@@ -587,7 +514,6 @@ export default function DetailReferentielParametrable() {
             lectureSeule={lectureSeule}
             onModifierCellule={onModifierCellule}
             onModifierMeta={onModifierMeta}
-            onSupprimerLigne={onSupprimerLigne}
           />
         </CardShell>
       ) : null}

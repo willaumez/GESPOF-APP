@@ -639,57 +639,6 @@ export const MENU_SOF: MenuPortal = {
           ],
           { roles: ["CHEF_SOF"] },
         ),
-        group(
-          "sof-ref-execution",
-          "Référentiels d'exécution",
-          "/sof/referentiels/parametrables/EXEC_TITRES",
-          TableProperties,
-          [
-            leaf(
-              "sof-ref-exec-titres",
-              "Titres",
-              "/sof/referentiels/parametrables/EXEC_TITRES",
-              ListTree,
-            ),
-            leaf(
-              "sof-ref-exec-gnat",
-              "Grandes natures",
-              "/sof/referentiels/parametrables/EXEC_GRANDES_NATURES",
-              Hash,
-            ),
-            leaf(
-              "sof-ref-exec-natures",
-              "Natures à règle",
-              "/sof/referentiels/parametrables/EXEC_NATURES_REGLES",
-              Filter,
-            ),
-            leaf(
-              "sof-ref-exec-categ",
-              "Comptes, modes de règlement, matricules",
-              "/sof/referentiels/parametrables/EXEC_CATEGORIES_REGLES",
-              HardDrive,
-            ),
-            leaf(
-              "sof-ref-exec-imput",
-              "Imputations manuelles",
-              "/sof/referentiels/parametrables/EXEC_IMPUTATIONS_MANUELLES",
-              PenLine,
-            ),
-            leaf(
-              "sof-ref-exec-blocs",
-              "Blocs et trésorerie",
-              "/sof/referentiels/parametrables/EXEC_BLOCS",
-              Layers,
-            ),
-            leaf(
-              "sof-ref-exec-missions",
-              "Missions et programmes (libellés)",
-              "/sof/referentiels/parametrables/EXEC_MISSIONS",
-              LayoutList,
-            ),
-          ],
-          { roles: ["CHEF_SOF"] },
-        ),
       ],
     },
     {

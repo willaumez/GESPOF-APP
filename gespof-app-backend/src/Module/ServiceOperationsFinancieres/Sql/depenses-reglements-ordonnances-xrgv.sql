@@ -44,10 +44,10 @@ SELECT CASE
        END                                                       AS type_1,
        CASE
            WHEN dord.c_pcb <> 0
-            AND dord.c_pcb < :agc_plafond
-            AND dord.c_pcb NOT IN (:hors_agc_1, :hors_agc_2)
-            AND regt.c_mdr NOT IN (:mdr_hors_1, :mdr_hors_2)                     THEN 'AGC'
-           WHEN regt.c_mdr >= :xrgv_mdr_tpg_min                                THEN 'TPG'
+            AND dord.c_pcb < 5000
+            AND dord.c_pcb NOT IN (450, 600)
+            AND regt.c_mdr NOT IN (900, 650)                     THEN 'AGC'
+           WHEN regt.c_mdr >= 700                                THEN 'TPG'
            ELSE 'REG'
        END                                                       AS categ,
        dord.aagest                                               AS ex,

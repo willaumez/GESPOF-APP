@@ -65,15 +65,15 @@ res AS (
          CASE WHEN g.c_orig = 'B' THEN NVL(d.m_brut,0) END AS m_brut,
          g.rap, f.d_visa, d.l_obj AS objet, f.c_blocag, f.l_blocag,
          CASE
-           WHEN d.c_pcb <> 0 AND d.c_pcb < :agc_plafond AND d.c_pcb NOT IN (:hors_agc_1, :hors_agc_2)
-                AND f.c_mdr NOT IN (:mdr_hors_1, :mdr_hors_2)                                       THEN 'AGC'
-           WHEN (d.c_pcb >= :agc_plafond OR d.c_pcb IN (:hors_agc_1, :hors_agc_2))
-             OR (d.c_pcb = 0 AND f.c_mdr < :mdr_tpg_plafond
-                 AND (g.n_mattir IS NULL OR g.n_mattir IN (:mat_gen_1, :mat_gen_2, :mat_gen_3)))
-             OR (d.c_pcb = 0 AND f.c_mdr = :mdr_tpg)                                    THEN 'TPG'
-           WHEN d.c_pcb = 0 AND f.c_mdr < :mdr_ent_plafond AND g.n_mattir IS NOT NULL
-                AND g.n_mattir NOT IN (:mat_gen_1, :mat_gen_2, :mat_gen_3)
-                AND LPAD(TO_CHAR(g.n_mattir),6,'0') NOT LIKE TO_CHAR(:mat_prefixe_hors_ent) || '%'                THEN 'ENT'
+           WHEN d.c_pcb <> 0 AND d.c_pcb < 5000 AND d.c_pcb NOT IN (450, 600)
+                AND f.c_mdr NOT IN (900, 650)                                       THEN 'AGC'
+           WHEN (d.c_pcb >= 5000 OR d.c_pcb IN (450, 600))
+             OR (d.c_pcb = 0 AND f.c_mdr < 850
+                 AND (g.n_mattir IS NULL OR g.n_mattir IN (99999, 99740, 99710)))
+             OR (d.c_pcb = 0 AND f.c_mdr = 800)                                    THEN 'TPG'
+           WHEN d.c_pcb = 0 AND f.c_mdr < 800 AND g.n_mattir IS NOT NULL
+                AND g.n_mattir NOT IN (99999, 99740, 99710)
+                AND LPAD(TO_CHAR(g.n_mattir),6,'0') NOT LIKE '900%'                THEN 'ENT'
          END AS c_categ,
          g.orig
   FROM   rap g

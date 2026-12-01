@@ -169,18 +169,6 @@ class ReprendreListesService
             'NATURES_LF_RECETTES' => $this->lignesNaturesLf($dossier, (string) $def['fichier']),
             'LF_FINANCEMENT_STRUCTURE' => $this->lignesLfFinancement($dossier, (string) $def['fichier']),
             'POINTS_ATTENTION' => $this->lignesCsvCatalogue($dossier, (string) $def['fichier'], $def['colonnes_cle'], $def['colonnes']),
-            'EXEC_TITRES',
-            'EXEC_GRANDES_NATURES',
-            'EXEC_MISSIONS',
-            'EXEC_IMPUTATIONS_MANUELLES',
-            'EXEC_BLOCS',
-            'EXEC_NATURES_REGLES',
-            'EXEC_CATEGORIES_REGLES' => $this->lignesCsvCatalogue(
-                $dossier,
-                (string) $def['fichier'],
-                $def['colonnes_cle'],
-                $def['colonnes'],
-            ),
             default => [],
         };
     }

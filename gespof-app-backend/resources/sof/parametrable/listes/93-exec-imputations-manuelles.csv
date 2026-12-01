@@ -1,4 +1,0 @@
-CODE;ROLE_GRILLE;PARAMETRE_JOUR;MODE;MIN;MISSION;PROG;TITRE;NAT;L_MIN;L_MIS;L_PROG;L_NAT
-INTERETS;INTERETS;jour_fictif_interets;FIXE;53;35;556;1;671111;Charges financières;Mission 35;Programme 556;Intérêts
-PENSIONS;PENSIONS;jour_fictif_pensions;FIXE;51;60;703;4;645601;Ministère;Mission 60;Programme 703;Pensions
-SOLDE;SOLDE;jour_fictif_solde;PRORATA_LF;;;;2;661801;;;;Solde
