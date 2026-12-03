@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   FileSpreadsheet,
-  Loader2,
   Plus,
   Play,
   Upload,
@@ -20,6 +19,7 @@ import {
   tdCls,
   thCls,
 } from "@/portails/Sof/components/SofCards";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   ajouterColonneReferentiel,
   ajouterLigneReferentiel,
@@ -329,11 +329,7 @@ export default function DetailReferentielParametrable() {
   }
 
   if (chargement || !ref) {
-    return (
-      <div className="flex items-center gap-2 py-16 text-[#64748b]">
-        <Loader2 className="h-4 w-4 animate-spin" /> Chargement du référentiel…
-      </div>
-    );
+    return <SofChargement minHeight={160} />;
   }
 
   const tabs: { id: Onglet; label: string; hide?: boolean }[] = [

@@ -19,8 +19,12 @@ use App\Module\ServiceOperationsFinancieres\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
+use App\Module\ServiceOperationsFinancieres\Support\ExecutionDotations;
 use App\Module\ServiceOperationsFinancieres\Support\LotsCumules;
+use App\Module\ServiceOperationsFinancieres\Support\Montant;
+use App\Module\ServiceOperationsFinancieres\Service\Page\PageSnapshotLecteur;
 use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Support\SofPageOracleCatalogue;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -115,6 +119,7 @@ class DepensesAutomatiseesService
         private readonly EntityManagerInterface $em,
         private readonly DepensesOracleService $depensesOracleService,
         private readonly OracleLectureDirecteService $oracleLecture,
+        private readonly PageSnapshotLecteur $pageSnapshotLecteur,
     ) {
     }
 
@@ -139,11 +144,106 @@ class DepensesAutomatiseesService
             return $this->reponseSansPeriode($config, $page, $vue, $affichage);
         }
 
+        if (!$force) {
+            $pageCode = match ($page) {
+                'ordonnances' => SofPageOracleCatalogue::DEPENSES_ORDONNANCES,
+                'avances' => SofPageOracleCatalogue::DEPENSES_AVANCES,
+                'credits-delegues' => SofPageOracleCatalogue::DEPENSES_CDEL,
+                'correspondants' => SofPageOracleCatalogue::DEPENSES_CORRESPONDANTS,
+                default => null,
+            };
+            if ($pageCode !== null) {
+                [$debut, $fin] = $this->plageExerciceADate($periode);
+                $plage = new PlageDates(new \DateTimeImmutable($debut), new \DateTimeImmutable($fin));
+                $snap = $this->pageSnapshotLecteur->payloadOk($pageCode, $plage);
+                if ($snap !== null) {
+                    return $snap;
+                }
+                // Pas de snapshot page : recalcul éventuel depuis sof_oracle_snapshot (Actualiser).
+            }
+        }
+
         $lignes = $this->chargerLignes($page, $periode, $force);
 
         return 'detail' === $vue
             ? $this->reponseDetail($config, $page, $periode, $affichage, $lignes, $filtres)
             : $this->reponseAgregee($config, $page, $periode, $affichage, $lignes);
+    }
+
+    /**
+     * Agrège toutes les lignes (sans pagination détail) pour l'exécution budgétaire.
+     * Évite de matérialiser la réponse paginée (50 lignes) tout en fléchant chaque opération.
+     *
+     * @return array{ex: string, ant: string, par_titre: array<string, array{ex: string, ant: string}>}
+     */
+    public function agregerParTitre(string $page, ?int $periodeId, string $champTitre): array
+    {
+        $ex = '0.00';
+        $ant = '0.00';
+        /** @var array<string, array{ex: string, ant: string}> $parTitre */
+        $parTitre = [];
+
+        $periode = $this->resoudrePeriode($periodeId);
+        if (!$periode instanceof Periode || $periode->getId() === null) {
+            return ['ex' => $ex, 'ant' => $ant, 'par_titre' => $parTitre];
+        }
+
+        $config = $this->config($page);
+        $annee = $periode->getExercice()->getAnnee();
+        $prefixeAd = $periode->getExercice()->getPrefixeAd();
+        $raw = match ($page) {
+            'ordonnances' => $this->chargerOrdonnances($periode, false),
+            'credits-delegues' => $this->chargerCreditsDelegues($periode, false),
+            'avances' => $this->chargerAvances($periode, false),
+            'correspondants' => $this->chargerCorrespondants($periode),
+            default => throw new DonneesInvalidesException('Page de dépenses automatisées inconnue.'),
+        };
+
+        foreach ($raw as $ligne) {
+            $ligne['annee'] = $annee;
+            $ligne['exercice_annee'] = $annee;
+            $ligne['prefixe_ad'] = $prefixeAd;
+            $ligne = $this->appliquerFlechageDeterministe($ligne, $config['domaine'], $config['codes']);
+
+            if (!empty($ligne['doublon'])) {
+                continue;
+            }
+
+            $detail = \is_array($ligne['detail'] ?? null) ? $ligne['detail'] : [];
+            $mt = Montant::normaliser((string) ($ligne['montant'] ?? '0'));
+            $titreBrut = (string) ($detail[$champTitre] ?? $ligne[$champTitre] ?? $ligne['titre'] ?? '');
+            if ($titreBrut === '' && isset($ligne['flechage_meta']['titre_bud'])) {
+                $titreBrut = (string) $ligne['flechage_meta']['titre_bud'];
+            }
+            if ($titreBrut === '' && isset($ligne['flechage_meta']['titre_ab'])) {
+                $titreBrut = (string) $ligne['flechage_meta']['titre_ab'];
+            }
+            $titre = ExecutionDotations::normaliserTitre($titreBrut);
+            if ($titre === '' || $titre === '0') {
+                continue;
+            }
+
+            $type = strtoupper(trim((string) (
+                $ligne['type_exercice']
+                ?? $detail['type_exercice']
+                ?? $detail['exercice']
+                ?? $ligne['exercice']
+                ?? 'EX'
+            )));
+            $estAnt = str_contains($type, 'ANT') || str_contains($type, 'ARRI');
+            if (!isset($parTitre[$titre])) {
+                $parTitre[$titre] = ['ex' => '0.00', 'ant' => '0.00'];
+            }
+            if ($estAnt) {
+                $ant = bcadd($ant, $mt, 2);
+                $parTitre[$titre]['ant'] = bcadd($parTitre[$titre]['ant'], $mt, 2);
+            } else {
+                $ex = bcadd($ex, $mt, 2);
+                $parTitre[$titre]['ex'] = bcadd($parTitre[$titre]['ex'], $mt, 2);
+            }
+        }
+
+        return ['ex' => $ex, 'ant' => $ant, 'par_titre' => $parTitre];
     }
 
     /**
@@ -199,6 +299,19 @@ class DepensesAutomatiseesService
                 return $this->appliquerFlechageDeterministe($ligne, $config['domaine'], $config['codes']);
             },
             $raw,
+        );
+    }
+
+    /**
+     * Préchauffe Avances + CDEL en parallèle (workers) — utilisé par Exécution des dépenses.
+     */
+    public function prechaufferBlocsExecution(Periode $periode, bool $force = false): void
+    {
+        [$debut, $fin] = $this->plageExerciceADate($periode);
+        $this->oracleLecture->prechauffer(
+            ['ig-avances-etat', 'ig-avances-postes', 'ig-cdel-4742'],
+            new PlageDates(new \DateTimeImmutable($debut), new \DateTimeImmutable($fin)),
+            $force,
         );
     }
 
@@ -288,7 +401,12 @@ class DepensesAutomatiseesService
     {
         [$debut, $fin] = $this->plageExerciceADate($periodeSelectionnee);
         try {
-            $extrait = $this->depensesOracleService->extraireCreditsDelegues($debut, $fin, $force);
+            $this->oracleLecture->prechauffer(
+                ['ig-cdel-4742'],
+                new PlageDates(new \DateTimeImmutable($debut), new \DateTimeImmutable($fin)),
+                $force,
+            );
+            $extrait = $this->depensesOracleService->extraireCreditsDelegues($debut, $fin, false);
         } catch (\Throwable) {
             return [];
         }

@@ -9,6 +9,8 @@ use Symfony\Contracts\Cache\ItemInterface;
 
 /**
  * Cache partagé des extractions Oracle live (TTL aligné fraîcheur sources SOF).
+ *
+ * Stocké dans var/sof-oracle-cache (hors var/cache) pour survivre à cache:clear.
  */
 final class SofOracleLignesCache
 {

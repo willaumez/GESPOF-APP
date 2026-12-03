@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from "react";
-import { FileDown, Loader2, Save } from "lucide-react";
+import { FileDown, Save } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
@@ -9,6 +9,7 @@ import {
   tdCls,
   thCls,
 } from "@/portails/Sof/components/SofCards";
+import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   enregistrerCommentairesFiche,
   obtenirFicheSrot,
@@ -126,12 +127,8 @@ export default function Page() {
         }
       />
 
-      {chargement ? (
-        <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-          <Loader2 size={16} className="animate-spin" /> Chargement…
-        </div>
-      ) : (
-        <>
+      <SofTableZoneChargement chargement={chargement}>
+        <div className="flex min-h-[160px] flex-col gap-6">
           {kpis.length > 0 && (
             <CardShell title="Indicateurs situation" sub="SROT live">
               <table className="w-full border-collapse">
@@ -225,8 +222,8 @@ export default function Page() {
               ))}
             </div>
           </CardShell>
-        </>
-      )}
+        </div>
+      </SofTableZoneChargement>
     </div>
   );
 }

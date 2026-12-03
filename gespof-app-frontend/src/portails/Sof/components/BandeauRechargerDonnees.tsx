@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 
@@ -27,6 +28,72 @@ function formaterExtraitLe(iso: string | null | undefined): string | null {
   });
 }
 
+function formaterHeureCourte(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const sameDay = new Date().toDateString() === d.toDateString();
+  if (sameDay) {
+    return d.toLocaleTimeString("fr-FR", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+  return d.toLocaleString("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/** Couleurs selon l’âge de la dernière mise à jour. */
+function styleFraicheur(extraitLe: string | null | undefined, now: number) {
+  if (!extraitLe) {
+    return {
+      className:
+        "border-[#cbd5e1] bg-white text-[#64748b] hover:brightness-95",
+      title: "Aucune mise à jour enregistrée",
+    };
+  }
+  const t = new Date(extraitLe).getTime();
+  if (Number.isNaN(t)) {
+    return {
+      className:
+        "border-[#cbd5e1] bg-white text-[#0f172a] hover:brightness-95",
+      title: `Dernière mise à jour : ${extraitLe}`,
+    };
+  }
+  const ageMin = (now - t) / 60_000;
+  const libelle = formaterExtraitLe(extraitLe);
+  if (ageMin < 30) {
+    return {
+      className:
+        "border-[#86efac] bg-[#f0fdf4] text-[#166534] hover:brightness-95",
+      title: `À jour · ${libelle}`,
+    };
+  }
+  if (ageMin < 120) {
+    return {
+      className:
+        "border-[#fde68a] bg-[#fffbeb] text-[#92400e] hover:brightness-95",
+      title: `Données de ${libelle} (< 2 h)`,
+    };
+  }
+  if (ageMin < 24 * 60) {
+    return {
+      className:
+        "border-[#fdba74] bg-[#fff7ed] text-[#c2410c] hover:brightness-95",
+      title: `Données de ${libelle} (vieilles de plusieurs heures)`,
+    };
+  }
+  return {
+    className:
+      "border-[#fca5a5] bg-[#fef2f2] text-[#b91c1c] hover:brightness-95",
+    title: `Données anciennes · ${libelle} — actualisation recommandée`,
+  };
+}
+
 export function BandeauRechargerDonnees({
   onRecharger,
   disabled,
@@ -37,7 +104,15 @@ export function BandeauRechargerDonnees({
   className,
   compact = false,
 }: BandeauRechargerDonneesProps) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const libelleDate = formaterExtraitLe(extraitLe);
+  const heureCourte = formaterHeureCourte(extraitLe);
+  const fraicheur = styleFraicheur(extraitLe, now);
   const texteReprise =
     message ??
     (synchroEnCours && libelleDate
@@ -53,20 +128,30 @@ export function BandeauRechargerDonnees({
         onClick={onRecharger}
         disabled={disabled || enCours}
         className={cn(
-          "inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95 disabled:opacity-50",
+          "inline-flex h-[38px] items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold disabled:opacity-50",
+          fraicheur.className,
           className,
         )}
-        title={
-          texteReprise ??
-          (libelleDate ? `Dernière mise à jour : ${libelleDate}` : undefined)
-        }
+        title={texteReprise ?? fraicheur.title}
       >
         {enCours || synchroEnCours ? (
           <Loader2 size={16} className="animate-spin" />
         ) : (
           <RefreshCw size={16} />
         )}
-        Actualiser
+        <span>Actualiser</span>
+        {heureCourte ? (
+          <span
+            className="tabular-nums text-[12px] font-medium opacity-80"
+            style={{
+              fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
+            }}
+          >
+            {heureCourte}
+          </span>
+        ) : (
+          <span className="text-[12px] font-medium opacity-70">—</span>
+        )}
       </button>
     );
   }
@@ -98,6 +183,9 @@ export function BandeauRechargerDonnees({
           <RefreshCw className="size-3.5" />
         )}
         Actualiser
+        {heureCourte ? (
+          <span className="tabular-nums opacity-90">{heureCourte}</span>
+        ) : null}
       </button>
     </div>
   );

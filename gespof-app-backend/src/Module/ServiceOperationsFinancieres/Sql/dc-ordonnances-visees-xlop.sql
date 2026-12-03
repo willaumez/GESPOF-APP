@@ -1,4 +1,4 @@
-﻿-- A VERIFIER PAR WILLIAMS
+-- A VERIFIER PAR WILLIAMS
 -- Connexion : Oracle (lecture seule) — Service des Opérations Financières
 --
 -- F3 · Ordonnances visées de l'exercice (preset dc-xlop)

@@ -8,10 +8,22 @@ use App\Module\ServiceOperationsFinancieres\Entite\Exercice;
 use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
 use App\Module\ServiceOperationsFinancieres\Repository\ExerciceRepository;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\ChaineFlechageMoteur;
+use App\Module\ServiceOperationsFinancieres\Support\Parametrable\EtapeChaine;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\ResultatApplication;
+use App\Module\ServiceOperationsFinancieres\Support\Parametrable\TableDecision;
 
 class FlechageParametrableService
 {
+    /** @var array<int, array{annee: int, annee2: string, prefixe_ad: int}> */
+    private array $cacheParametres = [];
+
+    private ?VarianteRegle $varianteCache = null;
+
+    /**
+     * @var array<string, array{0: list<EtapeChaine>, 1: array<string, TableDecision>}>
+     */
+    private array $cacheChainesCompilees = [];
+
     public function __construct(
         private readonly ReferentielLecteur $lecteur,
         private readonly ExerciceRepository $exerciceRepository,
@@ -50,9 +62,17 @@ class FlechageParametrableService
     ): array {
         $variante ??= $this->varianteParDefaut();
         $params = $parametres !== [] ? $parametres : $this->parametresPourDate($date);
-        $etapes = $this->lecteur->chaine($chaine);
-        $codes = array_unique(array_map(static fn ($e) => $e->table, $etapes));
-        $tables = $this->lecteur->compilerTables($codes, $date);
+
+        $cle = $chaine.'|'.$date->format('Y-m-d');
+        if (!isset($this->cacheChainesCompilees[$cle])) {
+            $etapes = $this->lecteur->chaine($chaine);
+            $codes = array_values(array_unique(array_map(static fn (EtapeChaine $e): string => $e->table, $etapes)));
+            $this->cacheChainesCompilees[$cle] = [
+                $etapes,
+                $this->lecteur->compilerTables($codes, $date),
+            ];
+        }
+        [$etapes, $tables] = $this->cacheChainesCompilees[$cle];
 
         return ChaineFlechageMoteur::executer($etapes, $tables, $entrees, $variante, $params);
     }
@@ -63,16 +83,20 @@ class FlechageParametrableService
     public function parametresPourDate(\DateTimeImmutable $date): array
     {
         $annee = (int) $date->format('Y');
+        if (isset($this->cacheParametres[$annee])) {
+            return $this->cacheParametres[$annee];
+        }
+
         $exercice = $this->exerciceRepository->findByAnnee($annee);
         if ($exercice instanceof Exercice) {
-            return [
+            return $this->cacheParametres[$annee] = [
                 'annee' => $annee,
                 'annee2' => sprintf('%02d', $annee % 100),
                 'prefixe_ad' => $exercice->getPrefixeAd(),
             ];
         }
 
-        return [
+        return $this->cacheParametres[$annee] = [
             'annee' => $annee,
             'annee2' => sprintf('%02d', $annee % 100),
             'prefixe_ad' => $annee % 100,
@@ -81,9 +105,13 @@ class FlechageParametrableService
 
     private function varianteParDefaut(): VarianteRegle
     {
+        if ($this->varianteCache instanceof VarianteRegle) {
+            return $this->varianteCache;
+        }
+
         $env = $_ENV['SOF_COMPAT_EXCEL'] ?? $_SERVER['SOF_COMPAT_EXCEL'] ?? 'true';
         $compat = filter_var($env, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true;
 
-        return VarianteRegle::depuisCompatExcel($compat);
+        return $this->varianteCache = VarianteRegle::depuisCompatExcel($compat);
     }
 }

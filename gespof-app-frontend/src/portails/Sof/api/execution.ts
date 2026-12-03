@@ -353,6 +353,99 @@ export function obtenirResumeExecution(periodeId?: number | null) {
   }>(`${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/resume${q(periodeId)}`);
 }
 
+export type ExecDepensesProduction = {
+  id: number;
+  exercice: number;
+  version: number;
+  date_valeur: string;
+  statut: string;
+  etat_job: string;
+  progression: number;
+  message_job?: string | null;
+  erreur?: string[] | null;
+  fichier_excel?: boolean;
+  produit_le?: string;
+};
+
+export function lancerProductionExecutionDepenses(periodeId?: number | null) {
+  return requeteApi<ExecDepensesProduction>(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/productions${q(periodeId)}`,
+    { method: "POST", timeoutMs: API_CONFIG.TIMEOUT_ORACLE },
+  );
+}
+
+export function historiqueProductionExecutionDepenses(exercice: number) {
+  return requeteApi<{ productions: ExecDepensesProduction[] }>(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/productions/historique?exercice=${exercice}`,
+  );
+}
+
+export function telechargerProductionExecutionDepenses(id: number) {
+  return telechargerBlob(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/productions/${id}/telecharger`,
+    `Execution_depenses_${id}.xlsx`,
+    API_CONFIG.TIMEOUT_ORACLE,
+  );
+}
+
+export function supprimerProductionExecutionDepenses(id: number) {
+  return requeteApi(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/productions/${id}`,
+    { method: "DELETE" },
+  );
+}
+
+export type ResumeExecutionProduction = {
+  id: number;
+  exercice: number;
+  version: number;
+  date_valeur: string;
+  statut: string;
+  etat_job: string;
+  progression: number;
+  message_job?: string | null;
+  options?: Record<string, unknown>;
+  exec_production_id?: number | null;
+  rap_production_id?: number | null;
+  fichier_pdf?: boolean;
+};
+
+export function lancerResumeExecution(body: {
+  exercice: number;
+  date_valeur: string;
+  exec_production_id: number;
+  rap_production_id: number;
+  options?: {
+    inclure_recettes?: boolean;
+    variante?: string;
+    loi?: string;
+  };
+}) {
+  return requeteApi<ResumeExecutionProduction>(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/resume/productions`,
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json" },
+      timeoutMs: API_CONFIG.TIMEOUT_ORACLE,
+    },
+  );
+}
+
+export function historiqueResumeExecution(exercice: number) {
+  return requeteApi<{ productions: ResumeExecutionProduction[] }>(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/resume/productions/historique?exercice=${exercice}`,
+  );
+}
+
+export function telechargerResumeExecutionPdf(id: number) {
+  return telechargerBlob(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/resume/productions/${id}/telecharger`,
+    `Analyse_Reglements_${id}.pdf`,
+    API_CONFIG.TIMEOUT_ORACLE,
+  );
+}
+
 async function telechargerBlob(
   chemin: string,
   nomDefaut: string,

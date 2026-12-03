@@ -21,6 +21,7 @@ import {
   thCls,
   usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
+import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   enregistrerFiscalesMode,
   obtenirFiscalesMode,
@@ -191,7 +192,7 @@ export default function FiscalesMode() {
         brute,
       };
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [data, lignes, estFeuille, brouillons, cumul]);
 
   /** Total Lignes DGI (tous modes). */
@@ -425,12 +426,8 @@ export default function FiscalesMode() {
           `Saisie mensuelle${cumul ? " · cumul" : ""} · mois > période grisés`
         }
       >
-        {chargement ? (
-          <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
+        <SofTableZoneChargement chargement={chargement}>
+          <div className="min-h-[160px] overflow-x-auto">
             <div style={{ minWidth: 1740 }}>
               <div
                 className="grid border-b border-[#e2e8f0] bg-[#f8fafc]"
@@ -657,7 +654,7 @@ export default function FiscalesMode() {
               </div>
             </div>
           </div>
-        )}
+        </SofTableZoneChargement>
       </CardShell>
     </div>
   );

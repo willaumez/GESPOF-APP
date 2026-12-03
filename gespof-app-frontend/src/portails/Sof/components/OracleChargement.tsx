@@ -1,57 +1,68 @@
+import type { ProgressionExtraction } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import {
-  ExtractionProgress,
-  type ProgressionExtraction,
-} from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
-
-const SOF_VERT = "#2a7f62";
+  SofChargement,
+  SOF_CHARGEMENT_DONNEES,
+} from "@/portails/Sof/components/SofTableChargement";
 
 interface OracleChargementProps {
-  /** Progression réelle (extraction / sync). Absente = barre indéterminée. */
+  /** Progression réelle (extraction / sync) — utilisée pour afficher un %. */
   progression?: ProgressionExtraction | null;
   minHeight?: number;
   libelleFallback?: string;
 }
 
+function messageDepuisProgression(
+  progression: ProgressionExtraction | null | undefined,
+  fallback: string,
+): { message: string; pourcentage: number | null } {
+  const pctRaw = progression?.pourcentage;
+  const pourcentage =
+    pctRaw != null && Number.isFinite(pctRaw) && pctRaw > 0
+      ? Math.min(100, Math.round(pctRaw))
+      : null;
+
+  const libelle = progression?.libelle?.trim();
+  const detail = progression?.message?.trim();
+  const compte =
+    progression?.compte && progression.compte !== "lot"
+      ? progression.compte.trim()
+      : "";
+
+  let message = fallback;
+  if (libelle) {
+    message = libelle;
+  } else if (detail) {
+    message = detail;
+  } else if (compte) {
+    message = `Chargement ${compte}…`;
+  }
+
+  // Évite « Chargement de la page » sur un flux Oracle → données.
+  if (message === "Chargement de la page…" || message === "Chargement de la page") {
+    message = SOF_CHARGEMENT_DONNEES;
+  }
+
+  return { message, pourcentage };
+}
+
 /**
- * Remplace le Loader « Chargement… » : barre % si progression Oracle,
- * sinon indéterminé (évite le faux 4→90 % puis bascule brusque vers les données).
+ * Chargement page métier (Oracle / sync) — pastille SOF + % si progression.
  */
 export function OracleChargement({
   progression,
   minHeight = 200,
-  libelleFallback = "Chargement des données…",
+  libelleFallback = SOF_CHARGEMENT_DONNEES,
 }: OracleChargementProps) {
-  const pctOracle = progression?.pourcentage;
-  const aPctReel = pctOracle != null && pctOracle > 0;
-
-  const affichee: ProgressionExtraction = aPctReel
-    ? {
-        actuel: Math.min(100, Math.round(pctOracle)),
-        total: 100,
-        pourcentage: Math.min(100, Math.round(pctOracle)),
-        compte:
-          progression?.compte && progression.compte !== "lot"
-            ? progression.compte
-            : "lot",
-        libelle: progression?.libelle || libelleFallback,
-        message: progression?.message ?? null,
-      }
-    : {
-        // ExtractionProgress : actuel <= 0 + pas de pourcentage → indéterminé
-        actuel: 0,
-        total: 100,
-        compte: "lot",
-        libelle: progression?.libelle || libelleFallback,
-        message: progression?.message ?? null,
-      };
+  const { message, pourcentage } = messageDepuisProgression(
+    progression,
+    libelleFallback,
+  );
 
   return (
-    <div className="px-4 py-6" style={{ minHeight }}>
-      <ExtractionProgress
-        progression={affichee}
-        accent={SOF_VERT}
-        vocabulaire="chargement"
-      />
-    </div>
+    <SofChargement
+      message={message}
+      pourcentage={pourcentage}
+      minHeight={minHeight}
+    />
   );
 }

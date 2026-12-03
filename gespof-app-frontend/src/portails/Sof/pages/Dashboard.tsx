@@ -16,6 +16,7 @@ import {
   Kpi,
   SOF_VERT,
 } from "@/portails/Sof/components/SofCards";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   basculerPointAttention,
   obtenirPeriodeEnCours,
@@ -358,10 +359,7 @@ export default function Dashboard() {
       />
 
       {chargement && !data ? (
-        <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-          <Loader2 size={16} className="animate-spin" />
-          Chargement…
-        </div>
+        <SofChargement minHeight={200} />
       ) : (
         <>
           <div

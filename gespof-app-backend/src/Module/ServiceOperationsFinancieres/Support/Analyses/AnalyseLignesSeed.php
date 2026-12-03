@@ -179,19 +179,22 @@ final class AnalyseLignesSeed
      */
     private static function lignesTirages(): array
     {
+        // Codes financement / tirages SROT (SPEC §8.5) — montants via montant_mensuel.
+        $fin = SrotAgregats::codesEmpruntsFinancement();
+
         return [
-            ['analyse' => self::TIRAGES, 'ordre' => 1, 'code' => 'TOTAL', 'libelle' => 'Total tirages', 'type' => 'TOTAL', 'composition' => []],
-            ['analyse' => self::TIRAGES, 'ordre' => 2, 'code' => 'EXT', 'libelle' => 'Extérieure', 'type' => 'SOUS_TOTAL', 'composition' => []],
-            ['analyse' => self::TIRAGES, 'ordre' => 3, 'code' => 'EXT_PROJ', 'libelle' => 'Prêts projets', 'type' => 'TITRE', 'composition' => []],
-            ['analyse' => self::TIRAGES, 'ordre' => 4, 'code' => 'EXT_PROJ_BIL', 'libelle' => 'Bilatérale', 'type' => 'DETAIL', 'composition' => []],
-            ['analyse' => self::TIRAGES, 'ordre' => 5, 'code' => 'EXT_PROJ_COM', 'libelle' => 'Commerciale', 'type' => 'DETAIL', 'composition' => []],
-            ['analyse' => self::TIRAGES, 'ordre' => 6, 'code' => 'EXT_PROJ_MUL', 'libelle' => 'Multilatérale', 'type' => 'DETAIL', 'composition' => []],
-            ['analyse' => self::TIRAGES, 'ordre' => 7, 'code' => 'EXT_PROG', 'libelle' => 'Prêts programmes', 'type' => 'TITRE', 'composition' => []],
-            ['analyse' => self::TIRAGES, 'ordre' => 8, 'code' => 'EXT_PROG_BIL', 'libelle' => 'Bilatérale', 'type' => 'DETAIL', 'composition' => []],
-            ['analyse' => self::TIRAGES, 'ordre' => 9, 'code' => 'EXT_PROG_MUL', 'libelle' => 'Multilatérale', 'type' => 'DETAIL', 'composition' => []],
-            ['analyse' => self::TIRAGES, 'ordre' => 10, 'code' => 'EXT_MF', 'libelle' => 'Marché financier', 'type' => 'DETAIL', 'composition' => []],
-            ['analyse' => self::TIRAGES, 'ordre' => 11, 'code' => 'INT', 'libelle' => 'Intérieure', 'type' => 'SOUS_TOTAL', 'composition' => []],
-            ['analyse' => self::TIRAGES, 'ordre' => 12, 'code' => 'INT_MF', 'libelle' => 'Marché financier', 'type' => 'DETAIL', 'composition' => []],
+            ['analyse' => self::TIRAGES, 'ordre' => 1, 'code' => 'TOTAL', 'libelle' => 'Total tirages', 'type' => 'TOTAL', 'composition' => $fin],
+            ['analyse' => self::TIRAGES, 'ordre' => 2, 'code' => 'EXT', 'libelle' => 'Extérieure', 'type' => 'SOUS_TOTAL', 'composition' => ['AUU', 'AV', 'AW']],
+            ['analyse' => self::TIRAGES, 'ordre' => 3, 'code' => 'EXT_PROJ', 'libelle' => 'Prêts projets', 'type' => 'TITRE', 'composition' => ['AUU']],
+            ['analyse' => self::TIRAGES, 'ordre' => 4, 'code' => 'EXT_PROJ_BIL', 'libelle' => 'Bilatérale', 'type' => 'DETAIL', 'composition' => ['AUU']],
+            ['analyse' => self::TIRAGES, 'ordre' => 5, 'code' => 'EXT_PROJ_COM', 'libelle' => 'Commerciale', 'type' => 'DETAIL', 'composition' => ['AV']],
+            ['analyse' => self::TIRAGES, 'ordre' => 6, 'code' => 'EXT_PROJ_MUL', 'libelle' => 'Multilatérale', 'type' => 'DETAIL', 'composition' => ['AW']],
+            ['analyse' => self::TIRAGES, 'ordre' => 7, 'code' => 'EXT_PROG', 'libelle' => 'Prêts programmes', 'type' => 'TITRE', 'composition' => ['AX']],
+            ['analyse' => self::TIRAGES, 'ordre' => 8, 'code' => 'EXT_PROG_BIL', 'libelle' => 'Bilatérale', 'type' => 'DETAIL', 'composition' => ['AX']],
+            ['analyse' => self::TIRAGES, 'ordre' => 9, 'code' => 'EXT_PROG_MUL', 'libelle' => 'Multilatérale', 'type' => 'DETAIL', 'composition' => ['AY']],
+            ['analyse' => self::TIRAGES, 'ordre' => 10, 'code' => 'EXT_MF', 'libelle' => 'Marché financier', 'type' => 'DETAIL', 'composition' => ['AY2']],
+            ['analyse' => self::TIRAGES, 'ordre' => 11, 'code' => 'INT', 'libelle' => 'Intérieure', 'type' => 'SOUS_TOTAL', 'composition' => ['AY3']],
+            ['analyse' => self::TIRAGES, 'ordre' => 12, 'code' => 'INT_MF', 'libelle' => 'Marché financier', 'type' => 'DETAIL', 'composition' => ['AY3']],
         ];
     }
 
@@ -200,11 +203,13 @@ final class AnalyseLignesSeed
      */
     private static function lignesAutresRecettes(): array
     {
+        $autres = SrotAgregats::codesAutresRecettesBudgetaires();
+
         return [
-            ['analyse' => self::AUTRES_RECETTES, 'ordre' => 1, 'code' => 'DONS', 'libelle' => 'Dons, legs et fonds de concours', 'type' => 'DETAIL', 'composition' => []],
-            ['analyse' => self::AUTRES_RECETTES, 'ordre' => 2, 'code' => 'CESS', 'libelle' => 'Cessions d\'actifs', 'type' => 'DETAIL', 'composition' => []],
-            ['analyse' => self::AUTRES_RECETTES, 'ordre' => 3, 'code' => 'AUT', 'libelle' => 'Autres recettes', 'type' => 'DETAIL', 'composition' => []],
-            ['analyse' => self::AUTRES_RECETTES, 'ordre' => 4, 'code' => 'TOTAL', 'libelle' => 'Total', 'type' => 'TOTAL', 'composition' => []],
+            ['analyse' => self::AUTRES_RECETTES, 'ordre' => 1, 'code' => 'DONS', 'libelle' => 'Dons, legs et fonds de concours', 'type' => 'DETAIL', 'composition' => array_slice($autres, 0, 1)],
+            ['analyse' => self::AUTRES_RECETTES, 'ordre' => 2, 'code' => 'CESS', 'libelle' => 'Cessions d\'actifs', 'type' => 'DETAIL', 'composition' => array_slice($autres, 1, 1)],
+            ['analyse' => self::AUTRES_RECETTES, 'ordre' => 3, 'code' => 'AUT', 'libelle' => 'Autres recettes', 'type' => 'DETAIL', 'composition' => array_slice($autres, 2)],
+            ['analyse' => self::AUTRES_RECETTES, 'ordre' => 4, 'code' => 'TOTAL', 'libelle' => 'Total', 'type' => 'TOTAL', 'composition' => $autres],
         ];
     }
 

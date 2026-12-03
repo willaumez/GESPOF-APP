@@ -11,6 +11,7 @@ import {
   thCls,
   usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
+import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   contrePasserAjustement,
   creerAjustement,
@@ -337,12 +338,8 @@ export default function AjustementsManuels() {
           sub={`${ops.length} opérations`}
           className="lg:col-span-2"
         >
-          {chargement ? (
-            <div className="flex min-h-[120px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-              <Loader2 size={16} className="animate-spin" /> Chargement…
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
+          <SofTableZoneChargement chargement={chargement}>
+            <div className="min-h-[120px] overflow-x-auto">
               <table className="w-full min-w-[720px] border-collapse">
                 <thead>
                   <tr className="border-b border-[#e2e8f0] bg-[#f8fafc]">
@@ -432,7 +429,7 @@ export default function AjustementsManuels() {
                 </tbody>
               </table>
             </div>
-          )}
+          </SofTableZoneChargement>
         </CardShell>
 
         <CardShell

@@ -5,22 +5,27 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
+use App\Module\ServiceOperationsFinancieres\Enum\NatureAjustement;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeGrille;
 use App\Module\ServiceOperationsFinancieres\Repository\LoiFinancesRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\MontantMensuelRepository;
+use App\Module\ServiceOperationsFinancieres\Repository\OperationAjustementRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RapAnterieurLotRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesCalcul;
+use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesCatalogue;
 use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesOracleMapper;
 use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesParametres;
 use App\Module\ServiceOperationsFinancieres\Support\ExecutionDotations;
 use App\Module\ServiceOperationsFinancieres\Support\LigneImportUtilitaire;
 use App\Module\ServiceOperationsFinancieres\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Support\OracleExtractionParallele;
+use App\Module\ServiceOperationsFinancieres\Service\Page\PageSnapshotLecteur;
 use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache;
+use App\Module\ServiceOperationsFinancieres\Support\SofPageOracleCatalogue;
 use App\Module\ServiceOperationsFinancieres\Support\SrotAgregats;
 use App\Shared\Exception\DonneesInvalidesException;
 use OpenSpout\Common\Entity\Row;
@@ -29,7 +34,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Exécution des dépenses — SPEC-EXECUTION-DEPENSES (prévaut sur §10.2).
- * Mode agrégat Oracle (défaut) ou détail dc-xrgv/dc-xlop si SOF_EXEC_AGREG=0.
+ * Chemin détail dc-xrgv/dc-xlop par défaut (SOF_EXEC_AGREG=0).
  */
 class ExecutionDepensesService
 {
@@ -45,11 +50,17 @@ class ExecutionDepensesService
         private readonly OracleLectureDirecteService $oracleLecture,
         private readonly MontantMensuelRepository $montantMensuelRepository,
         private readonly DepensesManuellesService $depensesManuellesService,
+        private readonly DepensesAutomatiseesService $depensesAutomatiseesService,
+        private readonly OperationAjustementRepository $operationAjustementRepository,
+        private readonly RapProductionService $rapProductionService,
+        private readonly SrotSituationService $srotSituationService,
+        private readonly FlechageDeterministeService $flechageDeterministe,
         private readonly SofOracleLignesCache $oracleCache,
         private readonly ScriptPoolSof $scriptPoolSof,
         private readonly OracleExtractionParallele $extractionParallele,
+        private readonly PageSnapshotLecteur $pageSnapshotLecteur,
         #[Autowire('%sof.execution.agregat_oracle%')]
-        private readonly bool $utiliserAgreagatOracle = true,
+        private readonly bool $utiliserAgreagatOracle = false,
     ) {
     }
 
@@ -58,6 +69,9 @@ class ExecutionDepensesService
      */
     public function sources(?int $periodeId, ?PlageDates $plage, bool $force = false): array
     {
+        if (!$force && ($snap = $this->snapshotPart($plage, 'sources')) !== null) {
+            return $snap;
+        }
         $ctx = $this->chargerEtCalculer($periodeId, $plage, $force);
 
         return [
@@ -74,6 +88,9 @@ class ExecutionDepensesService
      */
     public function parTitres(?int $periodeId = null, ?PlageDates $plage = null, bool $force = false): array
     {
+        if (!$force && ($snap = $this->snapshotPart($plage, 'titres')) !== null) {
+            return $snap;
+        }
         $ctx = $this->chargerEtCalculer($periodeId, $plage, $force);
 
         return $this->enveloppeEtat($ctx, 'titre', $ctx['resultat']['titres']);
@@ -84,6 +101,9 @@ class ExecutionDepensesService
      */
     public function parTitresNatures(?int $periodeId = null, ?PlageDates $plage = null, bool $force = false): array
     {
+        if (!$force && ($snap = $this->snapshotPart($plage, 'titres_natures')) !== null) {
+            return $snap;
+        }
         $ctx = $this->chargerEtCalculer($periodeId, $plage, $force);
 
         return $this->enveloppeEtat($ctx, 'titre_nature', $ctx['resultat']['titres_natures']);
@@ -94,6 +114,9 @@ class ExecutionDepensesService
      */
     public function parMissions(?int $periodeId = null, ?PlageDates $plage = null, bool $force = false): array
     {
+        if (!$force && ($snap = $this->snapshotPart($plage, 'missions')) !== null) {
+            return $snap;
+        }
         $ctx = $this->chargerEtCalculer($periodeId, $plage, $force);
         $missions = $ctx['resultat']['missions'];
 
@@ -204,10 +227,30 @@ class ExecutionDepensesService
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array<string, mixed>|null
      */
+    private function snapshotPart(?PlageDates $plage, string $cle): ?array
+    {
+        if (!$plage instanceof PlageDates) {
+            return null;
+        }
+        $payload = $this->pageSnapshotLecteur->payloadOk(SofPageOracleCatalogue::EXECUTION_DEPENSES, $plage);
+        if ($payload === null || !isset($payload[$cle]) || !\is_array($payload[$cle])) {
+            return null;
+        }
+
+        /** @var array<string, mixed> $part */
+        $part = $payload[$cle];
+
+        return $part;
+    }
+
     public function controles(?int $periodeId = null, ?PlageDates $plage = null, bool $force = false): array
     {
+        if (!$force && ($snap = $this->snapshotPart($plage, 'controles')) !== null) {
+            return $snap;
+        }
+
         $ctx = $this->chargerEtCalculer($periodeId, $plage, $force);
 
         return [
@@ -216,8 +259,52 @@ class ExecutionDepensesService
             'sources' => $ctx['sources'],
             'manques' => $ctx['manques'],
             'nb_restes_negatifs' => $ctx['resultat']['nb_restes_negatifs'],
-            'blocage_publication' => false,
+            'blocage_publication' => $this->aControleBloquant($ctx['resultat']['controles'] ?? []),
             'controles' => $ctx['resultat']['controles'],
+        ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $controles
+     */
+    public function aControleBloquant(array $controles): bool
+    {
+        foreach ($controles as $c) {
+            if (strtoupper((string) ($c['niveau'] ?? '')) === 'BLOQUANT') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Snapshot complet pour production figée (Messenger).
+     *
+     * @return array<string, mixed>
+     */
+    public function snapshotProduction(?int $periodeId = null, ?PlageDates $plage = null, bool $force = false): array
+    {
+        $ctx = $this->chargerEtCalculer($periodeId, $plage, $force);
+        $r = $ctx['resultat'];
+
+        return [
+            'periode' => $ctx['periode_meta'],
+            'plage' => $ctx['plage_meta'],
+            'sources' => $ctx['sources'],
+            'manques' => $ctx['manques'],
+            'parametres' => $r['parametres'] ?? [],
+            'stats' => $r['stats'] ?? [],
+            'titres' => $r['titres'] ?? [],
+            'titres_natures' => $r['titres_natures'] ?? [],
+            'missions' => $r['missions'] ?? [],
+            'hors_ordonnances_stats' => [
+                'nombre' => $r['stats']['hors_nb'] ?? 0,
+                'total' => $r['stats']['hors_total'] ?? '0.00',
+                'part_pct' => $r['stats']['hors_part_pct'] ?? '0.00',
+            ],
+            'controles' => $r['controles'] ?? [],
+            'blocage_production' => $this->aControleBloquant($r['controles'] ?? []),
         ];
     }
 
@@ -255,11 +342,28 @@ class ExecutionDepensesService
         $writer = new XlsxWriter();
         $writer->openToFile($chemin);
 
+        $src = $r['export_sources'] ?? [];
         $this->ecrireFeuille($writer, 'Titre', $r['titres'], true);
         $this->ecrireFeuille($writer, 'Titre_Nature', $r['titres_natures']);
         $this->ecrireFeuille($writer, 'Mission_Programme', $r['missions']['lignes']);
+        $this->ecrireFeuilleSimple($writer, 'Ordonnances', $src['ordonnances'] ?? [], [
+            'ordonnance', 'ex', 'tit', 'titre', 'mis', 'prog', 'nat', 'm_brut', 'g_nat',
+        ]);
+        $this->ecrireFeuilleSimple($writer, 'Règlements', $src['reglements'] ?? [], [
+            'ordonnance', 'ex', 'titre', 'mission', 'prog', 'nat', 'm_regl', 'dat_regl',
+            'g_nat', 'statut_ordo', 'statut_rap', 'est_manuel',
+        ]);
         $this->ecrireFeuilleSimple($writer, 'Autres Règlements', $r['hors_ordonnances'], [
             'ordonnance', 'dat_regl', 'nom', 'titre', 'm_regl',
+        ]);
+        $this->ecrireFeuilleSimple($writer, 'Autres Ordonnances', $r['autres_ordonnances'] ?? [], [
+            'ordonnance', 'ex', 'tit', 'mis', 'prog', 'nat', 'm_brut',
+        ]);
+        $this->ecrireFeuilleSimple($writer, 'RAP antérieurs', $src['rap_anterieurs'] ?? [], [
+            'ordonnance', 'exercice', 'mis', 'prog', 'titre', 'nat', 'rap', 'statut',
+        ]);
+        $this->ecrireFeuilleSimple($writer, 'LF', $src['lf'] ?? [], [
+            'mission', 'prog', 'titre', 'nat', 'montant', 'l_mis', 'l_prog', 'l_titre',
         ]);
         $this->ecrireFeuilleControles($writer, $r['controles']);
         $writer->close();
@@ -281,11 +385,13 @@ class ExecutionDepensesService
         $periode = $this->exigerPeriode($periodeId);
         $annee = $periode->getExercice()->getAnnee();
         $plageEff = $this->plageEffective($periode, $plage);
+        $empreinte = $this->empreinteSources($annee, $periode);
         $cle = sprintf(
-            '%d|%s|%s',
+            '%d|%s|%s|%s',
             $periode->getId() ?? 0,
             $plageEff->debutIso(),
             $plageEff->finIso(),
+            $empreinte,
         );
         if (!$force && $this->cacheCle === $cle && $this->cacheResultat !== null) {
             return $this->cacheResultat;
@@ -302,6 +408,7 @@ class ExecutionDepensesService
 
                 $manques = [];
                 $sources = [];
+                $avertissements = [];
 
                 // XRGV ∥ XLOP (workers console) puis lecture cache.
                 try {
@@ -312,6 +419,8 @@ class ExecutionDepensesService
 
                 $xrgv = $this->lireOracleSafe('dc-xrgv', $plageEff, false, $manques, $sources);
                 $xlop = $this->lireOracleSafe('dc-xlop', $plageEff, false, $manques, $sources);
+                $this->enrichirSourceFr($sources, 'dc-xrgv', 'Règlements (XRGV)', '/sof/imports/extractions');
+                $this->enrichirSourceFr($sources, 'dc-xlop', 'Ordonnances visées (XLOP)', '/sof/imports/extractions');
 
                 $xrgvDisponible = empty($sources['dc-xrgv']['erreur']);
                 $xlopDisponible = empty($sources['dc-xlop']['erreur']);
@@ -338,35 +447,15 @@ class ExecutionDepensesService
                     $xlopDisponible = false;
                 }
 
-                $rapAnterieurs = [];
-                $rapDisponible = false;
-                $lotRap = $this->rapAnterieurLotRepository->trouverDernier($annee);
-                if ($lotRap === null) {
+                $rapPack = $this->chargerRapAnterieurs($annee);
+                $rapAnterieurs = $rapPack['lignes'];
+                $rapDisponible = $rapPack['disponible'];
+                $sources['rap_anterieurs'] = $rapPack['source'];
+                if (!$rapDisponible) {
                     $manques[] = 'RAP antérieurs absents pour l’exercice.';
-                    $sources['rap_anterieurs'] = ['nombre' => 0, 'total' => '0.00', 'extrait_le' => null];
-                } else {
-                    $rapDisponible = true;
-                    $totalRap = '0.00';
-                    foreach ($lotRap->getLignes() as $l) {
-                        // SPEC §8 : toutes les lignes (CRN + ANT), pas de filtre ANT.
-                        $rapAnterieurs[] = [
-                            'ordonnance' => $l->getOrdonnance(),
-                            'exercice' => $l->getExercice(),
-                            'mis' => $l->getMis(),
-                            'prog' => $l->getProg(),
-                            'titre' => $l->getTitre(),
-                            'nature' => $l->getNature(),
-                            'nat' => $l->getNature(),
-                            'rap' => $l->getRap(),
-                            'statut' => $l->getStatut()->value,
-                        ];
-                        $totalRap = bcadd($totalRap, $l->getRap(), 2);
-                    }
-                    $sources['rap_anterieurs'] = [
-                        'nombre' => count($rapAnterieurs),
-                        'total' => $totalRap,
-                        'extrait_le' => $lotRap->getImporteLe()->format(\DateTimeInterface::ATOM),
-                    ];
+                }
+                foreach ($rapPack['avertissements'] as $a) {
+                    $avertissements[] = $a;
                 }
 
                 $lfDepenses = [];
@@ -374,7 +463,14 @@ class ExecutionDepensesService
                 $loi = ExecutionDotations::loiEnVigueur($lois);
                 if ($loi === null) {
                     $manques[] = 'Loi de finances absente.';
-                    $sources['lf'] = ['nombre' => 0, 'total' => '0.00', 'type' => null];
+                    $sources['lf'] = [
+                        'libelle' => 'Loi de finances',
+                        'nombre' => 0,
+                        'total' => '0.00',
+                        'type' => null,
+                        'extrait_le' => null,
+                        'lien' => '/sof/parametrage/loi-finances',
+                    ];
                 } else {
                     $totalLf = '0.00';
                     foreach ($loi->getDepenses() as $d) {
@@ -399,15 +495,22 @@ class ExecutionDepensesService
                         }
                     }
                     $sources['lf'] = [
+                        'libelle' => 'Loi de finances',
                         'nombre' => count($lfDepenses),
                         'total' => $totalLf,
                         'type' => $loi->getType()->value,
+                        'extrait_le' => null,
+                        'lien' => null,
                     ];
                 }
 
                 $params = ExecutionDepensesParametres::defaut();
                 $manuels = $this->construireManuels($annee, (int) $plageEff->fin->format('n'), $params, $lfDepenses);
-                $blocs = $this->construireBlocs($annee, $periode->getMois());
+                if ($manuels === []) {
+                    $manques[] = 'Dépenses manuelles (IMPUTATIONS l3/l42/l48) absentes ou nulles.';
+                }
+                $blocs = $this->construireBlocs($annee, $periode->getMois(), $periode->getId());
+                $totauxSrot = $this->totauxSrotPeriode($periode);
 
                 $resultat = ExecutionDepensesCalcul::calculer(
                     $annee,
@@ -417,9 +520,24 @@ class ExecutionDepensesService
                     $lfDepenses,
                     $manuels,
                     $blocs,
-                    null,
+                    $totauxSrot,
                     $params,
                 );
+                foreach ($avertissements as $av) {
+                    $resultat['controles'][] = [
+                        'code' => $av['code'],
+                        'niveau' => $av['niveau'],
+                        'message' => $av['message'],
+                        'detail' => $av['detail'] ?? null,
+                    ];
+                }
+                // Conserver les sources brutes pour export 10 feuilles.
+                $resultat['export_sources'] = [
+                    'ordonnances' => $ordonnances,
+                    'reglements' => $resultat['lignes_normalisees'] ?? [],
+                    'rap_anterieurs' => $rapAnterieurs,
+                    'lf' => $lfDepenses,
+                ];
 
                 return [
                     'periode_meta' => $this->metaPeriode($periode),
@@ -690,7 +808,7 @@ class ExecutionDepensesService
         }
 
         $manuels = $this->construireManuels($annee, (int) $plageEff->fin->format('n'), $params, $lfDepenses);
-        $blocs = $this->construireBlocs($annee, $periode->getMois());
+        $blocs = $this->construireBlocs($annee, $periode->getMois(), $periode->getId());
 
         $resultat = ExecutionDepensesCalcul::depuisAgregatsOracle(
             $annee,
@@ -778,120 +896,72 @@ class ExecutionDepensesService
     ): array {
         $out = [];
         try {
-            $personnel = $this->depensesManuellesService->obtenir($annee, TypeGrille::PERSONNEL->value);
-            $dette = $this->depensesManuellesService->obtenir($annee, TypeGrille::DETTE_BRUTE->value);
+            $imputations = $this->depensesManuellesService->obtenir($annee, TypeGrille::IMPUTATIONS->value);
         } catch (\Throwable) {
             return $out;
         }
 
-        $sommeLigne = static function (array $grille, string $codeLigne, int $moisFin): string {
-            $total = '0.00';
+        $moisLigne = static function (array $grille, string $codeLigne, int $mois): string {
             foreach ($grille['lignes'] ?? [] as $l) {
-                if ((string) ($l['code'] ?? $l['id'] ?? '') !== $codeLigne
-                    && (string) ($l['id'] ?? '') !== $codeLigne) {
+                $code = (string) ($l['code'] ?? '');
+                $id = (string) ($l['id'] ?? '');
+                if ($code !== $codeLigne && $id !== $codeLigne && $code !== substr($codeLigne, 1)) {
                     continue;
                 }
-                $mois = $l['mois'] ?? [];
-                for ($m = 1; $m <= $moisFin; ++$m) {
-                    $total = bcadd($total, Montant::normaliser((string) ($mois[$m - 1] ?? $mois[$m] ?? '0')), 2);
-                }
+                $moisArr = $l['mois'] ?? [];
+
+                return Montant::normaliser((string) ($moisArr[$mois - 1] ?? $moisArr[$mois] ?? '0'));
             }
 
-            return $total;
+            return '0.00';
         };
 
-        // Intérêts : total charges financières — heuristique sur codes connus
-        $interets = '0.00';
-        foreach ($dette['lignes'] ?? [] as $l) {
-            $id = (string) ($l['id'] ?? $l['code'] ?? '');
-            $lib = mb_strtolower((string) ($l['libelle'] ?? ''));
-            if (str_contains($lib, 'intérêt') || str_contains($lib, 'interet')
-                || str_starts_with($id, 'D') || $id === 'l3') {
-                $mois = $l['mois'] ?? [];
-                for ($m = 1; $m <= $moisFin; ++$m) {
-                    $interets = bcadd(
-                        $interets,
-                        Montant::normaliser((string) ($mois[$m - 1] ?? $mois[$m] ?? '0')),
-                        2,
-                    );
-                }
+        $lignesT2 = [];
+        $sommeT2 = '0.00';
+        foreach ($lfDepenses as $d) {
+            $titre = ExecutionDotations::normaliserTitre((string) ($d['titre'] ?? ''));
+            $nat = trim((string) ($d['nat'] ?? ''));
+            if ($titre !== '2' || ($nat !== '' && $nat !== '0' && $nat !== '00')) {
+                continue;
             }
-        }
-
-        $pensions = $sommeLigne($personnel, 'l48', $moisFin);
-        if (bccomp($pensions, '0', 2) === 0) {
-            $pensions = $sommeLigne($personnel, '48', $moisFin);
-        }
-        $solde = $sommeLigne($personnel, 'l42', $moisFin);
-        if (bccomp($solde, '0', 2) === 0) {
-            // Somme lignes personnel si l42 absent
-            foreach ($personnel['lignes'] ?? [] as $l) {
-                $lib = mb_strtolower((string) ($l['libelle'] ?? ''));
-                if (str_contains($lib, 'personnel') || str_contains($lib, 'solde') || str_contains($lib, 'monp')) {
-                    $mois = $l['mois'] ?? [];
-                    for ($m = 1; $m <= $moisFin; ++$m) {
-                        $solde = bcadd(
-                            $solde,
-                            Montant::normaliser((string) ($mois[$m - 1] ?? $mois[$m] ?? '0')),
-                            2,
-                        );
-                    }
-                }
+            $mt = Montant::normaliser((string) ($d['montant'] ?? '0'));
+            if (bccomp($mt, '0', 2) === 0) {
+                continue;
             }
+            $lignesT2[] = $d;
+            $sommeT2 = bcadd($sommeT2, $mt, 2);
         }
 
         for ($m = 1; $m <= $moisFin; ++$m) {
-            if (bccomp($interets, '0', 2) > 0 && $m === 1) {
-                // Montant cumulé réparti : une ligne par mois au prorata simple (égal)
-            }
-        }
+            $interets = $moisLigne($imputations, 'l3', $m);
+            $solde = $moisLigne($imputations, 'l42', $m);
+            $pensions = $moisLigne($imputations, 'l48', $m);
 
-        // Une ligne synthétique par type (cumul 1…moisFin) — le détail mensuel est dans les grilles.
-        if (bccomp($interets, '0', 2) !== 0) {
-            $out[] = $this->ligneManuelle(
-                $params,
-                'interets',
-                $interets,
-                $annee,
-                $moisFin,
-            );
-        }
-        if (bccomp($pensions, '0', 2) !== 0) {
-            $out[] = $this->ligneManuelle($params, 'pensions', $pensions, $annee, $moisFin);
-        }
-        if (bccomp($solde, '0', 2) !== 0) {
-            // Répartition prorata LF titre 2
-            $lignesT2 = [];
-            $sommeT2 = '0.00';
-            foreach ($lfDepenses as $d) {
-                $titre = ExecutionDotations::normaliserTitre((string) ($d['titre'] ?? ''));
-                $nat = trim((string) ($d['nat'] ?? ''));
-                if ($titre !== '2' || ($nat !== '' && $nat !== '0' && $nat !== '00')) {
-                    continue;
-                }
-                $mt = Montant::normaliser((string) ($d['montant'] ?? '0'));
-                if (bccomp($mt, '0', 2) === 0) {
-                    continue;
-                }
-                $lignesT2[] = $d;
-                $sommeT2 = bcadd($sommeT2, $mt, 2);
+            if (bccomp($interets, '0', 2) !== 0) {
+                $out[] = $this->ligneManuelle($params, 'interets', $interets, $annee, $m);
+            }
+            if (bccomp($pensions, '0', 2) !== 0) {
+                $out[] = $this->ligneManuelle($params, 'pensions', $pensions, $annee, $m);
+            }
+            if (bccomp($solde, '0', 2) === 0) {
+                continue;
             }
             if ($lignesT2 === [] || bccomp($sommeT2, '0', 2) === 0) {
-                $out[] = $this->ligneManuelle($params, 'solde', $solde, $annee, $moisFin);
-            } else {
-                $reste = $solde;
-                $dernier = count($lignesT2) - 1;
-                foreach ($lignesT2 as $i => $d) {
-                    $part = $i === $dernier
-                        ? $reste
-                        : bcmul($solde, bcdiv(Montant::normaliser((string) $d['montant']), $sommeT2, 8), 2);
-                    $reste = bcsub($reste, $part, 2);
-                    $lig = $this->ligneManuelle($params, 'solde', $part, $annee, $moisFin);
-                    $lig['mission'] = trim((string) ($d['mission'] ?? $d['mis'] ?? ''));
-                    $lig['prog'] = trim((string) ($d['prog'] ?? ''));
-                    $lig['mis'] = $lig['mission'];
-                    $out[] = $lig;
-                }
+                $out[] = $this->ligneManuelle($params, 'solde', $solde, $annee, $m);
+                continue;
+            }
+            $reste = $solde;
+            $dernier = count($lignesT2) - 1;
+            foreach ($lignesT2 as $i => $d) {
+                $part = $i === $dernier
+                    ? $reste
+                    : bcmul($solde, bcdiv(Montant::normaliser((string) $d['montant']), $sommeT2, 8), 2);
+                $reste = bcsub($reste, $part, 2);
+                $lig = $this->ligneManuelle($params, 'solde', $part, $annee, $m);
+                $lig['mission'] = trim((string) ($d['mission'] ?? $d['mis'] ?? ''));
+                $lig['prog'] = trim((string) ($d['prog'] ?? ''));
+                $lig['mis'] = $lig['mission'];
+                $out[] = $lig;
             }
         }
 
@@ -943,17 +1013,147 @@ class ExecutionDepensesService
             'ex' => (string) $annee,
             'm_regl' => Montant::normaliser($montant),
             'dat_regl' => sprintf('%04d-%02d-%02d', $annee, $mois, min($jour, 28)),
-            'ordonnance' => 'MANUEL-'.$type,
+            'ordonnance' => 'MANUEL-'.$type.'-'.$mois,
             'manuel' => true,
+            'est_manuel' => true,
             'est_ant' => false,
             'mis' => $base['mission'],
         ]);
     }
 
     /**
+     * @return array{
+     *   lignes: list<array<string, mixed>>,
+     *   disponible: bool,
+     *   source: array<string, mixed>,
+     *   avertissements: list<array<string, mixed>>
+     * }
+     */
+    private function chargerRapAnterieurs(int $annee): array
+    {
+        $cible = sprintf('%d-12-31', $annee - 1);
+        $dateCible = new \DateTimeImmutable($cible);
+        $avertissements = [];
+
+        // (a) Production RAP brut 31/12/N-1
+        try {
+            $pack = $this->rapProductionService->lignesBrutActives($annee - 1, $dateCible);
+            if (($pack['lignes'] ?? []) !== []) {
+                $lignes = [];
+                $total = '0.00';
+                foreach ($pack['lignes'] as $cols) {
+                    $ord = trim((string) ($cols['ORDONNANCE'] ?? $cols['ordonnance'] ?? ''));
+                    $rap = Montant::normaliser((string) ($cols['RAP'] ?? $cols['rap'] ?? $cols['M_RAP'] ?? '0'));
+                    $lignes[] = [
+                        'ordonnance' => $ord,
+                        'exercice' => (string) ($cols['EX'] ?? $cols['exercice'] ?? ($annee - 1)),
+                        'mis' => (string) ($cols['MIS'] ?? $cols['mis'] ?? ''),
+                        'prog' => (string) ($cols['PROG'] ?? $cols['prog'] ?? ''),
+                        'titre' => (string) ($cols['TIT'] ?? $cols['titre'] ?? $cols['TITRE'] ?? ''),
+                        'nature' => (string) ($cols['NAT'] ?? $cols['nature'] ?? ''),
+                        'nat' => (string) ($cols['NAT'] ?? $cols['nature'] ?? ''),
+                        'rap' => $rap,
+                        'statut' => (string) ($cols['STATUT'] ?? $cols['statut'] ?? 'CRN'),
+                    ];
+                    $total = bcadd($total, $rap, 2);
+                }
+                $prod = $pack['production'] ?? [];
+                $dateValeur = (string) ($prod['date_fin'] ?? $prod['dateFin'] ?? $cible);
+
+                return [
+                    'lignes' => $lignes,
+                    'disponible' => true,
+                    'source' => [
+                        'libelle' => 'RAP antérieurs (production brut)',
+                        'nombre' => count($lignes),
+                        'total' => $total,
+                        'extrait_le' => $prod['produit_le'] ?? $prod['produitLe'] ?? null,
+                        'date_valeur' => $dateValeur,
+                        'origine' => 'production_brut',
+                        'lien' => null,
+                    ],
+                    'avertissements' => $dateValeur !== $cible ? [[
+                        'code' => 'RAP_DATE_VALEUR',
+                        'niveau' => 'AVERTISSEMENT',
+                        'message' => sprintf(
+                            'Date de valeur RAP antérieurs %s ≠ 31/12/%d.',
+                            $dateValeur,
+                            $annee - 1,
+                        ),
+                        'detail' => ['date_valeur' => $dateValeur, 'attendue' => $cible],
+                    ]] : [],
+                ];
+            }
+        } catch (\Throwable) {
+            // repli import
+        }
+
+        $lotRap = $this->rapAnterieurLotRepository->trouverDernier($annee);
+        if ($lotRap === null) {
+            return [
+                'lignes' => [],
+                'disponible' => false,
+                'source' => [
+                    'libelle' => 'RAP antérieurs',
+                    'nombre' => 0,
+                    'total' => '0.00',
+                    'extrait_le' => null,
+                    'date_valeur' => null,
+                    'origine' => null,
+                    'lien' => '/sof/parametrage/rap-anterieurs',
+                ],
+                'avertissements' => [],
+            ];
+        }
+
+        $lignes = [];
+        $totalRap = '0.00';
+        foreach ($lotRap->getLignes() as $l) {
+            $lignes[] = [
+                'ordonnance' => $l->getOrdonnance(),
+                'exercice' => $l->getExercice(),
+                'mis' => $l->getMis(),
+                'prog' => $l->getProg(),
+                'titre' => $l->getTitre(),
+                'nature' => $l->getNature(),
+                'nat' => $l->getNature(),
+                'rap' => $l->getRap(),
+                'statut' => $l->getStatut()->value,
+            ];
+            $totalRap = bcadd($totalRap, $l->getRap(), 2);
+        }
+
+        // Import : date de valeur conventionnelle 31/12/N-1 (pas stockée sur le lot).
+        $avertissements[] = [
+            'code' => 'RAP_DATE_VALEUR',
+            'niveau' => 'AVERTISSEMENT',
+            'message' => sprintf(
+                'RAP antérieurs issus de l’import (date de valeur attendue 31/12/%d non vérifiable sur le lot).',
+                $annee - 1,
+            ),
+            'detail' => ['origine' => 'import', 'attendue' => $cible],
+        ];
+
+        return [
+            'lignes' => $lignes,
+            'disponible' => true,
+            'source' => [
+                'libelle' => 'RAP antérieurs (import)',
+                'nombre' => count($lignes),
+                'total' => $totalRap,
+                'extrait_le' => $lotRap->getImporteLe()->format(\DateTimeInterface::ATOM),
+                'date_valeur' => $cible,
+                'origine' => 'import',
+                'lien' => null,
+            ],
+            'avertissements' => $avertissements,
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
-    private function construireBlocs(int $annee, int $mois): array
+    private function construireBlocs(int $annee, int $mois, ?int $periodeId = null): array
     {
         $index = [];
         foreach ($this->montantMensuelRepository->listerParExercice($annee) as $m) {
@@ -969,24 +1169,210 @@ class ExecutionDepensesService
         }
         $cumul = static fn (array $codes): string => SrotAgregats::somme($index, $codes, $mois, true);
 
+        // Avances (4701∥4706) + CDEL (4742) en parallèle — évite ~3× Oracle séquentiel au 1er load.
+        if ($periodeId !== null) {
+            $periodeBlocs = $this->periodeRepository->find($periodeId);
+            if ($periodeBlocs instanceof Periode) {
+                try {
+                    $this->depensesAutomatiseesService->prechaufferBlocsExecution($periodeBlocs, false);
+                } catch (\Throwable) {
+                    // Repli : chaque agreger* retentera sa source.
+                }
+            }
+        }
+
+        $avances = $this->agregerDepensesAutomatisees('avances', $periodeId, 'titre_budgetaire');
+        $cdel = $this->agregerDepensesAutomatisees('credits-delegues', $periodeId, 'titre');
+
+        $compat = $this->flechageDeterministe->compatExcel();
+        $agcEx = $cumul($compat ? ['AJ', 'L'] : ['AJ']);
+        $agcAnt = $cumul(['L']);
+
+        $ajust = $this->agregerAjustements($annee, $mois);
+
+        $tresorerie = [];
+        foreach (ExecutionDepensesCatalogue::TRESORERIE_LIGNES as $code => [$groupe, $lib]) {
+            $regl = $cumul([$code]);
+            $tresorerie[] = [
+                'code' => $code,
+                'groupe' => $groupe,
+                'libelle' => $groupe.' · '.$lib,
+                'regl_ex' => $regl,
+                'regl_ant' => '0.00',
+                'dotation' => '0.00',
+                'ordonne' => '0.00',
+            ];
+        }
+
         return [
-            'avances' => ['ex' => '0.00', 'ant' => '0.00', 'par_titre' => []],
-            'cdel' => [
-                'ex' => $cumul(SrotAgregats::codesCreditsDeleguesCourant()),
-                'ant' => '0.00',
-                'par_titre' => [],
-            ],
-            'agences' => [
-                'ex' => $cumul(SrotAgregats::codesAgencesCourantTotaux()),
-                'ant' => '0.00',
-            ],
-            'ajustements' => [
-                'ex' => $cumul(SrotAgregats::codesAutresCourant()),
-                'ant' => '0.00',
-                'par_titre' => [],
-            ],
-            'tresorerie' => [],
+            'avances' => $avances,
+            'cdel' => $cdel,
+            'agences' => ['ex' => $agcEx, 'ant' => $agcAnt],
+            'ajustements' => $ajust,
+            'tresorerie' => $tresorerie,
         ];
+    }
+
+    /**
+     * @return array{ex: string, ant: string, par_titre: array<string, array{ex: string, ant: string}>}
+     */
+    private function agregerDepensesAutomatisees(string $page, ?int $periodeId, string $champTitre): array
+    {
+        try {
+            return $this->depensesAutomatiseesService->agregerParTitre($page, $periodeId, $champTitre);
+        } catch (\Throwable) {
+            return ['ex' => '0.00', 'ant' => '0.00', 'par_titre' => []];
+        }
+    }
+
+    /**
+     * @return array{ex: string, ant: string, par_titre: array<string, array{ex: string, ant: string}>}
+     */
+    private function agregerAjustements(int $annee, int $mois): array
+    {
+        $ex = '0.00';
+        $ant = '0.00';
+        $parTitre = [];
+        $exclus = ['D1', 'AI', 'L', 'AJ'];
+        foreach ($this->operationAjustementRepository->listerParExercice($annee, NatureAjustement::DEPENSE) as $op) {
+            if ($op->getPeriode()->getMois() > $mois) {
+                continue;
+            }
+            $code = trim($op->getCodeAjustement());
+            $srot = trim((string) ($op->getCodeSrot() ?? ''));
+            if (\in_array($code, $exclus, true) || \in_array($srot, $exclus, true)) {
+                continue;
+            }
+            $mt = Montant::normaliser($op->getMontant());
+            $titre = $this->titreDepuisCodeAjustement($code, $op->getPeriode()->getMois() <= $mois);
+            // Heuristique antérieur : codes groupe antérieurs / période N-1 non applicable — mapping prompt.
+            $mapEx = ExecutionDepensesCatalogue::AJUST_EX_TITRE;
+            $mapAnt = ExecutionDepensesCatalogue::AJUST_ANT_TITRE;
+            $estAnt = false;
+            $groupe = $this->groupeNomenclature($code);
+            if ($groupe !== null && isset($mapAnt[$groupe]) && !isset($mapEx[$groupe])) {
+                $estAnt = true;
+                $titre = $mapAnt[$groupe];
+            } elseif ($groupe !== null && isset($mapEx[$groupe])) {
+                $titre = $mapEx[$groupe];
+            }
+            if ($titre === null || $titre === '' || $titre === '0') {
+                continue;
+            }
+            if (!isset($parTitre[$titre])) {
+                $parTitre[$titre] = ['ex' => '0.00', 'ant' => '0.00'];
+            }
+            if ($estAnt) {
+                $ant = bcadd($ant, $mt, 2);
+                $parTitre[$titre]['ant'] = bcadd($parTitre[$titre]['ant'], $mt, 2);
+            } else {
+                $ex = bcadd($ex, $mt, 2);
+                $parTitre[$titre]['ex'] = bcadd($parTitre[$titre]['ex'], $mt, 2);
+            }
+        }
+
+        return ['ex' => $ex, 'ant' => $ant, 'par_titre' => $parTitre];
+    }
+
+    private function groupeNomenclature(string $code): ?int
+    {
+        if (preg_match('/^(\d+)/', trim($code), $m) === 1) {
+            return (int) $m[1];
+        }
+
+        return null;
+    }
+
+    private function titreDepuisCodeAjustement(string $code, bool $exercice): ?string
+    {
+        $g = $this->groupeNomenclature($code);
+        if ($g === null) {
+            return null;
+        }
+        $map = $exercice
+            ? ExecutionDepensesCatalogue::AJUST_EX_TITRE
+            : ExecutionDepensesCatalogue::AJUST_ANT_TITRE;
+
+        return $map[$g] ?? null;
+    }
+
+    /**
+     * @return array{total_regl_ex_srot: string, total_regl_ant_srot: string, total_reglements_srot: string, rubriques_non_reprises: list<string>}|null
+     */
+    private function totauxSrotPeriode(Periode $periode): ?array
+    {
+        try {
+            $sit = $this->srotSituationService->situation($periode->getId());
+            $tot = $sit['totaux_controles']['total_reglements'] ?? null;
+            if ($tot === null) {
+                return null;
+            }
+            // Découpage approximatif : C (dépenses budg.) / D (trésorerie) via totaux_controles.
+            $c = Montant::normaliser((string) ($sit['totaux_controles']['c'] ?? '0'));
+            $d = Montant::normaliser((string) ($sit['totaux_controles']['d'] ?? '0'));
+
+            return [
+                'total_regl_ex_srot' => bcadd($c, $d, 2),
+                'total_regl_ant_srot' => '0.00',
+                'total_reglements_srot' => Montant::normaliser((string) $tot),
+                'rubriques_non_reprises' => [],
+            ];
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function empreinteSources(int $annee, Periode $periode): string
+    {
+        $parts = [];
+        try {
+            $imp = $this->depensesManuellesService->obtenir($annee, TypeGrille::IMPUTATIONS->value);
+            $sum = '0.00';
+            foreach ($imp['lignes'] ?? [] as $l) {
+                $code = (string) ($l['code'] ?? '');
+                if (!\in_array($code, ['l3', 'l42', 'l48'], true)) {
+                    continue;
+                }
+                foreach ($l['mois'] ?? [] as $mt) {
+                    $sum = bcadd($sum, Montant::normaliser((string) $mt), 2);
+                }
+            }
+            $parts[] = 'imp:'.$sum;
+        } catch (\Throwable) {
+            $parts[] = 'imp:0';
+        }
+        $lot = $this->rapAnterieurLotRepository->trouverDernier($annee);
+        $parts[] = 'rap:'.($lot?->getId() ?? 0).':'.($lot?->getTotalRap() ?? '0');
+        $lois = $this->loiFinancesRepository->listerParExercice($annee);
+        $loi = ExecutionDotations::loiEnVigueur($lois);
+        $parts[] = 'lf:'.($loi?->getId() ?? 0).':'.($loi?->getType()->value ?? '');
+
+        return substr(hash('sha256', implode('|', $parts)), 0, 16);
+    }
+
+    /**
+     * @param array<string, mixed> $sources
+     */
+    private function enrichirSourceFr(array &$sources, string $cle, string $libelle, string $lien): void
+    {
+        if (!isset($sources[$cle]) || !\is_array($sources[$cle])) {
+            $sources[$cle] = [
+                'libelle' => $libelle,
+                'nombre' => 0,
+                'total' => '0.00',
+                'extrait_le' => null,
+                'lien' => $lien,
+                'erreur' => 'Source manquante',
+            ];
+
+            return;
+        }
+        $sources[$cle]['libelle'] = $libelle;
+        if (!empty($sources[$cle]['erreur'])) {
+            $sources[$cle]['lien'] = $lien;
+        } else {
+            $sources[$cle]['lien'] = null;
+        }
     }
 
     private function plageEffective(Periode $periode, ?PlageDates $plage): PlageDates
@@ -1018,11 +1404,10 @@ class ExecutionDepensesService
             'sources' => $ctx['sources'],
             'manques' => $ctx['manques'],
             'mode' => $mode,
-            'blocage_publication' => false,
+            'blocage_publication' => $this->aControleBloquant($ctx['resultat']['controles'] ?? []),
             'nb_restes_negatifs' => $ctx['resultat']['nb_restes_negatifs'],
             'stats' => $ctx['resultat']['stats'],
             'parametres' => $ctx['resultat']['parametres'],
-            'note' => 'Calcul SPEC-EXECUTION-DEPENSES · Oracle live XRGV/XLOP · restes négatifs signalés sans blocage.',
             'lignes' => $lignes,
         ], $extra);
     }

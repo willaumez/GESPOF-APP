@@ -23,6 +23,7 @@ import {
   BoutonApercuClasseur,
 } from "@/portails/Sof/components/execution/ApercuClasseurRapDialog";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import type { RapParametreItem } from "@/portails/Sof/api/parametrage";
 import {
   apercuMiseEnPageRap,
@@ -294,22 +295,10 @@ export default function ProductionRap() {
           </div>
 
           {chargementDonnees ? (
-            <div className="flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-[10px] border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-6 py-10">
-              <Loader2
-                className="animate-spin text-[#1e6650]"
-                size={28}
-                strokeWidth={1.75}
-              />
-              <div className="text-center">
-                <p className="text-[14px] font-medium text-[#0f172a]">
-                  Chargement des données…
-                </p>
-                <p className="mt-1 text-[12px] text-[#64748b]">
-                  Extraction XRAV / CDEL en cours. Cela peut prendre quelques
-                  secondes.
-                </p>
-              </div>
-            </div>
+            <SofChargement
+              minHeight={220}
+              message="Chargement des données…"
+            />
           ) : !etape1 ? (
             <div className="flex min-h-[180px] flex-col items-center justify-center gap-3 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-6 py-8 text-center">
               <AlertTriangle size={22} className="text-[#dc2626]" />
@@ -827,10 +816,10 @@ export default function ProductionRap() {
         </div>
 
         {chargementHisto ? (
-          <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-[#64748b]">
-            <Loader2 className="animate-spin text-[#1e6650]" size={18} />
-            Chargement de l&apos;historique…
-          </div>
+          <SofChargement
+            minHeight={100}
+            message="Chargement de l'historique…"
+          />
         ) : histo.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 rounded-[10px] border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-6 py-10 text-center">
             <FileSpreadsheet size={22} className="text-[#94a3b8]" />

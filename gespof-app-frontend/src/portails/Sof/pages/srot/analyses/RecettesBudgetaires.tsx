@@ -1,21 +1,13 @@
-﻿import { Loader2 } from "lucide-react";
-import { SofEtatTablePage } from "@/portails/Sof/components/SofEtatTablePage";
+﻿import { SofEtatTablePage } from "@/portails/Sof/components/SofEtatTablePage";
 import { useAnalysePage } from "./useAnalysePage";
 
 export default function Page() {
   const { lignes, sousTitre, chargement } = useAnalysePage("recettes-budgetaires");
 
-  if (chargement) {
-    return (
-      <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-        <Loader2 size={16} className="animate-spin" /> Chargement…
-      </div>
-    );
-  }
-
   return (
     <SofEtatTablePage
       config={{
+        chargement,
         titre: "Recettes budgétaires",
         description: "Cumul LFI/LFR, exécution, taux et reste à réaliser (millions FCFA).",
         remplace: "RD Synthèse Analyse · recettes budgétaires",

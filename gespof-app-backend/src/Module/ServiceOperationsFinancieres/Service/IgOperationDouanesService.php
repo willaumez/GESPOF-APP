@@ -9,6 +9,8 @@ use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\MontantSaisiCompte;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\CompteDouane;
+use App\Module\ServiceOperationsFinancieres\Entite\Recette\Rapprochement;
+use App\Module\ServiceOperationsFinancieres\Enum\DomaineRapprochement;
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
@@ -20,6 +22,7 @@ use App\Module\ServiceOperationsFinancieres\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\MontantSaisiCompteRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
+use App\Module\ServiceOperationsFinancieres\Repository\RapprochementRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Entite\Utilisateur;
@@ -51,6 +54,8 @@ class IgOperationDouanesService
         private readonly JournalAuditService $journalAuditService,
         private readonly ComptesExtractionProvider $comptesExtractionProvider,
         private readonly RecettesDouanieresService $recettesDouanieresService,
+        private readonly OracleLectureDirecteService $oracleLecture,
+        private readonly RapprochementRepository $rapprochementRepository,
     ) {
     }
 
@@ -139,7 +144,8 @@ class IgOperationDouanesService
     }
 
     /**
-     * Détail opérations d'un compte (Oracle live), paginé.
+     * Détail opérations d'un compte + rapprochement.
+     * PG d’abord (sof_oracle_snapshot après Actualiser) — Oracle live seulement si force=true.
      *
      * @return array<string, mixed>
      */
@@ -160,18 +166,32 @@ class IgOperationDouanesService
             throw new DonneesInvalidesException('Aucune période SROT.');
         }
 
-        $debut = $plage?->debutIso() ?? $this->debutMoisIso($periode);
-        $fin = $plage?->finIso() ?? $this->finMoisIso($periode);
+        $debutIso = $plage?->debutIso() ?? $this->debutMoisIso($periode);
+        $finIso = $plage?->finIso() ?? $this->finMoisIso($periode);
+        $debut = $plage?->debut ?? new \DateTimeImmutable($debutIso);
+        $fin = $plage?->fin ?? new \DateTimeImmutable($finIso);
+        $plageMois = new PlageDates($debut, $fin, $periode);
 
-        try {
-            $extrait = $this->recettesDouanieresService->extraireCompte($debut, $fin, $compte, $force);
-        } catch (\Throwable $e) {
-            throw new DonneesInvalidesException(
-                sprintf('Lecture Oracle compte %s impossible : %s', $compte, $e->getMessage()),
-            );
+        $source = 'postgres';
+        $ops = $this->operationsDepuisSnapshot($compte, $plageMois);
+
+        if ($ops === [] && $force) {
+            try {
+                $extrait = $this->recettesDouanieresService->extraireCompte($debutIso, $finIso, $compte, true);
+                $ops = $extrait['operations'] ?? [];
+                $source = 'oracle_live';
+            } catch (\Throwable $e) {
+                throw new DonneesInvalidesException(
+                    sprintf('Lecture Oracle compte %s impossible : %s', $compte, $e->getMessage()),
+                );
+            }
         }
 
-        $ops = $extrait['operations'] ?? [];
+        // Tri par date comptable précise (enregistrée avec l’extraction).
+        usort($ops, static function (array $a, array $b): int {
+            return strcmp((string) ($a['d_cpta'] ?? ''), (string) ($b['d_cpta'] ?? ''));
+        });
+
         $nombre = \count($ops);
         $pages = $nombre > 0 ? (int) ceil($nombre / $pageSize) : 0;
         if ($pages > 0 && $page > $pages) {
@@ -187,9 +207,9 @@ class IgOperationDouanesService
         }
 
         $lignes = [];
-        foreach ($slice as $op) {
+        foreach ($slice as $i => $op) {
             $lignes[] = [
-                'id' => null,
+                'id' => $op['id'] ?? sprintf('%s-%d', $compte, ($page - 1) * $pageSize + $i),
                 'c_pca' => $op['c_pca'] ?? null,
                 'd_cpta' => $op['d_cpta'] ?? null,
                 'n_regl' => $op['n_regl'] ?? null,
@@ -213,6 +233,19 @@ class IgOperationDouanesService
             ];
         }
 
+        $rappro = $this->rapprochementRepository->trouver(
+            (int) $periode->getId(),
+            DomaineRapprochement::DOUANE,
+            $compte,
+        );
+
+        $message = null;
+        if ($nombre === 0) {
+            $message = $force
+                ? 'Aucune opération.'
+                : 'Aucune opération en cache Postgres — lancez Actualiser sur le rapprochement du mois.';
+        }
+
         return [
             'periode' => $this->serialiserPeriode($periode),
             'compte' => $compte,
@@ -224,9 +257,67 @@ class IgOperationDouanesService
             'page' => $page,
             'page_size' => $pageSize,
             'pages' => $pages,
-            'message' => $nombre === 0 ? 'Aucune opération.' : null,
-            'source' => 'oracle_live',
-            'plage' => ['debut' => $debut, 'fin' => $fin],
+            'message' => $message,
+            'source' => $source,
+            'plage' => ['debut' => $debutIso, 'fin' => $finIso],
+            'rapprochement' => $this->serialiserRapprochementDetail($rappro, $compte, $def->getLibelleCompte()),
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function operationsDepuisSnapshot(string $compte, PlageDates $plage): array
+    {
+        try {
+            $snap = $this->oracleLecture->lireToutes('ig-douanes', $plage, false);
+        } catch (\Throwable) {
+            return [];
+        }
+
+        $ops = [];
+        foreach ($snap['lignes'] ?? [] as $op) {
+            if (!\is_array($op)) {
+                continue;
+            }
+            $cp = (string) ($op['_compte'] ?? $op['compte'] ?? '');
+            if ($cp !== $compte) {
+                continue;
+            }
+            $ops[] = $op;
+        }
+
+        return $ops;
+    }
+
+    /**
+     * @return array{cle: string, libelle: string, montant_domf: string, montant_externe: string, ecart: string, commentaire: ?string, valide: bool}|null
+     */
+    private function serialiserRapprochementDetail(
+        ?Rapprochement $row,
+        string $compte,
+        string $libelle,
+    ): ?array {
+        if (!$row instanceof Rapprochement) {
+            return [
+                'cle' => $compte,
+                'libelle' => $libelle,
+                'montant_domf' => '0.00',
+                'montant_externe' => '0.00',
+                'ecart' => '0.00',
+                'commentaire' => null,
+                'valide' => false,
+            ];
+        }
+
+        return [
+            'cle' => $row->getCle(),
+            'libelle' => $libelle,
+            'montant_domf' => $row->getMontantDomf(),
+            'montant_externe' => $row->getMontantExterne(),
+            'ecart' => $row->ecart(),
+            'commentaire' => $row->getCommentaire(),
+            'valide' => $row->estValide(),
         ];
     }
 

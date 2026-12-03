@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from "react";
-import { Loader2, Save } from "lucide-react";
+import { Save } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
@@ -8,6 +8,7 @@ import {
   tdCls,
   thCls,
 } from "@/portails/Sof/components/SofCards";
+import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   enregistrerHorsSrot,
   obtenirTableauDeBord,
@@ -94,14 +95,6 @@ export default function Page() {
     }
   }
 
-  if (chargement) {
-    return (
-      <div className="flex min-h-[240px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-        <Loader2 size={16} className="animate-spin" /> Chargement…
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <SofPageHeader
@@ -111,7 +104,7 @@ export default function Page() {
         actions={
           <button
             type="button"
-            disabled={enCours}
+            disabled={enCours || chargement}
             onClick={() => void sauver()}
             className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#e2e8f0] bg-white px-3.5 text-sm font-medium disabled:opacity-50"
           >
@@ -120,6 +113,7 @@ export default function Page() {
         }
       />
 
+      <SofTableZoneChargement chargement={chargement}>
       <CardShell title="Indicateurs SROT" sub={`Mode ${srot.mode ?? "—"}`}>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 p-2">
           {[
@@ -282,6 +276,7 @@ export default function Page() {
           </div>
         </CardShell>
       </div>
+      </SofTableZoneChargement>
     </div>
   );
 }

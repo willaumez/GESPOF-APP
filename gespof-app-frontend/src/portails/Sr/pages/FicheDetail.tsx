@@ -378,6 +378,11 @@ export default function FicheDetail() {
     };
   }, [reference]);
 
+  const lignesRapprochement = useMemo(
+    () => (detail ? extraireLignesRapprochement(detail) : []),
+    [detail],
+  );
+
   if (!reference) {
     return (
       <Empty>
@@ -445,10 +450,6 @@ export default function FicheDetail() {
 
   const lignesSystacDialog = detail?.lignes_systac ?? [];
   const dialogEnfantOuvert = false;
-  const lignesRapprochement = useMemo(
-    () => (detail ? extraireLignesRapprochement(detail) : []),
-    [detail],
-  );
 
   const imprimer = () => {
     if (!detail) return;

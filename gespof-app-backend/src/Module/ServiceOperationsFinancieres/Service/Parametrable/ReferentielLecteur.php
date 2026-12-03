@@ -10,13 +10,11 @@ use App\Module\ServiceOperationsFinancieres\Entite\Parametrable\ReferentielLigne
 use App\Module\ServiceOperationsFinancieres\Entite\Parametrable\ReferentielVersion;
 use App\Module\ServiceOperationsFinancieres\Enum\NatureReferentiel;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutVersionReferentiel;
-use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
 use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ChaineFlechageRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ReferentielColonneRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ReferentielLigneRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ReferentielRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ReferentielVersionRepository;
-use App\Module\ServiceOperationsFinancieres\Support\Parametrable\ChaineFlechageMoteur;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\DefinitionColonne;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\EtapeChaine;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\RegleDecision;
@@ -25,11 +23,29 @@ use App\Shared\Exception\DonneesInvalidesException;
 
 /**
  * Lecture des référentiels paramétrables en base (versions publiées).
+ *
+ * Caches request-scoped : le fléchage ligne à ligne (exéc. dépenses) ne doit
+ * pas relancer N× les mêmes SELECT sof_referentiel / version / chaîne.
  */
 class ReferentielLecteur
 {
+    /** @var array<string, Referentiel> */
+    private array $cacheReferentiels = [];
+
+    /** @var array<string, ReferentielVersion|null> */
+    private array $cacheVersions = [];
+
     /** @var array<int, TableDecision> */
     private array $cacheTables = [];
+
+    /** @var array<string, TableDecision> */
+    private array $cacheTablesParCodeDate = [];
+
+    /** @var array<string, list<EtapeChaine>> */
+    private array $cacheChaines = [];
+
+    /** @var array<int, list<ReferentielLigne>> */
+    private array $cacheLignes = [];
 
     public function __construct(
         private readonly ReferentielRepository $referentielRepository,
@@ -42,15 +58,26 @@ class ReferentielLecteur
 
     public function referentiel(string $code): Referentiel
     {
-        return $this->referentielRepository->findOneByCode($code)
+        if (isset($this->cacheReferentiels[$code])) {
+            return $this->cacheReferentiels[$code];
+        }
+
+        $ref = $this->referentielRepository->findOneByCode($code)
             ?? throw new DonneesInvalidesException(sprintf('Référentiel « %s » introuvable.', $code));
+
+        return $this->cacheReferentiels[$code] = $ref;
     }
 
     public function versionEnVigueur(string $code, \DateTimeImmutable $date, ?int $exerciceAnnee = null): ?ReferentielVersion
     {
+        $cle = $code.'|'.$date->format('Y-m-d').'|'.($exerciceAnnee ?? '');
+        if (\array_key_exists($cle, $this->cacheVersions)) {
+            return $this->cacheVersions[$cle];
+        }
+
         $ref = $this->referentiel($code);
 
-        return $this->versionRepository->versionEnVigueur($ref, $date, $exerciceAnnee);
+        return $this->cacheVersions[$cle] = $this->versionRepository->versionEnVigueur($ref, $date, $exerciceAnnee);
     }
 
     /**
@@ -63,7 +90,7 @@ class ReferentielLecteur
             return [];
         }
 
-        return $this->ligneRepository->listerPourVersion($version);
+        return $this->lignesPourVersion($version);
     }
 
     /**
@@ -119,7 +146,7 @@ class ReferentielLecteur
         );
 
         $regles = [];
-        foreach ($this->ligneRepository->listerPourVersion($version) as $ligne) {
+        foreach ($this->lignesPourVersion($version) as $ligne) {
             $cellules = [];
             foreach ($ligne->getValeurs() as $k => $v) {
                 $cellules[(string) $k] = (string) $v;
@@ -143,10 +170,15 @@ class ReferentielLecteur
 
     public function compilerPourDate(string $code, \DateTimeImmutable $date): TableDecision
     {
+        $cle = $code.'|'.$date->format('Y-m-d');
+        if (isset($this->cacheTablesParCodeDate[$cle])) {
+            return $this->cacheTablesParCodeDate[$cle];
+        }
+
         $version = $this->versionEnVigueur($code, $date)
             ?? throw new DonneesInvalidesException(sprintf('Aucune version en vigueur pour « %s » à cette date.', $code));
 
-        return $this->compiler($version);
+        return $this->cacheTablesParCodeDate[$cle] = $this->compiler($version);
     }
 
     /**
@@ -154,6 +186,10 @@ class ReferentielLecteur
      */
     public function chaine(string $nom): array
     {
+        if (isset($this->cacheChaines[$nom])) {
+            return $this->cacheChaines[$nom];
+        }
+
         $etapes = [];
         foreach ($this->chaineRepository->listerParChaine($nom) as $e) {
             $mapping = [];
@@ -172,7 +208,7 @@ class ReferentielLecteur
             throw new DonneesInvalidesException(sprintf('Chaîne « %s » introuvable.', $nom));
         }
 
-        return $etapes;
+        return $this->cacheChaines[$nom] = $etapes;
     }
 
     /**
@@ -192,7 +228,30 @@ class ReferentielLecteur
 
     public function viderCache(): void
     {
+        $this->cacheReferentiels = [];
+        $this->cacheVersions = [];
         $this->cacheTables = [];
+        $this->cacheTablesParCodeDate = [];
+        $this->cacheChaines = [];
+        $this->cacheLignes = [];
+    }
+
+    /**
+     * @return list<ReferentielLigne>
+     */
+    private function lignesPourVersion(ReferentielVersion $version): array
+    {
+        $id = $version->getId();
+        if ($id !== null && isset($this->cacheLignes[$id])) {
+            return $this->cacheLignes[$id];
+        }
+
+        $lignes = $this->ligneRepository->listerPourVersion($version);
+        if ($id !== null) {
+            $this->cacheLignes[$id] = $lignes;
+        }
+
+        return $lignes;
     }
 
     public static function calculerEmpreinte(ReferentielVersion $version, iterable $lignes): string

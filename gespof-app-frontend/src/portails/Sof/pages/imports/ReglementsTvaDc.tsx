@@ -33,6 +33,7 @@ import {
   type ColonneModeleImport,
 } from "@/portails/Sof/components/imports/modele-fichier-import";
 import {
+  SofChargement,
   SofTableZoneChargement,
   sofChargementPagination,
 } from "@/portails/Sof/components/SofTableChargement";
@@ -501,10 +502,7 @@ export default function ReglementsTvaDc() {
       />
 
       {enVerification ? (
-        <div className="flex min-h-[220px] items-center justify-center gap-2 text-[13.5px] text-[#64748b]">
-          <Loader2 size={18} className="animate-spin" />
-          Vérification des données…
-        </div>
+        <SofChargement minHeight={220} message="Vérification des données…" />
       ) : !afficherResultats ? (
         <div className="flex flex-wrap items-stretch gap-[18px]">
         <div
@@ -713,10 +711,7 @@ export default function ReglementsTvaDc() {
       ) : (
         <>
           {chargement && etat == null ? (
-            <div className="flex items-center gap-2 text-[13.5px] text-[#64748b]">
-              <Loader2 size={16} className="animate-spin" />
-              Chargement…
-            </div>
+            <SofChargement minHeight={160} />
           ) : null}
 
           <div

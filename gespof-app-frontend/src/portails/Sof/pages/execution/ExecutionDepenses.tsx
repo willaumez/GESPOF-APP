@@ -3,24 +3,39 @@ import { Download, Loader2 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
+  historiqueProductionExecutionDepenses,
+  lancerProductionExecutionDepenses,
   obtenirExecutionControles,
   obtenirExecutionMissions,
   obtenirExecutionTitres,
   obtenirExecutionTitresNatures,
   obtenirHorsOrdonnances,
   telechargerExecutionDepensesXlsx,
+  telechargerProductionExecutionDepenses,
+  type ExecDepensesProduction,
 } from "@/portails/Sof/api/execution";
+import { useAuth } from "@/shared/hooks/use-auth";
 import {
   SofEtatTablePage,
   type ColonneEtat,
 } from "@/portails/Sof/components/SofEtatTablePage";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofOraclePageChrome } from "@/portails/Sof/components/SofOraclePageChrome";
 import {
   SofPageSizeSelect,
   SofTablePager,
 } from "@/portails/Sof/components/SofTablePager";
+import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { formatMontant } from "@/shared/lib/format";
+
+const PRESETS_EXEC = [
+  "dc-xrgv",
+  "dc-xlop",
+  "ig-avances-etat",
+  "ig-avances-postes",
+  "ig-cdel-4742",
+];
 
 const ONGLETS = [
   {
@@ -53,64 +68,104 @@ const ONGLETS = [
 type OngletId = (typeof ONGLETS)[number]["id"];
 
 const COLS_EXEC: ColonneEtat[] = [
-  { key: "code", label: "Clé", mono: true, width: "90px" },
-  { key: "libelle", label: "Libellé" },
-  { key: "dotation", label: "Dotation", align: "r", montant: true },
-  { key: "ordonne", label: "Ordonnancé", align: "r", montant: true },
-  { key: "pct_ord", label: "% ord.", align: "r", mono: true, width: "70px" },
-  { key: "regl_ex", label: "Réglé ex.", align: "r", montant: true },
-  { key: "pct_regl_ex", label: "% régl.ex", align: "r", mono: true, width: "80px" },
-  { key: "restes_ex", label: "Restes ex.", align: "r", montant: true },
-  { key: "instances_ant", label: "Inst. ant.", align: "r", montant: true },
-  { key: "regl_ant", label: "Réglé ant.", align: "r", montant: true },
-  { key: "pct_regl_ant", label: "% régl.ant", align: "r", mono: true, width: "80px" },
-  { key: "restes_ant", label: "Restes ant.", align: "r", montant: true },
-  { key: "total_reglements", label: "Total régl.", align: "r", montant: true },
+  {
+    key: "libelle",
+    label: "Libellé",
+    sticky: true,
+    fitContent: true,
+  },
+  { key: "dotation", label: "Dotation", align: "r", montant: true, minWidth: 132 },
+  { key: "ordonne", label: "Ordonnancé", align: "r", montant: true, minWidth: 132 },
+  { key: "pct_ord", label: "% Ord", align: "r", mono: true, minWidth: 84 },
+  { key: "regl_ex", label: "Règl. sur Ex.", align: "r", montant: true, minWidth: 132 },
+  { key: "pct_regl_ex", label: "% Règ. Ex", align: "r", mono: true, minWidth: 96 },
+  { key: "restes_ex", label: "Restes sur Ex.", align: "r", montant: true, minWidth: 132 },
+  { key: "instances_ant", label: "Instances / Ant.", align: "r", montant: true, minWidth: 140 },
+  { key: "regl_ant", label: "Règl. / Ant.", align: "r", montant: true, minWidth: 132 },
+  { key: "pct_regl_ant", label: "% Règ. Ant", align: "r", mono: true, minWidth: 96 },
+  { key: "restes_ant", label: "Restes / Ant.", align: "r", montant: true, minWidth: 132 },
+  { key: "total_reglements", label: "Total règlements", align: "r", montant: true, minWidth: 148 },
 ];
 
 const COLS_HORS: ColonneEtat[] = [
-  { key: "ordonnance", label: "Ordonnance", mono: true },
-  { key: "date", label: "Date", mono: true, width: "100px" },
-  { key: "beneficiaire", label: "Bénéficiaire" },
-  { key: "titre", label: "Titre", mono: true, width: "60px" },
-  { key: "montant", label: "Montant", align: "r", montant: true },
+  { key: "ordonnance", label: "Ordonnance", mono: true, minWidth: 140 },
+  { key: "date", label: "Date", mono: true, minWidth: 110 },
+  { key: "beneficiaire", label: "Bénéficiaire", minWidth: 200 },
+  { key: "titre", label: "Titre", mono: true, minWidth: 72 },
+  { key: "montant", label: "Montant", align: "r", montant: true, minWidth: 140 },
 ];
 
 const COLS_CTRL: ColonneEtat[] = [
-  { key: "code", label: "Code", mono: true, width: "110px" },
-  { key: "niveau", label: "Niveau", mono: true, width: "120px" },
-  { key: "message", label: "Message" },
+  { key: "code", label: "Code", mono: true, minWidth: 130 },
+  { key: "niveau", label: "Niveau", mono: true, minWidth: 130 },
+  { key: "message", label: "Message", minWidth: 320 },
 ];
 
 function estOnglet(v: string | null): v is OngletId {
   return ONGLETS.some((o) => o.id === v);
 }
 
+function niveauLigneExec(
+  l: Record<string, string | number | null | boolean>,
+): number {
+  const code = String(l.code ?? "");
+  if (
+    l.est_titre === true ||
+    l.est_total === true ||
+    l.bloc === "total" ||
+    l.bloc === "complement" ||
+    code === "TOTAL" ||
+    code.startsWith("MIS_")
+  ) {
+    return 0;
+  }
+  // Nature sous titre, ou programme sous mission.
+  if (l.g_nat != null && l.g_nat !== "" && l.est_titre !== true) {
+    return 1;
+  }
+  if (String(l.prog ?? "").trim() !== "") {
+    return 1;
+  }
+  return 0;
+}
+
 function mapLignesExec(
   raw: Array<Record<string, string | number | null | boolean>>,
 ): Array<Record<string, string | number | null>> {
-  return raw.map((l) => ({
-    code: String(l.code ?? ""),
-    libelle: String(l.libelle ?? ""),
-    dotation: Number(l.dotation) || 0,
-    ordonne: Number(l.ordonne) || 0,
-    pct_ord: l.pct_ord != null ? `${l.pct_ord} %` : "—",
-    regl_ex: Number(l.regl_ex) || 0,
-    pct_regl_ex: l.pct_regl_ex != null ? `${l.pct_regl_ex} %` : "—",
-    restes_ex: Number(l.restes_ex) || 0,
-    instances_ant: Number(l.instances_ant) || 0,
-    regl_ant: Number(l.regl_ant) || 0,
-    pct_regl_ant: l.pct_regl_ant != null ? `${l.pct_regl_ant} %` : "—",
-    restes_ant: Number(l.restes_ant) || 0,
-    total_reglements: Number(l.total_reglements) || 0,
-    _fw: l._fw === 1 || l.bloc === "total" ? 1 : 0,
-  }));
+  return raw.map((l) => {
+    const fw =
+      l._fw === 1 ||
+      l.bloc === "total" ||
+      l.est_titre === true ||
+      l.est_total === true
+        ? 1
+        : 0;
+    return {
+      code: String(l.code ?? ""),
+      libelle: String(l.libelle ?? ""),
+      dotation: Number(l.dotation) || 0,
+      ordonne: Number(l.ordonne) || 0,
+      pct_ord: l.pct_ord != null ? `${l.pct_ord} %` : "—",
+      regl_ex: Number(l.regl_ex) || 0,
+      pct_regl_ex: l.pct_regl_ex != null ? `${l.pct_regl_ex} %` : "—",
+      restes_ex: Number(l.restes_ex) || 0,
+      instances_ant: Number(l.instances_ant) || 0,
+      regl_ant: Number(l.regl_ant) || 0,
+      pct_regl_ant: l.pct_regl_ant != null ? `${l.pct_regl_ant} %` : "—",
+      restes_ant: Number(l.restes_ant) || 0,
+      total_reglements: Number(l.total_reglements) || 0,
+      _fw: fw,
+      _niveau: niveauLigneExec(l),
+    };
+  });
 }
 
 export default function Page() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { periodeSof } = usePeriode();
+  const { periodeSof, exerciceSof } = usePeriode();
+  const { hasAnyRole } = useAuth();
+  const chef = hasAnyRole(["CHEF_SOF"]);
 
   const ongletParam = searchParams.get("onglet");
   const onglet: OngletId = estOnglet(ongletParam)
@@ -138,6 +193,8 @@ export default function Page() {
     part: string;
     total: string;
   } | null>(null);
+  const [histoProd, setHistoProd] = useState<ExecDepensesProduction[]>([]);
+  const [prodBusy, setProdBusy] = useState(false);
 
   const paginationActive =
     onglet === "hors-ordonnances" || onglet === "controles";
@@ -169,10 +226,27 @@ export default function Page() {
     ) => {
       setManques(manquesRep ?? []);
       const parts: string[] = [];
-      for (const [k, s] of Object.entries(sources ?? {})) {
-        if (s.nombre != null) {
+      for (const [, s] of Object.entries(sources ?? {})) {
+        const lib = (s as { libelle?: string }).libelle ?? "";
+        const err = (s as { erreur?: string }).erreur;
+        const lien = (s as { lien?: string | null }).lien;
+        if (err) {
           parts.push(
-            `${k}: ${s.nombre.toLocaleString("fr-FR")} l.${s.total != null ? ` · ${formatMontant(Number(s.total) || 0)}` : ""}`,
+            `${lib || "Source"} manquante${lien ? ` → ${lien}` : ""}`,
+          );
+          continue;
+        }
+        if (s.nombre != null) {
+          const heure = s.extrait_le
+            ? new Date(s.extrait_le).toLocaleString("fr-FR", {
+                day: "2-digit",
+                month: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            : null;
+          parts.push(
+            `${lib || "Source"}: ${s.nombre.toLocaleString("fr-FR")} l.${s.total != null ? ` · ${formatMontant(Number(s.total) || 0)}` : ""}${heure ? ` · ${heure}` : ""}`,
           );
         }
       }
@@ -180,6 +254,21 @@ export default function Page() {
     },
     [],
   );
+
+  const chargerHistoProd = useCallback(async () => {
+    const annee = exerciceSof?.annee;
+    if (!annee) return;
+    try {
+      const h = await historiqueProductionExecutionDepenses(annee);
+      setHistoProd(h.productions ?? []);
+    } catch {
+      setHistoProd([]);
+    }
+  }, [exerciceSof?.annee]);
+
+  useEffect(() => {
+    void chargerHistoProd();
+  }, [chargerHistoProd]);
 
   const charger = useCallback(
     async (force = false, pageCible = page, taille = pageSize) => {
@@ -207,12 +296,9 @@ export default function Page() {
           setPages(0);
           const neg = data.nb_restes_negatifs ?? 0;
           setSousTitre(
-            [
-              data.note,
-              neg > 0 ? `${neg} reste(s) négatif(s) signalé(s)` : null,
-            ]
-              .filter(Boolean)
-              .join(" · ") || `${data.lignes.length} lignes`,
+            neg > 0
+              ? `${data.lignes.length} lignes · ${neg} reste(s) négatif(s) signalé(s)`
+              : `${data.lignes.length} lignes`,
           );
           setKpisHors(null);
         } else if (onglet === "missions") {
@@ -262,7 +348,7 @@ export default function Page() {
               total: String(data.kpis.total_hors),
             });
             setSousTitre(
-              `${data.kpis.nb_lignes.toLocaleString("fr-FR")} lignes · ${data.kpis.part_pct} % des règlements · ${formatMontant(Number(data.kpis.total_hors) || 0)}`,
+              `${data.kpis.nb_lignes.toLocaleString("fr-FR")} lignes · ${data.kpis.part_pct} % des règlements · ${formatMontant(Number(data.kpis.total_hors) || 0)} FCFA`,
             );
           }
         } else {
@@ -299,15 +385,32 @@ export default function Page() {
     [appliquerSources, onglet, periodeSof?.id],
   );
 
-  // Rechargement métier (onglet / période) — repart de la page 1.
+  const oracle = useDonneesOracle(
+    PRESETS_EXEC,
+    async (payload) => {
+      if (payload === null) {
+        setLignes([]);
+        setLignesControles([]);
+        setSousTitre("Aucune donnée enregistrée — Actualiser.");
+        setChargement(false);
+        return;
+      }
+      void charger(false, 1, pageSize);
+    },
+    { pageCode: "execution.depenses" },
+  );
+
+  // Rechargement métier (onglet / période) — repart de la page 1 (PG snapshot).
   useEffect(() => {
+    if (oracle.etat === "vide") return;
+    if (oracle.etat !== "pret" && oracle.etat !== "erreur") return;
     setLignes([]);
     setLignesControles([]);
     setPage(1);
     void charger(false, 1, pageSize);
     // pageSize hors deps : changement de taille géré via SofPageSizeSelect
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [charger]);
+  }, [charger, oracle.etat]);
 
   // Contrôles : pagination locale — recalcul du nombre de pages.
   useEffect(() => {
@@ -362,44 +465,121 @@ export default function Page() {
         description={meta.description}
         onRecharger={() => {
           setRechargement(true);
-          void charger(true, page, pageSize);
+          oracle.recharger();
         }}
-        rechargementEnCours={rechargement || chargement}
-        messageSync={bandeauSources || null}
+        rechargementEnCours={rechargement || chargement || oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={bandeauSources || oracle.message || null}
         onImporter={() => navigate("/sof/imports/extractions")}
-        importDisabled={chargement}
+        importDisabled={chargement || oracle.enChargement}
         actions={
-          <button
-            type="button"
-            disabled={exportEnCours || chargement}
-            onClick={() => {
-              setExportEnCours(true);
-              telechargerExecutionDepensesXlsx(periodeSof?.id ?? null)
-                .then(() => toast.success("Export Excel téléchargé."))
-                .catch((e) =>
-                  toast.error(
-                    e instanceof Error ? e.message : "Export impossible.",
-                  ),
-                )
-                .finally(() => setExportEnCours(false));
-            }}
-            className="inline-flex h-[38px] items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95 disabled:opacity-50"
-          >
-            {exportEnCours ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Download className="size-4" />
-            )}
-            Exporter .xlsx
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {chef ? (
+              <button
+                type="button"
+                disabled={prodBusy || chargement}
+                onClick={() => {
+                  setProdBusy(true);
+                  lancerProductionExecutionDepenses(periodeSof?.id ?? null)
+                    .then((p) => {
+                      toast.success(
+                        p.etat_job === "OK"
+                          ? "Situation produite."
+                          : p.message_job || "Production lancée.",
+                      );
+                      void chargerHistoProd();
+                    })
+                    .catch((e) =>
+                      toast.error(
+                        e instanceof Error
+                          ? e.message
+                          : "Production impossible.",
+                      ),
+                    )
+                    .finally(() => setProdBusy(false));
+                }}
+                className="inline-flex h-[38px] items-center gap-1.5 rounded-md px-3.5 text-[13.5px] font-semibold text-white disabled:opacity-50"
+                style={{
+                  background:
+                    "linear-gradient(180deg, #2a7f62 0%, #1e6650 100%)",
+                }}
+              >
+                {prodBusy ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : null}
+                Produire la situation
+              </button>
+            ) : null}
+            <button
+              type="button"
+              disabled={exportEnCours || chargement}
+              onClick={() => {
+                setExportEnCours(true);
+                telechargerExecutionDepensesXlsx(periodeSof?.id ?? null)
+                  .then(() => toast.success("Export Excel téléchargé."))
+                  .catch((e) =>
+                    toast.error(
+                      e instanceof Error ? e.message : "Export impossible.",
+                    ),
+                  )
+                  .finally(() => setExportEnCours(false));
+              }}
+              className="inline-flex h-[38px] items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95 disabled:opacity-50"
+            >
+              {exportEnCours ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Download className="size-4" />
+              )}
+              Exporter .xlsx
+            </button>
+          </div>
         }
       />
 
+      <SofOraclePageChrome oracle={oracle}>
       {manques.length > 0 ? (
         <div className="rounded-lg border border-[#f59e0b]/40 bg-[#fffbeb] px-3.5 py-2.5 text-[12.5px] text-[#92400e]">
           {manques.map((m) => (
             <div key={m}>{m}</div>
           ))}
+        </div>
+      ) : null}
+
+      {histoProd.length > 0 ? (
+        <div className="rounded-xl border border-[#e2e8f0] bg-white px-4 py-3">
+          <p className="m-0 mb-2 text-[12.5px] font-semibold text-[#0f172a]">
+            Historique des productions
+          </p>
+          <ul className="m-0 list-none space-y-1.5 p-0">
+            {histoProd.slice(0, 5).map((p) => (
+              <li
+                key={p.id}
+                className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[#475569]"
+              >
+                <span>
+                  v{p.version} · {p.date_valeur} · {p.etat_job} ·{" "}
+                  {p.statut}
+                </span>
+                {p.fichier_excel && p.etat_job === "OK" ? (
+                  <button
+                    type="button"
+                    className="text-[#1e6650] underline"
+                    onClick={() => {
+                      telechargerProductionExecutionDepenses(p.id).catch((e) =>
+                        toast.error(
+                          e instanceof Error ? e.message : "Téléchargement impossible.",
+                        ),
+                      );
+                    }}
+                  >
+                    Excel
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
 
@@ -451,48 +631,45 @@ export default function Page() {
         ))}
       </div>
 
-      {chargement ? (
-        <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-          <Loader2 size={16} className="animate-spin" /> Chargement…
-        </div>
-      ) : (
-        <SofEtatTablePage
-          config={{
-            masquerEntete: true,
-            titre: meta.label,
-            titreCarte: meta.label,
-            description: meta.description,
-            colonnes,
-            lignes: lignesAffichees,
-            sousTitre,
-            totalKeys: onglet === "hors-ordonnances" ? ["montant"] : undefined,
-            headRight: paginationActive ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <SofPageSizeSelect
-                  value={pageSize}
-                  onChange={changerTaillePage}
-                  disabled={chargement}
-                />
-                <SofTablePager
-                  page={page}
-                  pages={pages}
-                  onPage={allerPage}
-                  disabled={chargement}
-                />
-              </div>
+      <SofEtatTablePage
+        config={{
+          masquerEntete: true,
+          chargement,
+          titre: meta.label,
+          titreCarte: meta.label,
+          description: meta.description,
+          colonnes,
+          lignes: lignesAffichees,
+          sousTitre,
+          sousTitreInline: true,
+          totalKeys: onglet === "hors-ordonnances" ? ["montant"] : undefined,
+          headRight: paginationActive ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <SofPageSizeSelect
+                value={pageSize}
+                onChange={changerTaillePage}
+                disabled={chargement}
+              />
+              <SofTablePager
+                page={page}
+                pages={pages}
+                onPage={allerPage}
+                disabled={chargement}
+              />
+            </div>
+          ) : undefined,
+          pied:
+            paginationActive && pages > 1 ? (
+              <SofTablePager
+                page={page}
+                pages={pages}
+                onPage={allerPage}
+                disabled={chargement}
+              />
             ) : undefined,
-            pied:
-              paginationActive && pages > 1 ? (
-                <SofTablePager
-                  page={page}
-                  pages={pages}
-                  onPage={allerPage}
-                  disabled={chargement}
-                />
-              ) : undefined,
-          }}
-        />
-      )}
+        }}
+      />
+      </SofOraclePageChrome>
     </div>
   );
 }

@@ -10,11 +10,14 @@ use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
+use App\Module\ServiceOperationsFinancieres\Entite\Page\OracleSnapshot;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
+use App\Module\ServiceOperationsFinancieres\Repository\OracleSnapshotRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RecapBeacRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Service\LotRemplacementService;
+use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -40,6 +43,7 @@ class RecapBeacService
         private readonly PeriodeRepository $periodeRepository,
         private readonly LotImportRepository $lotImportRepository,
         private readonly RecapBeacRepository $recapBeacRepository,
+        private readonly OracleSnapshotRepository $oracleSnapshotRepository,
         private readonly LotImportService $lotImportService,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
@@ -118,6 +122,47 @@ class RecapBeacService
             );
         }
 
+        return $this->persisterLignesNormalisees($periode, $debut, $fin, $brutes);
+    }
+
+    /**
+     * Enregistrement métier depuis sof_oracle_snapshot (bouton Valider Actualiser).
+     *
+     * @return array<string, mixed>
+     */
+    public function enregistrerDepuisSnapshot(PlageDates $plage, ?int $periodeId = null): array
+    {
+        $periode = $this->resoudrePeriode($periodeId, $plage->fin);
+        if (!$periode instanceof Periode || $periode->getId() === null) {
+            throw new DonneesInvalidesException('Aucune période SROT pour enregistrer le récap BEAC.');
+        }
+
+        $snap = $this->oracleSnapshotRepository->trouver('ig-beac', $plage->debut, $plage->fin);
+        if (!$snap instanceof OracleSnapshot || $snap->getNbLignes() === 0) {
+            throw new DonneesInvalidesException(
+                'Aucun snapshot Oracle BEAC à enregistrer. Relancez Actualiser.',
+            );
+        }
+
+        return $this->persisterLignesNormalisees(
+            $periode,
+            $plage->debut,
+            $plage->fin,
+            $snap->getLignes(),
+        );
+    }
+
+    /**
+     * @param list<array<string, mixed>> $brutes
+     *
+     * @return array<string, mixed>
+     */
+    private function persisterLignesNormalisees(
+        Periode $periode,
+        \DateTimeImmutable $debut,
+        \DateTimeImmutable $fin,
+        array $brutes,
+    ): array {
         $lignes = [];
         $total = '0.00';
         foreach ($brutes as $ligne) {
@@ -134,7 +179,7 @@ class RecapBeacService
             'date_fin' => $fin->format('Y-m-d'),
         ]);
         // Remplacer tous les lots ACTIF F7 / étape de la période (jamais par un lot vide).
-        $anciens = $this->listerLotsActifsEtape($periode->getId());
+        $anciens = $this->listerLotsActifsEtape((int) $periode->getId());
         LotRemplacementService::assertRemplacementAutorise(count($lignes));
         $ancien = $anciens[0] ?? null;
         foreach ($anciens as $lotActif) {

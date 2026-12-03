@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronRight, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   importerRecapBeac,
@@ -376,10 +377,7 @@ export default function ComptesPetrole() {
           </div>
 
           {chargement ? (
-            <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-              <Loader2 size={16} className="animate-spin" />
-              Chargement…
-            </div>
+            <SofChargement minHeight={200} />
           ) : (
             <div className="overflow-x-auto">
               <div style={{ minWidth: 640 }}>
@@ -555,10 +553,7 @@ export default function ComptesPetrole() {
             </div>
 
             {chargement ? (
-              <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-                <Loader2 size={16} className="animate-spin" />
-                Chargement…
-              </div>
+              <SofChargement minHeight={200} />
             ) : (
               <div className="overflow-x-auto">
                 <div style={{ minWidth: 900 }}>

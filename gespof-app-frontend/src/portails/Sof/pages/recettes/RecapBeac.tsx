@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofOraclePageChrome } from "@/portails/Sof/components/SofOraclePageChrome";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import { obtenirRecapBeacPage } from "@/portails/Sof/api/recettes-petrolieres-pages";
@@ -42,7 +43,11 @@ export default function RecapBeac() {
   const [chargement, setChargement] = useState(true);
 
   const recharger = useCallback(async () => {
-    if (periodeId == null) return;
+    if (periodeId == null) {
+      setData(null);
+      setChargement(false);
+      return;
+    }
     setChargement(true);
     try {
       setData(await obtenirRecapBeacPage(periodeId));
@@ -53,7 +58,18 @@ export default function RecapBeac() {
     }
   }, [periodeId]);
 
-  const oracle = useDonneesOracle(PRESETS_BEAC, recharger);
+  const oracle = useDonneesOracle(
+    PRESETS_BEAC,
+    async (payload) => {
+      if (payload === null) {
+        setData(null);
+        setChargement(false);
+        return;
+      }
+      await recharger();
+    },
+    { pageCode: "recettes.petrole.beac" },
+  );
   const enChargementPage = sofPageEnChargement(
     oracle.enChargement,
     chargement,
@@ -88,41 +104,42 @@ export default function RecapBeac() {
         importDisabled={oracle.enChargement}
       />
 
-      <div
-        className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
-        style={{ padding: "12px 14px" }}
-      >
-        <p className="text-[13px] text-[#64748b]">
-          Période topbar
-          {moisLibelle !== "Mois" ? ` · ${moisLibelle}` : ""}
-          {periodeSof?.exercice_annee ? ` ${periodeSof.exercice_annee}` : ""}
-          {periodeSof?.date_situation
-            ? ` · situation ${periodeSof.date_situation.split("-").reverse().join("/")}`
-            : ""}
-        </p>
-        <span className="flex-1" />
-        <SofUniteSeg value={unite} onChange={setUnite} />
-      </div>
-
-      <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
+      <SofOraclePageChrome oracle={oracle}>
         <div
-          className="border-b border-[#e2e8f0]"
-          style={{ padding: "12px 16px" }}
+          className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
+          style={{ padding: "12px 14px" }}
         >
-          <span className="text-[15px] font-semibold text-[#0f172a]">
-            Récapitulatif BEAC
-          </span>
-          <p className="text-[12.5px] text-[#64748b]">
-            {data?.lot
-              ? `Snapshot ${data.lot.reference} · ${data.nombre} ligne(s) · table recap_beac`
-              : (data?.message ?? "Aucun import BEAC")}
+          <p className="text-[13px] text-[#64748b]">
+            Période topbar
+            {moisLibelle !== "Mois" ? ` · ${moisLibelle}` : ""}
+            {periodeSof?.exercice_annee ? ` ${periodeSof.exercice_annee}` : ""}
+            {periodeSof?.date_situation
+              ? ` · situation ${periodeSof.date_situation.split("-").reverse().join("/")}`
+              : ""}
           </p>
+          <span className="flex-1" />
+          <SofUniteSeg value={unite} onChange={setUnite} />
         </div>
-        {enChargementPage ? (
-          <OracleChargement progression={oracle.progression} />
-        ) : (
-          <div className="overflow-x-auto">
-            <div style={{ minWidth: 640 }}>
+
+        <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
+          <div
+            className="border-b border-[#e2e8f0]"
+            style={{ padding: "12px 16px" }}
+          >
+            <span className="text-[15px] font-semibold text-[#0f172a]">
+              Récapitulatif BEAC
+            </span>
+            <p className="text-[12.5px] text-[#64748b]">
+              {data?.lot
+                ? `Snapshot ${data.lot.reference} · ${data.nombre} ligne(s) · table recap_beac`
+                : (data?.message ?? "Aucun import BEAC")}
+            </p>
+          </div>
+          {enChargementPage ? (
+            <OracleChargement progression={oracle.progression} />
+          ) : (
+            <div className="overflow-x-auto">
+              <div style={{ minWidth: 640 }}>
               <div
                 className="grid border-b border-[#e2e8f0] bg-[#f8fafc]"
                 style={{ gridTemplateColumns: GRILLE }}
@@ -204,13 +221,14 @@ export default function RecapBeac() {
                   </div>
                 </div>
               ) : null}
+              </div>
             </div>
-          </div>
-        )}
-      </section>
-      <p className="text-[12.5px] text-[#64748b]">
-        Lignes pétrolières mises en avant
-      </p>
+          )}
+        </section>
+        <p className="text-[12.5px] text-[#64748b]">
+          Lignes pétrolières mises en avant
+        </p>
+      </SofOraclePageChrome>
     </div>
   );
 }

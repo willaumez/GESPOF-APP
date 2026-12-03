@@ -94,13 +94,18 @@ export function SofExercicePicker() {
       ? `${formaterDateIsoFr(dateDebutIso)} → ${formaterDateIsoFr(dateFinIso)}`
       : null;
 
+  const titreBouton = libellePlage
+    ? `Période ${libellePlage} · exercice ${anneeAffichee}`
+    : `Exercice ${anneeAffichee}`;
+
   return (
     <>
       <Button
         type="button"
         variant="outline"
         onClick={() => setOuvert(true)}
-        className="h-9 w-auto min-w-0 shrink-0 justify-start gap-1.5 rounded-xl border-2 bg-card px-1.5 pr-2 font-normal shadow-sm hover:bg-card hover:shadow-md @md/topbar:h-10 @md/topbar:gap-2 @md/topbar:px-2 @md/topbar:pr-2.5"
+        title={titreBouton}
+        className="h-8 max-w-full min-w-0 justify-start gap-1 rounded-xl border-2 bg-card px-1.5 pr-1.5 font-normal shadow-sm hover:bg-card hover:shadow-md @md/topbar:h-9 @md/topbar:gap-1.5 @md/topbar:px-2 @md/topbar:pr-2 @3xl/topbar:h-10 @3xl/topbar:gap-2 @3xl/topbar:pr-2.5"
         style={{
           borderColor: ouvert ? theme.topColor : `${theme.topColor}33`,
           boxShadow: ouvert ? `0 0 0 3px ${theme.topColor}22` : undefined,
@@ -108,28 +113,28 @@ export function SofExercicePicker() {
         aria-label="Définir la période d'exercice"
       >
         <span
-          className="flex size-6 shrink-0 items-center justify-center rounded-lg @md/topbar:size-7"
+          className="flex size-5 shrink-0 items-center justify-center rounded-lg @md/topbar:size-6 @3xl/topbar:size-7"
           style={{ background: theme.iconBg, color: theme.iconColor }}
         >
           <Landmark className="size-3.5" />
         </span>
-        <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className="hidden text-[10px] font-semibold tracking-[0.14em] text-foreground/45 uppercase @3xl/topbar:inline">
+        <span className="flex min-w-0 items-baseline gap-1 overflow-hidden @md/topbar:gap-1.5">
+          <span className="hidden text-[10px] font-semibold tracking-[0.14em] text-foreground/45 uppercase @4xl/topbar:inline">
             Exercice
           </span>
-          <span className="tabular-nums text-[13px] font-semibold text-[#0f172a] @md/topbar:text-sm">
+          <span className="shrink-0 tabular-nums text-[13px] font-semibold text-[#0f172a] @md/topbar:text-sm">
             {anneeAffichee}
           </span>
           {libellePlage ? (
-            <span className="hidden max-w-[10.5rem] truncate text-[11px] text-muted-foreground @5xl/topbar:inline">
+            <span className="hidden min-w-0 truncate text-[11px] text-muted-foreground @2xl/topbar:inline @2xl/topbar:max-w-[7.5rem] @4xl/topbar:max-w-[11rem] @6xl/topbar:max-w-[16rem]">
               {libellePlage}
             </span>
           ) : null}
         </span>
-        <Badge className="hidden shrink-0 border-transparent bg-[#fef3c7] text-[#92400e] @4xl/topbar:inline-flex">
+        <Badge className="hidden shrink-0 border-transparent bg-[#fef3c7] px-1.5 text-[10px] text-[#92400e] @5xl/topbar:inline-flex">
           Dev
         </Badge>
-        <ChevronDown className="ml-0.5 size-3.5 shrink-0 text-muted-foreground" />
+        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
       </Button>
 
       <Dialog open={ouvert} onOpenChange={setOuvert}>

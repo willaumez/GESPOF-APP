@@ -70,7 +70,12 @@ export interface GroupeVueAnnuelleDouane {
 export interface VueAnnuelleDouanePage {
   exercice_annee: number | null;
   mois_courant: number | null;
+  /** Libellés alignés sur mois_enregistres (sinon 12 mois). */
   mois_libelles: string[];
+  /** Numéros de mois 1–12 déjà enregistrés (rapprochement / lots). */
+  mois_enregistres?: number[];
+  /** mois (string) → periode_id pour ouvrir le détail. */
+  periodes_par_mois?: Record<string, number>;
   lignes: LigneVueAnnuelleDouane[];
   groupes: GroupeVueAnnuelleDouane[];
   totaux: string[];

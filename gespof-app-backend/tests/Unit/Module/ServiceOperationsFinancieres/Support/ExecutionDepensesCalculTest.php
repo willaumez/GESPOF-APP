@@ -145,6 +145,48 @@ final class ExecutionDepensesCalculTest extends TestCase
         self::assertNotNull($ligne67);
         self::assertSame('373.00', $ligne67['ordonne']);
         self::assertSame('373.00', $ligne67['regl_ex']);
+        self::assertSame(0, $r['stats']['hors_nb']);
+        self::assertSame('0.00', $r['stats']['hors_total']);
+        self::assertSame(0, $r['stats']['reglements_retenus']);
+        self::assertSame(1, $r['stats']['reglements_retenus_avec_manuels']);
+    }
+
+    public function testPartHorsSansManuelsDansDenominateur(): void
+    {
+        $reglements = [
+            $this->regl('HORS', '3', '605200', '50', 'ANT'),
+            $this->regl('IN', '3', '605200', '50', 'EX'),
+        ];
+        $ordo = [[
+            'ordonnance' => 'IN',
+            'ex' => '2025',
+            'tit' => '3',
+            'nat' => '605200',
+            'm_brut' => '50',
+            'mis' => '1',
+            'prog' => '1',
+        ]];
+        $manuels = [[
+            'categ' => 'REG',
+            'type' => 'EX',
+            'ex' => '2025',
+            'titre' => '1',
+            'nat' => '671111',
+            'm_regl' => '900',
+            'ordonnance' => 'MANUEL-x',
+            'manuel' => true,
+            'mission' => '35',
+            'prog' => '556',
+            'mis' => '35',
+        ]];
+        $r = ExecutionDepensesCalcul::calculer(2025, $reglements, $ordo, [], [
+            ['titre' => '3', 'nat' => '0', 'montant' => '100', 'mission' => '1', 'prog' => '1'],
+            ['titre' => '1', 'nat' => '0', 'montant' => '100', 'mission' => '35', 'prog' => '556'],
+        ], $manuels);
+        // Part = 50 / 100 (oracle) = 50 %, pas 50/1000 avec manuels
+        self::assertSame('50.00', $r['stats']['hors_total']);
+        self::assertSame('50.00', $r['stats']['hors_part_pct']);
+        self::assertSame('100.00', $r['stats']['total_reglements_oracle']);
     }
 
     public function testResteNegatifSansBlocage(): void

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Entite\Page\OracleSnapshot;
 use App\Module\ServiceOperationsFinancieres\Extraction\ExtractionRegistry;
+use App\Module\ServiceOperationsFinancieres\Repository\OracleSnapshotRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Support\OracleExtractionParallele;
 use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
@@ -12,7 +14,9 @@ use App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**
- * Lecture Oracle directe par preset (sans sof_lot_import).
+ * Lecture Oracle par preset.
+ * force=false : snapshot Postgres (sof_oracle_snapshot) uniquement — jamais Oracle live.
+ * force=true  : extraction live (job Actualiser) + cache fichier temporaire + PG.
  */
 final class OracleLectureDirecteService
 {
@@ -26,6 +30,7 @@ final class OracleLectureDirecteService
         private readonly IgMouvementsFondsService $igMouvementsFondsService,
         private readonly SofOracleLignesCache $oracleCache,
         private readonly OracleExtractionParallele $extractionParallele,
+        private readonly OracleSnapshotRepository $oracleSnapshotRepository,
     ) {
     }
 
@@ -114,22 +119,9 @@ final class OracleLectureDirecteService
         $pageSize = min(200, max(1, $pageSize));
         $debut = $plage->debutIso();
         $fin = $plage->finIso();
-        $debutFr = $plage->debut->format('d/m/Y');
-        $finFr = $plage->fin->format('d/m/Y');
-        $cle = $this->cleCache($preset, $plage);
 
-        try {
-            /** @var list<array<string, mixed>> $brutes */
-            $brutes = $this->oracleCache->obtenir(
-                $cle,
-                fn (): array => $this->extraire($preset, $debut, $fin, $debutFr, $finFr, $plage),
-                $force,
-            );
-        } catch (\Throwable $e) {
-            throw new DonneesInvalidesException(
-                sprintf('Lecture Oracle %s impossible : %s', $preset, $e->getMessage()),
-            );
-        }
+        $charge = $this->chargerLignes($preset, $plage, $force);
+        $brutes = $charge['lignes'];
 
         $nombre = \count($brutes);
         $pages = $nombre > 0 ? (int) ceil($nombre / $pageSize) : 0;
@@ -149,7 +141,7 @@ final class OracleLectureDirecteService
             'page_size' => $pageSize,
             'pages' => $pages,
             'lignes' => $slice,
-            'source' => 'oracle_live',
+            'source' => $charge['source'],
         ];
     }
 
@@ -190,6 +182,43 @@ final class OracleLectureDirecteService
 
         $debut = $plage->debutIso();
         $fin = $plage->finIso();
+        $charge = $this->chargerLignes($preset, $plage, $force);
+
+        return [
+            'preset' => $preset,
+            'libelle' => $def->libelle,
+            'plage' => ['debut' => $debut, 'fin' => $fin],
+            'nombre' => \count($charge['lignes']),
+            'lignes' => $charge['lignes'],
+            'extrait_le' => $charge['extrait_le'],
+            'source' => $charge['source'],
+        ];
+    }
+
+    /**
+     * @return array{lignes: list<array<string, mixed>>, source: string, extrait_le: string}
+     */
+    private function chargerLignes(string $preset, PlageDates $plage, bool $force): array
+    {
+        if (!$force) {
+            $snap = $this->oracleSnapshotRepository->trouver($preset, $plage->debut, $plage->fin);
+            if ($snap instanceof OracleSnapshot) {
+                return [
+                    'lignes' => $snap->getLignes(),
+                    'source' => 'postgres',
+                    'extrait_le' => $snap->getExtraitLe()->format(\DateTimeInterface::ATOM),
+                ];
+            }
+
+            return [
+                'lignes' => [],
+                'source' => 'vide',
+                'extrait_le' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
+            ];
+        }
+
+        $debut = $plage->debutIso();
+        $fin = $plage->finIso();
         $debutFr = $plage->debut->format('d/m/Y');
         $finFr = $plage->fin->format('d/m/Y');
         $cle = $this->cleCache($preset, $plage);
@@ -200,7 +229,7 @@ final class OracleLectureDirecteService
             $brutes = $this->oracleCache->obtenir(
                 $cle,
                 fn (): array => $this->extraire($preset, $debut, $fin, $debutFr, $finFr, $plage),
-                $force,
+                true,
             );
         } catch (\Throwable $e) {
             throw new DonneesInvalidesException(
@@ -209,13 +238,9 @@ final class OracleLectureDirecteService
         }
 
         return [
-            'preset' => $preset,
-            'libelle' => $def->libelle,
-            'plage' => ['debut' => $debut, 'fin' => $fin],
-            'nombre' => \count($brutes),
             'lignes' => $brutes,
-            'extrait_le' => $extraitLe,
             'source' => 'oracle_live',
+            'extrait_le' => $extraitLe,
         ];
     }
 
@@ -243,13 +268,15 @@ final class OracleLectureDirecteService
             'dc-xrgm-tva' => $this->scriptPoolSof->extraireDepensesRemboursementsTvaExercice($debutFr, $finFr),
             'dc-xram-tva' => $this->scriptPoolSof->extraireDepensesResteAPayer478131($debutFr, $finFr),
             'dc-xrgv' => $this->scriptPoolSof->extraireDepensesReglementsOrdonnancesXrgv($debutFr, $finFr),
-            'ig-cdel-4742' => $this->scriptPoolSof->extraireDepensesCreditsDelegues($debutFr, $finFr),
+            // Via DepensesOracleService → même clé sof.ora.{preset}.* (évite double extract).
+            // force=true : extraire() n’est appelé que pendant Actualiser (éviter relecture PG vide).
+            'ig-cdel-4742' => (array) ($this->depensesOracleService->extraireCreditsDelegues($debut, $fin, true)['lignes'] ?? []),
             'dc-cdel' => $this->scriptPoolSof->extraireDcSituationCreditsDelegues(
                 (int) $plage->fin->format('Y'),
                 null,
             ),
-            'ig-avances-etat' => (array) ($this->depensesOracleService->extraireAvancesEtat($debut, $fin)['lignes'] ?? []),
-            'ig-avances-postes' => (array) ($this->depensesOracleService->extraireAvancesPoste($debut, $fin)['lignes'] ?? []),
+            'ig-avances-etat' => (array) ($this->depensesOracleService->extraireAvancesEtat($debut, $fin, true)['lignes'] ?? []),
+            'ig-avances-postes' => (array) ($this->depensesOracleService->extraireAvancesPoste($debut, $fin, true)['lignes'] ?? []),
             'ig-rcdd' => $this->scriptPoolSof->extraireDepensesEtatsLiquidation($debutFr, $finFr),
             'dc-xrav' => $this->scriptPoolSof->extraireDcRapModeBop($debutFr, $finFr),
             'dc-xlop' => $this->scriptPoolSof->extraireDcOrdonnancesVisees(

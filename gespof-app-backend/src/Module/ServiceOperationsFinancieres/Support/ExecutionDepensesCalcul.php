@@ -10,24 +10,42 @@ namespace App\Module\ServiceOperationsFinancieres\Support;
  */
 final class ExecutionDepensesCalcul
 {
-    private const TITRES = [
-        '1' => 'Titre 1 · Charges financières de la dette',
-        '2' => 'Titre 2 · Dépenses de personnel',
-        '3' => 'Titre 3 · Biens et services',
-        '4' => 'Titre 4 · Transferts',
-        '5' => 'Titre 5 · Investissements',
-        '6' => 'Titre 6 · Autres dépenses',
-    ];
+    /**
+     * Dédup CleDoublonXrgv (20 colonnes) avant tout filtre métier.
+     *
+     * @param list<array<string, mixed>> $reglements
+     *
+     * @return array{lignes: list<array<string, mixed>>, doublons_nb: int, doublons_total: string}
+     */
+    public static function dedoublonnerXrgv(array $reglements): array
+    {
+        $vus = [];
+        $out = [];
+        $doublonsNb = 0;
+        $doublonsTotal = '0.00';
+        foreach ($reglements as $r) {
+            $cle = $r['cle_doublon'] ?? CleDoublonXrgv::calculer($r);
+            if ($cle !== null && isset($vus[$cle])) {
+                ++$doublonsNb;
+                $doublonsTotal = bcadd(
+                    $doublonsTotal,
+                    Montant::normaliser((string) ($r['m_regl'] ?? $r['montant'] ?? '0')),
+                    2,
+                );
+                continue;
+            }
+            if ($cle !== null) {
+                $vus[$cle] = true;
+            }
+            $out[] = $r;
+        }
 
-    /** Grandes natures connues par titre (SPEC §4.1) — complétées par les données. */
-    private const G_NAT_REF = [
-        '1' => [67],
-        '2' => [66],
-        '3' => [60, 61, 66],
-        '4' => [63, 64],
-        '5' => [20, 21, 22, 23, 24, 26],
-        '6' => [65],
-    ];
+        return [
+            'lignes' => $out,
+            'doublons_nb' => $doublonsNb,
+            'doublons_total' => $doublonsTotal,
+        ];
+    }
 
     /**
      * @param list<array<string, mixed>> $reglements   lignes XRGV (déjà ou non dédoublonnées)
@@ -59,16 +77,24 @@ final class ExecutionDepensesCalcul
     ): array {
         $params ??= ExecutionDepensesParametres::defaut();
 
-        $retenus = self::filtrerReglements($reglements, $annee, $params);
-        foreach ($manuels as $m) {
-            $retenus[] = $m;
-        }
+        $dedup = self::dedoublonnerXrgv($reglements);
+        $reglementsDedup = $dedup['lignes'];
 
-        $setOrdo = [];
+        // XLOP toutes EX (avant filtre année) pour Autres Ordonnances + hors-ordo.
+        $setOrdoToutes = [];
+        $setOrdoAnnee = [];
+        $autresOrdonnances = [];
         foreach ($ordonnances as $o) {
             $ord = trim((string) ($o['ordonnance'] ?? ''));
-            if ($ord !== '') {
-                $setOrdo[$ord] = true;
+            if ($ord === '') {
+                continue;
+            }
+            $setOrdoToutes[$ord] = true;
+            $exO = (int) ($o['ex'] ?? $o['exercice'] ?? $annee);
+            if ($exO === $annee) {
+                $setOrdoAnnee[$ord] = true;
+            } else {
+                $autresOrdonnances[] = $o;
             }
         }
         $setRap = [];
@@ -79,17 +105,20 @@ final class ExecutionDepensesCalcul
             }
         }
 
+        $oracleRetenus = self::filtrerReglements($reglementsDedup, $annee, $params, false);
         $hors = [];
-        $totalRegl = '0.00';
+        $totalOracle = '0.00';
         $totalHors = '0.00';
-        foreach ($retenus as &$lig) {
+        foreach ($oracleRetenus as &$lig) {
             $ord = trim((string) ($lig['ordonnance'] ?? ''));
-            $lig['statut_ordo'] = $ord !== '' && isset($setOrdo[$ord]);
+            $lig['statut_ordo'] = $ord !== '' && isset($setOrdoAnnee[$ord]);
             $lig['statut_rap'] = $ord !== '' && isset($setRap[$ord]);
+            $lig['est_manuel'] = false;
             $mt = Montant::normaliser((string) ($lig['m_regl'] ?? $lig['montant'] ?? '0'));
             $lig['m_regl'] = $mt;
-            $totalRegl = bcadd($totalRegl, $mt, 2);
-            if ($ord === '' || (!isset($setOrdo[$ord]) && !isset($setRap[$ord]))) {
+            $totalOracle = bcadd($totalOracle, $mt, 2);
+            // Hors = absent XLOP (toutes) ET absent RAP — jamais les manuels.
+            if ($ord === '' || (!isset($setOrdoToutes[$ord]) && !isset($setRap[$ord]))) {
                 $lig['hors_rap_ordo'] = true;
                 $totalHors = bcadd($totalHors, $mt, 2);
                 $hors[] = $lig;
@@ -99,18 +128,40 @@ final class ExecutionDepensesCalcul
         }
         unset($lig);
 
-        $part = bccomp($totalRegl, '0', 2) === 0
+        $retenus = $oracleRetenus;
+        foreach ($manuels as $m) {
+            $m['est_manuel'] = true;
+            $m['manuel'] = true;
+            $m['statut_ordo'] = false;
+            $m['statut_rap'] = false;
+            $m['hors_rap_ordo'] = false;
+            $m['m_regl'] = Montant::normaliser((string) ($m['m_regl'] ?? $m['montant'] ?? '0'));
+            $retenus[] = $m;
+        }
+
+        $totalRegl = '0.00';
+        foreach ($retenus as $lig) {
+            $totalRegl = bcadd($totalRegl, (string) $lig['m_regl'], 2);
+        }
+
+        // Part = hors / règlements Oracle retenus (hors manuels) — aligné Python.
+        $part = bccomp($totalOracle, '0', 2) === 0
             ? '0.00'
-            : bcmul(bcdiv($totalHors, $totalRegl, 6), '100', 2);
+            : bcmul(bcdiv($totalHors, $totalOracle, 6), '100', 2);
+
+        $ordonnancesAnnee = array_values(array_filter(
+            $ordonnances,
+            static fn (array $o): bool => (int) ($o['ex'] ?? $o['exercice'] ?? $annee) === $annee,
+        ));
 
         $lf = self::indexerLf($lfDepenses);
-        $titresNatures = self::etatTitresNatures($annee, $retenus, $ordonnances, $rapAnterieurs, $lf);
+        $titresNatures = self::etatTitresNatures($annee, $retenus, $ordonnancesAnnee, $rapAnterieurs, $lf);
         $titres = self::etatParTitres($titresNatures, $blocs);
-        $missions = self::etatMissions($annee, $retenus, $ordonnances, $rapAnterieurs, $lf, $blocs);
+        $missions = self::etatMissions($annee, $retenus, $ordonnancesAnnee, $rapAnterieurs, $lf, $blocs);
         $controles = self::controles(
             $reglements,
             $retenus,
-            $ordonnances,
+            $ordonnancesAnnee,
             $rapAnterieurs,
             $lf,
             $missions,
@@ -124,18 +175,25 @@ final class ExecutionDepensesCalcul
             'parametres' => ['titre2_courant' => $params->titre2Courant],
             'stats' => [
                 'reglements_bruts' => count($reglements),
-                'reglements_retenus' => count($retenus),
-                'ordonnances' => count($ordonnances),
+                'reglements_dedup' => count($reglementsDedup),
+                'doublons_nb' => $dedup['doublons_nb'],
+                'doublons_total' => $dedup['doublons_total'],
+                'reglements_retenus' => count($oracleRetenus),
+                'reglements_retenus_avec_manuels' => count($retenus),
+                'ordonnances' => count($ordonnancesAnnee),
                 'rap_anterieurs' => count($rapAnterieurs),
                 'hors_nb' => count($hors),
                 'hors_total' => $totalHors,
                 'hors_part_pct' => $part,
+                'total_reglements_oracle' => $totalOracle,
                 'total_reglements' => $totalRegl,
             ],
             'titres_natures' => $titresNatures,
             'titres' => $titres,
             'missions' => $missions,
             'hors_ordonnances' => $hors,
+            'autres_ordonnances' => $autresOrdonnances,
+            'lignes_normalisees' => $retenus,
             'controles' => $controles,
             'blocage_publication' => false,
             'nb_restes_negatifs' => self::compterRestesNegatifs($titresNatures),
@@ -648,19 +706,27 @@ final class ExecutionDepensesCalcul
     ): array {
         /** @var array<string, array<string, mixed>> $agg */
         $agg = [];
-        $ensure = static function (string $titre, int $gNat, string $libelle) use (&$agg): void {
+        $gNatInconnues = [];
+        $ensure = static function (string|int $titre, int $gNat) use (&$agg, &$gNatInconnues): void {
+            $titre = (string) $titre;
             $cle = $titre.'|'.$gNat;
-            if (!isset($agg[$cle])) {
-                $agg[$cle] = self::ligneVide($cle, $titre, $gNat, $libelle, 'budget');
+            if (isset($agg[$cle])) {
+                return;
             }
+            if ($gNat !== 0 && !isset(ExecutionDepensesCatalogue::G_NAT_LIBELLES[$gNat])) {
+                $gNatInconnues[$gNat] = true;
+            }
+            $lib = $gNat === 0
+                ? '00-'
+                : ExecutionDepensesCatalogue::libelleGNat($gNat);
+            $agg[$cle] = self::ligneVide($cle, $titre, $gNat, $lib, 'budget');
         };
 
-        foreach (self::TITRES as $tKey => $lib) {
-            $t = (string) $tKey;
-            $ensure($t, 0, $lib.' · 00');
+        foreach (ExecutionDepensesCatalogue::titresOrdonnes() as $t) {
+            $ensure($t, 0);
             $agg[$t.'|0']['dotation'] = $lf['par_titre'][$t] ?? '0.00';
-            foreach (self::G_NAT_REF[$t] ?? [] as $gn) {
-                $ensure($t, $gn, sprintf('%s · G_NAT %d', $lib, $gn));
+            foreach (ExecutionDepensesCatalogue::gNatsRefPourTitre($t) as $gn) {
+                $ensure($t, $gn);
             }
         }
 
@@ -670,26 +736,25 @@ final class ExecutionDepensesCalcul
                 continue;
             }
             $titre = ExecutionDotations::normaliserTitre((string) ($o['tit'] ?? $o['titre'] ?? ''));
-            if (!isset(self::TITRES[$titre])) {
+            if (!isset(ExecutionDepensesCatalogue::TITRES[$titre])) {
                 continue;
             }
             $gNat = self::gNat((string) ($o['nat'] ?? ''));
-            $ensure($titre, $gNat, sprintf('%s · G_NAT %d', self::TITRES[$titre], $gNat));
+            $ensure($titre, $gNat);
             $mt = Montant::normaliser((string) ($o['m_brut'] ?? '0'));
             $agg[$titre.'|'.$gNat]['ordonne'] = bcadd($agg[$titre.'|'.$gNat]['ordonne'], $mt, 2);
         }
 
         foreach ($retenus as $r) {
             $titre = ExecutionDotations::normaliserTitre((string) ($r['titre'] ?? ''));
-            if (!isset(self::TITRES[$titre])) {
+            if (!isset(ExecutionDepensesCatalogue::TITRES[$titre])) {
                 continue;
             }
             $gNat = (int) ($r['g_nat'] ?? self::gNat((string) ($r['nat'] ?? '')));
-            $ensure($titre, $gNat, sprintf('%s · G_NAT %d', self::TITRES[$titre], $gNat));
+            $ensure($titre, $gNat);
             $mt = (string) $r['m_regl'];
-            $manuel = !empty($r['manuel']);
+            $manuel = !empty($r['manuel']) || !empty($r['est_manuel']);
             if ($manuel) {
-                // Manuels : ordonnancé + règlements EX
                 $agg[$titre.'|'.$gNat]['ordonne'] = bcadd($agg[$titre.'|'.$gNat]['ordonne'], $mt, 2);
             }
             if (!empty($r['est_ant'])) {
@@ -701,11 +766,11 @@ final class ExecutionDepensesCalcul
 
         foreach ($rapAnterieurs as $r) {
             $titre = ExecutionDotations::normaliserTitre((string) ($r['titre'] ?? $r['tit'] ?? ''));
-            if (!isset(self::TITRES[$titre])) {
+            if (!isset(ExecutionDepensesCatalogue::TITRES[$titre])) {
                 continue;
             }
             $gNat = self::gNat((string) ($r['nature'] ?? $r['nat'] ?? ''));
-            $ensure($titre, $gNat, sprintf('%s · G_NAT %d', self::TITRES[$titre], $gNat));
+            $ensure($titre, $gNat);
             $mt = Montant::normaliser((string) ($r['rap'] ?? $r['montant'] ?? '0'));
             $agg[$titre.'|'.$gNat]['instances_ant'] = bcadd(
                 $agg[$titre.'|'.$gNat]['instances_ant'],
@@ -714,22 +779,79 @@ final class ExecutionDepensesCalcul
             );
         }
 
-        $lignes = [];
-        foreach (array_keys(self::TITRES) as $tKey) {
-            $t = (string) $tKey;
-            $lignesTitre = array_filter(
-                $agg,
-                static fn (array $row): bool => (string) $row['titre'] === $t,
+        // Agrégats par titre (ligne gras) avant détail.
+        $parTitreAgg = [];
+        foreach (ExecutionDepensesCatalogue::titresOrdonnes() as $t) {
+            $parTitreAgg[$t] = self::ligneVide(
+                'T'.$t,
+                $t,
+                null,
+                ExecutionDepensesCatalogue::libelleTitre($t),
+                'budget',
             );
-            uasort(
+            $parTitreAgg[$t]['_fw'] = 1;
+            $parTitreAgg[$t]['est_titre'] = true;
+        }
+
+        $lignesDetail = [];
+        foreach (ExecutionDepensesCatalogue::titresOrdonnes() as $t) {
+            $lignesTitre = [];
+            foreach ($agg as $row) {
+                if ((string) $row['titre'] !== $t) {
+                    continue;
+                }
+                $g = (int) ($row['g_nat'] ?? -1);
+                if ($g === 0) {
+                    $lignesTitre[] = $row;
+                    continue;
+                }
+                // Masquer G_NAT entièrement nulle (sauf 00-).
+                $nul = true;
+                foreach (['dotation', 'ordonne', 'regl_ex', 'regl_ant', 'instances_ant'] as $k) {
+                    if (bccomp((string) ($row[$k] ?? '0'), '0', 2) !== 0) {
+                        $nul = false;
+                        break;
+                    }
+                }
+                if (!$nul) {
+                    $lignesTitre[] = $row;
+                }
+            }
+            usort(
                 $lignesTitre,
                 static fn (array $a, array $b): int => ((int) $a['g_nat']) <=> ((int) $b['g_nat']),
             );
             foreach ($lignesTitre as $row) {
-                $lignes[] = self::finaliserLigne($row);
+                $fin = self::finaliserLigne($row);
+                $lignesDetail[] = $fin;
+                $parTitreAgg[$t]['dotation'] = bcadd(
+                    $parTitreAgg[$t]['dotation'],
+                    (int) ($row['g_nat'] ?? -1) === 0 ? (string) $fin['dotation'] : '0',
+                    2,
+                );
+                foreach (['ordonne', 'regl_ex', 'regl_ant', 'instances_ant'] as $k) {
+                    $parTitreAgg[$t][$k] = bcadd($parTitreAgg[$t][$k], (string) $fin[$k], 2);
+                }
             }
         }
-        $lignes[] = self::finaliserLigne(self::totaliser($lignes, 'TOTAL', 'Total général', 1));
+
+        $lignes = [];
+        $totauxBudget = [];
+        foreach (ExecutionDepensesCatalogue::titresOrdonnes() as $t) {
+            $titreRow = self::finaliserLigne($parTitreAgg[$t]);
+            $titreRow['est_titre'] = true;
+            $lignes[] = $titreRow;
+            $totauxBudget[] = $titreRow;
+            foreach ($lignesDetail as $d) {
+                if ((string) ($d['titre'] ?? '') === $t) {
+                    $lignes[] = $d;
+                }
+            }
+        }
+
+        $total = self::finaliserLigne(self::totaliser($totauxBudget, 'TOTAL', 'Total', 1));
+        $total['est_total'] = true;
+        array_unshift($lignes, $total);
 
         return $lignes;
     }
@@ -748,14 +870,24 @@ final class ExecutionDepensesCalcul
             if (($l['code'] ?? '') === 'TOTAL' || ($l['bloc'] ?? '') !== 'budget') {
                 continue;
             }
+            // Ignorer lignes de titre agrégées (A5) — ne garder que 00- / G_NAT.
+            if (!empty($l['est_titre']) || $l['g_nat'] === null) {
+                continue;
+            }
             $t = (string) $l['titre'];
-            if (!isset(self::TITRES[$t])) {
+            if (!isset(ExecutionDepensesCatalogue::TITRES[$t])) {
                 continue;
             }
             if (!isset($parTitre[$t])) {
-                $parTitre[$t] = self::ligneVide($t, $t, null, self::TITRES[$t], 'budget');
+                $parTitre[$t] = self::ligneVide(
+                    $t,
+                    $t,
+                    null,
+                    ExecutionDepensesCatalogue::libelleTitre($t),
+                    'budget',
+                );
             }
-            // Dotation / instances = état 4.1 (ligne 00 pour dotation, somme G_NAT pour le reste)
+            // Dotation = ligne 00 ; reste = somme G_NAT
             if ((int) ($l['g_nat'] ?? -1) === 0) {
                 $parTitre[$t]['dotation'] = bcadd($parTitre[$t]['dotation'], (string) $l['dotation'], 2);
             }
@@ -789,10 +921,15 @@ final class ExecutionDepensesCalcul
         }
 
         $lignes = [];
-        foreach (array_keys(self::TITRES) as $tKey) {
-            $t = (string) $tKey;
+        foreach (ExecutionDepensesCatalogue::titresOrdonnes() as $t) {
             if (!isset($parTitre[$t])) {
-                $parTitre[$t] = self::ligneVide($t, $t, null, self::TITRES[$t], 'budget');
+                $parTitre[$t] = self::ligneVide(
+                    $t,
+                    $t,
+                    null,
+                    ExecutionDepensesCatalogue::libelleTitre($t),
+                    'budget',
+                );
             }
             $lignes[] = self::finaliserLigne($parTitre[$t]);
         }
@@ -1013,61 +1150,131 @@ final class ExecutionDepensesCalcul
             ];
         };
 
+        $srcManquante = false;
         if ($reglementsBruts === []) {
-            $add('SRC_XRGV', 'BLOQUANT', 'Source règlements (dc-xrgv) absente.');
+            $add('SRC_XRGV', 'BLOQUANT', 'Source règlements (dc-xrgv) absente — Imports › Extractions.');
+            $srcManquante = true;
         }
         if ($ordonnances === []) {
-            $add('SRC_XLOP', 'BLOQUANT', 'Source ordonnances visées (dc-xlop) absente.');
+            $add('SRC_XLOP', 'BLOQUANT', 'Source ordonnances visées (dc-xlop) absente — Imports › Extractions.');
+            $srcManquante = true;
         }
         if ($rapAnterieurs === []) {
-            $add('SRC_RAP_ANT', 'BLOQUANT', 'RAP antérieurs absents.');
+            $add('SRC_RAP_ANT', 'BLOQUANT', 'RAP antérieurs absents — Paramétrage › RAP antérieurs.');
+            $srcManquante = true;
         }
         if (($lf['par_titre'] ?? []) === []) {
             $add('SRC_LF', 'BLOQUANT', 'Loi de finances (dépenses) absente.');
+            $srcManquante = true;
         }
-        foreach ($missions['hors_lf'] as $cle) {
-            $add('HORS_LF', 'AVERTISSEMENT', 'Couple mission×programme hors LF.', $cle);
-        }
-        $nbNeg = self::compterRestesNegatifs($titres);
-        if ($nbNeg > 0) {
-            $add('RESTE_NEG', 'AVERTISSEMENT', sprintf('%d reste(s) négatif(s).', $nbNeg));
-        }
-        $nbHors = 0;
-        foreach ($retenus as $r) {
-            if (!empty($r['hors_rap_ordo'])) {
-                ++$nbHors;
+
+        if (!$srcManquante) {
+            $horsLf = [];
+            $horsLfTotal = '0.00';
+            foreach ($missions['hors_lf'] ?? [] as $cle) {
+                $horsLf[] = $cle;
             }
-            $nat = trim((string) ($r['nat'] ?? ''));
-            if ($nat === '' && empty($r['manuel'])) {
-                $add('NAT_VIDE', 'AVERTISSEMENT', 'Nature vide sur un règlement.', $r['ordonnance'] ?? null);
+            // Montants hors LF depuis les lignes missions
+            foreach ($missions['lignes'] ?? [] as $ml) {
+                $cle = (string) ($ml['code'] ?? '');
+                if ($cle === '' || !\in_array($cle, $horsLf, true)) {
+                    continue;
+                }
+                $mt = bcadd((string) ($ml['regl_ex'] ?? '0'), (string) ($ml['regl_ant'] ?? '0'), 2);
+                $horsLfTotal = bcadd($horsLfTotal, $mt, 2);
             }
-        }
-        if ($nbHors > 0) {
-            $add(
-                'HORS_ORDO',
-                'INFO',
-                sprintf('%d règlement(s) hors RAP et ordonnances (comptés).', $nbHors),
-            );
+            if ($horsLf !== []) {
+                $add(
+                    'HORS_LF',
+                    'AVERTISSEMENT',
+                    sprintf('%d couple(s) mission×programme hors LF.', count($horsLf)),
+                    [
+                        'nombre' => count($horsLf),
+                        'total' => $horsLfTotal,
+                        'elements' => \array_slice($horsLf, 0, 20),
+                    ],
+                );
+            }
+
+            $negLignes = [];
+            foreach ($titres as $l) {
+                if (!empty($l['reste_negatif'])) {
+                    $negLignes[] = $l['code'] ?? $l['libelle'] ?? '?';
+                }
+            }
+            if ($negLignes !== []) {
+                $add(
+                    'RESTE_NEGATIF',
+                    'AVERTISSEMENT',
+                    sprintf('%d reste(s) négatif(s) — signalés sans blocage.', count($negLignes)),
+                    ['nombre' => count($negLignes), 'elements' => \array_slice($negLignes, 0, 20)],
+                );
+            }
+
+            $nbHors = 0;
+            $totalHors = '0.00';
+            $natVideNb = 0;
+            $natVideTotal = '0.00';
+            foreach ($retenus as $r) {
+                if (!empty($r['hors_rap_ordo'])) {
+                    ++$nbHors;
+                    $totalHors = bcadd($totalHors, (string) ($r['m_regl'] ?? '0'), 2);
+                }
+                $nat = trim((string) ($r['nat'] ?? ''));
+                if (($nat === '' || $nat === '0') && empty($r['manuel']) && empty($r['est_manuel'])) {
+                    ++$natVideNb;
+                    $natVideTotal = bcadd($natVideTotal, (string) ($r['m_regl'] ?? '0'), 2);
+                }
+            }
+            if ($nbHors > 0) {
+                $oracle = '0.00';
+                foreach ($retenus as $r) {
+                    if (empty($r['manuel']) && empty($r['est_manuel'])) {
+                        $oracle = bcadd($oracle, (string) ($r['m_regl'] ?? '0'), 2);
+                    }
+                }
+                $part = bccomp($oracle, '0', 2) === 0
+                    ? '0.00'
+                    : bcmul(bcdiv($totalHors, $oracle, 6), '100', 2);
+                $add('HORS_ORDO', 'INFO', sprintf(
+                    '%d règlement(s) hors RAP et ordonnances · %s %% · %s FCFA.',
+                    $nbHors,
+                    $part,
+                    $totalHors,
+                ), ['nombre' => $nbHors, 'total' => $totalHors, 'part_pct' => $part]);
+            }
+            if ($natVideNb > 0) {
+                $add('NAT_VIDE', 'INFO', sprintf(
+                    '%d règlement(s) sans nature · %s FCFA.',
+                    $natVideNb,
+                    $natVideTotal,
+                ), ['nombre' => $natVideNb, 'total' => $natVideTotal]);
+            }
         }
 
         if ($totauxSrot !== null) {
             $totEx = '0.00';
             $totAnt = '0.00';
             foreach ($titres as $l) {
-                if (($l['code'] ?? '') === 'TOTAL_BUDGET' || ($l['bloc'] ?? '') === 'tresorerie') {
+                $code = (string) ($l['code'] ?? '');
+                $bloc = (string) ($l['bloc'] ?? '');
+                if ($code === 'TOTAL_BUDGET' || $bloc === 'tresorerie') {
                     $totEx = bcadd($totEx, (string) $l['regl_ex'], 2);
                     $totAnt = bcadd($totAnt, (string) $l['regl_ant'], 2);
                 }
             }
-            // Recalcul : budget + blocs + trésorerie déjà dans titres
             $srotEx = Montant::normaliser((string) ($totauxSrot['total_regl_ex_srot'] ?? '0'));
             $srotAnt = Montant::normaliser((string) ($totauxSrot['total_regl_ant_srot'] ?? '0'));
+            $srotTot = Montant::normaliser((string) ($totauxSrot['total_reglements_srot'] ?? bcadd($srotEx, $srotAnt, 2)));
             $diffEx = bcsub($totEx, $srotEx, 2);
             $diffAnt = bcsub($totAnt, $srotAnt, 2);
-            if (bccomp($diffEx, '0', 2) !== 0 || bccomp($diffAnt, '0', 2) !== 0) {
+            $diffTot = bcsub(bcadd($totEx, $totAnt, 2), $srotTot, 2);
+            if (bccomp($diffEx, '0', 2) !== 0 || bccomp($diffAnt, '0', 2) !== 0 || bccomp($diffTot, '0', 2) !== 0) {
                 $add('DIFF_SROT', 'BLOQUANT', 'Différence avec TOTAL DES REGLEMENTS SROT.', [
                     'diff_ex' => $diffEx,
                     'diff_ant' => $diffAnt,
+                    'diff_total' => $diffTot,
+                    'rubriques_non_reprises' => $totauxSrot['rubriques_non_reprises'] ?? [],
                 ]);
             }
         }

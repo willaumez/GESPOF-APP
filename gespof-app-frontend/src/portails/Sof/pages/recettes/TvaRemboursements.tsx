@@ -3,6 +3,7 @@ import { Loader2, RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofOraclePageChrome } from "@/portails/Sof/components/SofOraclePageChrome";
 import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
@@ -103,7 +104,18 @@ export default function TvaRemboursements() {
     }
   }, [periodeId, perimetre]);
 
-  const oracle = useDonneesOracle(PRESETS_TVA, recharger);
+  const oracle = useDonneesOracle(
+    PRESETS_TVA,
+    async (payload) => {
+      if (payload === null) {
+        setData(null);
+        setChargement(false);
+        return;
+      }
+      await recharger();
+    },
+    { pageCode: "recettes.tva.remboursements" },
+  );
   const enChargementPage = sofPageEnChargement(
     oracle.enChargement,
     chargement,
@@ -192,42 +204,43 @@ export default function TvaRemboursements() {
         importDisabled={oracle.enChargement}
       />
 
-      <SofBarreFiltres>
-        <SofPeriodeSelect periodes={periodes} value={periodeId} />
-        <SofSeg
-          label="Périmètre"
-          options={[
-            { cle: "petrole", libelle: "Pétrole" },
-            { cle: "hors-petrole", libelle: "Hors pétrole" },
-          ]}
-          value={perimetre}
-          onChange={(c) => setPerimetre(c as PerimetreTva)}
-        />
-        <SofSeg
-          label="Affichage"
-          options={[
-            { cle: "mois", libelle: "Mois" },
-            { cle: "cumul", libelle: "Cumul" },
-          ]}
-          value={affichage}
-          onChange={(c) => setAffichage(c as "mois" | "cumul")}
-        />
-        <span className="flex-1" />
-        <SofUniteSeg value={unite} onChange={setUnite} />
-      </SofBarreFiltres>
+      <SofOraclePageChrome oracle={oracle}>
+        <SofBarreFiltres>
+          <SofPeriodeSelect periodes={periodes} value={periodeId} />
+          <SofSeg
+            label="Périmètre"
+            options={[
+              { cle: "petrole", libelle: "Pétrole" },
+              { cle: "hors-petrole", libelle: "Hors pétrole" },
+            ]}
+            value={perimetre}
+            onChange={(c) => setPerimetre(c as PerimetreTva)}
+          />
+          <SofSeg
+            label="Affichage"
+            options={[
+              { cle: "mois", libelle: "Mois" },
+              { cle: "cumul", libelle: "Cumul" },
+            ]}
+            value={affichage}
+            onChange={(c) => setAffichage(c as "mois" | "cumul")}
+          />
+          <span className="flex-1" />
+          <SofUniteSeg value={unite} onChange={setUnite} />
+        </SofBarreFiltres>
 
-      <CardShell
-        title={`Remboursements · ${libPerimetre}`}
-        sub={
-          data?.message ??
-          `Mois > période en cours grisés${cumul ? " · cumul" : ""}`
-        }
-      >
-        {enChargementPage ? (
-          <OracleChargement progression={oracle.progression} />
-        ) : (
-          <div className="overflow-x-auto">
-            <div style={{ minWidth: 1560 }}>
+        <CardShell
+          title={`Remboursements · ${libPerimetre}`}
+          sub={
+            data?.message ??
+            `Mois > période en cours grisés${cumul ? " · cumul" : ""}`
+          }
+        >
+          {enChargementPage ? (
+            <OracleChargement progression={oracle.progression} />
+          ) : (
+            <div className="overflow-x-auto">
+              <div style={{ minWidth: 1560 }}>
               <div
                 className="grid border-b border-[#e2e8f0] bg-[#f8fafc]"
                 style={{ gridTemplateColumns: GRILLE }}
@@ -319,10 +332,11 @@ export default function TvaRemboursements() {
                   )}
                 </div>
               </div>
+              </div>
             </div>
-          </div>
-        )}
-      </CardShell>
+          )}
+        </CardShell>
+      </SofOraclePageChrome>
     </div>
   );
 }

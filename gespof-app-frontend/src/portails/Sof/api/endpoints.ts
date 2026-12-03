@@ -24,6 +24,7 @@ export const SERVICE_OPERATIONS_ENDPOINTS = {
   IMPORTS_FORMATS: "/api/v1/sof/imports",
   EXTRACTIONS: "/api/v1/sof/extractions",
   ORACLE_LIVE: "/api/v1/sof/oracle-live",
+  PAGES: "/api/v1/sof/pages",
   DEPOT_EXCEL: "/api/v1/sof/depot-excel",
   RECAP_BEAC: "/api/v1/sof/imports/ig/petrole/recap-beac",
   IG_OPERATIONS_PETROLE: "/api/v1/sof/imports/ig/petrole/operations",

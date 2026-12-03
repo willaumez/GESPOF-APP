@@ -22,6 +22,7 @@ import {
 import { toast } from "sonner";
 import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
@@ -400,7 +401,7 @@ export default function ExtractionsPage() {
   const [chargementOpsDetail, setChargementOpsDetail] = useState(false);
   const [grilleDouanes, setGrilleDouanes] = useState<LigneGrilleDouane[]>([]);
   const [rusidDouanes, setRusidDouanes] = useState<RusidSynthese | null>(null);
-  const [enCoursLancement, setEnCoursLancement] = useState(false);
+  const [enCoursLancement] = useState(false);
   const [dialogComptes, setDialogComptes] = useState<DialogComptesId | null>(
     null,
   );
@@ -1477,10 +1478,7 @@ export default function ExtractionsPage() {
           </p>
 
         {chargement ? (
-          <div className="flex items-center justify-center gap-2 py-16 text-[#64748b]">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Chargement…
-          </div>
+          <SofChargement minHeight={160} />
           ) : (
             <div className="flex flex-col gap-5">
               {groupesCategorie.map((groupe) => {
@@ -1797,9 +1795,7 @@ export default function ExtractionsPage() {
           <div className="max-h-[min(70vh,640px)] overflow-y-auto px-6 py-4">
             <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
               {dialogComptes === "douanes" && chargementComptes ? (
-                <div className="flex min-h-[180px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-                  <Loader2 size={16} className="animate-spin" /> Chargement…
-                </div>
+                <SofChargement minHeight={180} />
               ) : dialogComptes === "douanes" &&
                 groupesComptesDouane.length === 0 ? (
                 <div className="px-4 py-10 text-center text-[13.5px] text-[#64748b]">
@@ -2251,10 +2247,7 @@ export default function ExtractionsPage() {
                   <div className="min-h-0 flex-1 overflow-auto">
                     {chargementApercu ||
                     (compteDetail && chargementOpsDetail) ? (
-                      <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-[#64748b]">
-                        <Loader2 className="h-4 w-4 animate-spin text-[#1e6650]" />
-                        Chargement…
-                      </div>
+                      <SofChargement minHeight={160} />
                     ) : compteDetail ? (
                       compteDetail.compte === "4663-218" ? (
                         <div className="px-4 py-14 text-center text-[13.5px] text-[#0f766e]">

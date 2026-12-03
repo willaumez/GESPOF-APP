@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { listerPeriodes } from "@/portails/Sof/api/referentiel";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import { formaterDateIsoFr } from "@/shared/lib/format-date-heure";
 import { cn } from "@/shared/lib/utils";
 
@@ -153,6 +154,7 @@ export function SofBarreFiltres({ children }: { children: ReactNode }) {
 export function CardShell({
   title,
   sub,
+  subInline,
   headRight,
   children,
   tone,
@@ -161,6 +163,8 @@ export function CardShell({
 }: {
   title: string;
   sub?: ReactNode;
+  /** Sous-titre aligné à droite sur la même ligne que le titre. */
+  subInline?: boolean;
   headRight?: ReactNode;
   children: ReactNode;
   tone?: { bg: string; bd: string };
@@ -181,24 +185,46 @@ export function CardShell({
       }}
     >
       <div
-        className="flex items-start justify-between gap-3 border-b border-[#e2e8f0]"
+        className="flex items-center justify-between gap-3 border-b border-[#e2e8f0]"
         style={{ padding: "12px 16px" }}
       >
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[15px] font-semibold text-[#0f172a]">
-            {title}
-          </span>
-          {sub ? (
-            <span className="text-[12.5px] leading-snug text-[#64748b]">
-              {sub}
+        {subInline ? (
+          <>
+            <span className="shrink-0 text-[15px] font-semibold text-[#0f172a]">
+              {title}
             </span>
-          ) : null}
-        </span>
-        {headRight ? (
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-            {headRight}
-          </div>
-        ) : null}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 gap-y-1">
+              {sub ? (
+                <span className="max-w-full text-right text-[12.5px] leading-snug text-[#64748b]">
+                  {sub}
+                </span>
+              ) : null}
+              {headRight ? (
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  {headRight}
+                </div>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-[15px] font-semibold text-[#0f172a]">
+                {title}
+              </span>
+              {sub ? (
+                <span className="text-[12.5px] leading-snug text-[#64748b]">
+                  {sub}
+                </span>
+              ) : null}
+            </span>
+            {headRight ? (
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                {headRight}
+              </div>
+            ) : null}
+          </>
+        )}
       </div>
       <div className={cn(stretch && "min-h-0 flex-1")}>{children}</div>
     </section>
@@ -351,10 +377,16 @@ export function SofNote({
   );
 }
 
-export function Chargement({ texte = "Chargement…" }: { texte?: string }) {
-  return (
-    <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-      {texte}
-    </div>
-  );
+/** @deprecated Préférer `SofChargement` / `SofTableZoneChargement`. */
+export function Chargement({
+  texte,
+  message,
+  minHeight = 160,
+}: {
+  texte?: string;
+  message?: string;
+  minHeight?: number;
+}) {
+  return <SofChargement message={message ?? texte} minHeight={minHeight} />;
 }
+

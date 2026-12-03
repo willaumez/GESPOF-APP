@@ -257,7 +257,7 @@ export function TabFicheBleue({
     setPreviewId(null);
     setModeSelectionDialog(false);
     setModeCreation(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [ouvrirCreation]);
 
   useEffect(() => {
@@ -266,7 +266,7 @@ export function TabFicheBleue({
     setModeSelectionDialog(false);
     setModeCreation(false);
     setModeEditionLocal(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [ouvrirEdition]);
 
   useEffect(() => {

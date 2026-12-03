@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Loader2, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import {
   enregistrerRapParametres,
@@ -9,6 +9,7 @@ import {
   type RapParametreItem,
   type RapParametresReponse,
 } from "@/portails/Sof/api/parametrage";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
 import {
@@ -194,9 +195,10 @@ export function ParametresRapDialog({
 
         <div className="min-h-0 flex-1 overflow-auto px-5 py-3">
           {chargement ? (
-            <div className="flex items-center gap-2 py-8 text-sm text-[#64748b]">
-              <Loader2 className="animate-spin" size={16} /> Chargement…
-            </div>
+            <SofChargement
+              minHeight={160}
+              message="Chargement des données…"
+            />
           ) : (
             <table className="w-full text-sm">
               <thead>

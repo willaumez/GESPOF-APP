@@ -6,16 +6,14 @@ namespace App\Module\ServiceOperationsFinancieres\Service;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Support\LigneImportUtilitaire;
 use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
-use App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache;
 use App\Shared\Exception\DonneesInvalidesException;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
- * Situation des RAP — lecture Oracle directe (sans lots).
+ * Situation des RAP — PG-first via OracleLectureDirecteService (Actualiser = force).
  */
 class RapExtractionsApercuService
 {
@@ -38,8 +36,7 @@ class RapExtractionsApercuService
 
     public function __construct(
         private readonly PeriodeRepository $periodeRepository,
-        private readonly ScriptPoolSof $scriptPoolSof,
-        private readonly SofOracleLignesCache $oracleCache,
+        private readonly OracleLectureDirecteService $oracleLecture,
     ) {
     }
 
@@ -120,8 +117,9 @@ class RapExtractionsApercuService
         [$debut, $fin] = $this->bornesTopbar($periode, $plage);
         $exercice = (int) $fin->format('Y');
 
+        $plageEff = $plage ?? new PlageDates($debut, $fin, $periode);
         try {
-            $lignes = $this->lignesCdelOracle($exercice, $force);
+            $lignes = $this->lignesCdelOracle($exercice, $force, $plageEff);
         } catch (\Throwable $e) {
             return $this->videCdel(
                 $periode,
@@ -133,7 +131,7 @@ class RapExtractionsApercuService
         }
 
         $params = $this->parametresCdel($periode, $plage);
-        $kpisOracle = $this->kpisCdelOracle($exercice, $force);
+        $kpisOracle = $this->kpisCdelOracle($exercice, $force, $plageEff);
 
         $out = $this->paginer(
             bloc: 'cdel',
@@ -192,9 +190,10 @@ class RapExtractionsApercuService
     {
         $this->preparerRuntime();
         $periode = $plage?->periode ?? $this->exigerPeriode($periodeId);
-        [, $fin] = $this->bornesTopbar($periode, $plage);
+        [$debut, $fin] = $this->bornesTopbar($periode, $plage);
         $exercice = (int) $fin->format('Y');
-        $lignes = $this->lignesCdelOracle($exercice);
+        $plageEff = $plage ?? new PlageDates($debut, $fin, $periode);
+        $lignes = $this->lignesCdelOracle($exercice, false, $plageEff);
 
         return $this->ecrireXlsx(self::COLONNES_CDEL, $lignes, 'CDEL', sprintf('CDEL - %d.xlsx', $exercice));
     }
@@ -210,9 +209,9 @@ class RapExtractionsApercuService
     /**
      * @return list<array<string, string|null>>
      */
-    public function toutesLignesCdel(int $exercice, bool $force = false): array
+    public function toutesLignesCdel(int $exercice, bool $force = false, ?PlageDates $plage = null): array
     {
-        return $this->lignesCdelOracle($exercice, $force);
+        return $this->lignesCdelOracle($exercice, $force, $plage);
     }
 
     /**
@@ -223,73 +222,49 @@ class RapExtractionsApercuService
         \DateTimeImmutable $fin,
         bool $force = false,
     ): array {
-        $cleMemoire = 'bop|'.$debut->format('Y-m-d').'|'.$fin->format('Y-m-d');
-        $cleCache = 'sof.rap.apercu.bop.'.$debut->format('Ymd').'.'.$fin->format('Ymd');
-
-        if (!$force && isset($this->cacheLignes[$cleMemoire])) {
+        $cleMemoire = 'bop|'.$debut->format('Y-m-d').'|'.$fin->format('Y-m-d').'|'.($force ? '1' : '0');
+        if (isset($this->cacheLignes[$cleMemoire])) {
             return $this->cacheLignes[$cleMemoire];
         }
 
-        if ($force) {
-            unset($this->cacheLignes[$cleMemoire]);
+        $plage = new PlageDates($debut, $fin);
+        $data = $this->oracleLecture->lireToutes('dc-xrav', $plage, $force);
+        $serialisees = [];
+        foreach ($data['lignes'] as $brut) {
+            $serialisees[] = $this->serialiserBrut(self::COLONNES_BOP, $brut, [
+                'ECHÉANCE' => ['ECHÉANCE', 'ECHEANCE', 'D_ECHE'],
+                'ORDONNANCE' => ['ORDONNANCE', 'N_ORDO'],
+                'MINISTÈRE' => ['MINISTÈRE', 'MINISTERE'],
+                'N_LIG' => ['N_LIG', 'N_LIG_R'],
+            ]);
         }
 
-        /** @var list<array<string, string|null>> $out */
-        $out = $this->oracleCache->obtenir($cleCache, function () use ($debut, $fin): array {
-            $brutes = $this->scriptPoolSof->extraireDcRapModeBop(
-                $debut->format('d/m/Y'),
-                $fin->format('d/m/Y'),
-            );
-            $serialisees = [];
-            foreach ($brutes as $brut) {
-                $serialisees[] = $this->serialiserBrut(self::COLONNES_BOP, $brut, [
-                    'ECHÉANCE' => ['ECHÉANCE', 'ECHEANCE', 'D_ECHE'],
-                    'ORDONNANCE' => ['ORDONNANCE', 'N_ORDO'],
-                    'MINISTÈRE' => ['MINISTÈRE', 'MINISTERE'],
-                    'N_LIG' => ['N_LIG', 'N_LIG_R'],
-                ]);
-            }
-            unset($brutes);
-
-            return $serialisees;
-        }, $force);
-
-        return $this->cacheLignes[$cleMemoire] = $out;
+        return $this->cacheLignes[$cleMemoire] = $serialisees;
     }
 
     /**
      * @return list<array<string, string|null>>
      */
-    private function lignesCdelOracle(int $exercice, bool $force = false): array
+    private function lignesCdelOracle(int $exercice, bool $force = false, ?PlageDates $plage = null): array
     {
-        $cleMemoire = 'cdel|'.$exercice;
-        $cleCache = 'sof.rap.apercu.cdel.'.$exercice;
-
-        if (!$force && isset($this->cacheLignes[$cleMemoire])) {
+        $plageEff = $plage ?? new PlageDates(
+            new \DateTimeImmutable(sprintf('%04d-01-01', $exercice)),
+            new \DateTimeImmutable(sprintf('%04d-12-31', $exercice)),
+        );
+        $cleMemoire = 'cdel|'.$plageEff->debutIso().'|'.$plageEff->finIso().'|'.($force ? '1' : '0');
+        if (isset($this->cacheLignes[$cleMemoire])) {
             return $this->cacheLignes[$cleMemoire];
         }
 
-        if ($force) {
-            unset($this->cacheLignes[$cleMemoire]);
+        $data = $this->oracleLecture->lireToutes('dc-cdel', $plageEff, $force);
+        $serialisees = [];
+        foreach ($data['lignes'] as $brut) {
+            $ligne = $this->serialiserBrut(self::COLONNES_CDEL, $brut);
+            $ligne['RAP'] = LigneImportUtilitaire::montant($ligne['RAP'] ?? '0');
+            $serialisees[] = $ligne;
         }
 
-        /** @var list<array<string, string|null>> $out */
-        $out = $this->oracleCache->obtenir($cleCache, function () use ($exercice): array {
-            // Affichage = requête Navicat / Forms CDEL (toutes lignes, RAP≥0 inclus).
-            // Le filtre RAP>0 ne s’applique qu’au fléchage SROT (ExecutionRapService), pas à la grille.
-            $brutes = $this->scriptPoolSof->extraireDcSituationCreditsDelegues($exercice, null);
-            $serialisees = [];
-            foreach ($brutes as $brut) {
-                $ligne = $this->serialiserBrut(self::COLONNES_CDEL, $brut);
-                $ligne['RAP'] = LigneImportUtilitaire::montant($ligne['RAP'] ?? '0');
-                $serialisees[] = $ligne;
-            }
-            unset($brutes);
-
-            return $serialisees;
-        }, $force);
-
-        return $this->cacheLignes[$cleMemoire] = $out;
+        return $this->cacheLignes[$cleMemoire] = $serialisees;
     }
 
     /**
@@ -300,44 +275,46 @@ class RapExtractionsApercuService
         \DateTimeImmutable $fin,
         bool $force = false,
     ): ?array {
-        $cle = 'sof.rap.apercu.bop.kpis.'.$debut->format('Ymd').'.'.$fin->format('Ymd');
-        try {
-            /** @var array{nb_lignes: int, total_rap: string, total_m_brut: string} $kpis */
-            $kpis = $this->oracleCache->obtenir(
-                $cle,
-                fn (): array => $this->scriptPoolSof->extraireDcRapModeBopKpis(
-                    $debut->format('d/m/Y'),
-                    $fin->format('d/m/Y'),
-                ),
-                $force,
-            );
-
-            return $kpis;
-        } catch (\Throwable) {
-            return null;
+        // KPIs dérivés des lignes (snapshot PG ou extract Actualiser) — pas d’appel Oracle dédié.
+        unset($force);
+        $lignes = $this->lignesBopOracle($debut, $fin, false);
+        $totalRap = '0.00';
+        $totalBrut = '0.00';
+        foreach ($lignes as $l) {
+            $totalRap = bcadd($totalRap, LigneImportUtilitaire::montant($l['RAP'] ?? '0'), 2);
+            $totalBrut = bcadd($totalBrut, LigneImportUtilitaire::montant($l['M_BRUT'] ?? '0'), 2);
         }
+
+        return [
+            'nb_lignes' => \count($lignes),
+            'total_rap' => $totalRap,
+            'total_m_brut' => $totalBrut,
+        ];
     }
 
     /**
      * @return array{nb_lignes: int, total_m_del: string, total_m_regl: string, total_rap: string}|null
      */
-    private function kpisCdelOracle(int $exercice, bool $force = false): ?array
+    private function kpisCdelOracle(int $exercice, bool $force = false, ?PlageDates $plage = null): ?array
     {
-        $cle = 'sof.rap.apercu.cdel.kpis.'.$exercice;
-        try {
-            /** @var array{nb_lignes: int, total_m_del: string, total_m_regl: string, total_rap: string} $kpis */
-            $kpis = $this->oracleCache->obtenir(
-                $cle,
-                fn (): array => $this->scriptPoolSof->extraireDcSituationCreditsDeleguesKpis($exercice),
-                $force,
-            );
-
-            return $kpis;
-        } catch (\Throwable) {
-            return null;
+        unset($force);
+        $lignes = $this->lignesCdelOracle($exercice, false, $plage);
+        $totalDel = '0.00';
+        $totalRegl = '0.00';
+        $totalRap = '0.00';
+        foreach ($lignes as $l) {
+            $totalDel = bcadd($totalDel, LigneImportUtilitaire::montant($l['M_DEL'] ?? '0'), 2);
+            $totalRegl = bcadd($totalRegl, LigneImportUtilitaire::montant($l['M_REGL'] ?? '0'), 2);
+            $totalRap = bcadd($totalRap, LigneImportUtilitaire::montant($l['RAP'] ?? '0'), 2);
         }
-    }
 
+        return [
+            'nb_lignes' => \count($lignes),
+            'total_m_del' => $totalDel,
+            'total_m_regl' => $totalRegl,
+            'total_rap' => $totalRap,
+        ];
+    }
     /**
      * @param list<string>                         $colonnes
      * @param array<string, mixed>                 $brut

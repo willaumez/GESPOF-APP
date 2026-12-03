@@ -1,4 +1,4 @@
-﻿-- A VERIFIER PAR WILLIAMS
+-- A VERIFIER PAR WILLIAMS
 -- Connexion : Oracle (lecture seule) — Service des Opérations Financières
 --
 -- F2 · Règlements sur ordonnances en mode BOP (preset dc-xrgv)

@@ -11,6 +11,7 @@ import {
   sofPageEnChargement,
   useDonneesOracle,
 } from "@/portails/Sof/hooks/useDonneesOracle";
+import { SofOraclePageChrome } from "@/portails/Sof/components/SofOraclePageChrome";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
@@ -200,31 +201,53 @@ export function DepensesAutomatiseesPage({
   );
 
   const oraclePresets = config.oraclePresets ?? [];
-  // Avances : parallèle BE (ig-avances-etat ∥ postes). Autres pages multi : activer
-  // prechauffer seulement si l’API métier partage sof.ora.live.*
-  const oracle = useDonneesOracle(oraclePresets, () => recharger(1));
+  const oracle = useDonneesOracle(
+    oraclePresets,
+    async (payload) => {
+      if (payload === null) {
+        setData(null);
+        return;
+      }
+      if (payload) {
+        setData(
+          payload as DepensesAutomatiseesAgregeesPage | DepensesAutomatiseesDetailPage,
+        );
+        return;
+      }
+      await recharger(1);
+    },
+    { pageCode: config.pageCode },
+  );
   const enChargementPage = sofPageEnChargement(
-    oraclePresets.length > 0 && oracle.enChargement,
+    Boolean(config.pageCode) && oracle.enChargement,
     chargement,
     data != null,
   );
   const chargementPagination = sofChargementPagination(
     chargement,
     data != null,
-    oraclePresets.length > 0 && oracle.enChargement,
+    Boolean(config.pageCode) && oracle.enChargement,
   );
 
   useEffect(() => {
     setPageNum(1);
+    if (config.pageCode) {
+      if (oracle.etat !== "pret" && oracle.etat !== "vide" && oracle.etat !== "erreur") {
+        return;
+      }
+      if (oracle.etat === "vide") return;
+      if (oracle.payload) return;
+    }
     if (oraclePresets.length > 0 && oracle.etat !== "pret" && oracle.etat !== "erreur") {
       return;
     }
     void recharger(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- critères métier ; 1er load Oracle = onPret
-  }, [reloadTick, recharger]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- critères métier ; 1er load = onPret / PG
+  }, [reloadTick, recharger, oracle.etat, oracle.payload, config.pageCode]);
 
   useEffect(() => {
     if (pageNum === 1) return;
+    if (config.pageCode && oracle.etat === "vide") return;
     if (oraclePresets.length > 0 && oracle.etat !== "pret" && oracle.etat !== "erreur") {
       return;
     }
@@ -258,6 +281,7 @@ export function DepensesAutomatiseesPage({
         importDisabled={oracle.enChargement}
       />
 
+      <SofOraclePageChrome oracle={oracle}>
       <SofBarreFiltres>
         <SofPeriodeSelect label="Mois" periodes={periodes} value={periodeId} />
         <SofSeg
@@ -611,6 +635,7 @@ export function DepensesAutomatiseesPage({
           </SofTableZoneChargement>
         )}
       </CardShell>
+      </SofOraclePageChrome>
     </div>
   );
 }

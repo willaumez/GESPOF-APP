@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Entite\Page\OracleSnapshot;
+use App\Module\ServiceOperationsFinancieres\Repository\OracleSnapshotRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache;
 use App\Shared\Exception\DonneesInvalidesException;
@@ -13,6 +15,7 @@ class DepensesOracleService
     public function __construct(
         private readonly ScriptPoolSof $scriptPoolSof,
         private readonly SofOracleLignesCache $oracleCache,
+        private readonly OracleSnapshotRepository $oracleSnapshotRepository,
     ) {
     }
 
@@ -83,6 +86,36 @@ class DepensesOracleService
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $dateDeb = $debut->format('d/m/Y');
         $dateFinFmt = $fin->format('d/m/Y');
+
+        if (!$force) {
+            $depuisPg = $this->depuisSnapshotPg(
+                'dc-xrgv',
+                $debut,
+                $fin,
+                $dateDeb,
+                $dateFinFmt,
+                'reglements',
+                'Règlements (ordonnances)',
+                'Aucun règlement d\'ordonnance pour cette période.',
+                fn (array $l): array => $this->normaliserReglementExercice($l),
+                'montant_regle',
+            );
+            if ($depuisPg !== null) {
+                return $depuisPg;
+            }
+
+            return [
+                'date_debut' => $dateDeb,
+                'date_fin' => $dateFinFmt,
+                'etape' => 'reglements',
+                'etape_libelle' => 'Règlements (ordonnances)',
+                'lignes' => [],
+                'nombre' => 0,
+                'total' => '0.00',
+                'message' => 'Aucun règlement d\'ordonnance pour cette période.',
+            ];
+        }
+
         $cle = 'sof.ora.dc-xrgv.'.$debut->format('Ymd').'.'.$fin->format('Ymd');
 
         return $this->oracleCache->obtenir($cle, function () use ($dateDeb, $dateFinFmt): array {
@@ -114,7 +147,7 @@ class DepensesOracleService
                     ? 'Aucun règlement d\'ordonnance pour cette période.'
                     : null,
             ];
-        }, $force);
+        }, true);
     }
 
     /**
@@ -176,6 +209,36 @@ class DepensesOracleService
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $dateDeb = $debut->format('d/m/Y');
         $dateFinFmt = $fin->format('d/m/Y');
+
+        if (!$force) {
+            $depuisPg = $this->depuisSnapshotPg(
+                $presetCache,
+                $debut,
+                $fin,
+                $dateDeb,
+                $dateFinFmt,
+                $etape,
+                $etapeLibelle,
+                $messageVide,
+                fn (array $l): array => $this->normaliserOperationDope($l),
+                'm_regl',
+            );
+            if ($depuisPg !== null) {
+                return $depuisPg;
+            }
+
+            return [
+                'date_debut' => $dateDeb,
+                'date_fin' => $dateFinFmt,
+                'etape' => $etape,
+                'etape_libelle' => $etapeLibelle,
+                'lignes' => [],
+                'nombre' => 0,
+                'total' => '0.00',
+                'message' => $messageVide,
+            ];
+        }
+
         $cle = 'sof.ora.'.$presetCache.'.'.$debut->format('Ymd').'.'.$fin->format('Ymd');
 
         return $this->oracleCache->obtenir($cle, function () use (
@@ -212,7 +275,51 @@ class DepensesOracleService
                 'total' => number_format($total, 2, '.', ''),
                 'message' => $lignes === [] ? $messageVide : null,
             ];
-        }, $force);
+        }, true);
+    }
+
+    /**
+     * @param callable(array<string, mixed>): array<string, mixed> $normaliser
+     *
+     * @return array<string, mixed>|null
+     */
+    private function depuisSnapshotPg(
+        string $preset,
+        \DateTimeImmutable $debut,
+        \DateTimeImmutable $fin,
+        string $dateDeb,
+        string $dateFinFmt,
+        string $etape,
+        string $etapeLibelle,
+        string $messageVide,
+        callable $normaliser,
+        string $cleMontant,
+    ): ?array {
+        $snap = $this->oracleSnapshotRepository->trouver($preset, $debut, $fin);
+        if (!$snap instanceof OracleSnapshot) {
+            return null;
+        }
+
+        $lignes = [];
+        $total = 0.0;
+        foreach ($snap->getLignes() as $ligne) {
+            // Snapshot Actualiser = lignes brutes Oracle ; normaliser pour le métier.
+            $normalisee = $normaliser($ligne);
+            $lignes[] = $normalisee;
+            $total += (float) ($normalisee[$cleMontant] ?? 0);
+        }
+
+        return [
+            'date_debut' => $dateDeb,
+            'date_fin' => $dateFinFmt,
+            'etape' => $etape,
+            'etape_libelle' => $etapeLibelle,
+            'lignes' => $lignes,
+            'nombre' => \count($lignes),
+            'total' => number_format($total, 2, '.', ''),
+            'message' => $lignes === [] ? $messageVide : null,
+            'source' => 'postgres',
+        ];
     }
 
     /**

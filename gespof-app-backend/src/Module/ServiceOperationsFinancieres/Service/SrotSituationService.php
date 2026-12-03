@@ -670,6 +670,9 @@ class SrotSituationService
             'hors_budget' => ['m' => '0.00', 'c' => '0.00'],
         ];
         $chargesFinancieres = ['m' => '0.00', 'c' => '0.00'];
+        // II.2 Charges de trésorerie (amortissements, antérieurs, TVA, AGC, correspondants).
+        $chargesTresorerie = ['m' => '0.00', 'c' => '0.00'];
+        $idsTreso = ['D_AM_I', 'D_AM_E', 'D_ANT', 'D_TVA', 'D_AGC', 'D_CORR'];
 
         $brouillon = [];
         foreach (EquilibreDefinition::lignes() as $def) {
@@ -699,15 +702,20 @@ class SrotSituationService
                 $lfr = $lfi;
             }
 
+            // Prévision : plan mensuel si présent, sinon exécution (plus LFR÷12 — C15).
             $prevM = '0.00';
+            $prevC = '0.00';
             if (!empty($def['prev_egal_execution'])) {
                 $prevM = $exM;
+                $prevC = $exC;
             } elseif (isset($def['prev_source']) && isset($prevPlans[$def['prev_source']])) {
                 $prevM = $prevPlans[$def['prev_source']];
-            } elseif (bccomp($lfr, '0', 2) !== 0) {
-                $prevM = bcdiv($lfr, '12', 2);
+                // Cumul = Σ mois ; sans historique mensuel du plan, approx. plan×mois.
+                $prevC = bcmul($prevM, (string) max(0, $mois), 2);
+            } else {
+                $prevM = $exM;
+                $prevC = $exC;
             }
-            $prevC = bcmul($prevM, (string) max(0, $mois), 2);
 
             if (isset($totaux[$groupe])) {
                 $totaux[$groupe]['m'] = bcadd($totaux[$groupe]['m'], $exM, 2);
@@ -715,6 +723,10 @@ class SrotSituationService
             }
             if ($def['id'] === 'D_CF') {
                 $chargesFinancieres = ['m' => $exM, 'c' => $exC];
+            }
+            if (\in_array($def['id'], $idsTreso, true)) {
+                $chargesTresorerie['m'] = bcadd($chargesTresorerie['m'], $exM, 2);
+                $chargesTresorerie['c'] = bcadd($chargesTresorerie['c'], $exC, 2);
             }
 
             $brouillon[] = [
@@ -728,7 +740,7 @@ class SrotSituationService
             ];
         }
 
-        // Soldes A–E (SPEC §8.4).
+        // Soldes A–E (SPEC §8.4). C = financement − charges de trésorerie II.2.
         $soldeA = [
             'm' => bcsub($totaux['ressource']['m'], $totaux['charge']['m'], 2),
             'c' => bcsub($totaux['ressource']['c'], $totaux['charge']['c'], 2),
@@ -738,8 +750,8 @@ class SrotSituationService
             'c' => bcadd($soldeA['c'], $chargesFinancieres['c'], 2),
         ];
         $soldeC = [
-            'm' => bcsub($totaux['financement']['m'], $chargesFinancieres['m'], 2),
-            'c' => bcsub($totaux['financement']['c'], $chargesFinancieres['c'], 2),
+            'm' => bcsub($totaux['financement']['m'], $chargesTresorerie['m'], 2),
+            'c' => bcsub($totaux['financement']['c'], $chargesTresorerie['c'], 2),
         ];
         $soldeD = [
             'm' => bcsub($soldeC['m'], $totaux['hors_budget']['m'], 2),

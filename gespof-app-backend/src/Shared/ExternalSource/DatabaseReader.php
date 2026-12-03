@@ -104,8 +104,12 @@ class DatabaseReader
             || str_contains($msg, 'ORA-03135')
             || str_contains($msg, 'ORA-01012')
             || str_contains($msg, 'ORA-00028')
+            || str_contains($msg, 'ORA-12170') // TCP connect timeout
+            || str_contains($msg, 'ORA-12541')
+            || str_contains($msg, 'ORA-12514')
             || str_contains($msg, 'BROKEN PIPE')
-            || str_contains($msg, 'END-OF-FILE');
+            || str_contains($msg, 'END-OF-FILE')
+            || str_contains($msg, 'TCP CONNECT TIMEOUT');
     }
 
     public function executeSingleRow(string $sql, array $params = []): ?array

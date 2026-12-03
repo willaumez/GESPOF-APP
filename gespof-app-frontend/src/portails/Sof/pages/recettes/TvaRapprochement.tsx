@@ -3,6 +3,7 @@ import { ChevronRight, Loader2, RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofOraclePageChrome } from "@/portails/Sof/components/SofOraclePageChrome";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import {
@@ -80,8 +81,17 @@ export default function TvaRapprochement() {
     [periodeId, afficher, page, pageSize],
   );
 
-  const oracle = useDonneesOracle(PRESETS_TVA, () =>
-    recharger(afficher, 1, pageSize),
+  const oracle = useDonneesOracle(
+    PRESETS_TVA,
+    async (payload) => {
+      if (payload === null) {
+        setData(null);
+        setChargement(false);
+        return;
+      }
+      await recharger(afficher, 1, pageSize);
+    },
+    { pageCode: "recettes.tva.rapprochement" },
   );
   const enChargementPage = sofPageEnChargement(
     oracle.enChargement,
@@ -197,78 +207,79 @@ export default function TvaRapprochement() {
         importDisabled={oracle.enChargement}
       />
 
-      <SofBarreFiltres>
-        <SofPeriodeSelect periodes={periodes} value={periodeId} />
-        <SofSeg
-          label="Afficher"
-          options={[
-            { cle: "tous", libelle: "Tous" },
-            { cle: "non-trouves", libelle: "Non trouvés" },
-          ]}
-          value={afficher}
-          onChange={(c) => changerAfficher(c as Afficher)}
-        />
-        <label className="flex items-center gap-2 text-[12.5px] text-[#64748b]">
-          Par page
-          <select
-            value={String(pageSize)}
-            onChange={(e) => changerTaille(e.target.value)}
-            className="h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2 text-[13px] text-[#0f172a]"
-          >
-            {[...new Set([...PAGINATION.OPTIONS_TAILLE, 50, 100, 200])]
-              .filter((n) => n <= 200)
-              .sort((a, b) => a - b)
-              .map((n) => (
-                <option key={n} value={String(n)}>
-                  {n}
-                </option>
-              ))}
-          </select>
-        </label>
-        <span className="flex-1" />
-        <SofUniteSeg value={unite} onChange={setUnite} />
-      </SofBarreFiltres>
-
-      <div
-        className="grid gap-3"
-        style={{
-          gridTemplateColumns:
-            "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
-        }}
-      >
-        <Kpi
-          label="Mandats DC"
-          valeur={(data?.nombre ?? 0).toLocaleString("fr-FR")}
-          sous={`${formaterSelonUnite(data?.total_dc ?? "0", unite)} ${uL}`}
-        />
-        <Kpi
-          label="Non trouvés dans IG"
-          valeur={nbNonTrouves.toLocaleString("fr-FR")}
-          sous={`Écart ${formaterSelonUnite(data?.ecart ?? "0", unite)} ${uL}`}
-          accent="#b45309"
-          fg={nbNonTrouves > 0 ? "#b91c1c" : "#0f172a"}
-        />
-      </div>
-
-      <CardShell
-        title="Mandats DC"
-        sub={
-          data?.message ??
-          (afficher === "non-trouves"
-            ? `Mandats absents des règlements IG · ${nombreFiltre.toLocaleString("fr-FR")} ligne${nombreFiltre > 1 ? "s" : ""}${pages > 1 ? ` · page ${page}/${pages}` : ""}`
-            : `Non trouvé surligné · ${nombreFiltre.toLocaleString("fr-FR")} ligne${nombreFiltre > 1 ? "s" : ""}${pages > 1 ? ` · page ${page}/${pages}` : ""}`)
-        }
-        headRight={pagination}
-      >
-        {enChargementPage ? (
-          <OracleChargement progression={oracle.progression} />
-        ) : (
-          <SofTableZoneChargement chargement={chargementPagination}>
-          <div className="overflow-x-auto">
-            <table
-              className="w-full border-collapse"
-              style={{ minWidth: 760 }}
+      <SofOraclePageChrome oracle={oracle}>
+        <SofBarreFiltres>
+          <SofPeriodeSelect periodes={periodes} value={periodeId} />
+          <SofSeg
+            label="Afficher"
+            options={[
+              { cle: "tous", libelle: "Tous" },
+              { cle: "non-trouves", libelle: "Non trouvés" },
+            ]}
+            value={afficher}
+            onChange={(c) => changerAfficher(c as Afficher)}
+          />
+          <label className="flex items-center gap-2 text-[12.5px] text-[#64748b]">
+            Par page
+            <select
+              value={String(pageSize)}
+              onChange={(e) => changerTaille(e.target.value)}
+              className="h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2 text-[13px] text-[#0f172a]"
             >
+              {[...new Set([...PAGINATION.OPTIONS_TAILLE, 50, 100, 200])]
+                .filter((n) => n <= 200)
+                .sort((a, b) => a - b)
+                .map((n) => (
+                  <option key={n} value={String(n)}>
+                    {n}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <span className="flex-1" />
+          <SofUniteSeg value={unite} onChange={setUnite} />
+        </SofBarreFiltres>
+
+        <div
+          className="grid gap-3"
+          style={{
+            gridTemplateColumns:
+              "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
+          }}
+        >
+          <Kpi
+            label="Mandats DC"
+            valeur={(data?.nombre ?? 0).toLocaleString("fr-FR")}
+            sous={`${formaterSelonUnite(data?.total_dc ?? "0", unite)} ${uL}`}
+          />
+          <Kpi
+            label="Non trouvés dans IG"
+            valeur={nbNonTrouves.toLocaleString("fr-FR")}
+            sous={`Écart ${formaterSelonUnite(data?.ecart ?? "0", unite)} ${uL}`}
+            accent="#b45309"
+            fg={nbNonTrouves > 0 ? "#b91c1c" : "#0f172a"}
+          />
+        </div>
+
+        <CardShell
+          title="Mandats DC"
+          sub={
+            data?.message ??
+            (afficher === "non-trouves"
+              ? `Mandats absents des règlements IG · ${nombreFiltre.toLocaleString("fr-FR")} ligne${nombreFiltre > 1 ? "s" : ""}${pages > 1 ? ` · page ${page}/${pages}` : ""}`
+              : `Non trouvé surligné · ${nombreFiltre.toLocaleString("fr-FR")} ligne${nombreFiltre > 1 ? "s" : ""}${pages > 1 ? ` · page ${page}/${pages}` : ""}`)
+          }
+          headRight={pagination}
+        >
+          {enChargementPage ? (
+            <OracleChargement progression={oracle.progression} />
+          ) : (
+            <SofTableZoneChargement chargement={chargementPagination}>
+            <div className="overflow-x-auto">
+              <table
+                className="w-full border-collapse"
+                style={{ minWidth: 760 }}
+              >
               <thead>
                 <tr className="border-b border-[#e2e8f0] bg-[#f8fafc]">
                   <th className={`${thCls} text-left`}>N° émission</th>
@@ -317,15 +328,16 @@ export default function TvaRapprochement() {
                 )}
               </tbody>
             </table>
-          </div>
-          </SofTableZoneChargement>
-        )}
-        {pagination && !enChargementPage && lignes.length > 0 ? (
-          <div className="flex justify-end border-t border-[#e2e8f0] px-4 py-3">
-            {pagination}
-          </div>
-        ) : null}
-      </CardShell>
+            </div>
+            </SofTableZoneChargement>
+          )}
+          {pagination && !enChargementPage && lignes.length > 0 ? (
+            <div className="flex justify-end border-t border-[#e2e8f0] px-4 py-3">
+              {pagination}
+            </div>
+          ) : null}
+        </CardShell>
+      </SofOraclePageChrome>
     </div>
   );
 }

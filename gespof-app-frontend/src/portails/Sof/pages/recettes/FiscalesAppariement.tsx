@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofOraclePageChrome } from "@/portails/Sof/components/SofOraclePageChrome";
 import {
   SofPageSizeSelect,
   SofTablePager,
@@ -76,8 +77,17 @@ export default function FiscalesAppariement() {
     [periodeId, tab, page, pageSize],
   );
 
-  const oracle = useDonneesOracle(PRESETS, () =>
-    recharger(tab, 1, pageSize),
+  const oracle = useDonneesOracle(
+    PRESETS,
+    async (payload) => {
+      if (payload === null) {
+        setData(null);
+        setChargement(false);
+        return;
+      }
+      await recharger(tab, 1, pageSize);
+    },
+    { pageCode: "recettes.fiscales.appariement" },
   );
   const enChargementPage = sofPageEnChargement(
     oracle.enChargement,
@@ -128,65 +138,66 @@ export default function FiscalesAppariement() {
         importDisabled={oracle.enChargement}
       />
 
-      <SofBarreFiltres>
-        <SofPeriodeSelect periodes={periodes} value={periodeId} />
-        <SofPageSizeSelect
-          value={pageSize}
-          onChange={(n) => {
-            setPageSize(n);
-            setPage(1);
-          }}
-        />
-        <span className="flex-1" />
-        <SofTablePager
-          page={page}
-          pages={pages}
-          disabled={chargement}
-          onPage={(p) => {
-            setPage(p);
-            void recharger(tab, p, pageSize);
-          }}
-        />
-      </SofBarreFiltres>
-
-      {data?.message ? (
-        <p className="text-[13.5px] text-[#64748b]">{data.message}</p>
-      ) : null}
-
-      <div className="flex gap-1 border-b border-[#e2e8f0]">
-        {(
-          [
-            ["ok", `Appariés · ${stats?.nb_apparies ?? 0}`],
-            ["amb", `Ambigus · ${stats?.nb_ambigus ?? 0}`],
-            ["non", `Non appariés · ${stats?.nb_non_apparies ?? 0}`],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => changerOnglet(id)}
-            className="px-3.5 py-2 text-[13.5px] font-medium"
-            style={{
-              color: tab === id ? "#1e6650" : "#64748b",
-              borderBottom:
-                tab === id ? "2px solid #2a7f62" : "2px solid transparent",
+      <SofOraclePageChrome oracle={oracle}>
+        <SofBarreFiltres>
+          <SofPeriodeSelect periodes={periodes} value={periodeId} />
+          <SofPageSizeSelect
+            value={pageSize}
+            onChange={(n) => {
+              setPageSize(n);
+              setPage(1);
             }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+          />
+          <span className="flex-1" />
+          <SofTablePager
+            page={page}
+            pages={pages}
+            disabled={chargement}
+            onPage={(p) => {
+              setPage(p);
+              void recharger(tab, p, pageSize);
+            }}
+          />
+        </SofBarreFiltres>
 
-      {enChargementPage ? (
-        <OracleChargement progression={oracle.progression} />
-      ) : (
-        <SofTableZoneChargement chargement={chargementPagination}>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <CardShell
-            title="Transferts 1812"
-            sub={`${nombreFiltre.toLocaleString("fr-FR")} ligne(s)${pages > 1 ? ` · page ${page}/${pages}` : ""}`}
-          >
-            <div className="overflow-x-auto">
+        {data?.message ? (
+          <p className="text-[13.5px] text-[#64748b]">{data.message}</p>
+        ) : null}
+
+        <div className="flex gap-1 border-b border-[#e2e8f0]">
+          {(
+            [
+              ["ok", `Appariés · ${stats?.nb_apparies ?? 0}`],
+              ["amb", `Ambigus · ${stats?.nb_ambigus ?? 0}`],
+              ["non", `Non appariés · ${stats?.nb_non_apparies ?? 0}`],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => changerOnglet(id)}
+              className="px-3.5 py-2 text-[13.5px] font-medium"
+              style={{
+                color: tab === id ? "#1e6650" : "#64748b",
+                borderBottom:
+                  tab === id ? "2px solid #2a7f62" : "2px solid transparent",
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {enChargementPage ? (
+          <OracleChargement progression={oracle.progression} />
+        ) : (
+          <SofTableZoneChargement chargement={chargementPagination}>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <CardShell
+              title="Transferts 1812"
+              sub={`${nombreFiltre.toLocaleString("fr-FR")} ligne(s)${pages > 1 ? ` · page ${page}/${pages}` : ""}`}
+            >
+              <div className="overflow-x-auto">
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-[#e2e8f0] bg-[#f8fafc]">
@@ -336,34 +347,35 @@ export default function FiscalesAppariement() {
                 </tbody>
               </table>
             </div>
-          </CardShell>
-        </div>
-        </SofTableZoneChargement>
-      )}
+            </CardShell>
+          </div>
+          </SofTableZoneChargement>
+        )}
 
-      {pages > 1 && !enChargementPage ? (
-        <div className="flex justify-end">
-          <SofTablePager
-            page={page}
-            pages={pages}
-            disabled={chargement}
-            onPage={(p) => {
-              setPage(p);
-              void recharger(tab, p, pageSize);
-            }}
-          />
-        </div>
-      ) : null}
+        {pages > 1 && !enChargementPage ? (
+          <div className="flex justify-end">
+            <SofTablePager
+              page={page}
+              pages={pages}
+              disabled={chargement}
+              onPage={(p) => {
+                setPage(p);
+                void recharger(tab, p, pageSize);
+              }}
+            />
+          </div>
+        ) : null}
 
-      {stats ? (
-        <p className="text-[12.5px] text-[#64748b]">
-          Snapshot · {stats.nb_ops_lot} ops · {stats.nb_retenues} retenues ·{" "}
-          {stats.nb_transferts} transferts · {stats.nb_pec} PEC
-          {stats.nb_pec_orphelines
-            ? ` · ${stats.nb_pec_orphelines} PEC non utilisées`
-            : ""}
-        </p>
-      ) : null}
+        {stats ? (
+          <p className="text-[12.5px] text-[#64748b]">
+            Snapshot · {stats.nb_ops_lot} ops · {stats.nb_retenues} retenues ·{" "}
+            {stats.nb_transferts} transferts · {stats.nb_pec} PEC
+            {stats.nb_pec_orphelines
+              ? ` · ${stats.nb_pec_orphelines} PEC non utilisées`
+              : ""}
+          </p>
+        ) : null}
+      </SofOraclePageChrome>
     </div>
   );
 }
