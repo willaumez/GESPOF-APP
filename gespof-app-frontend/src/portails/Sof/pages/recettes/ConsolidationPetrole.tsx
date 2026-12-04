@@ -64,11 +64,6 @@ export default function ConsolidationPetrole() {
     data != null,
   );
 
-  const moisLibelle = periodeSof?.mois_libelle
-    ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
-      periodeSof.mois_libelle.slice(1)
-    : "Mois";
-
   async function lancerRecalcul() {
     if (periodeId == null) return;
     setEnCours(true);
@@ -101,7 +96,13 @@ export default function ConsolidationPetrole() {
         extraitLe={oracle.extraitLe}
         messageSync={oracle.message}
         title="Consolidation par type"
-        description="Montants pétroliers par type — calculés automatiquement (imports, match OP BEAC, qualifications)."
+        description={
+          <>
+            Montants pétroliers par type — calculés automatiquement
+            <br />
+            (imports, match OP BEAC, qualifications).
+          </>
+        }
         actions={
           <div className="flex flex-wrap gap-2">
             <Link
@@ -132,30 +133,22 @@ export default function ConsolidationPetrole() {
       />
 
       <SofOraclePageChrome oracle={oracle}>
-        <div
-          className="flex flex-wrap items-end gap-3 rounded-lg border border-[#e2e8f0] bg-white"
-          style={{ padding: "12px 14px" }}
-        >
-          <p className="text-[13px] text-[#64748b]">
-            Période topbar
-            {moisLibelle !== "Mois" ? ` · ${moisLibelle}` : ""}
-            {periodeSof?.exercice_annee ? ` ${periodeSof.exercice_annee}` : ""}
-          </p>
-          <span className="flex-1" />
-          <SofUniteSeg value={unite} onChange={setUnite} />
-        </div>
-
         <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
           <div
-            className="border-b border-[#e2e8f0]"
+            className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-[#e2e8f0]"
             style={{ padding: "12px 16px" }}
           >
-            <span className="text-[15px] font-semibold text-[#0f172a]">
-              Consolidation par type
-            </span>
-            <p className="text-[12.5px] text-[#64748b]">
-              Origine AUTO · tables ligne_flechee / montant_mensuel
-            </p>
+            <div className="min-w-0">
+              <span className="text-[15px] font-semibold text-[#0f172a]">
+                Consolidation par type
+              </span>
+              <p className="text-[12.5px] text-[#64748b]">
+                Origine AUTO · tables ligne_flechee / montant_mensuel
+              </p>
+            </div>
+            <div className="ml-auto flex flex-wrap items-end gap-x-3.5 gap-y-2">
+              <SofUniteSeg value={unite} onChange={setUnite} />
+            </div>
           </div>
           {enChargementPage ? (
             <OracleChargement progression={oracle.progression} />

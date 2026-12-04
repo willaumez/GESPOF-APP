@@ -85,7 +85,6 @@ export default function ImpotsSaisie() {
         description:
           controle ??
           "Codes SOURCE = IMPOTS · saisie en millions · versement MANUEL en FCFA.",
-        remplace: "RD Model › feuille Impôts",
         importLabel: "Importer",
         lignes,
         editable: true,

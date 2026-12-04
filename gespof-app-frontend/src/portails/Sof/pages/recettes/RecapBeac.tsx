@@ -77,16 +77,18 @@ export default function RecapBeac() {
   );
 
   const lignes = data?.lignes ?? [];
-  const moisLibelle = periodeSof?.mois_libelle
-    ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
-      periodeSof.mois_libelle.slice(1)
-    : "Mois";
-
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
         title="Récapitulatif BEAC"
-        description="Recettes reçues sur le compte BEAC pour la période, par code et type de recette. Calculées depuis l'import F7."
+        description={
+          <>
+            Recettes reçues sur le compte BEAC pour
+            <br />
+            la période, par code et type de recette. Calculées depuis l&apos;import
+            F7.
+          </>
+        }
         onRecharger={() => oracle.recharger()}
         rechargementEnCours={oracle.enChargement}
         synchroEnCours={oracle.synchroEnCours}
@@ -105,35 +107,24 @@ export default function RecapBeac() {
       />
 
       <SofOraclePageChrome oracle={oracle}>
-        <div
-          className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
-          style={{ padding: "12px 14px" }}
-        >
-          <p className="text-[13px] text-[#64748b]">
-            Période topbar
-            {moisLibelle !== "Mois" ? ` · ${moisLibelle}` : ""}
-            {periodeSof?.exercice_annee ? ` ${periodeSof.exercice_annee}` : ""}
-            {periodeSof?.date_situation
-              ? ` · situation ${periodeSof.date_situation.split("-").reverse().join("/")}`
-              : ""}
-          </p>
-          <span className="flex-1" />
-          <SofUniteSeg value={unite} onChange={setUnite} />
-        </div>
-
         <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
           <div
-            className="border-b border-[#e2e8f0]"
+            className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-[#e2e8f0]"
             style={{ padding: "12px 16px" }}
           >
-            <span className="text-[15px] font-semibold text-[#0f172a]">
-              Récapitulatif BEAC
-            </span>
-            <p className="text-[12.5px] text-[#64748b]">
-              {data?.lot
-                ? `Snapshot ${data.lot.reference} · ${data.nombre} ligne(s) · table recap_beac`
-                : (data?.message ?? "Aucun import BEAC")}
-            </p>
+            <div className="min-w-0">
+              <span className="text-[15px] font-semibold text-[#0f172a]">
+                Récapitulatif BEAC
+              </span>
+              <p className="text-[12.5px] text-[#64748b]">
+                {data?.lot
+                  ? `Snapshot ${data.lot.reference} · ${data.nombre} ligne(s) · table recap_beac`
+                  : (data?.message ?? "Aucun import BEAC")}
+              </p>
+            </div>
+            <div className="ml-auto flex flex-wrap items-end gap-x-3.5 gap-y-2">
+              <SofUniteSeg value={unite} onChange={setUnite} />
+            </div>
           </div>
           {enChargementPage ? (
             <OracleChargement progression={oracle.progression} />

@@ -465,11 +465,6 @@ export default function QualificationTransferts() {
     oracle.enChargement,
   );
 
-  const moisLibelle = periodeSof?.mois_libelle
-    ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
-      periodeSof.mois_libelle.slice(1)
-    : "Mois";
-
   useEffect(() => {
     setPage(1);
   }, [periodeId]);
@@ -658,28 +653,6 @@ export default function QualificationTransferts() {
 
       <SofOraclePageChrome oracle={oracle}>
         <div
-          className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
-          style={{ padding: "12px 14px" }}
-        >
-          <p className="text-[13px] text-[#64748b]">
-            Période topbar
-            {moisLibelle !== "Mois" ? ` · ${moisLibelle}` : ""}
-            {periodeSof?.exercice_annee ? ` ${periodeSof.exercice_annee}` : ""}
-          </p>
-          <span className="flex-1" />
-          <SofUniteSeg value={unite} onChange={setUnite} />
-          <SofSeg
-            label="Lignes N/A"
-            options={[
-              { cle: "Masquées", libelle: "Masquées" },
-              { cle: "Affichées", libelle: "Affichées" },
-            ]}
-            value={afficherNa ? "Affichées" : "Masquées"}
-            onChange={(v) => changerAfficherNa(v === "Affichées")}
-          />
-        </div>
-
-        <div
           className="grid gap-3"
           style={{
             gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
@@ -706,10 +679,10 @@ export default function QualificationTransferts() {
 
         <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
           <div
-            className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#e2e8f0]"
+            className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-[#e2e8f0]"
             style={{ padding: "12px 16px" }}
           >
-            <span className="flex flex-col gap-0.5">
+            <div className="min-w-0 flex flex-col gap-0.5">
               <span className="text-[15px] font-semibold text-[#0f172a]">
                 Opérations du compte 1812-201
               </span>
@@ -719,8 +692,20 @@ export default function QualificationTransferts() {
                   ? ` · ${totalOps.toLocaleString("fr-FR")} lignes · page ${page}/${pages}`
                   : ""}
               </span>
-            </span>
-            {pagination}
+            </div>
+            <div className="ml-auto flex flex-wrap items-end gap-x-3.5 gap-y-2">
+              <SofUniteSeg value={unite} onChange={setUnite} />
+              <SofSeg
+                label="Lignes N/A"
+                options={[
+                  { cle: "Masquées", libelle: "Masquées" },
+                  { cle: "Affichées", libelle: "Affichées" },
+                ]}
+                value={afficherNa ? "Affichées" : "Masquées"}
+                onChange={(v) => changerAfficherNa(v === "Affichées")}
+              />
+              {pagination}
+            </div>
           </div>
 
           {enChargementPage ? (

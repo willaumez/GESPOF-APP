@@ -27,7 +27,7 @@ export function SofPageHeader({
   /** Fil mono (optionnel — absent sur certaines pages SOF v2). */
   eyebrow?: string;
   title: string;
-  description?: string;
+  description?: ReactNode;
   /** Pastille « Remplace » (maquette SOF v2). */
   remplace?: string;
   actions?: ReactNode;

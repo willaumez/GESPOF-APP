@@ -160,6 +160,9 @@ final class PageActualisationService
             $importDebut = 8;
             $importFin = 70;
 
+            // État Postgres AVANT extract (sinon RAP / snapshots Oracle = déjà écrasés).
+            $payloadActuel = $this->pageMetierBridge->calculer($pageCode, $plage, $periodeId, false);
+
             if ($nb === 0) {
                 $job->progresser(
                     'agregation',
@@ -274,11 +277,11 @@ final class PageActualisationService
             $job->progresser(PageActualisation::ETAPE_SYNTHESE, 72, 'Synthèse métier…');
             $this->em->flush();
 
-            // Aperçu + comparaison PG — pas d’écriture métier / page snapshot (validation manuelle).
-            $payloadActuel = $this->pageMetierBridge->calculer($pageCode, $plage, $periodeId, false);
+            // Relecture après extract (cache mémoire + snapshots PG mis à jour).
+            $this->pageMetierBridge->invaliderCachesLecture();
+            $payloadNouveau = $this->pageMetierBridge->calculer($pageCode, $plage, $periodeId, true);
             $job->progresser(PageActualisation::ETAPE_SYNTHESE, 80, 'Comparaison avec Postgres…');
             $this->em->flush();
-            $payloadNouveau = $this->pageMetierBridge->calculer($pageCode, $plage, $periodeId, true);
             $job->progresser(PageActualisation::ETAPE_SYNTHESE, 88, 'Préparation de la validation…', 'ok');
             $this->em->flush();
 
@@ -552,8 +555,14 @@ final class PageActualisationService
         array $importsResume,
         PlageDates $plage,
     ): array {
-        $lignesNouvelles = $this->extraireLignesBrutes($payloadNouveau, $importsResume, $plage, prefererSnapshots: true);
-        $lignesActuelles = $this->extraireLignesBrutes($payloadActuel, [], $plage, prefererSnapshots: false);
+        $lignesNouvelles = $this->normaliserLignesComparaison(
+            $pageCode,
+            $this->extraireLignesBrutes($payloadNouveau, $importsResume, $plage, prefererSnapshots: true),
+        );
+        $lignesActuelles = $this->normaliserLignesComparaison(
+            $pageCode,
+            $this->extraireLignesBrutes($payloadActuel, [], $plage, prefererSnapshots: false),
+        );
 
         return [
             'page_code' => $pageCode,
@@ -595,6 +604,25 @@ final class PageActualisationService
             }
         }
 
+        // RAP / payloads à blocs : { bop: { lignes: […] }, cdel: { lignes: […] } }
+        if ($brutes === []) {
+            foreach ($payload as $blocCle => $bloc) {
+                if (!\is_string($blocCle) || !\is_array($bloc)) {
+                    continue;
+                }
+                if (!isset($bloc['lignes']) || !\is_array($bloc['lignes']) || $bloc['lignes'] === []) {
+                    continue;
+                }
+                foreach ($bloc['lignes'] as $l) {
+                    if (!\is_array($l)) {
+                        continue;
+                    }
+                    $l['_bloc'] = $blocCle;
+                    $brutes[] = $l;
+                }
+            }
+        }
+
         if ($brutes === [] && $prefererSnapshots) {
             foreach ($importsResume as $imp) {
                 $preset = (string) ($imp['preset'] ?? '');
@@ -605,8 +633,14 @@ final class PageActualisationService
                 if (!$snap instanceof OracleSnapshot) {
                     continue;
                 }
+                $bloc = match ($preset) {
+                    'dc-xrav' => 'bop',
+                    'dc-cdel' => 'cdel',
+                    default => $preset,
+                };
                 foreach ($snap->getLignes() as $l) {
                     if (\is_array($l)) {
+                        $l['_bloc'] = $bloc;
                         $brutes[] = $l;
                     }
                 }
@@ -614,6 +648,60 @@ final class PageActualisationService
         }
 
         return $brutes;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $lignes
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function normaliserLignesComparaison(string $pageCode, array $lignes): array
+    {
+        if ($pageCode !== SofPageOracleCatalogue::EXECUTION_RAP) {
+            return $lignes;
+        }
+
+        $out = [];
+        foreach ($lignes as $l) {
+            $bloc = (string) ($l['_bloc'] ?? 'rap');
+            if ($bloc === 'bop' || isset($l['ORDONNANCE']) || isset($l['N_LIG'])) {
+                $code = implode('|', [
+                    'bop',
+                    trim((string) ($l['ORDONNANCE'] ?? $l['N_ORDO'] ?? '')),
+                    trim((string) ($l['N_LIG'] ?? $l['N_LIG_R'] ?? '')),
+                    trim((string) ($l['EX'] ?? '')),
+                    trim((string) ($l['ORIG'] ?? '')),
+                ]);
+                $libelle = trim((string) ($l['OBJET'] ?? ''));
+                if ($libelle === '') {
+                    $libelle = trim(((string) ($l['NOM'] ?? '')).' '.((string) ($l['ORDONNANCE'] ?? '')));
+                }
+                $montant = $l['RAP'] ?? $l['M_BRUT'] ?? '0';
+            } else {
+                $code = implode('|', [
+                    'cdel',
+                    trim((string) ($l['N_AD'] ?? '')),
+                    trim((string) ($l['C_PCB'] ?? '')),
+                    trim((string) ($l['C_BOP'] ?? '')),
+                    trim((string) ($l['C_UO'] ?? '')),
+                    trim((string) ($l['AAGEST'] ?? '')),
+                    trim((string) ($l['C_TITR'] ?? '')),
+                ]);
+                $libelle = trim((string) ($l['L_UO'] ?? $l['L_PCB'] ?? $l['L_MIS'] ?? ''));
+                $montant = $l['RAP'] ?? '0';
+            }
+            if ($code === 'bop||||' || $code === 'cdel||||||' || trim($code, '|') === 'bop' || trim($code, '|') === 'cdel') {
+                continue;
+            }
+            $out[] = [
+                'code' => $code,
+                'libelle' => $libelle !== '' ? $libelle : $code,
+                'montant' => \is_scalar($montant) ? (string) $montant : '0',
+                'bloc' => $bloc === 'cdel' ? 'CDEL' : 'BOP',
+            ];
+        }
+
+        return $out;
     }
 
     /**
@@ -716,6 +804,16 @@ final class PageActualisationService
             $lignesCmp[] = $out;
         }
 
+        // Écarts d’abord dans l’aperçu tronqué (nouveaux / modifiés / absents).
+        usort($lignesCmp, static function (array $a, array $b): int {
+            $rang = static fn (string $s): int => match ($s) {
+                'nouveau', 'modifie', 'absent' => 0,
+                default => 1,
+            };
+
+            return $rang((string) ($a['statut_cmp'] ?? '')) <=> $rang((string) ($b['statut_cmp'] ?? ''));
+        });
+
         $total = \count($lignesCmp);
         $max = 250;
         $tronque = $total > $max;
@@ -766,6 +864,12 @@ final class PageActualisationService
     private function colonnesTableau(string $pageCode, array $lignes): array
     {
         $preferes = match (true) {
+            $pageCode === SofPageOracleCatalogue::EXECUTION_RAP => [
+                'bloc' => 'Bloc',
+                'code' => 'Clé',
+                'libelle' => 'Libellé',
+                'montant' => 'RAP',
+            ],
             str_starts_with($pageCode, 'recettes.petrole.beac') => [
                 'code' => 'Code',
                 'type_recette' => 'Type de recette',

@@ -44,6 +44,12 @@ final class PageMetierBridge
     ) {
     }
 
+    /** Vide les caches de lecture (ex. après remplacement sof_oracle_snapshot). */
+    public function invaliderCachesLecture(): void
+    {
+        $this->rapExtractionsApercuService->reinitialiserCache();
+    }
+
     /**
      * @return array<string, mixed>
      */

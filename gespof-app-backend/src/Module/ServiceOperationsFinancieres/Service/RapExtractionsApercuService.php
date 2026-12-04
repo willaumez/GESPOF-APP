@@ -40,6 +40,12 @@ class RapExtractionsApercuService
     ) {
     }
 
+    /** Après écriture sof_oracle_snapshot (Actualiser) — force une relecture PG. */
+    public function reinitialiserCache(): void
+    {
+        $this->cacheLignes = [];
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -505,12 +511,12 @@ class RapExtractionsApercuService
     private function metaPeriode(Periode $periode): array
     {
         $fin = $periode->getDateSituation()
-            ?? new \DateTimeImmutable(sprintf(
+            ?? (new \DateTimeImmutable(sprintf(
                 '%d-%02d-%02d',
                 $periode->getExercice()->getAnnee(),
                 $periode->getMois(),
                 1,
-            ))->modify('last day of this month');
+            )))->modify('last day of this month');
 
         return [
             'id' => $periode->getId(),

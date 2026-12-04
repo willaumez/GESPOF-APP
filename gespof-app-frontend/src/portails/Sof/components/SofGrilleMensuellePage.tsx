@@ -175,25 +175,30 @@ export function SofGrilleMensuellePage({ config }: { config: ConfigGrilleMensuel
         message="Chargement des données…"
       >
       <div className="flex min-h-[160px] flex-col gap-6">
-      <div className="flex w-fit gap-1 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] p-1">
-        {(["Mois", "Cumul"] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            onClick={() => setVue(v)}
-            className="rounded-md px-3 py-1.5 text-[13px] font-medium"
-            style={{
-              background: vue === v ? "#fff" : "transparent",
-              color: vue === v ? "#0f172a" : "#64748b",
-              boxShadow: vue === v ? "0 1px 2px rgba(15,23,42,.06)" : undefined,
-            }}
-          >
-            {v}
-          </button>
-        ))}
-      </div>
-
-      <CardShell title={config.titre} sub={`${lignes.length} lignes · montants FCFA`}>
+      <CardShell
+        title={config.titre}
+        sub={`${lignes.length} lignes · montants FCFA`}
+        headRight={
+          <div className="flex w-fit gap-1 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] p-1">
+            {(["Mois", "Cumul"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setVue(v)}
+                className="rounded-md px-3 py-1.5 text-[13px] font-medium"
+                style={{
+                  background: vue === v ? "#fff" : "transparent",
+                  color: vue === v ? "#0f172a" : "#64748b",
+                  boxShadow:
+                    vue === v ? "0 1px 2px rgba(15,23,42,.06)" : undefined,
+                }}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        }
+      >
         {lignes.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-[#64748b]">
             Aucune ligne. Importer ou enregistrer la structure.

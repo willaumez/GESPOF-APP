@@ -1,4 +1,10 @@
-import { Fragment, useCallback, useMemo, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useMemo,
+  useState,
+  type CSSProperties,
+} from "react";
 import { Check, ChevronRight, Loader2, MessageSquare, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -173,6 +179,35 @@ export default function RapprochementDouanesMois() {
 
   function ecartAffiche(l: LigneRapprochement): number {
     return parseMontant(l.montant_domf) - parseMontant(externeFcfa(l));
+  }
+
+  /** Valeur d'écart après le même arrondi que l'affichage (évite le jaune sur « 0 »). */
+  function ecartArrondiAffiche(montantFcfa: number): number {
+    if (unite === "M") return Number((montantFcfa / 1e6).toFixed(2));
+    if (unite === "Md") return Number((montantFcfa / 1e9).toFixed(2));
+    return Number(montantFcfa.toFixed(0));
+  }
+
+  /** Jaune si écart affiché > 0 ; rouge si < 0 (DRPHP > DOMF) ; neutre si 0. */
+  function styleEcart(montantFcfa: number, neutre: string): CSSProperties {
+    const affiche = ecartArrondiAffiche(montantFcfa);
+    if (affiche === 0) {
+      return { fontFamily: MONO, color: neutre };
+    }
+    if (affiche < 0) {
+      return {
+        fontFamily: MONO,
+        fontWeight: 600,
+        color: "#b91c1c",
+        background: "#fee2e2",
+      };
+    }
+    return {
+      fontFamily: MONO,
+      fontWeight: 600,
+      color: "#92400e",
+      background: "#fef3c7",
+    };
   }
 
   async function sauverExterne(l: LigneRapprochement) {
@@ -475,7 +510,6 @@ export default function RapprochementDouanesMois() {
                         <Fragment key={g.libelle}>
                           {g.lignes.map((l, idx) => {
                             const ecart = ecartAffiche(l);
-                            const ecH = Math.abs(ecart) > 0.005;
                             return (
                               <tr
                                 key={l.cle}
@@ -581,12 +615,7 @@ export default function RapprochementDouanesMois() {
                                 </td>
                                 <td
                                   className="px-2 py-1.5 text-right"
-                                  style={{
-                                    fontFamily: MONO,
-                                    fontWeight: ecH ? 600 : 400,
-                                    color: ecH ? "#92400e" : "#0f172a",
-                                    background: ecH ? "#fef3c7" : undefined,
-                                  }}
+                                  style={styleEcart(ecart, "#0f172a")}
                                 >
                                   {formaterSelonUnite(ecart.toFixed(2), unite)}
                                 </td>
@@ -611,17 +640,7 @@ export default function RapprochementDouanesMois() {
                             </td>
                             <td
                               className="px-2 py-2 text-right"
-                              style={{
-                                fontFamily: MONO,
-                                color:
-                                  Math.abs(sumEcart) > 0.005
-                                    ? "#b45309"
-                                    : "#1e6650",
-                                background:
-                                  Math.abs(sumEcart) > 0.005
-                                    ? "#fef3c7"
-                                    : undefined,
-                              }}
+                              style={styleEcart(sumEcart, "#1e6650")}
                             >
                               {formaterSelonUnite(sumEcart.toFixed(2), unite)}
                             </td>
@@ -651,13 +670,7 @@ export default function RapprochementDouanesMois() {
                       </td>
                       <td
                         className="px-2 py-2.5 text-right"
-                        style={{
-                          fontFamily: MONO,
-                          color:
-                            Math.abs(ecartTotal) > 0.005 ? "#b45309" : "#14533f",
-                          background:
-                            Math.abs(ecartTotal) > 0.005 ? "#fef3c7" : undefined,
-                        }}
+                        style={styleEcart(ecartTotal, "#14533f")}
                       >
                         {formaterSelonUnite(ecartTotal.toFixed(2), unite)}
                       </td>
