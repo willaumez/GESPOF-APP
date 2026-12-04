@@ -12,7 +12,6 @@ import {
   ChevronRight,
   Circle,
   ClipboardList,
-  History,
   List,
   Loader2,
   Minus,
@@ -23,6 +22,7 @@ import {
 import { toast } from "sonner";
 import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
@@ -39,7 +39,6 @@ import {
 import {
   annulerLancement,
   avancerLancement,
-  executerExtractions,
   obtenirDefinitionsExtractions,
   obtenirLancement,
   obtenirStatutsExtractions,
@@ -402,7 +401,7 @@ export default function ExtractionsPage() {
   const [chargementOpsDetail, setChargementOpsDetail] = useState(false);
   const [grilleDouanes, setGrilleDouanes] = useState<LigneGrilleDouane[]>([]);
   const [rusidDouanes, setRusidDouanes] = useState<RusidSynthese | null>(null);
-  const [enCoursLancement, setEnCoursLancement] = useState(false);
+  const [enCoursLancement] = useState(false);
   const [dialogComptes, setDialogComptes] = useState<DialogComptesId | null>(
     null,
   );
@@ -522,7 +521,6 @@ export default function ExtractionsPage() {
     if (presetUrl) setPresetActif(presetUrl);
   }, [presetUrl]);
 
-  // Migrer ?onglet= vers ?categorie=
   useEffect(() => {
     const onglet = searchParams.get("onglet");
     if (!onglet || !ONGLET_VERS_CATEGORIE[onglet]) return;
@@ -691,64 +689,12 @@ export default function ExtractionsPage() {
   }
 
   async function lancer(codes: string[], categorie?: string): Promise<boolean> {
-    if (!periodeId) {
-      toast.error("Sélectionnez une période SROT dans la barre du haut.");
-      return false;
-    }
-    if ((!codes || codes.length === 0) && !categorie) {
-      toast.error("Aucune extraction à lancer.");
-      return false;
-    }
-    const aLancer =
-      codes.length > 0
-        ? codes
-        : presets
-            .filter(
-              (p) =>
-                p.categorie === categorieActive?.id &&
-                p.disponible &&
-                !p.depot_excel_uniquement &&
-                p.source !== "FICHIER",
-            )
-            .map((p) => p.code);
-    const sansDates = aLancer.filter((c) => {
-      const p = periodeEffective(c);
-      return !p.debut || !p.fin;
-    });
-    if (sansDates.length > 0) {
-      toast.error(
-        `Dates début/fin manquantes pour : ${sansDates.slice(0, 3).join(", ")}${sansDates.length > 3 ? "…" : ""}`,
-      );
-      return false;
-    }
-    const payloadSurcharges: Record<string, SurchargePreset> = {};
-    for (const c of aLancer) {
-      const p = periodeEffective(c);
-      payloadSurcharges[c] = {
-        date_debut: p.debut ?? undefined,
-        date_fin: p.fin ?? undefined,
-      };
-    }
-    setEnCoursLancement(true);
-    try {
-      const lanc = await executerExtractions({
-        periodeId,
-        codes: aLancer,
-        categorie: categorie || undefined,
-        date_situation: dateSituation || undefined,
-        surcharges: payloadSurcharges,
-      });
-      statutLancementPrec.current = lanc.statut;
-      setDialogResultatOuvert(false);
-      setLancement(lanc);
-      setLoaderOuvert(true);
-      return true;
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Lancement impossible.");
-      return false;
-    } finally {
-      setEnCoursLancement(false);
-    }
+    void codes;
+    void categorie;
+    toast.error(
+      "Lancements désactivés — Oracle : Actualiser / lecture live ; Excel : dépôt temporaire (hors lots).",
+    );
+    return false;
   }
 
   useEffect(() => {
@@ -785,7 +731,6 @@ export default function ExtractionsPage() {
     };
   }, [lancement?.id, lancement?.statut, charger]);
 
-  // Ouvre automatiquement le dialog résultat à la fin de l'extraction.
   useEffect(() => {
     if (!lancement) {
       statutLancementPrec.current = null;
@@ -852,7 +797,6 @@ export default function ExtractionsPage() {
     for (const el of elementsDonnees) {
       if (el.lot) {
         ++lots;
-        // Multi-comptes (douanes) : lignes_traitees = total SQL agrégé
         lignes +=
           el.lignes_traitees != null && el.lignes_traitees > el.lot.nb_lignes
             ? el.lignes_traitees
@@ -891,7 +835,6 @@ export default function ExtractionsPage() {
     [lotsRecuperes],
   );
 
-  // Recharge le lancement à l'ouverture du dialog pour avoir les lots à jour.
   useEffect(() => {
     if (!dialogResultatOuvert || !lancement?.id) return;
     let stop = false;
@@ -907,7 +850,6 @@ export default function ExtractionsPage() {
     };
   }, [dialogResultatOuvert, lancement?.id]);
 
-  // Sélectionne le premier lot (hors mode douanes unifié).
   useEffect(() => {
     if (!dialogResultatOuvert) {
       setLotApercuId(null);
@@ -934,7 +876,6 @@ export default function ExtractionsPage() {
     });
   }, [dialogResultatOuvert, lotsRecuperes, estResultatDouanes]);
 
-  // Douanes : une seule grille unifiée (34 comptes + RUSID).
   useEffect(() => {
     if (!dialogResultatOuvert || !estResultatDouanes || !lancement) {
       return;
@@ -968,7 +909,6 @@ export default function ExtractionsPage() {
     };
   }, [dialogResultatOuvert, estResultatDouanes, lancement?.periode_id]);
 
-  // Autres extractions : aperçu lignes du lot sélectionné.
   useEffect(() => {
     if (!dialogResultatOuvert || estResultatDouanes || lotApercuId == null) {
       if (!estResultatDouanes) setApercuLignes(null);
@@ -1238,13 +1178,9 @@ export default function ExtractionsPage() {
     <div className="flex flex-col gap-5">
       <SofPageHeader
         title="Extractions et dépôts"
-        description={
-          extractionActive
-            ? "Suivi de l’extraction en cours. Les catégories sont masquées jusqu’à la fermeture du panneau."
-            : "Toutes les données du mois au même endroit, rangées par métier. Extractions Oracle et fichiers des autres services."
-        }
+        description="Lecture Oracle directe selon la plage topbar (sans lots). Dépôts Excel conservés pour les sources fichier."
         actions={
-          estChef && !extractionActive ? (
+          estChef ? (
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -1436,13 +1372,6 @@ export default function ExtractionsPage() {
                       <ClipboardList className="h-3.5 w-3.5" />
                       Voir le résultat
                     </button>
-                    <Link
-                      to="/sof/imports/historique-lots"
-                      className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#cce3d8] bg-white px-4 text-[13px] font-semibold text-[#1e6650]"
-                    >
-                      <History className="h-3.5 w-3.5" />
-                      Voir les lots
-                    </Link>
                     <button
                       type="button"
                       onClick={() => {
@@ -1456,7 +1385,7 @@ export default function ExtractionsPage() {
                       className="inline-flex h-10 items-center gap-1.5 rounded-[10px] px-4 text-[13px] font-semibold text-white"
                       style={{ background: ACCENT }}
                     >
-                      Revenir aux catégories
+                      Fermer le suivi
                     </button>
                   </div>
                 ) : null}
@@ -1490,8 +1419,8 @@ export default function ExtractionsPage() {
             </div>
           ) : null}
         </div>
-      ) : (
-        <>
+      ) : null}
+
           <div
             role="tablist"
             aria-label="Catégories d'extraction"
@@ -1543,16 +1472,13 @@ export default function ExtractionsPage() {
 
           <p className="text-[12.5px] leading-relaxed text-[#64748b]">
             Une extraction « Cumul » couvre l&apos;exercice jusqu&apos;à la date
-            de situation et remplace le lot précédent de l&apos;exercice. Une
+            de situation et remplace les données précédentes de l&apos;exercice. Une
             extraction « Mois » ne couvre que le mois et remplace le lot du même
             mois.
           </p>
 
         {chargement ? (
-          <div className="flex items-center justify-center gap-2 py-16 text-[#64748b]">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Chargement…
-          </div>
+          <SofChargement minHeight={160} />
           ) : (
             <div className="flex flex-col gap-5">
               {groupesCategorie.map((groupe) => {
@@ -1869,9 +1795,7 @@ export default function ExtractionsPage() {
           <div className="max-h-[min(70vh,640px)] overflow-y-auto px-6 py-4">
             <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
               {dialogComptes === "douanes" && chargementComptes ? (
-                <div className="flex min-h-[180px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-                  <Loader2 size={16} className="animate-spin" /> Chargement…
-                </div>
+                <SofChargement minHeight={180} />
               ) : dialogComptes === "douanes" &&
                 groupesComptesDouane.length === 0 ? (
                 <div className="px-4 py-10 text-center text-[13.5px] text-[#64748b]">
@@ -2150,8 +2074,6 @@ export default function ExtractionsPage() {
           ) : null}
         </DialogContent>
       </Dialog>
-        </>
-      )}
 
       <Dialog
         open={dialogResultatOuvert && Boolean(lancement)}
@@ -2319,34 +2241,13 @@ export default function ExtractionsPage() {
                           ← Tableau comptes
                         </button>
                       </div>
-                    ) : estResultatDouanes ? (
-                      <Link
-                        to="/sof/imports/historique-lots"
-                        className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#cce3d8] bg-white px-3 text-[12.5px] font-semibold text-[#1e6650]"
-                        onClick={() => setDialogResultatOuvert(false)}
-                      >
-                        <History className="h-3.5 w-3.5" />
-                        Historique des lots
-                      </Link>
-                    ) : lotApercuId != null ? (
-                      <Link
-                        to={`/sof/imports/historique-lots?lot=${lotApercuId}`}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#cce3d8] bg-white px-3 text-[12.5px] font-semibold text-[#1e6650]"
-                        onClick={() => setDialogResultatOuvert(false)}
-                      >
-                        <History className="h-3.5 w-3.5" />
-                        Voir le lot
-                      </Link>
                     ) : null}
                   </div>
 
                   <div className="min-h-0 flex-1 overflow-auto">
                     {chargementApercu ||
                     (compteDetail && chargementOpsDetail) ? (
-                      <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-[#64748b]">
-                        <Loader2 className="h-4 w-4 animate-spin text-[#1e6650]" />
-                        Chargement…
-                      </div>
+                      <SofChargement minHeight={160} />
                     ) : compteDetail ? (
                       compteDetail.compte === "4663-218" ? (
                         <div className="px-4 py-14 text-center text-[13.5px] text-[#0f766e]">
@@ -2618,15 +2519,7 @@ export default function ExtractionsPage() {
                 </div>
               </div>
 
-              <DialogFooter className="shrink-0 border-t border-[#e2e8f0] px-6 py-4 sm:justify-between">
-                <Link
-                  to="/sof/imports/historique-lots"
-                  className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#cce3d8] bg-white px-4 text-[13px] font-semibold text-[#1e6650]"
-                  onClick={() => setDialogResultatOuvert(false)}
-                >
-                  <History className="h-3.5 w-3.5" />
-                  Tous les lots
-                </Link>
+              <DialogFooter className="shrink-0 border-t border-[#e2e8f0] px-6 py-4 sm:justify-end">
                 <button
                   type="button"
                   onClick={() => setDialogResultatOuvert(false)}

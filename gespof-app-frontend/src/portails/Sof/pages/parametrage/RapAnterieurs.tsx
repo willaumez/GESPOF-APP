@@ -98,15 +98,6 @@ export default function RapAnterieurs() {
     ? `${lot.nb_lignes} lignes · RAP ${formatMontant(Number(lot.total_rap))} · brut ${formatMontant(Number(lot.total_brut))}`
     : "En attente d'import";
 
-  if (chargementEx || chargement) {
-    return (
-      <div className="flex min-h-[240px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-        <Loader2 size={16} className="animate-spin" />
-        Chargement…
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col gap-3">
       <p className="rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 text-[12.5px] text-[#64748b]">
@@ -129,6 +120,7 @@ export default function RapAnterieurs() {
       />
       <SofEtatTablePage
         config={{
+          chargement: chargementEx || chargement,
           titre: "RAP des exercices antérieurs",
           description:
             "Situation des RAP au 31/12/N-1, exercices antérieurs et N-1.",

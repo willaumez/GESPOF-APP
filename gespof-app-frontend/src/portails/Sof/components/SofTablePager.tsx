@@ -45,10 +45,12 @@ export function SofPageSizeSelect({
   value,
   onChange,
   max = 200,
+  disabled,
 }: {
   value: number;
   onChange: (n: number) => void;
   max?: number;
+  disabled?: boolean;
 }) {
   const options = [...new Set([...PAGINATION.OPTIONS_TAILLE, 50, 100, 200])]
     .filter((n) => n <= max)
@@ -59,8 +61,9 @@ export function SofPageSizeSelect({
       Par page
       <select
         value={String(value)}
+        disabled={disabled}
         onChange={(e) => onChange(Number(e.target.value) || 50)}
-        className="h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2 text-[13px] text-[#0f172a]"
+        className="h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2 text-[13px] text-[#0f172a] disabled:opacity-50"
       >
         {options.map((n) => (
           <option key={n} value={String(n)}>

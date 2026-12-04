@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { SofGrilleMensuellePage } from "@/portails/Sof/components/SofGrilleMensuellePage";
 import type { LigneGrilleMensuelle } from "@/portails/Sof/components/SofGrilleMensuellePage";
@@ -79,14 +78,6 @@ export default function ImpotsSaisie() {
     }
   }
 
-  if (chargementAnnee || (chargement && !annee)) {
-    return (
-      <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-        <Loader2 size={16} className="animate-spin" /> Chargement…
-      </div>
-    );
-  }
-
   return (
     <SofGrilleMensuellePage
       config={{
@@ -94,11 +85,10 @@ export default function ImpotsSaisie() {
         description:
           controle ??
           "Codes SOURCE = IMPOTS · saisie en millions · versement MANUEL en FCFA.",
-        remplace: "RD Model › feuille Impôts",
         importLabel: "Importer",
         lignes,
         editable: true,
-        chargement,
+        chargement: chargementAnnee || chargement || !annee,
         enCours,
         onEnregistrer,
       }}

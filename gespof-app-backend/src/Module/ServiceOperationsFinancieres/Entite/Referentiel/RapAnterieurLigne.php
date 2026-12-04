@@ -43,6 +43,12 @@ class RapAnterieurLigne
     #[ORM\Column(name: 'ministere', type: Types::STRING, length: 255, nullable: true)]
     private ?string $ministere = null;
 
+    #[ORM\Column(name: 'mis', type: Types::STRING, length: 32, nullable: true)]
+    private ?string $mis = null;
+
+    #[ORM\Column(name: 'prog', type: Types::STRING, length: 32, nullable: true)]
+    private ?string $prog = null;
+
     #[ORM\Column(name: 'titre', type: Types::STRING, length: 16, nullable: true)]
     private ?string $titre = null;
 
@@ -146,6 +152,30 @@ class RapAnterieurLigne
     public function setMinistere(?string $ministere): static
     {
         $this->ministere = $ministere;
+
+        return $this;
+    }
+
+    public function getMis(): ?string
+    {
+        return $this->mis;
+    }
+
+    public function setMis(?string $mis): static
+    {
+        $this->mis = $mis;
+
+        return $this;
+    }
+
+    public function getProg(): ?string
+    {
+        return $this->prog;
+    }
+
+    public function setProg(?string $prog): static
+    {
+        $this->prog = $prog;
 
         return $this;
     }

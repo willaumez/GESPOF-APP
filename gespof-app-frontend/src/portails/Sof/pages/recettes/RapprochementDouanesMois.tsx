@@ -1,10 +1,18 @@
-import { Fragment, useCallback, useMemo, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useMemo,
+  useState,
+  type CSSProperties,
+} from "react";
 import { Check, ChevronRight, Loader2, MessageSquare, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofOraclePageChrome } from "@/portails/Sof/components/SofOraclePageChrome";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   enregistrerLigneRapprochementDouane,
   obtenirRapprochementDouane,
@@ -12,13 +20,16 @@ import {
   type LigneRapprochement,
   type RapprochementDouanePage,
 } from "@/portails/Sof/api/recettes-douanieres-pages";
-import { obtenirCompteDouane } from "@/portails/Sof/api/ig-operations-douanes";
+import {
+  obtenirCompteDouane,
+  type RapprochementCompteDetail,
+} from "@/portails/Sof/api/ig-operations-douanes";
 import {
   COLS_VIDR,
   celluleVidr,
   type LigneIgOperationVidr,
 } from "@/portails/Sof/components/imports/ig-vidr";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
@@ -100,11 +111,13 @@ export default function RapprochementDouanesMois() {
   const [opsDetailPage, setOpsDetailPage] = useState(1);
   const [opsDetailPages, setOpsDetailPages] = useState(0);
   const [opsDetailNombre, setOpsDetailNombre] = useState(0);
+  const [rapproDetail, setRapproDetail] =
+    useState<RapprochementCompteDetail | null>(null);
   const [chargementDetail, setChargementDetail] = useState(false);
-
   const recharger = useCallback(async () => {
     if (periodeId == null) {
       setData(null);
+      setBrouillonsExt({});
       setChargement(false);
       return;
     }
@@ -120,10 +133,31 @@ export default function RapprochementDouanesMois() {
     }
   }, [periodeId]);
 
-  const oracle = useDonneesOracle(PRESETS_DOUANES, recharger);
+  const oracle = useDonneesOracle(
+    PRESETS_DOUANES,
+    async (payload) => {
+      if (payload === null) {
+        setData(null);
+        setBrouillonsExt({});
+        setChargement(false);
+        return;
+      }
+      if (payload !== undefined && Array.isArray(payload.groupes)) {
+        setData(payload as unknown as RapprochementDouanePage);
+        setBrouillonsExt({});
+        setChargement(false);
+        return;
+      }
+      await recharger();
+    },
+    { pageCode: "recettes.douanes.rapprochement" },
+  );
   const modeApercu = oracle.mode === "apercu" || data?.mode === "apercu";
-  const enChargementOracle = oracle.etat === "chargement";
-  const enChargementPage = chargement || enChargementOracle;
+  const enChargementPage = sofPageEnChargement(
+    oracle.enChargement,
+    chargement,
+    data != null,
+  );
 
   const groupes = data?.groupes ?? [];
   const lignes = useMemo(
@@ -145,6 +179,35 @@ export default function RapprochementDouanesMois() {
 
   function ecartAffiche(l: LigneRapprochement): number {
     return parseMontant(l.montant_domf) - parseMontant(externeFcfa(l));
+  }
+
+  /** Valeur d'écart après le même arrondi que l'affichage (évite le jaune sur « 0 »). */
+  function ecartArrondiAffiche(montantFcfa: number): number {
+    if (unite === "M") return Number((montantFcfa / 1e6).toFixed(2));
+    if (unite === "Md") return Number((montantFcfa / 1e9).toFixed(2));
+    return Number(montantFcfa.toFixed(0));
+  }
+
+  /** Jaune si écart affiché > 0 ; rouge si < 0 (DRPHP > DOMF) ; neutre si 0. */
+  function styleEcart(montantFcfa: number, neutre: string): CSSProperties {
+    const affiche = ecartArrondiAffiche(montantFcfa);
+    if (affiche === 0) {
+      return { fontFamily: MONO, color: neutre };
+    }
+    if (affiche < 0) {
+      return {
+        fontFamily: MONO,
+        fontWeight: 600,
+        color: "#b91c1c",
+        background: "#fee2e2",
+      };
+    }
+    return {
+      fontFamily: MONO,
+      fontWeight: 600,
+      color: "#92400e",
+      background: "#fef3c7",
+    };
   }
 
   async function sauverExterne(l: LigneRapprochement) {
@@ -216,7 +279,11 @@ export default function RapprochementDouanesMois() {
     }
   }
 
-  async function chargerOpsDetail(l: LigneRapprochement, pageCible = 1) {
+  async function chargerOpsDetail(
+    l: LigneRapprochement,
+    pageCible = 1,
+    force = false,
+  ) {
     if (periodeId == null) return;
     setChargementDetail(true);
     try {
@@ -225,6 +292,15 @@ export default function RapprochementDouanesMois() {
         setOpsDetailPage(1);
         setOpsDetailPages(0);
         setOpsDetailNombre(0);
+        setRapproDetail({
+          cle: l.cle,
+          libelle: l.libelle,
+          montant_domf: l.montant_domf,
+          montant_externe: externeFcfa(l),
+          ecart: String(ecartAffiche(l)),
+          commentaire: l.commentaire,
+          valide: l.valide ?? false,
+        });
         return;
       }
       const res = await obtenirCompteDouane({
@@ -232,11 +308,26 @@ export default function RapprochementDouanesMois() {
         periode_id: periodeId,
         page: pageCible,
         page_size: 100,
+        force,
       });
       setOpsDetail((res.lignes ?? []) as LigneIgOperationVidr[]);
       setOpsDetailPage(res.page || pageCible);
       setOpsDetailPages(res.pages ?? 0);
       setOpsDetailNombre(res.nombre ?? 0);
+      setRapproDetail(
+        res.rapprochement ?? {
+          cle: l.cle,
+          libelle: l.libelle,
+          montant_domf: l.montant_domf,
+          montant_externe: externeFcfa(l),
+          ecart: String(ecartAffiche(l)),
+          commentaire: l.commentaire,
+          valide: l.valide ?? false,
+        },
+      );
+      if (res.message && (res.nombre ?? 0) === 0) {
+        toast.message(res.message);
+      }
     } catch (e) {
       toast.error(
         e instanceof Error
@@ -255,6 +346,7 @@ export default function RapprochementDouanesMois() {
     setOpsDetailPage(1);
     setOpsDetailPages(0);
     setOpsDetailNombre(0);
+    setRapproDetail(null);
     await chargerOpsDetail(l, 1);
   }
 
@@ -265,9 +357,13 @@ export default function RapprochementDouanesMois() {
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
+        onRecharger={() => oracle.recharger()}
+        rechargementEnCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={oracle.message}
         title="Rapprochement du mois"
         description="Montants DOMF et DRPHP par compte. Tout écart non nul doit être commenté avant validation."
-        remplace='Feuille « Douanes »'
         actions={
           estChef ? (
             <div className="flex flex-wrap gap-2">
@@ -312,317 +408,280 @@ export default function RapprochementDouanesMois() {
             </div>
           ) : null
         }
-      />
-
-      <BandeauSourceDonnees
-        presets={oracle.presets}
-        statutGlobal={oracle.statutGlobal}
-        mode={oracle.mode}
-        message={oracle.message}
-        enChargement={enChargementOracle}
-        onRafraichir={oracle.rafraichir}
-        onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
+        importDisabled={oracle.enChargement}
       />
 
-      <div
-        className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
-        style={{ padding: "12px 14px" }}
-      >
-        <p className="text-[13px] text-[#64748b]">
-          Période topbar
-          {moisLibelle !== "Mois" ? ` · ${moisLibelle}` : ""}
-          {data?.periode?.exercice_annee
-            ? ` ${data.periode.exercice_annee}`
-            : ""}
-        </p>
-        <span className="flex-1" />
-        <SofUniteSeg value={unite} onChange={setUnite} />
-      </div>
-
-      <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
-        <div
-          className="border-b border-[#e2e8f0]"
-          style={{ padding: "12px 16px" }}
-        >
-          <span className="text-[15px] font-semibold text-[#0f172a]">
-            Rapprochement du mois
-          </span>
-          <p className="text-[12.5px] text-[#64748b]">
-            Cliquez une ligne pour voir le détail des opérations · DOMF =
-            somme M_REGL du compte
-            {data?.valide ? " · Validé" : ""}
-          </p>
-        </div>
-
-        {enChargementPage ? (
-          <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
+      <SofOraclePageChrome oracle={oracle}>
+        <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
+          <div
+            className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-[#e2e8f0]"
+            style={{ padding: "12px 16px" }}
+          >
+            <div className="min-w-0">
+              <span className="text-[15px] font-semibold text-[#0f172a]">
+                Rapprochement du mois
+              </span>
+              <p className="text-[12.5px] text-[#64748b]">
+                Cliquez une ligne pour voir le détail des opérations · DOMF =
+                somme M_REGL du compte
+                {moisLibelle !== "Mois" ? ` · ${moisLibelle}` : ""}
+                {data?.periode?.exercice_annee
+                  ? ` ${data.periode.exercice_annee}`
+                  : ""}
+                {data?.valide ? " · Validé" : ""}
+              </p>
+            </div>
+            <div className="ml-auto flex flex-wrap items-end gap-x-3.5 gap-y-2">
+              <SofUniteSeg value={unite} onChange={setUnite} />
+            </div>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] border-collapse text-[13px]">
-              <thead>
-                <tr className="bg-[#1e6650] text-[11px] font-semibold uppercase tracking-[0.04em] text-white">
-                  <th rowSpan={2} className="border border-[#14533f] px-2 py-2 text-left">
-                    Types
-                  </th>
-                  <th rowSpan={2} className="border border-[#14533f] px-2 py-2 text-left">
-                    Comptes
-                  </th>
-                  <th rowSpan={2} className="border border-[#14533f] px-2 py-2 text-left">
-                    Libellés comptes
-                  </th>
-                  <th
-                    colSpan={3}
-                    className="border border-[#14533f] px-2 py-2 text-center"
-                  >
-                    {moisLibelle}
-                  </th>
-                </tr>
-                <tr className="text-[11px] font-semibold uppercase tracking-[0.03em] text-white">
-                  <th
-                    className="border border-[#14533f] px-2 py-2 text-right"
-                    style={{ background: "#2a7f62" }}
-                  >
-                    DOMF (1)
-                  </th>
-                  <th
-                    className="border border-[#a16207] px-2 py-2 text-right"
-                    style={{ background: "#eab308", color: "#0f172a" }}
-                  >
-                    DRPHP (2)
-                  </th>
-                  <th
-                    className="border border-[#1d4ed8] px-2 py-2 text-right"
-                    style={{ background: "#3b82f6" }}
-                  >
-                    ÉCART (1-2)
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {groupes.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={6}
-                      className="px-4 py-10 text-center text-[#64748b]"
+
+          {enChargementPage ? (
+            <OracleChargement progression={oracle.progression} />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[860px] border-collapse text-[13px]">
+                <thead>
+                  <tr className="bg-[#1e6650] text-[11px] font-semibold uppercase tracking-[0.04em] text-white">
+                    <th rowSpan={2} className="border border-[#14533f] px-2 py-2 text-left">
+                      Types
+                    </th>
+                    <th rowSpan={2} className="border border-[#14533f] px-2 py-2 text-left">
+                      Comptes
+                    </th>
+                    <th rowSpan={2} className="border border-[#14533f] px-2 py-2 text-left">
+                      Libellés comptes
+                    </th>
+                    <th
+                      colSpan={3}
+                      className="border border-[#14533f] px-2 py-2 text-center"
                     >
-                      {data?.message ?? "Aucune ligne."}
-                    </td>
+                      {moisLibelle}
+                    </th>
                   </tr>
-                ) : (
-                  groupes.map((g) => {
-                    const type =
-                      g.lignes[0] != null
-                        ? typeDepuisCompte(g.lignes[0].cle, g.libelle)
-                        : g.libelle.toUpperCase();
-                    const sumDomf = g.lignes.reduce(
-                      (s, l) => s + parseMontant(l.montant_domf),
-                      0,
-                    );
-                    const sumExt = g.lignes.reduce(
-                      (s, l) => s + parseMontant(externeFcfa(l)),
-                      0,
-                    );
-                    const sumEcart = sumDomf - sumExt;
-                    return (
-                      <Fragment key={g.libelle}>
-                        {g.lignes.map((l, idx) => {
-                          const ecart = ecartAffiche(l);
-                          const ecH = Math.abs(ecart) > 0.005;
-                          return (
-                            <tr
-                              key={l.cle}
-                              className="cursor-pointer border-b border-dotted border-[#b7dccb] hover:bg-[#f0fdf4]"
-                              onClick={() => void ouvrirDetail(l)}
-                            >
-                              {idx === 0 ? (
-                                <td
-                                  rowSpan={g.lignes.length}
-                                  className={
-                                    type === "DOUANE MANUELLE"
-                                      ? "relative w-[52px] border-r border-[#cce3d8] bg-[#f4faf7] p-0"
-                                      : "relative w-[44px] border-r border-[#cce3d8] bg-[#f4faf7] p-0"
-                                  }
-                                  style={{ verticalAlign: "middle" }}
-                                >
-                                  <div
+                  <tr className="text-[11px] font-semibold uppercase tracking-[0.03em] text-white">
+                    <th
+                      className="border border-[#14533f] px-2 py-2 text-right"
+                      style={{ background: "#2a7f62" }}
+                    >
+                      DOMF (1)
+                    </th>
+                    <th
+                      className="border border-[#a16207] px-2 py-2 text-right"
+                      style={{ background: "#eab308", color: "#0f172a" }}
+                    >
+                      DRPHP (2)
+                    </th>
+                    <th
+                      className="border border-[#1d4ed8] px-2 py-2 text-right"
+                      style={{ background: "#3b82f6" }}
+                    >
+                      ÉCART (1-2)
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groupes.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="px-4 py-10 text-center text-[#64748b]"
+                      >
+                        {data?.message ?? "Aucune ligne."}
+                      </td>
+                    </tr>
+                  ) : (
+                    groupes.map((g) => {
+                      const type =
+                        g.lignes[0] != null
+                          ? typeDepuisCompte(g.lignes[0].cle, g.libelle)
+                          : g.libelle.toUpperCase();
+                      const sumDomf = g.lignes.reduce(
+                        (s, l) => s + parseMontant(l.montant_domf),
+                        0,
+                      );
+                      const sumExt = g.lignes.reduce(
+                        (s, l) => s + parseMontant(externeFcfa(l)),
+                        0,
+                      );
+                      const sumEcart = sumDomf - sumExt;
+                      return (
+                        <Fragment key={g.libelle}>
+                          {g.lignes.map((l, idx) => {
+                            const ecart = ecartAffiche(l);
+                            return (
+                              <tr
+                                key={l.cle}
+                                className="cursor-pointer border-b border-dotted border-[#b7dccb] hover:bg-[#f0fdf4]"
+                                onClick={() => void ouvrirDetail(l)}
+                              >
+                                {idx === 0 ? (
+                                  <td
+                                    rowSpan={g.lignes.length}
                                     className={
-                                      g.lignes.length === 1
-                                        ? "flex items-center justify-center px-0.5 py-2"
-                                        : "absolute inset-0 flex items-center justify-center overflow-hidden px-0.5"
+                                      type === "DOUANE MANUELLE"
+                                        ? "relative w-[52px] border-r border-[#cce3d8] bg-[#f4faf7] p-0"
+                                        : "relative w-[44px] border-r border-[#cce3d8] bg-[#f4faf7] p-0"
                                     }
+                                    style={{ verticalAlign: "middle" }}
                                   >
-                                    <span
-                                      className="text-[11px] font-bold tracking-wide text-[#1e6650]"
-                                      style={{
-                                        writingMode: "vertical-rl",
-                                        transform: "rotate(180deg)",
-                                        whiteSpace:
-                                          type === "DOUANE MANUELLE"
-                                            ? "pre-line"
-                                            : "nowrap",
-                                        lineHeight:
-                                          type === "DOUANE MANUELLE"
-                                            ? 1.2
-                                            : undefined,
-                                        textAlign: "center",
-                                      }}
+                                    <div
+                                      className={
+                                        g.lignes.length === 1
+                                          ? "flex items-center justify-center px-0.5 py-2"
+                                          : "absolute inset-0 flex items-center justify-center overflow-hidden px-0.5"
+                                      }
                                     >
-                                      {type === "DOUANE MANUELLE"
-                                        ? "DOUANE\nMANUELLE"
-                                        : type}
-                                    </span>
-                                  </div>
+                                      <span
+                                        className="text-[11px] font-bold tracking-wide text-[#1e6650]"
+                                        style={{
+                                          writingMode: "vertical-rl",
+                                          transform: "rotate(180deg)",
+                                          whiteSpace:
+                                            type === "DOUANE MANUELLE"
+                                              ? "pre-line"
+                                              : "nowrap",
+                                          lineHeight:
+                                            type === "DOUANE MANUELLE"
+                                              ? 1.2
+                                              : undefined,
+                                          textAlign: "center",
+                                        }}
+                                      >
+                                        {type === "DOUANE MANUELLE"
+                                          ? "DOUANE\nMANUELLE"
+                                          : type}
+                                      </span>
+                                    </div>
+                                  </td>
+                                ) : null}
+                                <td
+                                  className="px-2 py-1.5 text-[#0f172a]"
+                                  style={{ fontFamily: MONO }}
+                                >
+                                  {l.cle}
                                 </td>
-                              ) : null}
-                              <td
-                                className="px-2 py-1.5 text-[#0f172a]"
-                                style={{ fontFamily: MONO }}
-                              >
-                                {l.cle}
-                              </td>
-                              <td className="px-2 py-1.5 font-medium text-[#0f172a]">
-                                {l.libelle}
-                              </td>
-                              <td
-                                className="px-2 py-1.5 text-right text-[#0f172a]"
-                                style={{ fontFamily: MONO }}
-                              >
-                                {formaterSelonUnite(l.montant_domf, unite)}
-                              </td>
-                              <td
-                                className="px-2 py-1.5"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                {estChef ? (
-                                  <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    disabled={enCours}
-                                    value={
-                                      brouillonsExt[l.cle] !== undefined
-                                        ? brouillonsExt[l.cle]
-                                        : formaterSelonUnite(
-                                            l.montant_externe,
-                                            unite,
-                                          )
-                                    }
-                                    onChange={(e) =>
-                                      setBrouillonsExt((b) => ({
-                                        ...b,
-                                        [l.cle]: e.target.value,
-                                      }))
-                                    }
-                                    onBlur={() => void sauverExterne(l)}
-                                    className="h-[28px] w-full rounded border border-[#cbd5e1] bg-white px-1.5 text-right text-[12.5px] outline-none"
-                                    style={{
-                                      fontFamily: MONO,
-                                      fontVariantNumeric: "tabular-nums",
-                                    }}
-                                  />
-                                ) : (
-                                  <span
-                                    className="block w-full text-right"
-                                    style={{ fontFamily: MONO }}
-                                  >
-                                    {formaterSelonUnite(
-                                      l.montant_externe,
-                                      unite,
-                                    )}
-                                  </span>
-                                )}
-                              </td>
-                              <td
-                                className="px-2 py-1.5 text-right"
-                                style={{
-                                  fontFamily: MONO,
-                                  fontWeight: ecH ? 600 : 400,
-                                  color: ecH ? "#92400e" : "#0f172a",
-                                  background: ecH ? "#fef3c7" : undefined,
-                                }}
-                              >
-                                {formaterSelonUnite(ecart.toFixed(2), unite)}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                        <tr className="border-y border-[#9ecfba] bg-[#e3f1ea] text-[13px] font-semibold text-[#1e6650]">
-                          <td className="px-2 py-2" colSpan={3}>
-                            {libelleTotalGroupe(g.libelle, type)}
-                          </td>
-                          <td
-                            className="px-2 py-2 text-right"
-                            style={{ fontFamily: MONO }}
-                          >
-                            {formaterSelonUnite(sumDomf.toFixed(2), unite)}
-                          </td>
-                          <td
-                            className="px-2 py-2 text-right"
-                            style={{ fontFamily: MONO }}
-                          >
-                            {formaterSelonUnite(sumExt.toFixed(2), unite)}
-                          </td>
-                          <td
-                            className="px-2 py-2 text-right"
-                            style={{
-                              fontFamily: MONO,
-                              color:
-                                Math.abs(sumEcart) > 0.005
-                                  ? "#b45309"
-                                  : "#1e6650",
-                              background:
-                                Math.abs(sumEcart) > 0.005
-                                  ? "#fef3c7"
-                                  : undefined,
-                            }}
-                          >
-                            {formaterSelonUnite(sumEcart.toFixed(2), unite)}
-                          </td>
-                        </tr>
-                      </Fragment>
-                    );
-                  })
-                )}
-              </tbody>
-              {lignes.length > 0 ? (
-                <tfoot>
-                  <tr className="bg-[#d8eee4] text-[13px] font-bold text-[#14533f]">
-                    <td className="px-2 py-2.5" colSpan={3}>
-                      Total général
-                    </td>
-                    <td
-                      className="px-2 py-2.5 text-right"
-                      style={{ fontFamily: MONO }}
-                    >
-                      {formaterSelonUnite(totalDomf.toFixed(2), unite)}
-                    </td>
-                    <td
-                      className="px-2 py-2.5 text-right"
-                      style={{ fontFamily: MONO }}
-                    >
-                      {formaterSelonUnite(totalDrphp.toFixed(2), unite)}
-                    </td>
-                    <td
-                      className="px-2 py-2.5 text-right"
-                      style={{
-                        fontFamily: MONO,
-                        color:
-                          Math.abs(ecartTotal) > 0.005 ? "#b45309" : "#14533f",
-                        background:
-                          Math.abs(ecartTotal) > 0.005 ? "#fef3c7" : undefined,
-                      }}
-                    >
-                      {formaterSelonUnite(ecartTotal.toFixed(2), unite)}
-                    </td>
-                  </tr>
-                </tfoot>
-              ) : null}
-            </table>
-          </div>
-        )}
-      </section>
+                                <td className="px-2 py-1.5 font-medium text-[#0f172a]">
+                                  {l.libelle}
+                                </td>
+                                <td
+                                  className="px-2 py-1.5 text-right text-[#0f172a]"
+                                  style={{ fontFamily: MONO }}
+                                >
+                                  {formaterSelonUnite(l.montant_domf, unite)}
+                                </td>
+                                <td
+                                  className="px-2 py-1.5"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {estChef ? (
+                                    <input
+                                      type="text"
+                                      inputMode="decimal"
+                                      disabled={enCours}
+                                      value={
+                                        brouillonsExt[l.cle] !== undefined
+                                          ? brouillonsExt[l.cle]
+                                          : formaterSelonUnite(
+                                              l.montant_externe,
+                                              unite,
+                                            )
+                                      }
+                                      onChange={(e) =>
+                                        setBrouillonsExt((b) => ({
+                                          ...b,
+                                          [l.cle]: e.target.value,
+                                        }))
+                                      }
+                                      onBlur={() => void sauverExterne(l)}
+                                      className="h-[28px] w-full rounded border border-[#cbd5e1] bg-white px-1.5 text-right text-[12.5px] outline-none"
+                                      style={{
+                                        fontFamily: MONO,
+                                        fontVariantNumeric: "tabular-nums",
+                                      }}
+                                    />
+                                  ) : (
+                                    <span
+                                      className="block w-full text-right"
+                                      style={{ fontFamily: MONO }}
+                                    >
+                                      {formaterSelonUnite(
+                                        l.montant_externe,
+                                        unite,
+                                      )}
+                                    </span>
+                                  )}
+                                </td>
+                                <td
+                                  className="px-2 py-1.5 text-right"
+                                  style={styleEcart(ecart, "#0f172a")}
+                                >
+                                  {formaterSelonUnite(ecart.toFixed(2), unite)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                          <tr className="border-y border-[#9ecfba] bg-[#e3f1ea] text-[13px] font-semibold text-[#1e6650]">
+                            <td className="px-2 py-2" colSpan={3}>
+                              {libelleTotalGroupe(g.libelle, type)}
+                            </td>
+                            <td
+                              className="px-2 py-2 text-right"
+                              style={{ fontFamily: MONO }}
+                            >
+                              {formaterSelonUnite(sumDomf.toFixed(2), unite)}
+                            </td>
+                            <td
+                              className="px-2 py-2 text-right"
+                              style={{ fontFamily: MONO }}
+                            >
+                              {formaterSelonUnite(sumExt.toFixed(2), unite)}
+                            </td>
+                            <td
+                              className="px-2 py-2 text-right"
+                              style={styleEcart(sumEcart, "#1e6650")}
+                            >
+                              {formaterSelonUnite(sumEcart.toFixed(2), unite)}
+                            </td>
+                          </tr>
+                        </Fragment>
+                      );
+                    })
+                  )}
+                </tbody>
+                {lignes.length > 0 ? (
+                  <tfoot>
+                    <tr className="bg-[#d8eee4] text-[13px] font-bold text-[#14533f]">
+                      <td className="px-2 py-2.5" colSpan={3}>
+                        Total général
+                      </td>
+                      <td
+                        className="px-2 py-2.5 text-right"
+                        style={{ fontFamily: MONO }}
+                      >
+                        {formaterSelonUnite(totalDomf.toFixed(2), unite)}
+                      </td>
+                      <td
+                        className="px-2 py-2.5 text-right"
+                        style={{ fontFamily: MONO }}
+                      >
+                        {formaterSelonUnite(totalDrphp.toFixed(2), unite)}
+                      </td>
+                      <td
+                        className="px-2 py-2.5 text-right"
+                        style={styleEcart(ecartTotal, "#14533f")}
+                      >
+                        {formaterSelonUnite(ecartTotal.toFixed(2), unite)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                ) : null}
+              </table>
+            </div>
+          )}
+        </section>
+      </SofOraclePageChrome>
 
       {/* Modal détail opérations du compte */}
       {detailLigne ? (
@@ -641,86 +700,132 @@ export default function RapprochementDouanesMois() {
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3 border-b border-[#e2e8f0] px-5 py-4">
-              <div className="min-w-0">
-                <h2
-                  className="m-0 text-[18px] font-semibold text-[#0f172a]"
-                  style={{ fontFamily: '"IBM Plex Serif", serif' }}
-                >
-                  Détail des opérations · {detailLigne.cle}
-                </h2>
-                <p className="mt-1 text-[13px] text-[#64748b]">
-                  {detailLigne.libelle} · DOMF{" "}
-                  <span style={{ fontFamily: MONO }}>
-                    {formatMontant(detailLigne.montant_domf)}
-                  </span>
-                  {opsDetailNombre > 0
-                    ? ` · ${opsDetailNombre.toLocaleString("fr-FR")} opérations`
-                    : ""}
-                  {opsDetailPages > 1
-                    ? ` · page ${opsDetailPage}/${opsDetailPages}`
-                    : ""}
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {opsDetailPages > 1 ? (
-                  <div className="flex items-center gap-2 text-[12.5px] text-[#475569]">
-                    <button
-                      type="button"
-                      disabled={opsDetailPage <= 1 || chargementDetail}
-                      onClick={() =>
-                        void chargerOpsDetail(detailLigne, opsDetailPage - 1)
-                      }
-                      className="grid size-8 place-items-center rounded-md border border-[#cbd5e1] bg-white disabled:opacity-40"
-                      aria-label="Page précédente"
-                    >
-                      <ChevronRight size={16} className="rotate-180" />
-                    </button>
-                    <span className="min-w-[90px] text-center">
-                      {opsDetailPage} / {opsDetailPages}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={
-                        opsDetailPage >= opsDetailPages || chargementDetail
-                      }
-                      onClick={() =>
-                        void chargerOpsDetail(detailLigne, opsDetailPage + 1)
-                      }
-                      className="grid size-8 place-items-center rounded-md border border-[#cbd5e1] bg-white disabled:opacity-40"
-                      aria-label="Page suivante"
-                    >
-                      <ChevronRight size={16} />
-                    </button>
+            <div className="border-b border-[#e2e8f0] px-5 py-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 shrink">
+                  <h2
+                    className="m-0 text-[18px] font-semibold text-[#0f172a]"
+                    style={{ fontFamily: '"IBM Plex Serif", serif' }}
+                  >
+                    Détail des opérations · {detailLigne.cle}
+                  </h2>
+                  <p className="mt-1 text-[13px] text-[#64748b]">
+                    {detailLigne.libelle}
+                    {opsDetailNombre > 0
+                      ? ` · ${opsDetailNombre.toLocaleString("fr-FR")} opérations`
+                      : ""}
+                    {opsDetailPages > 1
+                      ? ` · page ${opsDetailPage}/${opsDetailPages}`
+                      : ""}
+                    {" · Postgres"}
+                  </p>
+                </div>
+
+                {(rapproDetail ?? detailLigne) ? (
+                  <div className="grid min-w-0 flex-1 grid-cols-3 gap-3 px-2 text-[12.5px]">
+                    <div>
+                      <div className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#1e6650]">
+                        DOMF (1)
+                      </div>
+                      <div
+                        className="mt-0.5 font-semibold text-[#0f172a]"
+                        style={{ fontFamily: MONO }}
+                      >
+                        {formatMontant(
+                          (rapproDetail ?? detailLigne).montant_domf,
+                        )}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#a16207]">
+                        DRPHP (2)
+                      </div>
+                      <div
+                        className="mt-0.5 font-semibold text-[#0f172a]"
+                        style={{ fontFamily: MONO }}
+                      >
+                        {formatMontant(
+                          rapproDetail?.montant_externe ??
+                            externeFcfa(detailLigne),
+                        )}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#1d4ed8]">
+                        Écart (1-2)
+                      </div>
+                      <div
+                        className="mt-0.5 font-semibold text-[#0f172a]"
+                        style={{ fontFamily: MONO }}
+                      >
+                        {formatMontant(
+                          rapproDetail?.ecart ??
+                            String(ecartAffiche(detailLigne)),
+                        )}
+                      </div>
+                    </div>
                   </div>
                 ) : null}
-                {estChef ? (
+
+                <div className="flex shrink-0 items-center gap-2">
+                  {opsDetailPages > 1 ? (
+                    <div className="flex items-center gap-2 text-[12.5px] text-[#475569]">
+                      <button
+                        type="button"
+                        disabled={opsDetailPage <= 1 || chargementDetail}
+                        onClick={() =>
+                          void chargerOpsDetail(detailLigne, opsDetailPage - 1)
+                        }
+                        className="grid size-8 place-items-center rounded-md border border-[#cbd5e1] bg-white disabled:opacity-40"
+                        aria-label="Page précédente"
+                      >
+                        <ChevronRight size={16} className="rotate-180" />
+                      </button>
+                      <span className="min-w-[90px] text-center">
+                        {opsDetailPage} / {opsDetailPages}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={
+                          opsDetailPage >= opsDetailPages || chargementDetail
+                        }
+                        onClick={() =>
+                          void chargerOpsDetail(detailLigne, opsDetailPage + 1)
+                        }
+                        className="grid size-8 place-items-center rounded-md border border-[#cbd5e1] bg-white disabled:opacity-40"
+                        aria-label="Page suivante"
+                      >
+                        <ChevronRight size={16} />
+                      </button>
+                    </div>
+                  ) : null}
+                  {estChef ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        ouvrirCommentaire(detailLigne);
+                      }}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-3 text-[12.5px] font-semibold text-[#0f172a]"
+                    >
+                      <MessageSquare size={14} />
+                      Commenter
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    onClick={() => {
-                      ouvrirCommentaire(detailLigne);
-                    }}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-3 text-[12.5px] font-semibold text-[#0f172a]"
+                    onClick={() => setDetailLigne(null)}
+                    className="inline-flex size-9 items-center justify-center rounded-md border border-[#e2e8f0] text-[#64748b]"
+                    aria-label="Fermer"
                   >
-                    <MessageSquare size={14} />
-                    Commenter
+                    <X size={16} />
                   </button>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => setDetailLigne(null)}
-                  className="inline-flex size-9 items-center justify-center rounded-md border border-[#e2e8f0] text-[#64748b]"
-                  aria-label="Fermer"
-                >
-                  <X size={16} />
-                </button>
+                </div>
               </div>
             </div>
+
             <div className="min-h-0 flex-1 overflow-auto">
               {chargementDetail ? (
-                <div className="flex items-center justify-center gap-2 py-16 text-[13px] text-[#64748b]">
-                  <Loader2 size={16} className="animate-spin" /> Chargement…
-                </div>
+                <SofChargement minHeight={160} />
               ) : detailLigne.cle === "4663-218" ? (
                 <div className="px-5 py-10 text-center text-[13.5px] text-[#64748b]">
                   RUSID : montant agrégé (F8 / MCPT), pas de lignes VIDR

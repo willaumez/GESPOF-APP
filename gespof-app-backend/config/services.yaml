@@ -7,8 +7,12 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
-    sof.extraction.fraicheur_minutes: 30
+    sof.extraction.fraicheur_minutes: '%env(int:SOF_SYNC_FRESHNESS)%'
     sof.extraction.timeout_secondes: 600
+    env(SOF_SYNC_FRESHNESS): '30'
+    # Exécution des dépenses : détail XRGV/XLOP (0, référence) ; agrégats Oracle (1) uniquement si comparer-agreg = 0 écart
+    env(SOF_EXEC_AGREG): '0'
+    sof.execution.agregat_oracle: '%env(bool:SOF_EXEC_AGREG)%'
 
 services:
     # default configuration for services in *this* file
@@ -22,6 +26,7 @@ services:
         resource: '../src/'
         exclude:
             - '../src/Module/ServiceOperationsFinancieres/Support/PlageDates.php'
+            - '../src/Module/ServiceOperationsFinancieres/Support/PlageCle.php'
             - '../src/Module/ServiceOperationsFinancieres/Support/ExtractionVerrou.php'
             - '../src/Module/ServiceOperationsFinancieres/Attribute/'
             - '../src/Kernel.php'
@@ -75,9 +80,17 @@ services:
     App\Module\ServiceOperationsFinancieres\Support\Parametrable\LecteurCsvParametrable:
         factory: ['App\Module\ServiceOperationsFinancieres\Support\Parametrable\LecteurCsvParametrable', 'depuisRacineProjet']
 
-    App\Module\ServiceOperationsFinancieres\Service\ExtractionAssurerService:
+    # Cache Oracle SOF hors var/cache — survit à `cache:clear` / redémarrage backend.
+    sof.oracle.cache.adapter:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
         arguments:
-            $fraicheurMinutes: '%sof.extraction.fraicheur_minutes%'
+            $namespace: 'sof_ora'
+            $defaultLifetime: 1800
+            $directory: '%kernel.project_dir%/var/sof-oracle-cache'
+
+    App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache:
+        arguments:
+            $cache: '@sof.oracle.cache.adapter'
 
     # Le dossier des fiches generees passe desormais par Shared/Config/AppConfig
     # (injecte automatiquement, plus besoin de bind explicite ici).

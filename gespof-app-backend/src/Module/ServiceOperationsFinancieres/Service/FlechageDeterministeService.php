@@ -18,8 +18,13 @@ class FlechageDeterministeService
 {
     private bool $compatExcel;
 
+    private ?bool $compatExcelResolu = null;
+
     /** @var array<int, int> */
     private array $cacheNumeroVersion = [];
+
+    /** @var array<string, ?int> */
+    private array $cacheVersionParTableDate = [];
 
     public function __construct(
         private readonly FlechageParametrableService $flechageParametrable,
@@ -31,18 +36,22 @@ class FlechageDeterministeService
 
     public function compatExcel(): bool
     {
+        if ($this->compatExcelResolu !== null) {
+            return $this->compatExcelResolu;
+        }
+
         try {
             $raw = $this->lecteur->parametre('compat_excel', new \DateTimeImmutable('today'));
             if ($raw !== null && $raw !== '') {
                 $parsed = filter_var($raw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
 
-                return $parsed ?? $this->compatExcel;
+                return $this->compatExcelResolu = $parsed ?? $this->compatExcel;
             }
         } catch (\Throwable) {
             // référentiel pas encore publié : repli env
         }
 
-        return $this->compatExcel;
+        return $this->compatExcelResolu = $this->compatExcel;
     }
 
     /**
@@ -352,23 +361,28 @@ class FlechageDeterministeService
 
     private function numeroVersionTable(string $table, \DateTimeImmutable $date): ?int
     {
+        $cle = $table.'|'.$date->format('Y-m-d');
+        if (\array_key_exists($cle, $this->cacheVersionParTableDate)) {
+            return $this->cacheVersionParTableDate[$cle];
+        }
+
         try {
             $version = $this->lecteur->versionEnVigueur($table, $date);
         } catch (\Throwable) {
-            return null;
+            return $this->cacheVersionParTableDate[$cle] = null;
         }
         if ($version === null) {
-            return null;
+            return $this->cacheVersionParTableDate[$cle] = null;
         }
         $id = $version->getId();
         if ($id === null) {
-            return $version->getNumero();
+            return $this->cacheVersionParTableDate[$cle] = $version->getNumero();
         }
         if (!isset($this->cacheNumeroVersion[$id])) {
             $this->cacheNumeroVersion[$id] = $version->getNumero();
         }
 
-        return $this->cacheNumeroVersion[$id];
+        return $this->cacheVersionParTableDate[$cle] = $this->cacheNumeroVersion[$id];
     }
 
     private function variante(): VarianteRegle

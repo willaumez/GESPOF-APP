@@ -72,9 +72,9 @@ export function AppTopBar({
     <div className="@container/topbar min-w-0 flex-shrink-0">
       <header
         className={cn(
-          "sticky top-0 z-20 flex h-16 min-w-0 items-center gap-1.5 overflow-x-clip border-b border-[#e2e8f0] bg-white @md/topbar:gap-2",
+          "sticky top-0 z-20 flex h-16 min-w-0 items-center gap-1 overflow-hidden border-b border-[#e2e8f0] bg-white @md/topbar:gap-1.5 @3xl/topbar:gap-2",
           hideToggle ? "pl-3 @md/topbar:pl-5" : "pl-0",
-          "pr-3 @md/topbar:pr-5",
+          "pr-2.5 @md/topbar:pr-4 @3xl/topbar:pr-5",
         )}
       >
         {!hideToggle ? (
@@ -83,7 +83,7 @@ export function AppTopBar({
             onClick={onToggleCollapse}
             title={collapsed ? "Déplier le menu" : "Replier le menu"}
             aria-label={collapsed ? "Déplier le menu" : "Replier le menu"}
-            className="flex h-16 w-10 flex-shrink-0 items-center justify-center rounded-r-xl transition-[background-color,color,transform] duration-[180ms] ease-[cubic-bezier(0,0,0.2,1)] active:scale-95 @md/topbar:w-11"
+            className="flex h-16 w-9 flex-shrink-0 items-center justify-center rounded-r-xl transition-[background-color,color,transform] duration-[180ms] ease-[cubic-bezier(0,0,0.2,1)] active:scale-95 @md/topbar:w-10 @3xl/topbar:w-11"
             style={{
               color: theme.topColor,
               backgroundColor: `${theme.topColor}0f`,
@@ -109,12 +109,12 @@ export function AppTopBar({
         ) : null}
 
         {/* Fil d'Ariane : se comprime en premier pour laisser place aux actions page. */}
-        <div className="mr-1 flex min-w-0 max-w-[min(42%,11rem)] shrink items-center overflow-hidden text-sm @md/topbar:mr-2 @md/topbar:max-w-[min(38%,16rem)] @2xl/topbar:max-w-[min(36%,22rem)] @4xl/topbar:max-w-[min(40%,32rem)] @6xl/topbar:max-w-[520px]">
+        <div className="mr-0.5 flex min-w-0 max-w-[min(46%,9.5rem)] shrink items-center overflow-hidden text-sm @md/topbar:mr-1.5 @md/topbar:max-w-[min(40%,13rem)] @2xl/topbar:max-w-[min(34%,18rem)] @4xl/topbar:max-w-[min(36%,26rem)] @6xl/topbar:max-w-[460px]">
           <Breadcrumb className="min-w-0 max-w-full">
-            <BreadcrumbList className="flex-nowrap gap-1 text-sm @md/topbar:gap-1.5 @2xl/topbar:gap-2">
+            <BreadcrumbList className="flex-nowrap gap-0.5 text-sm @md/topbar:gap-1 @2xl/topbar:gap-1.5">
               {condensed ? (
                 <>
-                  <BreadcrumbItem className="shrink-0">
+                  <BreadcrumbItem className="hidden shrink-0 @md/topbar:inline-flex">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <button
@@ -168,7 +168,7 @@ export function AppTopBar({
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </BreadcrumbItem>
-                  <BreadcrumbSeparator className="shrink-0 text-[#cbd5e1]" />
+                  <BreadcrumbSeparator className="hidden shrink-0 text-[#cbd5e1] @md/topbar:inline-flex" />
                 </>
               ) : null}
 
@@ -187,14 +187,14 @@ export function AppTopBar({
                           // Évite « … › › page » quand les segments intermédiaires sont masqués.
                           (masquerSurEtroit ||
                             (estDernier && crumbsVisibles.length > 1)) &&
-                            "hidden @2xl/topbar:inline-flex",
+                            "hidden @xl/topbar:inline-flex",
                         )}
                       />
                     ) : null}
                     <BreadcrumbItem
                       className={cn(
-                        "min-w-0 max-w-[9.5rem] @md/topbar:max-w-[12rem] @2xl/topbar:max-w-[16rem] @4xl/topbar:max-w-[220px]",
-                        masquerSurEtroit && "hidden @2xl/topbar:inline-flex",
+                        "min-w-0 max-w-[8.5rem] @md/topbar:max-w-[11rem] @2xl/topbar:max-w-[14rem] @4xl/topbar:max-w-[200px]",
+                        masquerSurEtroit && "hidden @xl/topbar:inline-flex",
                       )}
                     >
                       {estDernier || !crumb.href ? (
@@ -248,10 +248,10 @@ export function AppTopBar({
             le bloc compte/horloge à droite (SR n'injecte rien ici). */}
         <div
           ref={pageActionsSlotRef}
-          className="flex min-w-0 flex-1 items-center justify-end overflow-hidden @5xl/topbar:justify-center"
+          className="flex min-w-0 flex-1 items-center justify-end overflow-hidden px-0.5 @4xl/topbar:justify-center"
         />
 
-        <div className="ml-auto flex shrink-0 items-center gap-1 @md/topbar:gap-1.5 @2xl/topbar:gap-2">
+        <div className="ml-0.5 flex shrink-0 items-center gap-0.5 @md/topbar:ml-1 @md/topbar:gap-1 @2xl/topbar:gap-1.5 @4xl/topbar:gap-2">
           {actions}
 
           {plusieursPortails ? (

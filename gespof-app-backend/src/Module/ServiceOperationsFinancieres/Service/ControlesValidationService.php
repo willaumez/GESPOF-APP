@@ -164,6 +164,15 @@ class ControlesValidationService
         $nbNeg = 0;
         try {
             $rapSit = $this->executionRapService->situation($periodeId);
+            if (!empty($rapSit['non_produite'])) {
+                return $this->item(
+                    'rap',
+                    'Aucun RAP négatif',
+                    StatutControleValidation::AVERTISSEMENT,
+                    'Situation des RAP non produite — produire l\'état brut avant validation.',
+                    '/sof/execution/rap/production',
+                );
+            }
             $nbNeg = (int) ($rapSit['kpis']['nb_rap_negatifs'] ?? 0);
             // E-08 : négatifs gardés et listés — bloquant si présents dans la situation.
             $ok = $nbNeg === 0;

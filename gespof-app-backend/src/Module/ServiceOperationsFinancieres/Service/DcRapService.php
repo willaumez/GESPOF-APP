@@ -50,10 +50,13 @@ class DcRapService
             throw new DonneesInvalidesException('Extraction XRAV impossible : '.$e->getMessage());
         }
 
+        // Libérer les brutes au fil de l’eau (volumes 2014→date de valeur).
         $acceptees = [];
-        foreach ($brutes as $l) {
+        foreach ($brutes as $i => $l) {
             $acceptees[] = $this->normaliserOracle($l, 'BOP');
+            unset($brutes[$i]);
         }
+        unset($brutes);
 
         return $this->persister(
             $periode,
@@ -124,11 +127,18 @@ class DcRapService
      */
     private function normaliserOracle(array $ligne, string $origine): array
     {
+        // Alias export XRAV (SPEC §2.1) : ECHÉANCE / ORDONNANCE ; repli anciennes clés.
+        $echeance = LigneImportUtilitaire::cellule($ligne, 'ECHÉANCE')
+            ?? LigneImportUtilitaire::cellule($ligne, 'ECHEANCE')
+            ?? LigneImportUtilitaire::cellule($ligne, 'D_ECHE');
+        $ordonnance = LigneImportUtilitaire::cellule($ligne, 'ORDONNANCE')
+            ?? LigneImportUtilitaire::cellule($ligne, 'N_ORDO');
+
         return [
             'origine_fichier' => $origine,
-            'echeance' => LigneImportUtilitaire::parserDate(LigneImportUtilitaire::cellule($ligne, 'D_ECHE')),
+            'echeance' => LigneImportUtilitaire::parserDate($echeance),
             'ex' => LigneImportUtilitaire::texte(LigneImportUtilitaire::cellule($ligne, 'EX'), 8),
-            'ordonnance' => LigneImportUtilitaire::texte(LigneImportUtilitaire::cellule($ligne, 'N_ORDO'), 32),
+            'ordonnance' => LigneImportUtilitaire::texte($ordonnance, 32),
             'd_emis' => LigneImportUtilitaire::parserDate(LigneImportUtilitaire::cellule($ligne, 'D_EMIS')),
             'tit' => LigneImportUtilitaire::texte(LigneImportUtilitaire::cellule($ligne, 'TIT'), 16),
             'nat' => LigneImportUtilitaire::texte(LigneImportUtilitaire::cellule($ligne, 'NAT'), 16),
@@ -198,9 +208,9 @@ class DcRapService
             $total,
             $fichierNom,
             $sha,
-            function (LotImport $lot) use ($lignes): int {
+            function (LotImport $lot) use (&$lignes): int {
                 $n = 0;
-                foreach ($lignes as $l) {
+                foreach ($lignes as $i => $l) {
                     $e = new DcRapLigne($lot, (string) $l['origine_fichier']);
                     $e->setEcheance($l['echeance'] ?? null);
                     $e->setEx($l['ex'] ?? null);
@@ -214,6 +224,7 @@ class DcRapService
                     $e->setNatureLibelle($l['nature_libelle'] ?? null);
                     $e->setPayload(\is_array($l['payload'] ?? null) ? $l['payload'] : null);
                     $this->em->persist($e);
+                    unset($lignes[$i], $l);
                     ++$n;
                     if ($n % 250 === 0) {
                         $this->em->flush();

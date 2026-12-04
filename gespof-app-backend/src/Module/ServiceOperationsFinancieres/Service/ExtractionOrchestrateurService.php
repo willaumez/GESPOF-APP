@@ -19,6 +19,7 @@ use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
+use App\Shared\ExternalSource\DatabaseReader;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 
@@ -34,6 +35,7 @@ class ExtractionOrchestrateurService
         private readonly ExtractionLancementRepository $lancementRepository,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
+        private readonly DatabaseReader $databaseReader,
         private readonly IgCreditsDeleguesService $igCreditsDeleguesService,
         private readonly IgAvancesBudgetService $igAvancesBudgetService,
         private readonly IgReglementsTvaService $igReglementsTvaService,
@@ -115,13 +117,19 @@ class ExtractionOrchestrateurService
 
         foreach ($this->registry->toutes() as $def) {
             $periodeCalc = $def->periode->calculer($exercice, $situation);
-            $srcLot = $def->sourceLot ?? $def->code;
-            $portee = $def->portee();
-            $pool = ($portee === PorteeExtraction::CUMUL || $portee === PorteeExtraction::UNE_FOIS)
-                ? $parSourceExercice
-                : $parSourcePeriode;
-            $lot = $this->trouverLotSource($pool, $srcLot);
-            $statut = $this->statutPourDefinition($def, $lot);
+            // Oracle live : plus de dépendance aux lots pour le statut d’affichage.
+            if ($def->oracleDisponible()) {
+                $statut = 'a_jour';
+                $lot = null;
+            } else {
+                $srcLot = $def->sourceLot ?? $def->code;
+                $portee = $def->portee();
+                $pool = ($portee === PorteeExtraction::CUMUL || $portee === PorteeExtraction::UNE_FOIS)
+                    ? $parSourceExercice
+                    : $parSourcePeriode;
+                $lot = $this->trouverLotSource($pool, $srcLot);
+                $statut = $this->statutPourDefinition($def, $lot);
+            }
 
             $presets[] = [
                 'code' => $def->code,
@@ -143,7 +151,6 @@ class ExtractionOrchestrateurService
             } elseif (in_array($statut, ['indisponible', 'excel'], true)) {
                 ++$resumeMap[$key]['indisponible'];
             } else {
-                // a_extraire | a_deposer
                 ++$resumeMap[$key]['a_faire'];
             }
         }
@@ -175,94 +182,10 @@ class ExtractionOrchestrateurService
         ?array $surcharges = null,
         ?CategorieExtraction $categorie = null,
     ): array {
-        $periode = $this->periodeRepository->find($periodeId);
-        if (!$periode instanceof Periode) {
-            throw new DonneesInvalidesException(sprintf('Période #%d introuvable.', $periodeId));
-        }
-
-        $existant = $this->lancementRepository->trouverEnCours($periodeId);
-        if ($existant instanceof ExtractionLancement) {
-            return $this->serialiserLancement($existant);
-        }
-
-        if ($codes === [] && $categorie instanceof CategorieExtraction) {
-            $codes = $this->registry->ordreExtraction($categorie);
-        }
-        if ($codes === []) {
-            throw new DonneesInvalidesException('Au moins un code d\'extraction est requis.');
-        }
-
-        $exercice = $periode->getExercice()->getAnnee();
-        $situation = $dateSituation
-            ? new \DateTimeImmutable($dateSituation)
-            : ($periode->getDateSituation() ?? new \DateTimeImmutable('today'));
-
-        $surchargesNorm = $this->normaliserSurcharges($surcharges, $codes, $exercice, $situation);
-
-        $user = $this->security->getUser();
-        $lancePar = $user instanceof Utilisateur ? $user : null;
-
-        $lancement = new ExtractionLancement($periode, $exercice, $situation, $lancePar, $surchargesNorm);
-        $ordre = 0;
-
-        $prep = new ExtractionElement(
-            sprintf(
-                'Préparation des paramètres — exercice %d, situation au %s, %d extraction(s)',
-                $exercice,
-                $situation->format('d/m/Y'),
-                count($codes),
-            ),
-            $ordre++,
+        unset($periodeId, $codes, $dateSituation, $surcharges, $categorie);
+        throw new DonneesInvalidesException(
+            'Lancements / lots Oracle désactivés — utilisez GET /api/v1/sof/oracle-live/{preset}.',
         );
-        $prep->setStatut(ExtractionElement::TERMINE);
-        $prep->setPourcentage(100);
-        $prep->setDebut(new \DateTimeImmutable());
-        $prep->setFin(new \DateTimeImmutable());
-        $lancement->ajouterElement($prep);
-
-        $ordreCodes = $this->registry->ordreExtraction($categorie);
-        usort($codes, static function (string $a, string $b) use ($ordreCodes): int {
-            $ia = array_search($a, $ordreCodes, true);
-            $ib = array_search($b, $ordreCodes, true);
-            $ia = $ia === false ? 999 : $ia;
-            $ib = $ib === false ? 999 : $ib;
-
-            return $ia <=> $ib;
-        });
-
-        foreach ($codes as $code) {
-            $def = $this->registry->trouver($code);
-            if (!$def instanceof ExtractionDefinition) {
-                continue;
-            }
-            $sur = $surchargesNorm[$code] ?? [];
-            $debut = is_string($sur['date_debut'] ?? null) ? $sur['date_debut'] : null;
-            $fin = is_string($sur['date_fin'] ?? null) ? $sur['date_fin'] : null;
-            $titre = $def->libelle;
-            if ($debut && $fin) {
-                $titre .= sprintf(
-                    ' — %s → %s',
-                    $this->isoVersFr($debut),
-                    $this->isoVersFr($fin),
-                );
-            }
-            $el = new ExtractionElement($titre, $ordre++);
-            $el->setCodePreset($def->code);
-            if (!$def->disponible) {
-                $el->setStatut(ExtractionElement::IGNORE);
-                $el->setMessage($def->motifIndisponible !== '' ? $def->motifIndisponible : 'non disponible');
-                $el->setPourcentage(100);
-            }
-            $lancement->ajouterElement($el);
-        }
-
-        $fin = new ExtractionElement('Finalisation', $ordre);
-        $lancement->ajouterElement($fin);
-
-        $this->em->persist($lancement);
-        $this->em->flush();
-
-        return $this->serialiserLancement($lancement);
     }
 
     /**
@@ -280,16 +203,23 @@ class ExtractionOrchestrateurService
             return $this->serialiserLancement($lancement);
         }
 
+        // Reprendre d'abord un élément déjà EN_COURS (worker mort / reprise),
+        // sinon le prochain EN_ATTENTE. Ne jamais finaliser tant qu'un EN_COURS reste.
         $suivant = null;
+        $enCours = null;
+        $enAttente = null;
         foreach ($lancement->getElements() as $el) {
             if ($el->getParent() !== null) {
                 continue;
             }
-            if ($el->getStatut() === ExtractionElement::EN_ATTENTE) {
-                $suivant = $el;
-                break;
+            if ($el->getStatut() === ExtractionElement::EN_COURS && $enCours === null) {
+                $enCours = $el;
+            }
+            if ($el->getStatut() === ExtractionElement::EN_ATTENTE && $enAttente === null) {
+                $enAttente = $el;
             }
         }
+        $suivant = $enCours ?? $enAttente;
 
         if (!$suivant instanceof ExtractionElement) {
             $lancement->setStatut(ExtractionLancement::TERMINE);
@@ -304,7 +234,7 @@ class ExtractionOrchestrateurService
                         }
                     }
                     $el->setStatut(ExtractionElement::TERMINE);
-                    $el->setMessage(sprintf('%d lot(s) créé(s) ou remplacé(s)', $nbLots));
+                    $el->setMessage(sprintf('%d snapshot(s) créé(s) ou remplacé(s)', $nbLots));
                     $el->setPourcentage(100);
                     $el->setFin(new \DateTimeImmutable());
                 }
@@ -315,24 +245,55 @@ class ExtractionOrchestrateurService
         }
 
         if ($suivant->getTitre() === 'Finalisation') {
-            $suivant->setStatut(ExtractionElement::TERMINE);
-            $suivant->setPourcentage(100);
-            $suivant->setFin(new \DateTimeImmutable());
-            $lancement->setStatut(ExtractionLancement::TERMINE);
-            $lancement->setPourcentage(100);
-            $lancement->setFin(new \DateTimeImmutable());
-            $this->recalculerPourcentage($lancement);
-            $this->em->flush();
+            // Garde : un preset encore EN_COURS bloque la finalisation.
+            if ($enCours instanceof ExtractionElement && $enCours !== $suivant) {
+                $suivant = $enCours;
+            } else {
+                $suivant->setStatut(ExtractionElement::TERMINE);
+                $suivant->setPourcentage(100);
+                $suivant->setFin(new \DateTimeImmutable());
+                $lancement->setStatut(ExtractionLancement::TERMINE);
+                $lancement->setPourcentage(100);
+                $lancement->setFin(new \DateTimeImmutable());
+                $this->recalculerPourcentage($lancement);
+                $this->em->flush();
 
-            return $this->serialiserLancement($lancement);
+                return $this->serialiserLancement($lancement);
+            }
         }
 
+        $reprise = $suivant->getStatut() === ExtractionElement::EN_COURS;
         $suivant->setStatut(ExtractionElement::EN_COURS);
-        $suivant->setDebut(new \DateTimeImmutable());
-        $suivant->setPourcentage(5);
+        if (!$reprise || $suivant->getDebut() === null) {
+            $suivant->setDebut(new \DateTimeImmutable());
+        }
+        if (($suivant->getPourcentage() ?? 0) < 8) {
+            $suivant->setPourcentage(8);
+        }
+        $this->recalculerPourcentage($lancement);
         $this->em->flush();
 
         $code = $suivant->getCodePreset();
+        $dernierFlush = microtime(true);
+        $this->databaseReader->setProgressCallback(function (int $lignes) use ($suivant, $lancement, &$dernierFlush): void {
+            try {
+                // Courbe asymptotique 8 → 90 % selon le volume lu (total Oracle inconnu).
+                $pct = (int) min(90, 8 + (log($lignes + 1) / log(10)) * 22);
+                $suivant->setPourcentage($pct);
+                $suivant->setLignesTraitees($lignes);
+                $suivant->setMessage(sprintf('%d lignes lues…', $lignes));
+                $this->recalculerPourcentage($lancement);
+                $now = microtime(true);
+                // Flush au plus toutes les ~800 ms pour que le GET /lancements voie la progression.
+                if ($now - $dernierFlush >= 0.8) {
+                    $this->em->flush();
+                    $dernierFlush = $now;
+                }
+            } catch (\Throwable) {
+                // Ne jamais faire échouer l'extraction Oracle pour un flush de progression.
+            }
+        });
+
         try {
             if ($code === null) {
                 $suivant->setStatut(ExtractionElement::TERMINE);
@@ -356,6 +317,8 @@ class ExtractionOrchestrateurService
             $suivant->setStatut(ExtractionElement::ERREUR);
             $suivant->setMessage(mb_substr($e->getMessage(), 0, 500));
             $suivant->setPourcentage(100);
+        } finally {
+            $this->databaseReader->setProgressCallback(null);
         }
         $suivant->setFin(new \DateTimeImmutable());
         $this->recalculerPourcentage($lancement);
@@ -375,6 +338,21 @@ class ExtractionOrchestrateurService
         }
 
         return $this->serialiserLancement($lancement);
+    }
+
+    /**
+     * Lancement EN_COURS pour la période (réutilisé par assurer async).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function lancementEnCoursPourPeriode(int $periodeId): ?array
+    {
+        $existant = $this->lancementRepository->trouverEnCours($periodeId);
+        if (!$existant instanceof ExtractionLancement) {
+            return null;
+        }
+
+        return $this->serialiserLancement($existant);
     }
 
     /**

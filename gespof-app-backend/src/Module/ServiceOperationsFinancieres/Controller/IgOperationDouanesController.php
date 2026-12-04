@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
+use App\Module\ServiceOperationsFinancieres\Attribute\PlageActive;
 use App\Module\ServiceOperationsFinancieres\Service\IgOperationDouanesService;
+use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -25,18 +27,18 @@ final class IgOperationDouanesController extends AbstractController
     }
 
     #[Route('', name: 'sof_ig_douanes_grille', methods: ['GET'])]
-    public function grille(Request $request): JsonResponse
+    public function grille(Request $request, #[PlageActive] ?PlageDates $plage = null): JsonResponse
     {
         $periode = $request->query->get('periode_id');
         $periodeId = $periode !== null && $periode !== '' ? (int) $periode : null;
 
         return $this->run(fn () => new JsonResponse(
-            $this->igOperationDouanesService->listerGrille($periodeId),
+            $this->igOperationDouanesService->listerGrille($periodeId, $plage),
         ));
     }
 
     #[Route('/compte', name: 'sof_ig_douanes_compte', methods: ['GET'])]
-    public function compte(Request $request): JsonResponse
+    public function compte(Request $request, #[PlageActive] ?PlageDates $plage = null): JsonResponse
     {
         $compte = $request->query->getString('compte');
         $periode = $request->query->get('periode_id');
@@ -45,7 +47,14 @@ final class IgOperationDouanesController extends AbstractController
         $pageSize = max(1, (int) $request->query->get('page_size', 100));
 
         return $this->run(fn () => new JsonResponse(
-            $this->igOperationDouanesService->obtenirCompte($compte, $periodeId, $page, $pageSize),
+            $this->igOperationDouanesService->obtenirCompte(
+                $compte,
+                $periodeId,
+                $page,
+                $pageSize,
+                $plage,
+                $request->query->getBoolean('force'),
+            ),
         ));
     }
 
@@ -53,21 +62,12 @@ final class IgOperationDouanesController extends AbstractController
     #[IsGranted('ROLE_CHEF_SOF')]
     public function importer(Request $request): JsonResponse
     {
-        set_time_limit(600);
+        unset($request);
 
-        return $this->run(function () use ($request) {
-            $payload = $this->payload($request);
-            $periode = $payload['periode_id'] ?? null;
-
-            return new JsonResponse(
-                $this->igOperationDouanesService->importer(
-                    (string) ($payload['date_debut'] ?? ''),
-                    (string) ($payload['date_fin'] ?? ''),
-                    is_numeric($periode) ? (int) $periode : null,
-                ),
-                Response::HTTP_CREATED,
-            );
-        });
+        return $this->run(fn () => new JsonResponse(
+            ['message' => 'Lots Oracle désactivés — utilisez GET /api/v1/sof/oracle-live/ig-douanes.'],
+            Response::HTTP_GONE,
+        ));
     }
 
     /**

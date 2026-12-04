@@ -1,10 +1,14 @@
-﻿import { useCallback, useEffect, useState } from "react";
+﻿import { useCallback, useState } from "react";
 import { Loader2, Save } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
+import { SofOraclePageChrome } from "@/portails/Sof/components/SofOraclePageChrome";
+import {
+  sofPageEnChargement,
+  useDonneesOracle,
+} from "@/portails/Sof/hooks/useDonneesOracle";
 import {
   CardShell,
   MONO,
@@ -34,6 +38,7 @@ export default function Page() {
     montant_situation: "0",
   });
   const [chargement, setChargement] = useState(true);
+  const [contenuPret, setContenuPret] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const [brouillon, setBrouillon] = useState<
     Record<string, { m01: string; msit: string }>
@@ -64,15 +69,33 @@ export default function Page() {
       setLignes([]);
     } finally {
       setChargement(false);
+      setContenuPret(true);
     }
   }, [periodeSof?.id]);
 
-  const oracle = useDonneesOracle(PRESETS_MVM, recharger);
-  const enChargementPage = chargement || oracle.etat === "chargement";
-
-  useEffect(() => {
-    void recharger();
-  }, [recharger]);
+  const oracle = useDonneesOracle(
+    PRESETS_MVM,
+    async (payload) => {
+      if (payload === null) {
+        setLignes([]);
+        setExercice(null);
+        setTotaux({
+          montant_01_01: "0",
+          montant_situation: "0",
+        });
+        setChargement(false);
+        setContenuPret(true);
+        return;
+      }
+      await recharger();
+    },
+    { pageCode: "cut.mvm" },
+  );
+  const enChargementPage = sofPageEnChargement(
+    oracle.enChargement,
+    chargement,
+    contenuPret,
+  );
 
   async function sauver() {
     if (!peutSaisir || exercice == null) return;
@@ -103,6 +126,11 @@ export default function Page() {
   return (
     <div className="flex flex-col gap-6">
       <SofPageHeader
+        onRecharger={() => oracle.recharger()}
+        rechargementEnCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={oracle.message}
         title="Fiche de dépôts (CUT)"
         description="Position des dépôts du compte unique du Trésor. Saisie Chef SOF (SPEC §8.3)."
         remplace="Fiche de dépôts · srot-depots"
@@ -124,138 +152,129 @@ export default function Page() {
             </button>
           ) : undefined
         }
-      />
-
-      <BandeauSourceDonnees
-        presets={oracle.presets}
-        statutGlobal={oracle.statutGlobal}
-        mode={oracle.mode}
-        message={oracle.message}
-        enChargement={oracle.etat === "chargement"}
-        onRafraichir={oracle.rafraichir}
-        onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
+        importDisabled={oracle.enChargement}
       />
 
-      <CardShell
-        title="Fiche de dépôts (CUT)"
-        sub={
-          exercice
-            ? `Exercice ${exercice} · ${lignes.length} lignes`
-            : undefined
-        }
-      >
-        {enChargementPage ? (
-          <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse">
-              <thead>
-                <tr className="border-b border-[#e2e8f0] bg-[#f8fafc]">
-                  <th className={thCls} style={{ textAlign: "left" }}>
-                    Domiciliation
-                  </th>
-                  <th className={thCls} style={{ textAlign: "left" }}>
-                    Libellé
-                  </th>
-                  <th className={thCls} style={{ textAlign: "left" }}>
-                    Devise
-                  </th>
-                  <th className={thCls} style={{ textAlign: "right" }}>
-                    Au 01/01
-                  </th>
-                  <th className={thCls} style={{ textAlign: "right" }}>
-                    À la situation
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {lignes.map((l) => (
-                  <tr key={l.code} className="border-b border-[#f1f5f9]">
-                    <td className={tdCls}>{l.domiciliation ?? "—"}</td>
-                    <td className={tdCls}>{l.libelle}</td>
-                    <td className={tdCls} style={{ fontFamily: MONO }}>
-                      {l.devise}
+      <SofOraclePageChrome oracle={oracle}>
+        <CardShell
+          title="Fiche de dépôts (CUT)"
+          sub={
+            exercice
+              ? `Exercice ${exercice} · ${lignes.length} lignes`
+              : undefined
+          }
+        >
+          {enChargementPage ? (
+            <OracleChargement progression={oracle.progression} />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] border-collapse">
+                <thead>
+                  <tr className="border-b border-[#e2e8f0] bg-[#f8fafc]">
+                    <th className={thCls} style={{ textAlign: "left" }}>
+                      Domiciliation
+                    </th>
+                    <th className={thCls} style={{ textAlign: "left" }}>
+                      Libellé
+                    </th>
+                    <th className={thCls} style={{ textAlign: "left" }}>
+                      Devise
+                    </th>
+                    <th className={thCls} style={{ textAlign: "right" }}>
+                      Au 01/01
+                    </th>
+                    <th className={thCls} style={{ textAlign: "right" }}>
+                      À la situation
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lignes.map((l) => (
+                    <tr key={l.code} className="border-b border-[#f1f5f9]">
+                      <td className={tdCls}>{l.domiciliation ?? "—"}</td>
+                      <td className={tdCls}>{l.libelle}</td>
+                      <td className={tdCls} style={{ fontFamily: MONO }}>
+                        {l.devise}
+                      </td>
+                      <td className={tdCls} style={{ textAlign: "right" }}>
+                        {peutSaisir ? (
+                          <input
+                            value={brouillon[l.code]?.m01 ?? l.montant_01_01}
+                            onChange={(e) =>
+                              setBrouillon((prev) => ({
+                                ...prev,
+                                [l.code]: {
+                                  m01: e.target.value,
+                                  msit:
+                                    prev[l.code]?.msit ?? l.montant_situation,
+                                },
+                              }))
+                            }
+                            className="h-8 w-[140px] rounded border border-[#e2e8f0] px-2 text-right text-[13px]"
+                            style={{ fontFamily: MONO }}
+                          />
+                        ) : (
+                          <span style={{ fontFamily: MONO }}>
+                            {formatMontant(Number(l.montant_01_01))}
+                          </span>
+                        )}
+                      </td>
+                      <td className={tdCls} style={{ textAlign: "right" }}>
+                        {peutSaisir ? (
+                          <input
+                            value={brouillon[l.code]?.msit ?? l.montant_situation}
+                            onChange={(e) =>
+                              setBrouillon((prev) => ({
+                                ...prev,
+                                [l.code]: {
+                                  m01: prev[l.code]?.m01 ?? l.montant_01_01,
+                                  msit: e.target.value,
+                                },
+                              }))
+                            }
+                            className="h-8 w-[140px] rounded border border-[#e2e8f0] px-2 text-right text-[13px]"
+                            style={{ fontFamily: MONO }}
+                          />
+                        ) : (
+                          <span style={{ fontFamily: MONO }}>
+                            {formatMontant(Number(l.montant_situation))}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="bg-[#f0f7f4]">
+                    <td className={tdCls} style={{ fontWeight: 600 }} colSpan={3}>
+                      Total
                     </td>
-                    <td className={tdCls} style={{ textAlign: "right" }}>
-                      {peutSaisir ? (
-                        <input
-                          value={brouillon[l.code]?.m01 ?? l.montant_01_01}
-                          onChange={(e) =>
-                            setBrouillon((prev) => ({
-                              ...prev,
-                              [l.code]: {
-                                m01: e.target.value,
-                                msit:
-                                  prev[l.code]?.msit ?? l.montant_situation,
-                              },
-                            }))
-                          }
-                          className="h-8 w-[140px] rounded border border-[#e2e8f0] px-2 text-right text-[13px]"
-                          style={{ fontFamily: MONO }}
-                        />
-                      ) : (
-                        <span style={{ fontFamily: MONO }}>
-                          {formatMontant(Number(l.montant_01_01))}
-                        </span>
-                      )}
+                    <td
+                      className={tdCls}
+                      style={{
+                        textAlign: "right",
+                        fontFamily: MONO,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {formatMontant(Number(totaux.montant_01_01))}
                     </td>
-                    <td className={tdCls} style={{ textAlign: "right" }}>
-                      {peutSaisir ? (
-                        <input
-                          value={brouillon[l.code]?.msit ?? l.montant_situation}
-                          onChange={(e) =>
-                            setBrouillon((prev) => ({
-                              ...prev,
-                              [l.code]: {
-                                m01: prev[l.code]?.m01 ?? l.montant_01_01,
-                                msit: e.target.value,
-                              },
-                            }))
-                          }
-                          className="h-8 w-[140px] rounded border border-[#e2e8f0] px-2 text-right text-[13px]"
-                          style={{ fontFamily: MONO }}
-                        />
-                      ) : (
-                        <span style={{ fontFamily: MONO }}>
-                          {formatMontant(Number(l.montant_situation))}
-                        </span>
-                      )}
+                    <td
+                      className={tdCls}
+                      style={{
+                        textAlign: "right",
+                        fontFamily: MONO,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {formatMontant(Number(totaux.montant_situation))}
                     </td>
                   </tr>
-                ))}
-                <tr className="bg-[#f0f7f4]">
-                  <td className={tdCls} style={{ fontWeight: 600 }} colSpan={3}>
-                    Total
-                  </td>
-                  <td
-                    className={tdCls}
-                    style={{
-                      textAlign: "right",
-                      fontFamily: MONO,
-                      fontWeight: 600,
-                    }}
-                  >
-                    {formatMontant(Number(totaux.montant_01_01))}
-                  </td>
-                  <td
-                    className={tdCls}
-                    style={{
-                      textAlign: "right",
-                      fontFamily: MONO,
-                      fontWeight: 600,
-                    }}
-                  >
-                    {formatMontant(Number(totaux.montant_situation))}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        )}
-      </CardShell>
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardShell>
+      </SofOraclePageChrome>
     </div>
   );
 }

@@ -152,7 +152,7 @@ export function SofImportDepotPage({
         const msg =
           typeof res.message === "string"
             ? res.message
-            : "Import validé : le lot précédent est remplacé.";
+            : "Import validé : les données précédentes sont remplacées.";
         toast.success(msg);
       } catch (e) {
         toast.error(
@@ -164,7 +164,7 @@ export function SofImportDepotPage({
       return;
     }
     setStatut("reçu");
-    toast.success("Import validé : le lot précédent est remplacé.");
+    toast.success("Import validé : les données précédentes sont remplacées.");
   }
 
   const peutValider =

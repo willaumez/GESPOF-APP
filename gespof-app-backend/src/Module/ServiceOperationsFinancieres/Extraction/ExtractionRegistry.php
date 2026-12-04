@@ -441,7 +441,8 @@ final class ExtractionRegistry
                 ecran: 'XRAV',
                 format: 'F14-BOP',
                 sqlFile: 'dc-rap-mode-bop-xrav.sql',
-                periode: PeriodeParDefaut::DEPUIS_2014,
+                // Dates = plage topbar (émission début/fin + date de situation).
+                periode: PeriodeParDefaut::MOIS,
                 alimente: ['libelle' => 'Exécution › Situation des RAP', 'route' => '/sof/execution/rap'],
                 pageDepot: '/sof/imports/extractions?preset=dc-xrav',
                 disponible: true,

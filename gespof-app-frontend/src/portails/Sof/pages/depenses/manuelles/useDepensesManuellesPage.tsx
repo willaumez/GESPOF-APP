@@ -77,6 +77,12 @@ export function useDepensesManuellesPage(type: TypeDepensesManuelles) {
     }
   }
 
+  function vider() {
+    setLignes([]);
+    setLectureSeule(false);
+    setChargement(false);
+  }
+
   return {
     annee,
     lignes,
@@ -85,5 +91,6 @@ export function useDepensesManuellesPage(type: TypeDepensesManuelles) {
     enCours,
     onEnregistrer,
     recharger: charger,
+    vider,
   };
 }

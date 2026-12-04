@@ -95,3 +95,55 @@ export function importerRapAnterieurs(
     { method: "POST", body: JSON.stringify(donnees) },
   );
 }
+
+export type RapParametreItem = {
+  cle: string;
+  libelle: string;
+  source: string;
+  valeur: unknown;
+  valeur_script: unknown;
+  modifie: boolean;
+  lien?: string;
+  modifie_par?: string | null;
+  modifie_le?: string | null;
+};
+
+export type RapParametresReponse = {
+  exercice: number;
+  parametres: RapParametreItem[];
+  exclusions: {
+    mdr: string[];
+    ordonnances: string[];
+    natures: string[];
+    nb_ordonnances: number;
+  };
+  bandeau?: string;
+};
+
+export function obtenirRapParametres(
+  exerciceAnnee: number,
+): Promise<RapParametresReponse> {
+  return requeteApi(
+    `${SERVICE_OPERATIONS_ENDPOINTS.RAP_PARAMETRES}/${exerciceAnnee}`,
+  );
+}
+
+export function enregistrerRapParametres(
+  exerciceAnnee: number,
+  valeurs: Record<string, unknown>,
+): Promise<RapParametresReponse> {
+  return requeteApi(
+    `${SERVICE_OPERATIONS_ENDPOINTS.RAP_PARAMETRES}/${exerciceAnnee}`,
+    { method: "PUT", body: JSON.stringify({ valeurs }) },
+  );
+}
+
+export function retablirRapParametre(
+  exerciceAnnee: number,
+  cle: string,
+): Promise<RapParametresReponse> {
+  return requeteApi(
+    `${SERVICE_OPERATIONS_ENDPOINTS.RAP_PARAMETRES}/${exerciceAnnee}/${cle}/retablir`,
+    { method: "POST" },
+  );
+}

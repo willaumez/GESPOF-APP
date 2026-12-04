@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Repository;
 
+use App\Module\ServiceOperationsFinancieres\Support\LigneImportUtilitaire;
 use App\Shared\ExternalSource\DatabaseReader;
 
 /**
@@ -331,7 +332,8 @@ class ScriptPoolSof
     }
 
     /**
-     * RAP mode BOP (F14 · XRAV) — :d_debut (souvent 2014-01-01) → :d_fin.
+     * RAP mode BOP (F14 · XRAV) — :d_debut (souvent 01/01/2014) → :d_fin (date de valeur).
+     * Reconstitue le RAP à la date de valeur (SPEC-RAP-situation §2.1).
      * Requête à vérifier par Williams.
      *
      * @return list<array<string, mixed>>
@@ -366,7 +368,8 @@ class ScriptPoolSof
     }
 
     /**
-     * Situation des crédits délégués (F6 · CDEL) — :exercice, :pc (NULL = tous).
+     * Situation des crédits délégués (F6 · CDEL) — :exercice (tous les postes).
+     * Lit P_CDEL + STAT.RECAP_AD_VECTIS (SPEC-RAP-situation §2.2).
      * Requête à vérifier par Williams.
      *
      * @return list<array<string, mixed>>
@@ -375,12 +378,75 @@ class ScriptPoolSof
         int $exercice,
         ?string $posteComptable = null,
     ): array {
+        unset($posteComptable);
         $sql = $this->chargerSql('dc-situation-credits-delegues-cdel.sql');
 
         return $this->databaseReader->executeQuery($sql, [
             'exercice' => $exercice,
-            'pc' => $posteComptable,
         ]);
+    }
+
+    /**
+     * KPIs agrégés XRAV (nb / SUM RAP / SUM M_BRUT) — même pipeline que le détail lean.
+     *
+     * @return array{nb_lignes: int, total_rap: string, total_m_brut: string}
+     */
+    public function extraireDcRapModeBopKpis(string $dateDebut, string $dateFin): array
+    {
+        $rows = $this->databaseReader->executeQuery(
+            $this->chargerSql('dc-rap-mode-bop-xrav-kpis.sql'),
+            ['d_debut' => $dateDebut, 'd_fin' => $dateFin],
+        );
+        $row = $rows[0] ?? [];
+
+        return [
+            'nb_lignes' => (int) ($row['nb_lignes'] ?? $row['NB_LIGNES'] ?? 0),
+            'total_rap' => LigneImportUtilitaire::montant(
+                (string) ($row['total_rap'] ?? $row['TOTAL_RAP'] ?? '0'),
+            ),
+            'total_m_brut' => LigneImportUtilitaire::montant(
+                (string) ($row['total_m_brut'] ?? $row['TOTAL_M_BRUT'] ?? '0'),
+            ),
+        ];
+    }
+
+    /**
+     * KPIs agrégés CDEL (nb / SUM M_DEL / M_REGL / RAP).
+     *
+     * @return array{nb_lignes: int, total_m_del: string, total_m_regl: string, total_rap: string}
+     */
+    public function extraireDcSituationCreditsDeleguesKpis(int $exercice): array
+    {
+        $rows = $this->databaseReader->executeQuery(
+            $this->chargerSql('dc-situation-credits-delegues-cdel-kpis.sql'),
+            ['exercice' => $exercice],
+        );
+        $row = $rows[0] ?? [];
+
+        return [
+            'nb_lignes' => (int) ($row['nb_lignes'] ?? $row['NB_LIGNES'] ?? 0),
+            'total_m_del' => LigneImportUtilitaire::montant(
+                (string) ($row['total_m_del'] ?? $row['TOTAL_M_DEL'] ?? '0'),
+            ),
+            'total_m_regl' => LigneImportUtilitaire::montant(
+                (string) ($row['total_m_regl'] ?? $row['TOTAL_M_REGL'] ?? '0'),
+            ),
+            'total_rap' => LigneImportUtilitaire::montant(
+                (string) ($row['total_rap'] ?? $row['TOTAL_RAP'] ?? '0'),
+            ),
+        ];
+    }
+
+    /**
+     * Exécute un fichier SQL du dossier Sql/ (ex. baseline pour comparaison).
+     *
+     * @param array<string, mixed> $params
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireFichierSql(string $fichier, array $params = []): array
+    {
+        return $this->databaseReader->executeQuery($this->chargerSql($fichier), $params);
     }
 
     /**
@@ -394,6 +460,108 @@ class ScriptPoolSof
             'recettes-fiscales-1812-4781-4783-vidr.sql',
             $dateDebut,
             $dateFin,
+        );
+    }
+
+    /**
+     * Exécution hybride — XRGV agrégé titre × G_NAT.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireExecutionXrgvAgregTitreGnat(
+        string $dateDebut,
+        string $dateFin,
+        string $titre2Mode = 'classeur',
+    ): array {
+        return $this->databaseReader->executeQuery(
+            $this->chargerSql('execution-xrgv-agreg-titre-gnat.sql'),
+            [
+                'd_debut' => $dateDebut,
+                'd_fin' => $dateFin,
+                'titre2_mode' => $titre2Mode === 'script' ? 'script' : 'classeur',
+            ],
+        );
+    }
+
+    /**
+     * Exécution hybride — XRGV agrégé mission × prog.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireExecutionXrgvAgregMissionProg(
+        string $dateDebut,
+        string $dateFin,
+        string $titre2Mode = 'classeur',
+    ): array {
+        return $this->databaseReader->executeQuery(
+            $this->chargerSql('execution-xrgv-agreg-mission-prog.sql'),
+            [
+                'd_debut' => $dateDebut,
+                'd_fin' => $dateFin,
+                'titre2_mode' => $titre2Mode === 'script' ? 'script' : 'classeur',
+            ],
+        );
+    }
+
+    /**
+     * Exécution hybride — XLOP agrégé titre × G_NAT.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireExecutionXlopAgregTitreGnat(
+        string $dateDebut,
+        string $dateFin,
+        int $exercice,
+    ): array {
+        return $this->databaseReader->executeQuery(
+            $this->chargerSql('execution-xlop-agreg-titre-gnat.sql'),
+            [
+                'd_debut' => $dateDebut,
+                'd_fin' => $dateFin,
+                'ex' => $exercice,
+            ],
+        );
+    }
+
+    /**
+     * Exécution hybride — XLOP agrégé mission × prog.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireExecutionXlopAgregMissionProg(
+        string $dateDebut,
+        string $dateFin,
+        int $exercice,
+    ): array {
+        return $this->databaseReader->executeQuery(
+            $this->chargerSql('execution-xlop-agreg-mission-prog.sql'),
+            [
+                'd_debut' => $dateDebut,
+                'd_fin' => $dateFin,
+                'ex' => $exercice,
+            ],
+        );
+    }
+
+    /**
+     * Exécution — hors ordonnances (détail filtré anti-join XLOP ; RAP en PHP).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireExecutionXrgvHorsOrdonnances(
+        string $dateDebut,
+        string $dateFin,
+        int $exercice,
+        string $titre2Mode = 'classeur',
+    ): array {
+        return $this->databaseReader->executeQuery(
+            $this->chargerSql('execution-xrgv-hors-ordonnances.sql'),
+            [
+                'd_debut' => $dateDebut,
+                'd_fin' => $dateFin,
+                'ex' => $exercice,
+                'titre2_mode' => $titre2Mode === 'script' ? 'script' : 'classeur',
+            ],
         );
     }
 
@@ -473,11 +641,30 @@ class ScriptPoolSof
         if ($contenu === false) {
             throw new \RuntimeException(sprintf('Fichier SQL introuvable : %s', $fichier));
         }
+        // BOM UTF-8 (souvent ajouté par PowerShell Set-Content) → invalide Oracle.
+        if (str_starts_with($contenu, "\xEF\xBB\xBF")) {
+            $contenu = substr($contenu, 3);
+        }
 
         $lignes = preg_split('/\R/', $contenu) ?: [];
         $gardees = [];
+        $dansBlocCommentaire = false;
         foreach ($lignes as $ligne) {
             $trim = ltrim($ligne);
+            // Les blocs /* REQUETE DETAIL CONSERVEE */ restent dans le fichier
+            // pour lecture humaine, mais ne sont PAS envoyés à Oracle.
+            if ($dansBlocCommentaire) {
+                if (str_contains($ligne, '*/')) {
+                    $dansBlocCommentaire = false;
+                }
+                continue;
+            }
+            if (str_starts_with($trim, '/*')) {
+                if (!str_contains($ligne, '*/')) {
+                    $dansBlocCommentaire = true;
+                }
+                continue;
+            }
             if ($trim === '' || str_starts_with($trim, '--')) {
                 continue;
             }

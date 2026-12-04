@@ -29,16 +29,18 @@ function SofShell() {
       hideToggle={isMobile}
     >
       <TopBarPageActions>
-        <div className="flex min-w-0 max-w-full shrink-0 items-center gap-1.5 @md/topbar:gap-2">
+        <div className="flex min-w-0 max-w-full items-center justify-end gap-1 overflow-hidden @md/topbar:gap-1.5 @3xl/topbar:gap-2">
           <SofExercicePicker />
           {moisVisible ? (
             <>
-              <SofPeriodeMoisPicker />
+              <div className="hidden min-w-0 @2xl/topbar:block">
+                <SofPeriodeMoisPicker />
+              </div>
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setMoisVisible(false)}
-                className="size-9 shrink-0 rounded-xl border-2 bg-card p-0 shadow-sm hover:bg-card @md/topbar:size-10"
+                className="size-8 shrink-0 rounded-xl border-2 bg-card p-0 shadow-sm hover:bg-card @md/topbar:size-9 @3xl/topbar:size-10"
                 style={{ borderColor: `${theme.topColor}33` }}
                 aria-label="Masquer le sélecteur de mois"
                 title="Masquer le mois"
@@ -51,13 +53,13 @@ function SofShell() {
               type="button"
               variant="outline"
               onClick={() => setMoisVisible(true)}
-              className="size-9 shrink-0 rounded-xl border-2 bg-card p-0 shadow-sm hover:bg-card @md/topbar:size-10"
+              className="size-8 shrink-0 rounded-xl border-2 bg-card p-0 shadow-sm hover:bg-card @md/topbar:size-9 @3xl/topbar:size-10"
               style={{ borderColor: `${theme.topColor}33` }}
               aria-label="Afficher le sélecteur de mois"
               title="Afficher le mois SROT"
             >
               <span
-                className="flex size-6 items-center justify-center rounded-lg @md/topbar:size-7"
+                className="flex size-5 items-center justify-center rounded-lg @md/topbar:size-6 @3xl/topbar:size-7"
                 style={{ background: theme.iconBg, color: theme.iconColor }}
               >
                 <CalendarDays className="size-3.5" />

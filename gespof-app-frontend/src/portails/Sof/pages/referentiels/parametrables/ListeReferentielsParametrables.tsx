@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
@@ -10,6 +9,7 @@ import {
   tdCls,
   thCls,
 } from "@/portails/Sof/components/SofCards";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import { listerReferentielsParametrables } from "@/portails/Sof/api/referentiels-parametrables";
 import {
   messageErreurApi,
@@ -101,9 +101,7 @@ export default function ListeReferentielsParametrables() {
         </div>
 
         {chargement ? (
-          <div className="flex items-center gap-2 py-10 text-[#64748b]">
-            <Loader2 className="h-4 w-4 animate-spin" /> Chargement…
-          </div>
+          <SofChargement minHeight={160} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left">

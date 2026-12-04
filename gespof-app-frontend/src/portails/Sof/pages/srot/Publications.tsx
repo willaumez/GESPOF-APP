@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, Loader2 } from "lucide-react";
+import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
@@ -8,6 +8,7 @@ import {
   tdCls,
   thCls,
 } from "@/portails/Sof/components/SofCards";
+import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   listerPublications,
   telechargerExportPeriode,
@@ -60,12 +61,8 @@ export default function Publications() {
       />
 
       <CardShell title="Versions publiées" sub={`${pubs.length} publication(s)`}>
-        {chargement ? (
-          <div className="flex min-h-[120px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
+        <SofTableZoneChargement chargement={chargement}>
+          <div className="min-h-[120px] overflow-x-auto">
             <table className="w-full min-w-[640px] border-collapse">
               <thead>
                 <tr className="border-b border-[#e2e8f0] bg-[#f8fafc]">
@@ -129,7 +126,7 @@ export default function Publications() {
               </tbody>
             </table>
           </div>
-        )}
+        </SofTableZoneChargement>
       </CardShell>
     </div>
   );

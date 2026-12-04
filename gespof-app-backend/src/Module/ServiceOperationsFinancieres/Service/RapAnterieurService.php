@@ -85,8 +85,10 @@ class RapAnterieurService
             }
             $ligne->setNLig(isset($raw['n_lig']) ? (string) $raw['n_lig'] : null);
             $ligne->setMinistere(isset($raw['ministere']) ? (string) $raw['ministere'] : null);
-            $ligne->setTitre(isset($raw['titre']) ? (string) $raw['titre'] : null);
-            $ligne->setNature(isset($raw['nature']) ? (string) $raw['nature'] : null);
+            $ligne->setMis(isset($raw['mis']) ? (string) $raw['mis'] : (isset($raw['mission']) ? (string) $raw['mission'] : null));
+            $ligne->setProg(isset($raw['prog']) ? (string) $raw['prog'] : null);
+            $ligne->setTitre(isset($raw['titre']) ? (string) $raw['titre'] : (isset($raw['tit']) ? (string) $raw['tit'] : null));
+            $ligne->setNature(isset($raw['nature']) ? (string) $raw['nature'] : (isset($raw['nat']) ? (string) $raw['nat'] : null));
             $ligne->setBeneficiaire(isset($raw['beneficiaire']) ? (string) $raw['beneficiaire'] : null);
             $ligne->setCCateg(isset($raw['c_categ']) ? (string) $raw['c_categ'] : null);
             $ligne->setPoste(isset($raw['poste']) ? (string) $raw['poste'] : null);
@@ -154,6 +156,8 @@ class RapAnterieurService
                 'ordonnance' => $l->getOrdonnance(),
                 'n_lig' => $l->getNLig(),
                 'ministere' => $l->getMinistere(),
+                'mis' => $l->getMis(),
+                'prog' => $l->getProg(),
                 'titre' => $l->getTitre(),
                 'nature' => $l->getNature(),
                 'beneficiaire' => $l->getBeneficiaire(),

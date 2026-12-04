@@ -65,6 +65,8 @@ class RapprochementService
         private readonly MontantSaisiCompteRepository $montantSaisiCompteRepository,
         private readonly RapprochementRepository $rapprochementRepository,
         private readonly CompteDouaneRepository $compteDouaneRepository,
+        private readonly RecettesDouanieresService $recettesDouanieresService,
+        private readonly OracleLectureDirecteService $oracleLecture,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
     ) {
@@ -81,9 +83,12 @@ class RapprochementService
     /**
      * @return array<string, mixed>
      */
-    public function listerDouane(?int $periodeId = null, ?PlageDates $plage = null): array
-    {
-        $base = $this->lister(DomaineRapprochement::DOUANE, $periodeId, $plage);
+    public function listerDouane(
+        ?int $periodeId = null,
+        ?PlageDates $plage = null,
+        bool $rafraichirDomf = false,
+    ): array {
+        $base = $this->lister(DomaineRapprochement::DOUANE, $periodeId, $plage, $rafraichirDomf);
         /** @var array<string, array<string, mixed>> $parCle */
         $parCle = [];
         foreach ($base['lignes'] as $ligne) {
@@ -115,8 +120,12 @@ class RapprochementService
     /**
      * @return array<string, mixed>
      */
-    public function lister(DomaineRapprochement $domaine, ?int $periodeId = null, ?PlageDates $plage = null): array
-    {
+    public function lister(
+        DomaineRapprochement $domaine,
+        ?int $periodeId = null,
+        ?PlageDates $plage = null,
+        bool $rafraichirDomf = false,
+    ): array {
         $periode = $plage?->periode ?? $this->resoudrePeriode($periodeId);
         if (!$periode instanceof Periode || $periode->getId() === null) {
             return [
@@ -137,7 +146,6 @@ class RapprochementService
             );
 
         $cles = $this->clesDomaine($domaine);
-        $domfParCle = $this->montantsDomf($domaine, $periode->getId(), $plage, $prefererApercu);
 
         /** @var array<string, Rapprochement> $existants */
         $existants = [];
@@ -145,35 +153,154 @@ class RapprochementService
             $existants[$r->getCle()] = $r;
         }
 
+        // GET : sof_rapprochement en direct. Actualiser (rafraichir) : maj DOMF depuis snapshot puis flush.
+        $domfParCle = $domaine === DomaineRapprochement::PETROLE
+            ? $this->montantsDomf($domaine, $periode->getId(), $plage, $prefererApercu, false)
+            : ($rafraichirDomf
+                ? $this->montantsDomfDepuisSnapshotOracle($periode->getId(), $plage)
+                : []);
+
+        return $this->assemblerLignesRapprochement(
+            $domaine,
+            $periode,
+            $cles,
+            $existants,
+            $domfParCle,
+            $prefererApercu,
+            $plage,
+            persister: true,
+            appliquerDomf: $rafraichirDomf,
+        );
+    }
+
+    /**
+     * Aperçu douanes après extract Oracle — sans écriture sof_rapprochement (validation manuelle).
+     *
+     * @return array<string, mixed>
+     */
+    public function apercuDouaneDepuisSnapshot(?int $periodeId = null, ?PlageDates $plage = null): array
+    {
+        $domaine = DomaineRapprochement::DOUANE;
+        $periode = $plage?->periode ?? $this->resoudrePeriode($periodeId);
+        if (!$periode instanceof Periode || $periode->getId() === null) {
+            return [
+                'periode' => null,
+                'domaine' => $domaine->value,
+                'lignes' => [],
+                'ecart_total' => '0.00',
+                'ecarts_commentes' => true,
+                'valide' => false,
+                'mode' => 'apercu',
+                'message' => 'Aucune période SROT.',
+            ];
+        }
+
+        $prefererApercu = $plage instanceof PlageDates
+            && !$plage->estPlageMoisEnregistrable(
+                \App\Module\ServiceOperationsFinancieres\Extraction\PeriodeParDefaut::MOIS,
+            );
+
+        $cles = $this->clesDomaine($domaine);
+        /** @var array<string, Rapprochement> $existants */
+        $existants = [];
+        foreach ($this->rapprochementRepository->listerParPeriodeDomaine($periode->getId(), $domaine) as $r) {
+            $existants[$r->getCle()] = $r;
+        }
+
+        $domfParCle = $this->montantsDomfDepuisSnapshotOracle($periode->getId(), $plage);
+
+        return $this->assemblerLignesRapprochement(
+            $domaine,
+            $periode,
+            $cles,
+            $existants,
+            $domfParCle,
+            $prefererApercu,
+            $plage,
+            persister: false,
+            appliquerDomf: true,
+        );
+    }
+
+    /**
+     * @param array<string, string>              $cles
+     * @param array<string, Rapprochement>       $existants
+     * @param array<string, string>              $domfParCle
+     *
+     * @return array<string, mixed>
+     */
+    private function assemblerLignesRapprochement(
+        DomaineRapprochement $domaine,
+        Periode $periode,
+        array $cles,
+        array $existants,
+        array $domfParCle,
+        bool $prefererApercu,
+        ?PlageDates $plage,
+        bool $persister,
+        bool $appliquerDomf,
+    ): array {
         $lignes = [];
         $ecartTotal = '0.00';
         $ecartsCommentes = true;
         $valide = true;
 
         foreach ($cles as $cle => $libelle) {
-            $domf = $domfParCle[$cle] ?? '0.00';
             $row = $existants[$cle] ?? null;
-            if (!$row instanceof Rapprochement) {
-                $row = new Rapprochement($periode, $domaine, $cle, $domf, '0.00');
-                $this->em->persist($row);
-                $existants[$cle] = $row;
-            } else {
-                $row->setMontantDomf($domf);
+            if ($persister) {
+                if (!$row instanceof Rapprochement) {
+                    $domf = $domfParCle[$cle] ?? '0.00';
+                    $row = new Rapprochement($periode, $domaine, $cle, $domf, '0.00');
+                    $this->em->persist($row);
+                    $existants[$cle] = $row;
+                } elseif ($appliquerDomf && isset($domfParCle[$cle])) {
+                    $row->setMontantDomf($domfParCle[$cle]);
+                }
+
+                $ecart = $row->ecart();
+                $ecartTotal = bcadd($ecartTotal, $ecart, 2);
+                if (bccomp($ecart, '0.00', 2) !== 0 && ($row->getCommentaire() === null || $row->getCommentaire() === '')) {
+                    $ecartsCommentes = false;
+                }
+                if (!$row->estValide()) {
+                    $valide = false;
+                }
+
+                $lignes[] = $this->serialiserLigne($row, $libelle);
+                continue;
             }
 
-            $ecart = $row->ecart();
+            // Aperçu mémoire : DOMF snapshot + externe / commentaire déjà en base.
+            $domf = $appliquerDomf && isset($domfParCle[$cle])
+                ? $domfParCle[$cle]
+                : ($row instanceof Rapprochement ? $row->getMontantDomf() : '0.00');
+            $externe = $row instanceof Rapprochement ? $row->getMontantExterne() : '0.00';
+            $commentaire = $row instanceof Rapprochement ? $row->getCommentaire() : null;
+            $ecart = bcsub($domf, $externe, 2);
             $ecartTotal = bcadd($ecartTotal, $ecart, 2);
-            if (bccomp($ecart, '0.00', 2) !== 0 && ($row->getCommentaire() === null || $row->getCommentaire() === '')) {
+            if (bccomp($ecart, '0.00', 2) !== 0 && ($commentaire === null || $commentaire === '')) {
                 $ecartsCommentes = false;
             }
-            if (!$row->estValide()) {
+            $estValide = $row instanceof Rapprochement ? $row->estValide() : false;
+            if (!$estValide) {
                 $valide = false;
             }
 
-            $lignes[] = $this->serialiserLigne($row, $libelle);
+            $lignes[] = [
+                'cle' => $cle,
+                'libelle' => $libelle,
+                'montant_domf' => $domf,
+                'montant_externe' => $externe,
+                'ecart' => $ecart,
+                'commentaire' => $commentaire,
+                'valide' => $estValide,
+                'apercu' => true,
+            ];
         }
 
-        $this->em->flush();
+        if ($persister) {
+            $this->em->flush();
+        }
 
         return [
             'periode' => $this->serialiserPeriode($periode),
@@ -182,11 +309,11 @@ class RapprochementService
             'ecart_total' => $ecartTotal,
             'ecarts_commentes' => $ecartsCommentes,
             'valide' => $valide && $ecartsCommentes,
-            'mode' => $prefererApercu ? 'apercu' : 'enregistre',
+            'mode' => $persister ? ($prefererApercu ? 'apercu' : 'enregistre') : 'apercu',
             'plage' => $plage instanceof PlageDates
                 ? ['debut' => $plage->debutIso(), 'fin' => $plage->finIso()]
                 : null,
-            'message' => null,
+            'message' => $persister ? null : 'Aperçu — validez pour enregistrer les montants DOMF.',
         ];
     }
 
@@ -211,15 +338,15 @@ class RapprochementService
             throw new DonneesInvalidesException('Clé de rapprochement invalide.');
         }
 
-        $domfParCle = $this->montantsDomf($domaine, $periodeId);
-        $domf = $domfParCle[$cle] ?? '0.00';
-
         $row = $this->rapprochementRepository->trouver($periodeId, $domaine, $cle);
         if (!$row instanceof Rapprochement) {
+            $domf = '0.00';
+            if ($domaine === DomaineRapprochement::PETROLE) {
+                $domf = $this->montantsDomf($domaine, $periodeId)[$cle] ?? '0.00';
+            }
             $row = new Rapprochement($periode, $domaine, $cle, $domf, '0.00');
             $this->em->persist($row);
         }
-        $row->setMontantDomf($domf);
 
         if (array_key_exists('montant_externe', $donnees)) {
             $row->setMontantExterne($this->normaliserMontant($donnees['montant_externe']));
@@ -344,25 +471,74 @@ class RapprochementService
         ?PlageDates $plage = null,
         bool $prefererApercu = false,
     ): array {
-        if ($domaine === DomaineRapprochement::PETROLE) {
-            $out = [];
-            foreach (self::TYPES_PETROLE as $type) {
-                $out[$type->value] = $this->sommeLignesType($periodeId, $type);
-            }
+        unset($plage, $prefererApercu);
+        if ($domaine !== DomaineRapprochement::PETROLE) {
+            return [];
+        }
 
-            return $out;
+        $out = [];
+        foreach (self::TYPES_PETROLE as $type) {
+            $out[$type->value] = $this->sommeLignesType($periodeId, $type);
+        }
+
+        return $out;
+    }
+
+    /**
+     * Après Actualiser : lit sof_oracle_snapshot (copie Oracle), pas sof_rapprochement.
+     *
+     * @return array<string, string>
+     */
+    private function montantsDomfDepuisSnapshotOracle(int $periodeId, ?PlageDates $plage): array
+    {
+        $debut = $plage?->debut;
+        $fin = $plage?->fin;
+        if (!$debut instanceof \DateTimeImmutable || !$fin instanceof \DateTimeImmutable) {
+            $periode = $this->periodeRepository->find($periodeId);
+            if ($periode instanceof Periode) {
+                $annee = $periode->getExercice()->getAnnee();
+                $debut = new \DateTimeImmutable(sprintf('%d-%02d-01', $annee, $periode->getMois()));
+                $fin = $debut->modify('last day of this month');
+            }
+        }
+
+        $parCompte = [];
+        if ($debut instanceof \DateTimeImmutable && $fin instanceof \DateTimeImmutable) {
+            $plageMois = new PlageDates($debut, $fin, $plage?->periode);
+            try {
+                $douanes = $this->oracleLecture->lireToutes('ig-douanes', $plageMois, false);
+                $rusid = $this->oracleLecture->lireToutes('ig-rusid', $plageMois, false);
+                $parCompte = $this->agregerMontantsSnapshot(
+                    array_merge($douanes['lignes'] ?? [], $rusid['lignes'] ?? []),
+                );
+            } catch (\Throwable) {
+                $parCompte = [];
+            }
         }
 
         $out = [];
         foreach (array_keys($this->clesDomaine(DomaineRapprochement::DOUANE)) as $compte) {
-            if ($compte === self::COMPTE_RUSID) {
-                $out[$compte] = $this->montantRusid($periodeId, $plage, $prefererApercu);
+            $out[$compte] = $parCompte[$compte] ?? '0.00';
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $lignes
+     *
+     * @return array<string, string>
+     */
+    private function agregerMontantsSnapshot(array $lignes): array
+    {
+        $out = [];
+        foreach ($lignes as $op) {
+            $compte = (string) ($op['_compte'] ?? $op['compte'] ?? '');
+            if ($compte === '') {
                 continue;
             }
-            $lot = $this->trouverLotDouaneCompte($periodeId, $compte, $plage, $prefererApercu);
-            $out[$compte] = $lot instanceof LotImport
-                ? ($lot->getMontantTotal() ?? '0.00')
-                : '0.00';
+            $mt = (string) ($op['m_regl'] ?? $op['m_oper'] ?? '0');
+            $out[$compte] = bcadd($out[$compte] ?? '0.00', $mt, 2);
         }
 
         return $out;

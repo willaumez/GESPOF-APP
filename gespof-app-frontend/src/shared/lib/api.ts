@@ -6,7 +6,6 @@ import {
 } from "@/portails/Sof/lib/periode-active";
 import { lireJeton } from "./auth-stockage";
 
-/** En-têtes SOF (période + plage topbar) sur les routes /api/v1/sof/. */
 function appliquerEnTetesSof(
   headers: Record<string, string>,
   chemin: string,

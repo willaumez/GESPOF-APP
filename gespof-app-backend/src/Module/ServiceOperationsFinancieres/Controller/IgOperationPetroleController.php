@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
+use App\Module\ServiceOperationsFinancieres\Attribute\PlageActive;
 use App\Module\ServiceOperationsFinancieres\Service\IgOperationPetroleService;
+use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -25,18 +27,22 @@ final class IgOperationPetroleController extends AbstractController
     }
 
     #[Route('', name: 'sof_ig_op_petrole_lister', methods: ['GET'])]
-    public function lister(Request $request): JsonResponse
+    public function lister(Request $request, #[PlageActive] ?PlageDates $plage = null): JsonResponse
     {
         $periode = $request->query->get('periode_id');
         $periodeId = $periode !== null && $periode !== '' ? (int) $periode : null;
 
         return $this->run(fn () => new JsonResponse(
-            $this->igOperationPetroleService->listerFeuilles($periodeId),
+            $this->igOperationPetroleService->listerFeuilles(
+                $periodeId,
+                $plage,
+                $request->query->getBoolean('force'),
+            ),
         ));
     }
 
     #[Route('/feuille', name: 'sof_ig_op_petrole_feuille', methods: ['GET'])]
-    public function feuille(Request $request): JsonResponse
+    public function feuille(Request $request, #[PlageActive] ?PlageDates $plage = null): JsonResponse
     {
         $compte = $request->query->getString('compte');
         $nature = $request->query->get('nature');
@@ -53,6 +59,8 @@ final class IgOperationPetroleController extends AbstractController
                 $periodeId,
                 $page,
                 $pageSize,
+                $plage,
+                $request->query->getBoolean('force'),
             ),
         ));
     }
@@ -61,28 +69,11 @@ final class IgOperationPetroleController extends AbstractController
     #[IsGranted('ROLE_CHEF_SOF')]
     public function importer(Request $request): JsonResponse
     {
-        return $this->run(function () use ($request) {
-            $payload = $this->payload($request);
-            $periode = $payload['periode_id'] ?? null;
+        unset($request);
 
-            return new JsonResponse(
-                $this->igOperationPetroleService->importer(
-                    (string) ($payload['date_debut'] ?? ''),
-                    (string) ($payload['date_fin'] ?? ''),
-                    is_numeric($periode) ? (int) $periode : null,
-                ),
-                Response::HTTP_CREATED,
-            );
-        });
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function payload(Request $request): array
-    {
-        $data = json_decode($request->getContent(), true);
-
-        return \is_array($data) ? $data : [];
+        return $this->run(fn () => new JsonResponse(
+            ['message' => 'Lots Oracle désactivés — utilisez GET /api/v1/sof/oracle-live/{preset}.'],
+            Response::HTTP_GONE,
+        ));
     }
 }

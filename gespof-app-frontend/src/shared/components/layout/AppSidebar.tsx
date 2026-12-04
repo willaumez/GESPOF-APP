@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ChevronRight, Circle } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 import {
   FOOTER_MENU,
@@ -203,9 +203,8 @@ export function AppSidebar({
         : isActivePath(item.path);
     const cibleParent = enfants.length > 0 ? premiereFeuille(item) : item.path;
     const nested = depth > 0;
-    // Maquette : icônes au niveau racine / groupes / entrées avec icône dédiée ;
-    // feuilles `Circle` (placeholder) sans icône visible.
-    const showIcon = depth === 0 || enfants.length > 0 || item.icon !== Circle;
+    // Icône sur chaque entrée (racine, groupes et sous-menus).
+    const showIcon = Boolean(item.icon);
 
     return (
       <div

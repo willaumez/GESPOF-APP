@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, Loader2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Download } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
+import {
+  SofTableZoneChargement,
+  sofChargementPagination,
+} from "@/portails/Sof/components/SofTableChargement";
+import {
+  sofPageEnChargement,
+  useDonneesOracle,
+} from "@/portails/Sof/hooks/useDonneesOracle";
+import { SofOraclePageChrome } from "@/portails/Sof/components/SofOraclePageChrome";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
@@ -146,9 +154,13 @@ export function DepensesAutomatiseesPage({
     return () => window.clearTimeout(t);
   }, [search]);
 
+  const forceOracleRef = useRef(false);
+
   const recharger = useCallback(
     async (pageCible: number) => {
       if (periodeId === "") return;
+      const force = forceOracleRef.current;
+      forceOracleRef.current = false;
       setChargement(true);
       try {
         const res = await obtenirDepensesAutomatisees({
@@ -162,6 +174,7 @@ export function DepensesAutomatiseesPage({
           titre: config.showTitreFilter ? selectedTitre || undefined : undefined,
           page_num: vue === "detail" ? pageCible : undefined,
           page_size: vue === "detail" ? pageSize : undefined,
+          force,
         });
         setData(res);
         if (vue === "detail" && "page_courante" in res) {
@@ -188,17 +201,56 @@ export function DepensesAutomatiseesPage({
   );
 
   const oraclePresets = config.oraclePresets ?? [];
-  const oracle = useDonneesOracle(oraclePresets, () => recharger(1));
-  const enChargementPage = chargement || oracle.etat === "chargement";
+  const oracle = useDonneesOracle(
+    oraclePresets,
+    async (payload) => {
+      if (payload === null) {
+        setData(null);
+        return;
+      }
+      if (payload) {
+        setData(
+          payload as DepensesAutomatiseesAgregeesPage | DepensesAutomatiseesDetailPage,
+        );
+        return;
+      }
+      await recharger(1);
+    },
+    { pageCode: config.pageCode },
+  );
+  const enChargementPage = sofPageEnChargement(
+    Boolean(config.pageCode) && oracle.enChargement,
+    chargement,
+    data != null,
+  );
+  const chargementPagination = sofChargementPagination(
+    chargement,
+    data != null,
+    Boolean(config.pageCode) && oracle.enChargement,
+  );
 
   useEffect(() => {
     setPageNum(1);
+    if (config.pageCode) {
+      if (oracle.etat !== "pret" && oracle.etat !== "vide" && oracle.etat !== "erreur") {
+        return;
+      }
+      if (oracle.etat === "vide") return;
+      if (oracle.payload) return;
+    }
+    if (oraclePresets.length > 0 && oracle.etat !== "pret" && oracle.etat !== "erreur") {
+      return;
+    }
     void recharger(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- critères métier
-  }, [reloadTick, recharger]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- critères métier ; 1er load = onPret / PG
+  }, [reloadTick, recharger, oracle.etat, oracle.payload, config.pageCode]);
 
   useEffect(() => {
     if (pageNum === 1) return;
+    if (config.pageCode && oracle.etat === "vide") return;
+    if (oraclePresets.length > 0 && oracle.etat !== "pret" && oracle.etat !== "erreur") {
+      return;
+    }
     void recharger(pageNum);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- navigation pager
   }, [pageNum]);
@@ -214,23 +266,22 @@ export function DepensesAutomatiseesPage({
 
   return (
     <div className="flex flex-col gap-[18px]">
-      <SofPageHeader title={config.title} description={config.description} />
+      <SofPageHeader
+        onRecharger={() => {
+          forceOracleRef.current = true;
+          oracle.recharger();
+        }}
+        rechargementEnCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={oracle.message}
+        title={config.title}
+        description={config.description}
+        onImporter={() => navigate("/sof/imports/extractions")}
+        importDisabled={oracle.enChargement}
+      />
 
-      {oraclePresets.length > 0 ? (
-        <>
-          <BandeauSourceDonnees
-            presets={oracle.presets}
-            statutGlobal={oracle.statutGlobal}
-            mode={oracle.mode}
-            message={oracle.message}
-            enChargement={oracle.etat === "chargement"}
-            onRafraichir={oracle.rafraichir}
-            onRemplacerParOracle={oracle.remplacerParOracle}
-            onImporter={() => navigate("/sof/imports/extractions")}
-          />
-        </>
-      ) : null}
-
+      <SofOraclePageChrome oracle={oracle}>
       <SofBarreFiltres>
         <SofPeriodeSelect label="Mois" periodes={periodes} value={periodeId} />
         <SofSeg
@@ -376,10 +427,10 @@ export function DepensesAutomatiseesPage({
         }
       >
         {enChargementPage ? (
-          <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
-        ) : vue === "agregee" ? (
+          <OracleChargement progression={oracle.progression} />
+        ) : (
+          <SofTableZoneChargement chargement={chargementPagination}>
+        {vue === "agregee" ? (
           lignesAgregees.length === 0 ? (
             <div className="px-4 py-6 text-center text-[13.5px] text-[#64748b]">
               {aggregateData?.message ?? "Aucune donnée."}
@@ -581,7 +632,10 @@ export function DepensesAutomatiseesPage({
             {detailData?.message ?? "Aucune donnée."}
           </div>
         )}
+          </SofTableZoneChargement>
+        )}
       </CardShell>
+      </SofOraclePageChrome>
     </div>
   );
 }

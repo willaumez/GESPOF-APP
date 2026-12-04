@@ -30,6 +30,7 @@ use App\Module\ServiceOperationsFinancieres\Repository\SocietePetroliereReposito
 use App\Module\ServiceOperationsFinancieres\Repository\TauxChangeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\TvaRapprochementRepository;
 use App\Module\ServiceOperationsFinancieres\Support\Montant;
+use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -77,6 +78,7 @@ class TvaRecettesService
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
+        private readonly TvaOracleService $tvaOracleService,
     ) {
     }
 
@@ -615,6 +617,8 @@ class TvaRecettesService
         int $page = 1,
         int $pageSize = 50,
         ?string $recherche = null,
+        ?PlageDates $plage = null,
+        bool $force = false,
     ): array {
         $page = max(1, $page);
         $pageSize = min(200, max(1, $pageSize));
@@ -639,8 +643,9 @@ class TvaRecettesService
             'page_size' => $pageSize,
             'pages' => 0,
             'message' => null,
+            'source' => 'oracle_live',
         ];
-        $periode = $this->resoudrePeriode($periodeId);
+        $periode = $plage?->periode ?? $this->resoudrePeriode($periodeId);
         if (!$periode instanceof Periode || $periode->getId() === null) {
             $base['message'] = 'Aucune période SROT.';
 
@@ -648,82 +653,107 @@ class TvaRecettesService
         }
         $base['periode'] = $this->serialiserPeriode($periode);
 
-        $lot = $this->lotActif($periode->getId(), FormatImport::F5, self::SOURCE_DC_RAP);
-        if (!$lot instanceof LotImport || $lot->getId() === null) {
-            $base['message'] = 'Aucun lot F5 (RAP TVA DC) actif pour cette période.';
+        $annee = $periode->getExercice()->getAnnee();
+        $debut = $plage?->debutIso() ?? sprintf('%d-%02d-01', $annee, $periode->getMois());
+        $fin = $plage?->finIso()
+            ?? (new \DateTimeImmutable($debut))->modify('last day of this month')->format('Y-m-d');
+
+        try {
+            $extrait = $this->tvaOracleService->extraireRap($debut, $fin, $force);
+        } catch (\Throwable $e) {
+            $base['message'] = 'Lecture Oracle RAP TVA impossible : '.$e->getMessage();
 
             return $base;
         }
 
-        $agg = $this->dcMandatRepository->agregatsParLot($lot->getId(), $recherche);
-        $nombreFiltre = $agg['nombre'];
+        $petroliers = $this->matriculesPetroliers();
+        $toutes = [];
+        $total = '0.00';
+        $totalPetrole = '0.00';
+        $totalBloque = '0.00';
+        $parPc = [];
+        foreach ($extrait['lignes'] ?? [] as $idx => $d) {
+            $m = (string) ($d['rap'] ?? '0.00');
+            $matric = isset($d['n_mattir']) ? (string) $d['n_mattir'] : null;
+            $nom = isset($d['nom']) ? (string) $d['nom'] : null;
+            $pc = isset($d['c_pc']) && $d['c_pc'] !== null && $d['c_pc'] !== ''
+                ? (string) $d['c_pc']
+                : '—';
+            $objet = isset($d['objet']) ? (string) $d['objet'] : null;
+            $cBlocag = isset($d['c_blocag']) ? (string) $d['c_blocag'] : null;
+            if ($recherche !== null) {
+                $hay = strtolower(implode(' ', array_filter([$pc, $matric, $nom, $objet])));
+                if (!str_contains($hay, strtolower($recherche))) {
+                    continue;
+                }
+            }
+            $petrole = $matric !== null && $matric !== '' && isset($petroliers[$matric]);
+            $estBloque = $cBlocag !== null && $cBlocag !== '';
+            $parPc[$pc] ??= ['pc' => $pc, 'nombre' => 0, 'total' => '0.00'];
+            ++$parPc[$pc]['nombre'];
+            $parPc[$pc]['total'] = bcadd($parPc[$pc]['total'], $m, 2);
+            $total = bcadd($total, $m, 2);
+            if ($petrole) {
+                $totalPetrole = bcadd($totalPetrole, $m, 2);
+            }
+            if ($estBloque) {
+                $totalBloque = bcadd($totalBloque, $m, 2);
+            }
+            $dEmis = $d['d_emis'] ?? null;
+            $mois = null;
+            if (\is_string($dEmis) && $dEmis !== '') {
+                try {
+                    $mois = (int) (new \DateTimeImmutable($dEmis))->format('n');
+                } catch (\Throwable) {
+                    $mois = null;
+                }
+            }
+            $toutes[] = [
+                'id' => $idx,
+                'pc' => $pc === '—' ? null : $pc,
+                'mandat' => $d['n_emis'] ?? null,
+                'd_emis' => $dEmis,
+                'mdr' => $d['c_mdr'] ?? null,
+                'matric' => $matric,
+                'nom' => $nom,
+                'rap' => $m,
+                'd_visa' => $d['d_visa'] ?? null,
+                'objet' => $objet,
+                'c_blocag' => $cBlocag,
+                'bloque' => $estBloque,
+                'petrole' => $petrole,
+                'mois' => $mois,
+                'mois_libelle' => $mois !== null ? Mois::tryFrom($mois)?->libelle() : null,
+            ];
+        }
+        ksort($parPc);
+        $nombreFiltre = \count($toutes);
         $pages = $nombreFiltre > 0 ? (int) ceil($nombreFiltre / $pageSize) : 0;
         if ($pages > 0 && $page > $pages) {
             $page = $pages;
         }
-
-        $petroliers = $this->matriculesPetroliers();
-        $matriculesPet = array_keys($petroliers);
-        $totalPetrole = $this->dcMandatRepository->sommePetroleParLot(
-            $lot->getId(),
-            $matriculesPet,
-            $recherche,
-        );
-
-        $lignes = [];
-        $parPc = [];
-        if ($nombreFiltre > 0) {
-            foreach ($this->dcMandatRepository->listerParLotPagine(
-                $lot->getId(),
-                $pageSize,
-                ($page - 1) * $pageSize,
-                $recherche,
-            ) as $d) {
-                $m = $d->getMontant() ?? '0.00';
-                $petrole = $d->getMatric() !== null && isset($petroliers[$d->getMatric()]);
-                $estBloque = $d->getCBlocag() !== null && $d->getCBlocag() !== '';
-                $pc = $d->getPc() ?? '—';
-                $parPc[$pc] ??= ['pc' => $pc, 'nombre' => 0, 'total' => '0.00'];
-                ++$parPc[$pc]['nombre'];
-                $parPc[$pc]['total'] = bcadd($parPc[$pc]['total'], $m, 2);
-                $mois = $d->getDEmis()?->format('n');
-                $lignes[] = [
-                    'id' => $d->getId(),
-                    'pc' => $d->getPc(),
-                    'mandat' => $d->getNEmis(),
-                    'd_emis' => $d->getDEmis()?->format('Y-m-d'),
-                    'mdr' => $d->getMdr(),
-                    'matric' => $d->getMatric(),
-                    'nom' => $d->getNom(),
-                    'rap' => $m,
-                    'd_visa' => $d->getDVisa()?->format('Y-m-d'),
-                    'objet' => $d->getObjet(),
-                    'c_blocag' => $d->getCBlocag(),
-                    'bloque' => $estBloque,
-                    'petrole' => $petrole,
-                    'mois' => $mois !== null ? (int) $mois : null,
-                    'mois_libelle' => $mois !== null ? Mois::tryFrom((int) $mois)?->libelle() : null,
-                ];
-            }
-        }
-        ksort($parPc);
+        $slice = $nombreFiltre > 0
+            ? \array_slice($toutes, ($page - 1) * $pageSize, $pageSize)
+            : [];
 
         return [
             'periode' => $base['periode'],
-            'lot' => $this->lotImportService->obtenir($lot->getId()),
-            'lignes' => $lignes,
+            'lot' => null,
+            'lignes' => $slice,
             'par_pc' => array_values($parPc),
             'nombre' => $nombreFiltre,
             'nombre_filtre' => $nombreFiltre,
-            'total' => $agg['total'],
+            'total' => $total,
             'total_petrole' => $totalPetrole,
-            'total_hors_petrole' => bcsub($agg['total'], $totalPetrole, 2),
-            'total_bloque' => $agg['total_bloque'],
-            'total_non_bloque' => bcsub($agg['total'], $agg['total_bloque'], 2),
+            'total_hors_petrole' => bcsub($total, $totalPetrole, 2),
+            'total_bloque' => $totalBloque,
+            'total_non_bloque' => bcsub($total, $totalBloque, 2),
             'page' => $page,
             'page_size' => $pageSize,
             'pages' => $pages,
             'message' => $nombreFiltre === 0 ? 'Aucun reste à payer TVA.' : null,
+            'source' => 'oracle_live',
+            'plage' => ['debut' => $debut, 'fin' => $fin],
         ];
     }
 

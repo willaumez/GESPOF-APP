@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from "react";
-import { Download, Loader2 } from "lucide-react";
+import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
@@ -9,6 +9,7 @@ import {
   tdCls,
   thCls,
 } from "@/portails/Sof/components/SofCards";
+import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import { obtenirDgbfip, telechargerDgbfip } from "@/portails/Sof/api/rapports";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { formatMontant } from "@/shared/lib/format";
@@ -54,14 +55,6 @@ export default function Page() {
       .finally(() => setChargement(false));
   }, [periodeSof?.id, loi]);
 
-  if (chargement && !data) {
-    return (
-      <div className="flex min-h-[240px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-        <Loader2 size={16} className="animate-spin" /> Chargement…
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <SofPageHeader
@@ -73,6 +66,7 @@ export default function Page() {
             <select
               value={loi}
               onChange={(e) => setLoi(e.target.value)}
+              disabled={chargement}
               className="h-10 rounded-[10px] border border-[#e2e8f0] bg-white px-3 text-sm"
             >
               <option value="LFR">LFR</option>
@@ -80,6 +74,7 @@ export default function Page() {
             </select>
             <button
               type="button"
+              disabled={chargement}
               onClick={() =>
                 void telechargerDgbfip(periodeSof?.id, loi)
                   .then(() => toast.success("Classeur DGBFiP téléchargé."))
@@ -89,7 +84,7 @@ export default function Page() {
                     ),
                   )
               }
-              className="inline-flex h-10 items-center gap-1.5 rounded-[10px] px-3.5 text-sm font-semibold text-white"
+              className="inline-flex h-10 items-center gap-1.5 rounded-[10px] px-3.5 text-sm font-semibold text-white disabled:opacity-50"
               style={{
                 background: `linear-gradient(180deg, ${SOF_VERT} 0%, #1e6650 100%)`,
               }}
@@ -100,6 +95,8 @@ export default function Page() {
         }
       />
 
+      <SofTableZoneChargement chargement={chargement}>
+      <div className="flex min-h-[160px] flex-col gap-6">
       <div className="flex gap-1 border-b border-[#e2e8f0]">
         {TABS.map((t) => (
           <button
@@ -312,6 +309,8 @@ export default function Page() {
           </table>
         </div>
       </CardShell>
+      </div>
+      </SofTableZoneChargement>
     </div>
   );
 }

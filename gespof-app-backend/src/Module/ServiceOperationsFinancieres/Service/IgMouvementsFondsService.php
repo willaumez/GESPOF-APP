@@ -41,15 +41,14 @@ class IgMouvementsFondsService
     }
 
     /**
-     * @return array<string, mixed>
+     * Lecture Oracle directe (sans lot).
+     *
+     * @return list<array<string, mixed>>
      */
-    public function importerOracle(string $dateDebut, string $dateFin, ?int $periodeId = null): array
+    public function lireOracle(string $dateDebut, string $dateFin): array
     {
-        ImportLotWriter::preparerVolumineux();
         [$debut, $fin] = $this->periodeResolver->validerDates($dateDebut, $dateFin);
-        $periode = $this->periodeResolver->resoudre($periodeId, $fin);
-
-        $acceptees = [];
+        $out = [];
         foreach ($this->motifs as $motif) {
             try {
                 $partie = $this->scriptPoolSof->extraireMouvementsFondsEffets(
@@ -61,15 +60,21 @@ class IgMouvementsFondsService
                 continue;
             }
             foreach ($partie as $l) {
-                $acceptees[] = $this->normaliserVidr($l);
+                $out[] = $this->normaliserVidr($l);
             }
         }
 
-        if ($acceptees === []) {
-            throw new DonneesInvalidesException('Aucun mouvement de fonds pour la période.');
-        }
+        return $out;
+    }
 
-        return $this->persister($periode, $acceptees, $debut, $fin, 'oracle', sprintf('mvm_fe_%s_%s', $debut->format('Ymd'), $fin->format('Ymd')), null);
+    /**
+     * @return array<string, mixed>
+     */
+    public function importerOracle(string $dateDebut, string $dateFin, ?int $periodeId = null): array
+    {
+        throw new DonneesInvalidesException(
+            'Persistance lot désactivée — utilisez la lecture Oracle directe (GET /oracle-live/ig-mvm-fe).',
+        );
     }
 
     /**

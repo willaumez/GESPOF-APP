@@ -3,8 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { Check, Loader2, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofOraclePageChrome } from "@/portails/Sof/components/SofOraclePageChrome";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import {
   enregistrerLigneRapprochement,
   obtenirRapprochementDrphp,
@@ -12,7 +13,7 @@ import {
   type LigneRapprochement,
   type RapprochementPage,
 } from "@/portails/Sof/api/recettes-petrolieres-pages";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
@@ -60,7 +61,12 @@ export default function RapprochementDrphp() {
   const [commentaireTexte, setCommentaireTexte] = useState("");
 
   const recharger = useCallback(async () => {
-    if (periodeId == null) return;
+    if (periodeId == null) {
+      setData(null);
+      setBrouillonsExt({});
+      setChargement(false);
+      return;
+    }
     setChargement(true);
     try {
       const res = await obtenirRapprochementDrphp(periodeId);
@@ -73,13 +79,24 @@ export default function RapprochementDrphp() {
     }
   }, [periodeId]);
 
-  const oracle = useDonneesOracle(PRESETS_PETROLE, recharger);
-  const enChargementPage = chargement || oracle.etat === "chargement";
-
-  const moisLibelle = periodeSof?.mois_libelle
-    ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
-      periodeSof.mois_libelle.slice(1)
-    : "Mois";
+  const oracle = useDonneesOracle(
+    PRESETS_PETROLE,
+    async (payload) => {
+      if (payload === null) {
+        setData(null);
+        setBrouillonsExt({});
+        setChargement(false);
+        return;
+      }
+      await recharger();
+    },
+    { pageCode: "recettes.petrole.drphp" },
+  );
+  const enChargementPage = sofPageEnChargement(
+    oracle.enChargement,
+    chargement,
+    data != null,
+  );
 
   const lignes = data?.lignes ?? [];
   const ecartsCommentes = data?.ecarts_commentes ?? false;
@@ -163,6 +180,11 @@ export default function RapprochementDrphp() {
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
+        onRecharger={() => oracle.recharger()}
+        rechargementEnCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={oracle.message}
         title="Rapprochement DRPHP"
         description="Montants DOMF et DRPHP par type. Tout écart non nul doit être commenté avant validation."
         actions={
@@ -207,55 +229,37 @@ export default function RapprochementDrphp() {
             </div>
           ) : null
         }
-      />
-
-      <BandeauSourceDonnees
-        presets={oracle.presets}
-        statutGlobal={oracle.statutGlobal}
-        mode={oracle.mode}
-        message={oracle.message}
-        enChargement={oracle.etat === "chargement"}
-        onRafraichir={oracle.rafraichir}
-        onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
+        importDisabled={oracle.enChargement}
       />
 
-      <div
-        className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
-        style={{ padding: "12px 14px" }}
-      >
-        <p className="text-[13px] text-[#64748b]">
-          Période topbar
-          {moisLibelle !== "Mois" ? ` · ${moisLibelle}` : ""}
-          {periodeSof?.exercice_annee ? ` ${periodeSof.exercice_annee}` : ""}
-        </p>
-        <span className="flex-1" />
-        <SofUniteSeg value={unite} onChange={setUnite} />
-      </div>
-
-      <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
-        <div
-          className="border-b border-[#e2e8f0]"
-          style={{ padding: "12px 16px" }}
-        >
-          <span className="text-[15px] font-semibold text-[#0f172a]">
-            Rapprochement par type
-          </span>
-          <p className="text-[12.5px] text-[#64748b]">
-            {ecartsCommentes
-              ? "Écarts commentés"
-              : "Écart non nul surligné · DRPHP saisissable"}
-            {data?.valide ? " · Validé" : ""}
-          </p>
-        </div>
-
-        {enChargementPage ? (
-          <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
+      <SofOraclePageChrome oracle={oracle}>
+        <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
+          <div
+            className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-[#e2e8f0]"
+            style={{ padding: "12px 16px" }}
+          >
+            <div className="min-w-0">
+              <span className="text-[15px] font-semibold text-[#0f172a]">
+                Rapprochement par type
+              </span>
+              <p className="text-[12.5px] text-[#64748b]">
+                {ecartsCommentes
+                  ? "Écarts commentés"
+                  : "Écart non nul surligné · DRPHP saisissable"}
+                {data?.valide ? " · Validé" : ""}
+              </p>
+            </div>
+            <div className="ml-auto flex flex-wrap items-end gap-x-3.5 gap-y-2">
+              <SofUniteSeg value={unite} onChange={setUnite} />
+            </div>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <div style={{ minWidth: 720 }}>
+
+          {enChargementPage ? (
+            <OracleChargement progression={oracle.progression} />
+          ) : (
+            <div className="overflow-x-auto">
+              <div style={{ minWidth: 720 }}>
               <div
                 className="grid border-b border-[#e2e8f0] bg-[#f8fafc]"
                 style={{ gridTemplateColumns: GRILLE }}
@@ -429,10 +433,11 @@ export default function RapprochementDrphp() {
                   </div>
                 </div>
               ) : null}
+              </div>
             </div>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
+      </SofOraclePageChrome>
 
       {commentaireCle ? (
         <div

@@ -18,6 +18,8 @@ use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Repository\SocietePetroliereRepository;
 use App\Module\ServiceOperationsFinancieres\Support\ComptesPetroleReferentiel;
+use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -54,41 +56,44 @@ class IgOperationPetroleService
         private readonly JournalAuditService $journalAuditService,
         private readonly ComptesExtractionProvider $comptesExtractionProvider,
         private readonly SocietePetroliereRepository $societePetroliereRepository,
+        private readonly SofOracleLignesCache $oracleCache,
     ) {
     }
 
     /**
-     * Synthèse des lots F1 actifs (une entrée par feuille).
+     * Synthèse des feuilles (Oracle live, sans lot).
      *
      * @return array<string, mixed>
      */
-    public function listerFeuilles(?int $periodeId = null): array
+    public function listerFeuilles(?int $periodeId = null, ?PlageDates $plage = null, bool $force = false): array
     {
-        $periode = $this->resoudrePeriode($periodeId);
+        $periode = $plage?->periode ?? $this->resoudrePeriode($periodeId);
         if (!$periode instanceof Periode || $periode->getId() === null) {
             return [
                 'periode' => null,
                 'feuilles' => [],
                 'message' => 'Aucune période SROT.',
+                'source' => 'oracle_live',
             ];
         }
 
+        $parFeuille = $this->extraireParFeuille($periode, $plage, $force);
         $feuilles = [];
         foreach ($this->feuillesActives() as $def) {
-            $lot = $this->trouverLotActif($periode->getId(), $def['compte'], $def['nature']);
-            $nb = $lot?->getId() !== null
-                ? $this->igOperationRepository->compterParLot($lot->getId())
-                : 0;
+            $cle = $this->cleFeuille($def['compte'], $def['nature']);
+            $ops = $parFeuille[$cle] ?? [];
+            $montant = '0.00';
+            foreach ($ops as $op) {
+                $montant = bcadd($montant, (string) ($op['m_regl'] ?? '0'), 2);
+            }
             $feuilles[] = [
                 'compte' => $def['compte'],
                 'nature' => $def['nature'],
                 'libelle' => $def['libelle'],
-                'cle' => $this->cleFeuille($def['compte'], $def['nature']),
-                'lot' => $lot instanceof LotImport && $lot->getId() !== null
-                    ? $this->lotImportService->obtenir($lot->getId())
-                    : null,
-                'nb_lignes' => $nb,
-                'montant_total' => $lot?->getMontantTotal() ?? '0.00',
+                'cle' => $cle,
+                'lot' => null,
+                'nb_lignes' => \count($ops),
+                'montant_total' => $montant,
             ];
         }
 
@@ -96,11 +101,12 @@ class IgOperationPetroleService
             'periode' => $this->serialiserPeriode($periode),
             'feuilles' => $feuilles,
             'message' => null,
+            'source' => 'oracle_live',
         ];
     }
 
     /**
-     * Détail d'une feuille (lot ACTIF + lignes), paginé.
+     * Détail d'une feuille (Oracle live), paginé.
      *
      * @return array<string, mixed>
      */
@@ -110,37 +116,136 @@ class IgOperationPetroleService
         ?int $periodeId = null,
         int $page = 1,
         int $pageSize = 100,
+        ?PlageDates $plage = null,
+        bool $force = false,
     ): array {
         $def = $this->trouverDefinition($compte, $nature);
         $page = max(1, $page);
         $pageSize = min(200, max(1, $pageSize));
-        $periode = $this->resoudrePeriode($periodeId);
+        $periode = $plage?->periode ?? $this->resoudrePeriode($periodeId);
         if (!$periode instanceof Periode || $periode->getId() === null) {
             throw new DonneesInvalidesException('Aucune période SROT.');
         }
 
-        $lot = $this->trouverLotActif($periode->getId(), $def['compte'], $def['nature']);
-        if (!$lot instanceof LotImport || $lot->getId() === null) {
-            return [
-                'periode' => $this->serialiserPeriode($periode),
-                'feuille' => [
-                    'compte' => $def['compte'],
-                    'nature' => $def['nature'],
-                    'libelle' => $def['libelle'],
-                    'cle' => $this->cleFeuille($def['compte'], $def['nature']),
-                ],
-                'lot' => null,
-                'lignes' => [],
-                'nombre' => 0,
-                'total' => '0.00',
-                'page' => 1,
-                'page_size' => $pageSize,
-                'pages' => 0,
-                'message' => 'Aucun lot F1 actif pour cette feuille. Lancez une extraction.',
+        $cle = $this->cleFeuille($def['compte'], $def['nature']);
+        $ops = $this->extraireParFeuille($periode, $plage, $force)[$cle] ?? [];
+        $nombre = \count($ops);
+        $pages = $nombre > 0 ? (int) ceil($nombre / $pageSize) : 0;
+        if ($pages > 0 && $page > $pages) {
+            $page = $pages;
+        }
+        $slice = $nombre > 0
+            ? \array_slice($ops, ($page - 1) * $pageSize, $pageSize)
+            : [];
+        $total = '0.00';
+        foreach ($ops as $op) {
+            $total = bcadd($total, (string) ($op['m_regl'] ?? '0'), 2);
+        }
+
+        $lignes = [];
+        foreach ($slice as $op) {
+            $lignes[] = [
+                'id' => null,
+                'c_pca' => $op['c_pca'] ?? null,
+                'd_cpta' => $op['d_cpta'] ?? null,
+                'n_regl' => $op['n_regl'] ?? null,
+                'n_lig_r' => $op['n_lig_r'] ?? null,
+                'c_typ_op' => $op['c_typ_op'] ?? null,
+                'n_op' => $op['n_op'] ?? null,
+                'c_guic' => $op['c_guic'] ?? null,
+                'n_mattir' => $op['n_mattir'] ?? null,
+                'l_np' => $op['l_np'] ?? null,
+                'c_ope' => $op['c_ope'] ?? null,
+                'c_it' => $op['c_it'] ?? null,
+                'c_nat' => $op['c_nat'] ?? null,
+                'c_ref1' => $op['c_ref1'] ?? null,
+                'c_ref2' => $op['c_ref2'] ?? null,
+                'm_regl' => $op['m_regl'] ?? null,
+                'c_nop' => $op['c_nop'] ?? null,
+                'c_mdr' => $op['c_mdr'] ?? null,
+                'n_cheq' => $op['n_cheq'] ?? null,
+                'c_cais' => $op['c_cais'] ?? null,
+                'l_tiers' => $op['l_tiers'] ?? null,
             ];
         }
 
-        return $this->serialiserFeuille($lot, $periode, $def, $page, $pageSize);
+        return [
+            'periode' => $this->serialiserPeriode($periode),
+            'feuille' => [
+                'compte' => $def['compte'],
+                'nature' => $def['nature'],
+                'libelle' => $def['libelle'],
+                'cle' => $cle,
+            ],
+            'lot' => null,
+            'lignes' => $lignes,
+            'nombre' => $nombre,
+            'total' => $total,
+            'page' => $page,
+            'page_size' => $pageSize,
+            'pages' => $pages,
+            'message' => $nombre === 0 ? 'Aucune opération.' : null,
+            'source' => 'oracle_live',
+        ];
+    }
+
+    /**
+     * @return array<string, list<array<string, mixed>>>
+     */
+    private function extraireParFeuille(Periode $periode, ?PlageDates $plage, bool $force = false): array
+    {
+        $debut = $plage?->debutIso()
+            ?? sprintf('%d-%02d-01', $periode->getExercice()->getAnnee(), $periode->getMois());
+        $fin = $plage?->finIso()
+            ?? (new \DateTimeImmutable($debut))->modify('last day of this month')->format('Y-m-d');
+        $debutDt = new \DateTimeImmutable($debut);
+        $finDt = new \DateTimeImmutable($fin);
+        $debutFr = $debutDt->format('d/m/Y');
+        $finFr = $finDt->format('d/m/Y');
+        $cleCache = 'sof.ora.petrole-feuilles.'.$debutDt->format('Ymd').'.'.$finDt->format('Ymd');
+
+        return $this->oracleCache->obtenir($cleCache, function () use ($debutFr, $finFr): array {
+            $feuillesCibles = $this->feuillesActives();
+            $comptes = array_values(array_unique(array_map(
+                static fn (array $f): string => $f['compte'],
+                $feuillesCibles,
+            )));
+
+            /** @var array<string, list<array<string, mixed>>> $parFeuille */
+            $parFeuille = [];
+            foreach ($feuillesCibles as $def) {
+                $parFeuille[$this->cleFeuille($def['compte'], $def['nature'])] = [];
+            }
+
+            try {
+                $brutes = $this->scriptPoolSof->extraireRecettesPetrolieresVidr($debutFr, $finFr, $comptes);
+            } catch (\Throwable) {
+                return $parFeuille;
+            }
+
+            foreach ($brutes as $ligne) {
+                $normalisee = $this->normaliserLigne($ligne);
+                $compte = $normalisee['c_it'] ?? '';
+                $nature = $normalisee['c_nat'] ?? null;
+                foreach ($feuillesCibles as $def) {
+                    if ($def['compte'] !== $compte) {
+                        continue;
+                    }
+                    if ($def['nature'] === null) {
+                        if ($def['compte'] === '1812-201') {
+                            $parFeuille[$this->cleFeuille($def['compte'], null)][] = $normalisee;
+                        }
+                        break;
+                    }
+                    if ($this->naturesEgales($nature, $def['nature'])) {
+                        $parFeuille[$this->cleFeuille($def['compte'], $def['nature'])][] = $normalisee;
+                        break;
+                    }
+                }
+            }
+
+            return $parFeuille;
+        }, $force);
     }
 
     /**
@@ -156,6 +261,11 @@ class IgOperationPetroleService
         ?int $periodeId = null,
         string $mode = self::MODE_TOUS,
     ): array {
+        unset($dateDebut, $dateFin, $periodeId, $mode);
+        throw new DonneesInvalidesException(
+            'Persistance lot désactivée — utilisez GET /api/v1/sof/oracle-live/ig-petrole-comptes.',
+        );
+
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $periode = $this->resoudrePeriode($periodeId, $fin);
         if (!$periode instanceof Periode || $periode->getId() === null) {

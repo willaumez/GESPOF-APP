@@ -57,18 +57,36 @@ final class ExecutionDotations
         }
 
         foreach ($loi->getDepenses() as $d) {
+            // SPEC-EXECUTION-DEPENSES §2 : ignorer la ligne « Total » du classeur.
+            if (self::estLigneTotal($d)) {
+                continue;
+            }
             $titre = self::normaliserTitre($d->getTitre());
             $gNat = ExecutionRapCalcul::grandeNature($d->getNat());
             $mt = $d->getMontant();
+            $nat = trim((string) $d->getNat());
+            // Dotation titre = lignes « 00 » / NAT 0 (SPEC §2).
+            if ($nat === '' || $nat === '0' || $nat === '00') {
+                $parTitre[$titre] = bcadd($parTitre[$titre] ?? '0.00', $mt, 2);
+            }
             $cleNat = $titre.'|'.($gNat ?? '0');
             $parTitreNature[$cleNat] = bcadd($parTitreNature[$cleNat] ?? '0.00', $mt, 2);
-            $parTitre[$titre] = bcadd($parTitre[$titre] ?? '0.00', $mt, 2);
 
             $mission = trim((string) $d->getMission());
             $prog = trim((string) $d->getProg());
             if ($mission !== '' || $prog !== '') {
                 $cleMp = ($mission !== '' ? $mission : '?').'|'.($prog !== '' ? $prog : '?');
                 $parMissionProg[$cleMp] = bcadd($parMissionProg[$cleMp] ?? '0.00', $mt, 2);
+            }
+        }
+        // Repli : si aucune ligne 00, sommer toutes les natures par titre.
+        if ($parTitre === []) {
+            foreach ($loi->getDepenses() as $d) {
+                if (self::estLigneTotal($d)) {
+                    continue;
+                }
+                $titre = self::normaliserTitre($d->getTitre());
+                $parTitre[$titre] = bcadd($parTitre[$titre] ?? '0.00', $d->getMontant(), 2);
             }
         }
 
@@ -86,5 +104,17 @@ final class ExecutionDotations
         $t = ltrim($t, '0');
 
         return $t !== '' ? $t : '?';
+    }
+
+    private static function estLigneTotal(\App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LfDepense $d): bool
+    {
+        foreach ([$d->getLTitre(), $d->getLMis(), $d->getLProg(), $d->getTitre(), $d->getMission()] as $v) {
+            $s = mb_strtolower(trim((string) $v));
+            if ($s === 'total' || str_starts_with($s, 'total ')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

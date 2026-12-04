@@ -106,7 +106,7 @@ final class CatalogueListesSof
             'colonnes_cle' => ['PARAMETRE'],
             'par_exercice' => true,
             'fichier' => null,
-            'lignes_attendues' => 5,
+            'lignes_attendues' => 13,
             'colonnes' => [
                 self::col('PARAMETRE', 'Paramètre', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::CLE, true),
                 self::col('VALEUR', 'Valeur', TypeColonneReferentiel::TEXTE, RoleColonneReferentiel::ATTRIBUT, true),

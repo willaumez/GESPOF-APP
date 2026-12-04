@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Entite\Page\OracleSnapshot;
+use App\Module\ServiceOperationsFinancieres\Repository\OracleSnapshotRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache;
 use App\Shared\Exception\DonneesInvalidesException;
 
 class DepensesOracleService
 {
     public function __construct(
         private readonly ScriptPoolSof $scriptPoolSof,
+        private readonly SofOracleLignesCache $oracleCache,
+        private readonly OracleSnapshotRepository $oracleSnapshotRepository,
     ) {
     }
 
@@ -19,7 +24,7 @@ class DepensesOracleService
      *
      * @return array<string, mixed>
      */
-    public function extraireAvancesEtat(string $dateDebut, string $dateFin): array
+    public function extraireAvancesEtat(string $dateDebut, string $dateFin, bool $force = false): array
     {
         return $this->extraireOperationsDope(
             $dateDebut,
@@ -28,6 +33,8 @@ class DepensesOracleService
             'Avances au budget — État (4701-5*)',
             fn (string $d, string $f): array => $this->scriptPoolSof->extraireDepensesAvancesBudgetEtat($d, $f),
             'Aucune avance au budget (État) pour cette période.',
+            'ig-avances-etat',
+            $force,
         );
     }
 
@@ -36,7 +43,7 @@ class DepensesOracleService
      *
      * @return array<string, mixed>
      */
-    public function extraireAvancesPoste(string $dateDebut, string $dateFin): array
+    public function extraireAvancesPoste(string $dateDebut, string $dateFin, bool $force = false): array
     {
         return $this->extraireOperationsDope(
             $dateDebut,
@@ -45,6 +52,8 @@ class DepensesOracleService
             'Avances au budget — Poste (4706-1*)',
             fn (string $d, string $f): array => $this->scriptPoolSof->extraireDepensesAvancesBudgetPoste($d, $f),
             'Aucune avance au budget (Poste) pour cette période.',
+            'ig-avances-postes',
+            $force,
         );
     }
 
@@ -53,7 +62,7 @@ class DepensesOracleService
      *
      * @return array<string, mixed>
      */
-    public function extraireCreditsDelegues(string $dateDebut, string $dateFin): array
+    public function extraireCreditsDelegues(string $dateDebut, string $dateFin, bool $force = false): array
     {
         return $this->extraireOperationsDope(
             $dateDebut,
@@ -62,6 +71,8 @@ class DepensesOracleService
             'Crédits délégués (4742-)',
             fn (string $d, string $f): array => $this->scriptPoolSof->extraireDepensesCreditsDelegues($d, $f),
             'Aucun règlement sur crédits délégués pour cette période.',
+            'ig-cdel-4742',
+            $force,
         );
     }
 
@@ -70,40 +81,73 @@ class DepensesOracleService
      *
      * @return array<string, mixed>
      */
-    public function extraireReglements(string $dateDebut, string $dateFin): array
+    public function extraireReglements(string $dateDebut, string $dateFin, bool $force = false): array
     {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $dateDeb = $debut->format('d/m/Y');
         $dateFinFmt = $fin->format('d/m/Y');
 
-        try {
-            $lignesBrutes = $this->scriptPoolSof->extraireDepensesReglementExercice($dateDeb, $dateFinFmt);
-        } catch (\Throwable $e) {
-            throw new DonneesInvalidesException(
-                'Impossible d\'extraire les règlements de l\'exercice : '.$e->getMessage(),
+        if (!$force) {
+            $depuisPg = $this->depuisSnapshotPg(
+                'dc-xrgv',
+                $debut,
+                $fin,
+                $dateDeb,
+                $dateFinFmt,
+                'reglements',
+                'Règlements (ordonnances)',
+                'Aucun règlement d\'ordonnance pour cette période.',
+                fn (array $l): array => $this->normaliserReglementExercice($l),
+                'montant_regle',
             );
+            if ($depuisPg !== null) {
+                return $depuisPg;
+            }
+
+            return [
+                'date_debut' => $dateDeb,
+                'date_fin' => $dateFinFmt,
+                'etape' => 'reglements',
+                'etape_libelle' => 'Règlements (ordonnances)',
+                'lignes' => [],
+                'nombre' => 0,
+                'total' => '0.00',
+                'message' => 'Aucun règlement d\'ordonnance pour cette période.',
+            ];
         }
 
-        $lignes = [];
-        $total = 0.0;
-        foreach ($lignesBrutes as $ligne) {
-            $normalisee = $this->normaliserReglementExercice($ligne);
-            $lignes[] = $normalisee;
-            $total += (float) $normalisee['montant_regle'];
-        }
+        $cle = 'sof.ora.dc-xrgv.'.$debut->format('Ymd').'.'.$fin->format('Ymd');
 
-        return [
-            'date_debut' => $dateDeb,
-            'date_fin' => $dateFinFmt,
-            'etape' => 'reglements',
-            'etape_libelle' => 'Règlements (ordonnances)',
-            'lignes' => $lignes,
-            'nombre' => \count($lignes),
-            'total' => number_format($total, 2, '.', ''),
-            'message' => $lignes === []
-                ? 'Aucun règlement d\'ordonnance pour cette période.'
-                : null,
-        ];
+        return $this->oracleCache->obtenir($cle, function () use ($dateDeb, $dateFinFmt): array {
+            try {
+                $lignesBrutes = $this->scriptPoolSof->extraireDepensesReglementExercice($dateDeb, $dateFinFmt);
+            } catch (\Throwable $e) {
+                throw new DonneesInvalidesException(
+                    'Impossible d\'extraire les règlements de l\'exercice : '.$e->getMessage(),
+                );
+            }
+
+            $lignes = [];
+            $total = 0.0;
+            foreach ($lignesBrutes as $ligne) {
+                $normalisee = $this->normaliserReglementExercice($ligne);
+                $lignes[] = $normalisee;
+                $total += (float) $normalisee['montant_regle'];
+            }
+
+            return [
+                'date_debut' => $dateDeb,
+                'date_fin' => $dateFinFmt,
+                'etape' => 'reglements',
+                'etape_libelle' => 'Règlements (ordonnances)',
+                'lignes' => $lignes,
+                'nombre' => \count($lignes),
+                'total' => number_format($total, 2, '.', ''),
+                'message' => $lignes === []
+                    ? 'Aucun règlement d\'ordonnance pour cette période.'
+                    : null,
+            ];
+        }, true);
     }
 
     /**
@@ -159,25 +203,110 @@ class DepensesOracleService
         string $etapeLibelle,
         callable $extracteur,
         string $messageVide,
+        string $presetCache,
+        bool $force = false,
     ): array {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $dateDeb = $debut->format('d/m/Y');
         $dateFinFmt = $fin->format('d/m/Y');
 
-        try {
-            $lignesBrutes = $extracteur($dateDeb, $dateFinFmt);
-        } catch (\Throwable $e) {
-            throw new DonneesInvalidesException(
-                sprintf('Impossible d\'extraire %s : %s', $etapeLibelle, $e->getMessage()),
+        if (!$force) {
+            $depuisPg = $this->depuisSnapshotPg(
+                $presetCache,
+                $debut,
+                $fin,
+                $dateDeb,
+                $dateFinFmt,
+                $etape,
+                $etapeLibelle,
+                $messageVide,
+                fn (array $l): array => $this->normaliserOperationDope($l),
+                'm_regl',
             );
+            if ($depuisPg !== null) {
+                return $depuisPg;
+            }
+
+            return [
+                'date_debut' => $dateDeb,
+                'date_fin' => $dateFinFmt,
+                'etape' => $etape,
+                'etape_libelle' => $etapeLibelle,
+                'lignes' => [],
+                'nombre' => 0,
+                'total' => '0.00',
+                'message' => $messageVide,
+            ];
+        }
+
+        $cle = 'sof.ora.'.$presetCache.'.'.$debut->format('Ymd').'.'.$fin->format('Ymd');
+
+        return $this->oracleCache->obtenir($cle, function () use (
+            $dateDeb,
+            $dateFinFmt,
+            $etape,
+            $etapeLibelle,
+            $extracteur,
+            $messageVide,
+        ): array {
+            try {
+                $lignesBrutes = $extracteur($dateDeb, $dateFinFmt);
+            } catch (\Throwable $e) {
+                throw new DonneesInvalidesException(
+                    sprintf('Impossible d\'extraire %s : %s', $etapeLibelle, $e->getMessage()),
+                );
+            }
+
+            $lignes = [];
+            $total = 0.0;
+            foreach ($lignesBrutes as $ligne) {
+                $normalisee = $this->normaliserOperationDope($ligne);
+                $lignes[] = $normalisee;
+                $total += (float) $normalisee['m_regl'];
+            }
+
+            return [
+                'date_debut' => $dateDeb,
+                'date_fin' => $dateFinFmt,
+                'etape' => $etape,
+                'etape_libelle' => $etapeLibelle,
+                'lignes' => $lignes,
+                'nombre' => \count($lignes),
+                'total' => number_format($total, 2, '.', ''),
+                'message' => $lignes === [] ? $messageVide : null,
+            ];
+        }, true);
+    }
+
+    /**
+     * @param callable(array<string, mixed>): array<string, mixed> $normaliser
+     *
+     * @return array<string, mixed>|null
+     */
+    private function depuisSnapshotPg(
+        string $preset,
+        \DateTimeImmutable $debut,
+        \DateTimeImmutable $fin,
+        string $dateDeb,
+        string $dateFinFmt,
+        string $etape,
+        string $etapeLibelle,
+        string $messageVide,
+        callable $normaliser,
+        string $cleMontant,
+    ): ?array {
+        $snap = $this->oracleSnapshotRepository->trouver($preset, $debut, $fin);
+        if (!$snap instanceof OracleSnapshot) {
+            return null;
         }
 
         $lignes = [];
         $total = 0.0;
-        foreach ($lignesBrutes as $ligne) {
-            $normalisee = $this->normaliserOperationDope($ligne);
+        foreach ($snap->getLignes() as $ligne) {
+            // Snapshot Actualiser = lignes brutes Oracle ; normaliser pour le métier.
+            $normalisee = $normaliser($ligne);
             $lignes[] = $normalisee;
-            $total += (float) $normalisee['m_regl'];
+            $total += (float) ($normalisee[$cleMontant] ?? 0);
         }
 
         return [
@@ -189,6 +318,7 @@ class DepensesOracleService
             'nombre' => \count($lignes),
             'total' => number_format($total, 2, '.', ''),
             'message' => $lignes === [] ? $messageVide : null,
+            'source' => 'postgres',
         ];
     }
 

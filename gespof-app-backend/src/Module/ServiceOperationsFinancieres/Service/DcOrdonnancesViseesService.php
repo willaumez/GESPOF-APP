@@ -96,13 +96,23 @@ class DcOrdonnancesViseesService
      */
     private function normaliserOracle(array $ligne): array
     {
+        // SPEC X12 / §2.2 : SQL alias ORDONNANCE / ECHEANCE (repli N_ORDO / D_ECHE).
         return [
-            'echeance' => LigneImportUtilitaire::parserDate(LigneImportUtilitaire::cellule($ligne, 'D_ECHE')),
+            'echeance' => LigneImportUtilitaire::parserDate(
+                LigneImportUtilitaire::cellule($ligne, 'ECHEANCE')
+                    ?? LigneImportUtilitaire::cellule($ligne, 'D_ECHE'),
+            ),
             'type' => LigneImportUtilitaire::texte(LigneImportUtilitaire::cellule($ligne, 'TYPE'), 32),
             'ex' => LigneImportUtilitaire::texte(LigneImportUtilitaire::cellule($ligne, 'EX'), 8),
-            'ordonnance' => LigneImportUtilitaire::texte(LigneImportUtilitaire::cellule($ligne, 'N_ORDO'), 32),
+            'ordonnance' => LigneImportUtilitaire::texte(
+                LigneImportUtilitaire::cellule($ligne, 'ORDONNANCE')
+                    ?? LigneImportUtilitaire::cellule($ligne, 'N_ORDO'),
+                32,
+            ),
             'n_lig' => LigneImportUtilitaire::texte(LigneImportUtilitaire::cellule($ligne, 'N_LIG'), 16),
             'd_emis' => LigneImportUtilitaire::parserDate(LigneImportUtilitaire::cellule($ligne, 'D_EMIS')),
+            'mis' => LigneImportUtilitaire::texte(LigneImportUtilitaire::cellule($ligne, 'MIS'), 16),
+            'prog' => LigneImportUtilitaire::texte(LigneImportUtilitaire::cellule($ligne, 'PROG'), 16),
             'tit' => LigneImportUtilitaire::texte(LigneImportUtilitaire::cellule($ligne, 'TIT'), 16),
             'nat' => LigneImportUtilitaire::texte(LigneImportUtilitaire::cellule($ligne, 'NAT'), 16),
             'm_brut' => LigneImportUtilitaire::montant(LigneImportUtilitaire::cellule($ligne, 'M_BRUT')),

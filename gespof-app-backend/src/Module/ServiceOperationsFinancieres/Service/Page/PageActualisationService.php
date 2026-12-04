@@ -1,0 +1,957 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Module\ServiceOperationsFinancieres\Service\Page;
+
+use App\Module\ServiceOperationsFinancieres\Entite\Page\OracleSnapshot;
+use App\Module\ServiceOperationsFinancieres\Entite\Page\PageActualisation;
+use App\Module\ServiceOperationsFinancieres\Entite\Page\PageSnapshot;
+use App\Module\ServiceOperationsFinancieres\Repository\OracleSnapshotRepository;
+use App\Module\ServiceOperationsFinancieres\Repository\PageActualisationRepository;
+use App\Module\ServiceOperationsFinancieres\Repository\PageSnapshotRepository;
+use App\Module\ServiceOperationsFinancieres\Service\OracleLectureDirecteService;
+use App\Module\ServiceOperationsFinancieres\Service\RapprochementService;
+use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Support\SofPageOracleCatalogue;
+use App\Shared\Config\AppConfig;
+use App\Shared\Entite\Utilisateur;
+use App\Shared\Exception\DonneesInvalidesException;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Process\Process;
+
+/**
+ * Actualiser page-scopé : Oracle → métier → PG, avec progression.
+ */
+final class PageActualisationService
+{
+    public function __construct(
+        private readonly PageActualisationRepository $actualisationRepository,
+        private readonly PageSnapshotRepository $pageSnapshotRepository,
+        private readonly OracleSnapshotRepository $oracleSnapshotRepository,
+        private readonly PageSnapshotLecteur $pageSnapshotLecteur,
+        private readonly PageMetierBridge $pageMetierBridge,
+        private readonly OracleLectureDirecteService $oracleLecture,
+        private readonly RapprochementService $rapprochementService,
+        private readonly EntityManagerInterface $em,
+        private readonly AppConfig $appConfig,
+    ) {
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function lireDonnees(string $pageCode, PlageDates $plage): array
+    {
+        if (!SofPageOracleCatalogue::connu($pageCode)) {
+            throw new DonneesInvalidesException(sprintf('Page inconnue : %s', $pageCode));
+        }
+
+        // Pages métier Postgres : lecture directe (pas sof_page_snapshot — réservé au cache Oracle).
+        if (\in_array($pageCode, [
+            SofPageOracleCatalogue::RECETTES_DOUANES_ANNUELLE,
+            SofPageOracleCatalogue::RECETTES_DOUANES_RAPPROCHEMENT,
+            SofPageOracleCatalogue::RECETTES_PETROLE_BEAC,
+            SofPageOracleCatalogue::RECETTES_PETROLE_DRPHP,
+        ], true)) {
+            $payload = $this->pageMetierBridge->calculer(
+                $pageCode,
+                $plage,
+                $plage->periode?->getId(),
+            );
+
+            if ($pageCode === SofPageOracleCatalogue::RECETTES_DOUANES_ANNUELLE) {
+                $mois = $payload['mois_enregistres'] ?? [];
+                $ok = \is_array($mois) && $mois !== [];
+                $message = $ok
+                    ? null
+                    : (string) ($payload['message'] ?? 'Aucun mois enregistré pour cet exercice.');
+            } else {
+                $lignes = $payload['lignes'] ?? [];
+                $ok = \is_array($lignes) && $lignes !== [];
+                $message = $ok
+                    ? null
+                    : match ($pageCode) {
+                        SofPageOracleCatalogue::RECETTES_PETROLE_BEAC => (string) (
+                            $payload['message'] ?? 'Aucun récapitulatif BEAC — Actualiser puis Valider.'
+                        ),
+                        SofPageOracleCatalogue::RECETTES_DOUANES_RAPPROCHEMENT => 'Aucun rapprochement enregistré pour cette période — Actualiser pour charger Oracle.',
+                        default => (string) ($payload['message'] ?? 'Aucune donnée enregistrée — Actualiser puis Valider.'),
+                    };
+            }
+
+            return [
+                'statut' => $ok ? 'ok' : 'vide',
+                'page_code' => $pageCode,
+                'plage' => ['debut' => $plage->debutIso(), 'fin' => $plage->finIso()],
+                'periode_id' => $plage->periode?->getId(),
+                'extrait_le' => $ok ? (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM) : null,
+                'presets' => SofPageOracleCatalogue::presets($pageCode),
+                'message' => $message,
+                'payload' => $ok ? $payload : null,
+            ];
+        }
+
+        return $this->pageSnapshotLecteur->lire($pageCode, $plage);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function lancer(string $pageCode, PlageDates $plage, ?Utilisateur $user = null): array
+    {
+        if (!SofPageOracleCatalogue::connu($pageCode)) {
+            throw new DonneesInvalidesException(sprintf('Page inconnue : %s', $pageCode));
+        }
+
+        $enCours = $this->actualisationRepository->enCoursPourPage($pageCode, $plage->debut, $plage->fin);
+        if ($enCours instanceof PageActualisation) {
+            if ($enCours->getEtat() === PageActualisation::ETAT_A_VALIDER) {
+                return $this->serialiser($enCours);
+            }
+            // Worker jamais démarré / planté : libérer après 2 min sans progression.
+            if ($this->estJobBloque($enCours)) {
+                $enCours->echouer('Actualisation bloquée (worker non démarré ou interrompu). Relancez Actualiser.');
+                $this->em->flush();
+            } else {
+                return $this->serialiser($enCours);
+            }
+        }
+
+        $job = new PageActualisation(
+            $pageCode,
+            $plage->debut,
+            $plage->fin,
+            $plage->periode?->getId(),
+            $user?->getUserIdentifier(),
+            SofPageOracleCatalogue::etapesActualisation($pageCode),
+        );
+        $this->em->persist($job);
+        $this->em->flush();
+
+        $this->demarrerEnArrierePlan((int) $job->getId());
+
+        return $this->serialiser($job);
+    }
+
+    public function executer(int $actualisationId): void
+    {
+        if (\function_exists('ini_set')) {
+            @ini_set('memory_limit', '2048M');
+            @ini_set('max_execution_time', '0');
+        }
+        @set_time_limit(0);
+
+        $job = $this->exiger($actualisationId);
+        if ($job->getEtat() !== PageActualisation::ETAT_EN_COURS) {
+            return;
+        }
+
+        $pageCode = $job->getPageCode();
+        $plage = new PlageDates($job->getDateDebut(), $job->getDateFin(), null);
+        $periodeId = $job->getPeriodeId();
+        $presets = SofPageOracleCatalogue::presets($pageCode);
+        $importsResume = [];
+
+        try {
+            $nb = \count($presets);
+            $oracleUp = $nb === 0 || $this->oracleJoignable();
+            // Imports : 8 → 70 % ; synthèse : 72 → 88 % ; A_VALIDER : 90 %.
+            $importDebut = 8;
+            $importFin = 70;
+
+            // État Postgres AVANT extract (sinon RAP / snapshots Oracle = déjà écrasés).
+            $payloadActuel = $this->pageMetierBridge->calculer($pageCode, $plage, $periodeId, false);
+
+            if ($nb === 0) {
+                $job->progresser(
+                    'agregation',
+                    25,
+                    $pageCode === SofPageOracleCatalogue::RECETTES_DOUANES_ANNUELLE
+                        ? 'Agrégation des mois enregistrés…'
+                        : 'Préparation des données…',
+                    'en_cours',
+                );
+                $this->em->flush();
+                $job->progresser('agregation', 55, 'Préparation terminée.', 'ok');
+                $this->em->flush();
+            } else {
+                if (!$oracleUp) {
+                    $job->progresser(
+                        'import:'.$presets[0],
+                        $importDebut,
+                        'Oracle injoignable (TCP) — poursuite avec snapshots Postgres…',
+                    );
+                    $this->em->flush();
+                }
+
+                foreach ($presets as $i => $preset) {
+                    $this->em->refresh($job);
+                    if ($job->getEtat() !== PageActualisation::ETAT_EN_COURS) {
+                        return;
+                    }
+
+                    $codeEtape = 'import:'.$preset;
+                    $pctDebut = $importDebut + (int) floor(($i / max(1, $nb)) * ($importFin - $importDebut));
+                    $pctFin = $importDebut + (int) floor((($i + 1) / max(1, $nb)) * ($importFin - $importDebut));
+                    $existant = $this->oracleSnapshotRepository->trouver($preset, $plage->debut, $plage->fin);
+
+                    if (!$oracleUp) {
+                        $nbLignes = $existant instanceof OracleSnapshot ? $existant->getNbLignes() : 0;
+                        $job->progresser(
+                            $codeEtape,
+                            $pctFin,
+                            $existant instanceof OracleSnapshot
+                                ? sprintf('%s — snapshot Postgres conservé (%d lignes).', SofPageOracleCatalogue::libellePreset($preset), $nbLignes)
+                                : sprintf('%s — aucun snapshot Postgres.', SofPageOracleCatalogue::libellePreset($preset)),
+                            'ok',
+                        );
+                        $this->em->flush();
+                        $importsResume[] = [
+                            'preset' => $preset,
+                            'libelle' => SofPageOracleCatalogue::libellePreset($preset),
+                            'nb_lignes' => $nbLignes,
+                            'source' => $existant instanceof OracleSnapshot ? 'postgres' : 'vide',
+                        ];
+                        continue;
+                    }
+
+                    $job->progresser(
+                        $codeEtape,
+                        $pctDebut,
+                        sprintf('Lecture Oracle en cours (%d/%d)…', $i + 1, $nb),
+                    );
+                    $this->em->flush();
+
+                    // Point intermédiaire avant l’appel bloquant (sinon barre figée à 5 %).
+                    $pctMilieu = (int) floor(($pctDebut + $pctFin) / 2);
+                    if ($pctMilieu > $pctDebut) {
+                        $job->progresser(
+                            $codeEtape,
+                            $pctMilieu,
+                            sprintf('Extraction %s…', SofPageOracleCatalogue::libellePreset($preset)),
+                        );
+                        $this->em->flush();
+                    }
+
+                    try {
+                        $data = $this->oracleLecture->lireToutes($preset, $plage, true);
+                        $lignes = $data['lignes'] ?? [];
+                        $this->persisterOracleSnapshot($preset, $plage, $lignes);
+                        $job->progresser(
+                            $codeEtape,
+                            max($pctFin, $pctMilieu + 1),
+                            sprintf('%d lignes extraites.', \count($lignes)),
+                            'ok',
+                        );
+                        $this->em->flush();
+                        $importsResume[] = [
+                            'preset' => $preset,
+                            'libelle' => SofPageOracleCatalogue::libellePreset($preset),
+                            'nb_lignes' => \count($lignes),
+                            'source' => 'oracle_live',
+                        ];
+                    } catch (\Throwable $e) {
+                        $existant = $this->oracleSnapshotRepository->trouver($preset, $plage->debut, $plage->fin);
+                        $nbLignes = $existant instanceof OracleSnapshot ? $existant->getNbLignes() : 0;
+                        $job->progresser(
+                            $codeEtape,
+                            $pctFin,
+                            $existant instanceof OracleSnapshot
+                                ? sprintf('%s injoignable — snapshot conservé (%d lignes).', SofPageOracleCatalogue::libellePreset($preset), $nbLignes)
+                                : sprintf('%s en échec : %s', SofPageOracleCatalogue::libellePreset($preset), $e->getMessage()),
+                            $existant instanceof OracleSnapshot ? 'ok' : 'erreur',
+                        );
+                        $this->em->flush();
+                        $importsResume[] = [
+                            'preset' => $preset,
+                            'libelle' => SofPageOracleCatalogue::libellePreset($preset),
+                            'nb_lignes' => $nbLignes,
+                            'source' => $existant instanceof OracleSnapshot ? 'postgres' : 'echec',
+                            'erreur' => $e->getMessage(),
+                        ];
+                    }
+                }
+            }
+
+            $job->progresser(PageActualisation::ETAPE_SYNTHESE, 72, 'Synthèse métier…');
+            $this->em->flush();
+
+            // Relecture après extract (cache mémoire + snapshots PG mis à jour).
+            $this->pageMetierBridge->invaliderCachesLecture();
+            $payloadNouveau = $this->pageMetierBridge->calculer($pageCode, $plage, $periodeId, true);
+            $job->progresser(PageActualisation::ETAPE_SYNTHESE, 80, 'Comparaison avec Postgres…');
+            $this->em->flush();
+            $job->progresser(PageActualisation::ETAPE_SYNTHESE, 88, 'Préparation de la validation…', 'ok');
+            $this->em->flush();
+
+            $resume = $this->resumerPayload(
+                $pageCode,
+                $payloadNouveau,
+                $payloadActuel,
+                $importsResume,
+                $plage,
+            );
+            $cmp = $resume['tableau']['resume'] ?? [];
+            $nbEcarts = (int) ($cmp['nouveaux'] ?? 0)
+                + (int) ($cmp['modifies'] ?? 0)
+                + (int) ($cmp['absents'] ?? 0);
+            $job->attendreValidation(
+                $resume,
+                $nbEcarts > 0
+                    ? 'Chargement terminé — validez pour enregistrer les écarts.'
+                    : 'Chargement terminé — aucun écart, rien à enregistrer.',
+            );
+            $this->em->flush();
+        } catch (\Throwable $e) {
+            $job->echouer($e->getMessage());
+            $this->em->flush();
+            throw $e;
+        }
+    }
+
+    /**
+     * Confirme l’enregistrement Postgres après aperçu (bouton Valider).
+     *
+     * @return array<string, mixed>
+     */
+    public function valider(int $id, bool $force = false): array
+    {
+        $job = $this->exiger($id);
+        if ($job->getEtat() !== PageActualisation::ETAT_A_VALIDER) {
+            throw new DonneesInvalidesException(sprintf(
+                'Actualisation #%d non validable (état %s).',
+                $id,
+                $job->getEtat(),
+            ));
+        }
+
+        $pageCode = $job->getPageCode();
+        $plage = new PlageDates($job->getDateDebut(), $job->getDateFin(), null);
+        $periodeId = $job->getPeriodeId();
+        $presets = SofPageOracleCatalogue::presets($pageCode);
+
+        try {
+            $resumeCmp = $job->getResultat()['tableau']['resume'] ?? null;
+            $nbEcarts = 0;
+            if (\is_array($resumeCmp)) {
+                $nbEcarts = (int) ($resumeCmp['nouveaux'] ?? 0)
+                    + (int) ($resumeCmp['modifies'] ?? 0)
+                    + (int) ($resumeCmp['absents'] ?? 0);
+            }
+
+            // Rien de nouveau / modifié / absent → pas d’écriture métier (sauf force).
+            if (\is_array($resumeCmp) && $nbEcarts === 0 && !$force) {
+                $job->terminerOk('Aucun écart — rien à enregistrer.');
+                $this->em->flush();
+
+                return $this->serialiser($job);
+            }
+
+            $job->progresser(PageActualisation::ETAPE_VALIDATION, 95, 'Enregistrement Postgres…');
+            $this->em->flush();
+
+            // Persistance métier (lots / rapprochement / …) puis snapshot page pour relecture PG.
+            $payload = $this->pageMetierBridge->persisterApresActualiser($pageCode, $plage, $periodeId);
+
+            $ancien = $this->pageSnapshotRepository->trouver($pageCode, $plage->debut, $plage->fin);
+            if ($ancien instanceof PageSnapshot) {
+                $this->em->remove($ancien);
+                $this->em->flush();
+            }
+
+            $this->persisterPageSnapshot($pageCode, $plage, $periodeId, $presets, $payload);
+            $job->terminerOk($force && $nbEcarts === 0
+                ? 'Enregistrement forcé.'
+                : 'Données enregistrées.');
+            $this->em->flush();
+
+            return $this->serialiser($job);
+        } catch (\Throwable $e) {
+            $job->echouer($e->getMessage());
+            $this->em->flush();
+            throw $e;
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function statut(int $id): array
+    {
+        $job = $this->exiger($id);
+        if ($this->estJobBloque($job)) {
+            $job->echouer(
+                'Actualisation bloquée (Oracle injoignable ou worker interrompu). Relancez Actualiser.',
+            );
+            $this->em->flush();
+        }
+
+        return $this->serialiser($job);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $lignes
+     */
+    private function persisterOracleSnapshot(string $preset, PlageDates $plage, array $lignes): void
+    {
+        $existant = $this->oracleSnapshotRepository->trouver($preset, $plage->debut, $plage->fin);
+        if ($existant instanceof OracleSnapshot) {
+            $existant->remplacerLignes($lignes);
+        } else {
+            $this->em->persist(new OracleSnapshot($preset, $plage->debut, $plage->fin, $lignes));
+        }
+        $this->em->flush();
+    }
+
+    /**
+     * @param list<string>             $presets
+     * @param array<string, mixed>     $payload
+     */
+    private function persisterPageSnapshot(
+        string $pageCode,
+        PlageDates $plage,
+        ?int $periodeId,
+        array $presets,
+        array $payload,
+    ): void {
+        $snap = $this->pageSnapshotRepository->trouver($pageCode, $plage->debut, $plage->fin);
+        if (!$snap instanceof PageSnapshot) {
+            $snap = new PageSnapshot($pageCode, $plage->debut, $plage->fin, $presets, $periodeId);
+            $this->em->persist($snap);
+        }
+        $snap->enregistrerOk($payload, $presets, $periodeId);
+        $this->em->flush();
+    }
+
+    private function estJobBloque(PageActualisation $job): bool
+    {
+        if ($job->getEtat() !== PageActualisation::ETAT_EN_COURS) {
+            return false;
+        }
+        $age = (new \DateTimeImmutable())->getTimestamp() - $job->getCreeLe()->getTimestamp();
+        // Sans aucune étape après 90 s = worker OS non lancé (cas Windows fréquent).
+        if ($job->getProgression() === 0 && $job->getEtape() === null && $age >= 90) {
+            return true;
+        }
+        // Import Oracle planté : toujours sous 60 % après 3 min.
+        $etape = (string) $job->getEtape();
+        if (
+            ($etape === PageActualisation::ETAPE_ORACLE || str_starts_with($etape, 'import:'))
+            && $job->getProgression() < 60
+            && $age >= 180
+        ) {
+            return true;
+        }
+        // Mid-job : worker tué / Oracle bloqué.
+        return $age >= 10 * 60;
+    }
+
+    /**
+     * Sonde TCP rapide (3 s) avant extract live — évite un hang OCI de plusieurs minutes.
+     */
+    private function oracleJoignable(): bool
+    {
+        $url = $_ENV['ORACLE_DATABASE_URL'] ?? getenv('ORACLE_DATABASE_URL') ?: '';
+        if (!\is_string($url) || $url === '' || !preg_match('#@([^:/?]+):(\d+)#', $url, $m)) {
+            return true;
+        }
+        $errno = 0;
+        $errstr = '';
+        $fp = @fsockopen($m[1], (int) $m[2], $errno, $errstr, 3.0);
+        if (\is_resource($fp)) {
+            fclose($fp);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private function demarrerEnArrierePlan(int $id): void
+    {
+        $dir = $this->appConfig->projectDir();
+        $php = $this->phpCliBinary();
+        $console = $dir.\DIRECTORY_SEPARATOR.'bin'.\DIRECTORY_SEPARATOR.'console';
+        $logDir = $dir.\DIRECTORY_SEPARATOR.'var'.\DIRECTORY_SEPARATOR.'log';
+        if (!is_dir($logDir)) {
+            @mkdir($logDir, 0775, true);
+        }
+        $log = $logDir.\DIRECTORY_SEPARATOR.'sof-page-actualiser-'.$id.'.log';
+
+        // Windows : sous Symfony CGI, PHP_BINARY = php-cgi.exe (inutile en CLI).
+        // Process::start() meurt avec la requête HTTP — détacher via cmd start /B.
+        if (\PHP_OS_FAMILY === 'Windows') {
+            $ligne = sprintf(
+                'cmd /c start /B "" %s %s sof:page:actualiser %d --no-interaction > %s 2>&1',
+                escapeshellarg($php),
+                escapeshellarg($console),
+                $id,
+                escapeshellarg($log),
+            );
+            $handle = popen($ligne, 'r');
+            if (\is_resource($handle)) {
+                pclose($handle);
+            }
+
+            return;
+        }
+
+        $cmd = [$php, $console, 'sof:page:actualiser', (string) $id, '--no-interaction'];
+        $p = new Process($cmd, $dir, null, null, null);
+        $p->setTimeout(null);
+        $p->disableOutput();
+        $p->start();
+    }
+
+    /**
+     * Binaire PHP CLI (jamais php-cgi) pour les workers Actualiser.
+     */
+    private function phpCliBinary(): string
+    {
+        $bin = \PHP_BINARY;
+        $lower = strtolower($bin);
+        if (str_contains($lower, 'php-cgi') || str_contains($lower, 'php-fpm')) {
+            $candidate = \dirname($bin).\DIRECTORY_SEPARATOR.'php.exe';
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+            $candidate = \dirname($bin).\DIRECTORY_SEPARATOR.'php';
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+        if (\PHP_SAPI !== 'cli' && \PHP_SAPI !== 'cli-server') {
+            $candidate = \dirname($bin).\DIRECTORY_SEPARATOR.(\PHP_OS_FAMILY === 'Windows' ? 'php.exe' : 'php');
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return $bin;
+    }
+
+    private function exiger(int $id): PageActualisation
+    {
+        $job = $this->actualisationRepository->find($id);
+        if (!$job instanceof PageActualisation) {
+            throw new DonneesInvalidesException(sprintf('Actualisation #%d introuvable.', $id));
+        }
+
+        return $job;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $importsResume
+     * @param array<string, mixed>       $payloadNouveau
+     * @param array<string, mixed>       $payloadActuel
+     *
+     * @return array<string, mixed>
+     */
+    private function resumerPayload(
+        string $pageCode,
+        array $payloadNouveau,
+        array $payloadActuel,
+        array $importsResume,
+        PlageDates $plage,
+    ): array {
+        $lignesNouvelles = $this->normaliserLignesComparaison(
+            $pageCode,
+            $this->extraireLignesBrutes($payloadNouveau, $importsResume, $plage, prefererSnapshots: true),
+        );
+        $lignesActuelles = $this->normaliserLignesComparaison(
+            $pageCode,
+            $this->extraireLignesBrutes($payloadActuel, [], $plage, prefererSnapshots: false),
+        );
+
+        return [
+            'page_code' => $pageCode,
+            'tableau' => $this->construireTableauComparaison($pageCode, $lignesNouvelles, $lignesActuelles),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed>       $payload
+     * @param list<array<string, mixed>> $importsResume
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function extraireLignesBrutes(
+        array $payload,
+        array $importsResume,
+        PlageDates $plage,
+        bool $prefererSnapshots,
+    ): array {
+        /** @var list<array<string, mixed>> $brutes */
+        $brutes = [];
+
+        if (isset($payload['lignes']) && \is_array($payload['lignes']) && $payload['lignes'] !== []) {
+            foreach ($payload['lignes'] as $l) {
+                if (\is_array($l)) {
+                    $brutes[] = $l;
+                }
+            }
+        } elseif (isset($payload['groupes']) && \is_array($payload['groupes'])) {
+            foreach ($payload['groupes'] as $g) {
+                if (!\is_array($g)) {
+                    continue;
+                }
+                foreach ($g['lignes'] ?? [] as $l) {
+                    if (\is_array($l)) {
+                        $brutes[] = $l;
+                    }
+                }
+            }
+        }
+
+        // RAP / payloads à blocs : { bop: { lignes: […] }, cdel: { lignes: […] } }
+        if ($brutes === []) {
+            foreach ($payload as $blocCle => $bloc) {
+                if (!\is_string($blocCle) || !\is_array($bloc)) {
+                    continue;
+                }
+                if (!isset($bloc['lignes']) || !\is_array($bloc['lignes']) || $bloc['lignes'] === []) {
+                    continue;
+                }
+                foreach ($bloc['lignes'] as $l) {
+                    if (!\is_array($l)) {
+                        continue;
+                    }
+                    $l['_bloc'] = $blocCle;
+                    $brutes[] = $l;
+                }
+            }
+        }
+
+        if ($brutes === [] && $prefererSnapshots) {
+            foreach ($importsResume as $imp) {
+                $preset = (string) ($imp['preset'] ?? '');
+                if ($preset === '') {
+                    continue;
+                }
+                $snap = $this->oracleSnapshotRepository->trouver($preset, $plage->debut, $plage->fin);
+                if (!$snap instanceof OracleSnapshot) {
+                    continue;
+                }
+                $bloc = match ($preset) {
+                    'dc-xrav' => 'bop',
+                    'dc-cdel' => 'cdel',
+                    default => $preset,
+                };
+                foreach ($snap->getLignes() as $l) {
+                    if (\is_array($l)) {
+                        $l['_bloc'] = $bloc;
+                        $brutes[] = $l;
+                    }
+                }
+            }
+        }
+
+        return $brutes;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $lignes
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function normaliserLignesComparaison(string $pageCode, array $lignes): array
+    {
+        if ($pageCode !== SofPageOracleCatalogue::EXECUTION_RAP) {
+            return $lignes;
+        }
+
+        $out = [];
+        foreach ($lignes as $l) {
+            $bloc = (string) ($l['_bloc'] ?? 'rap');
+            if ($bloc === 'bop' || isset($l['ORDONNANCE']) || isset($l['N_LIG'])) {
+                $code = implode('|', [
+                    'bop',
+                    trim((string) ($l['ORDONNANCE'] ?? $l['N_ORDO'] ?? '')),
+                    trim((string) ($l['N_LIG'] ?? $l['N_LIG_R'] ?? '')),
+                    trim((string) ($l['EX'] ?? '')),
+                    trim((string) ($l['ORIG'] ?? '')),
+                ]);
+                $libelle = trim((string) ($l['OBJET'] ?? ''));
+                if ($libelle === '') {
+                    $libelle = trim(((string) ($l['NOM'] ?? '')).' '.((string) ($l['ORDONNANCE'] ?? '')));
+                }
+                $montant = $l['RAP'] ?? $l['M_BRUT'] ?? '0';
+            } else {
+                $code = implode('|', [
+                    'cdel',
+                    trim((string) ($l['N_AD'] ?? '')),
+                    trim((string) ($l['C_PCB'] ?? '')),
+                    trim((string) ($l['C_BOP'] ?? '')),
+                    trim((string) ($l['C_UO'] ?? '')),
+                    trim((string) ($l['AAGEST'] ?? '')),
+                    trim((string) ($l['C_TITR'] ?? '')),
+                ]);
+                $libelle = trim((string) ($l['L_UO'] ?? $l['L_PCB'] ?? $l['L_MIS'] ?? ''));
+                $montant = $l['RAP'] ?? '0';
+            }
+            if ($code === 'bop||||' || $code === 'cdel||||||' || trim($code, '|') === 'bop' || trim($code, '|') === 'cdel') {
+                continue;
+            }
+            $out[] = [
+                'code' => $code,
+                'libelle' => $libelle !== '' ? $libelle : $code,
+                'montant' => \is_scalar($montant) ? (string) $montant : '0',
+                'bloc' => $bloc === 'cdel' ? 'CDEL' : 'BOP',
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $lignesNouvelles
+     * @param list<array<string, mixed>> $lignesActuelles
+     *
+     * @return array{colonnes: list<array{cle: string, libelle: string}>, lignes: list<array<string, string>>, total: int, tronque: bool, resume: array<string, int>}
+     */
+    private function construireTableauComparaison(
+        string $pageCode,
+        array $lignesNouvelles,
+        array $lignesActuelles,
+    ): array {
+        $cleId = $this->cleIdentifiant($pageCode);
+        $cleMontant = $this->cleMontant($pageCode);
+
+        /** @var array<string, array<string, mixed>> $mapNouv */
+        $mapNouv = [];
+        foreach ($lignesNouvelles as $row) {
+            $k = trim((string) ($row[$cleId] ?? ''));
+            if ($k !== '') {
+                $mapNouv[$k] = $row;
+            }
+        }
+        /** @var array<string, array<string, mixed>> $mapAct */
+        $mapAct = [];
+        foreach ($lignesActuelles as $row) {
+            $k = trim((string) ($row[$cleId] ?? ''));
+            if ($k !== '') {
+                $mapAct[$k] = $row;
+            }
+        }
+
+        $cles = array_values(array_unique([...array_keys($mapNouv), ...array_keys($mapAct)]));
+        sort($cles, \SORT_STRING);
+
+        $refs = array_values($mapNouv !== [] ? $mapNouv : $mapAct);
+        $estDouane = str_starts_with($pageCode, 'recettes.douanes');
+        $colsBase = array_values(array_filter(
+            $this->colonnesTableau($pageCode, $refs),
+            static function (array $c) use ($cleMontant, $estDouane): bool {
+                if ($c['cle'] === $cleMontant) {
+                    return false;
+                }
+                // Douanes : comparaison DOMF uniquement (pas DRPHP / écart page).
+                if ($estDouane && \in_array($c['cle'], ['montant_externe', 'ecart'], true)) {
+                    return false;
+                }
+
+                return true;
+            },
+        ));
+        if ($colsBase === []) {
+            $colsBase = [['cle' => $cleId, 'libelle' => 'Clé']];
+        }
+
+        $colonnes = [
+            ...$colsBase,
+            ['cle' => 'montant_pg', 'libelle' => 'En base (PG)'],
+            [
+                'cle' => 'montant_nouveau',
+                'libelle' => $estDouane ? 'DOMF (nouveau)' : 'Nouveau',
+            ],
+            ['cle' => 'delta', 'libelle' => 'Δ'],
+            ['cle' => 'statut_cmp', 'libelle' => 'Statut'],
+        ];
+
+        $resume = ['nouveaux' => 0, 'modifies' => 0, 'identiques' => 0, 'absents' => 0];
+        $lignesCmp = [];
+        foreach ($cles as $k) {
+            $n = $mapNouv[$k] ?? null;
+            $a = $mapAct[$k] ?? null;
+            $mntN = $n !== null ? $this->montantDepuisLigne($n, $cleMontant) : null;
+            $mntA = $a !== null ? $this->montantDepuisLigne($a, $cleMontant) : null;
+
+            if ($n !== null && $a === null) {
+                $statut = 'nouveau';
+                ++$resume['nouveaux'];
+            } elseif ($n === null && $a !== null) {
+                $statut = 'absent';
+                ++$resume['absents'];
+            } elseif ($mntN !== null && $mntA !== null && bccomp($mntN, $mntA, 2) !== 0) {
+                $statut = 'modifie';
+                ++$resume['modifies'];
+            } else {
+                $statut = 'identique';
+                ++$resume['identiques'];
+            }
+
+            $src = $n ?? $a ?? [];
+            $out = [];
+            foreach ($colsBase as $col) {
+                $v = $src[$col['cle']] ?? ($col['cle'] === $cleId ? $k : '');
+                $out[$col['cle']] = \is_scalar($v) ? (string) $v : '';
+            }
+            $out['montant_pg'] = $mntA ?? '';
+            $out['montant_nouveau'] = $mntN ?? '';
+            $out['delta'] = ($mntN !== null && $mntA !== null) ? bcsub($mntN, $mntA, 2) : '';
+            $out['statut_cmp'] = $statut;
+            $lignesCmp[] = $out;
+        }
+
+        // Écarts d’abord dans l’aperçu tronqué (nouveaux / modifiés / absents).
+        usort($lignesCmp, static function (array $a, array $b): int {
+            $rang = static fn (string $s): int => match ($s) {
+                'nouveau', 'modifie', 'absent' => 0,
+                default => 1,
+            };
+
+            return $rang((string) ($a['statut_cmp'] ?? '')) <=> $rang((string) ($b['statut_cmp'] ?? ''));
+        });
+
+        $total = \count($lignesCmp);
+        $max = 250;
+        $tronque = $total > $max;
+
+        return [
+            'colonnes' => $colonnes,
+            'lignes' => \array_slice($lignesCmp, 0, $max),
+            'total' => $total,
+            'tronque' => $tronque,
+            'resume' => $resume,
+        ];
+    }
+
+    private function cleIdentifiant(string $pageCode): string
+    {
+        return str_starts_with($pageCode, 'recettes.douanes') ? 'cle' : 'code';
+    }
+
+    private function cleMontant(string $pageCode): string
+    {
+        return str_starts_with($pageCode, 'recettes.douanes') ? 'montant_domf' : 'montant';
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function montantDepuisLigne(array $row, string $cleMontant): ?string
+    {
+        foreach ([$cleMontant, 'montant', 'montant_domf'] as $c) {
+            if (!array_key_exists($c, $row) || $row[$c] === null || $row[$c] === '') {
+                continue;
+            }
+            if (\is_array($row[$c]) || \is_object($row[$c])) {
+                continue;
+            }
+
+            return number_format((float) $row[$c], 2, '.', '');
+        }
+
+        return null;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $lignes
+     *
+     * @return list<array{cle: string, libelle: string}>
+     */
+    private function colonnesTableau(string $pageCode, array $lignes): array
+    {
+        $preferes = match (true) {
+            $pageCode === SofPageOracleCatalogue::EXECUTION_RAP => [
+                'bloc' => 'Bloc',
+                'code' => 'Clé',
+                'libelle' => 'Libellé',
+                'montant' => 'RAP',
+            ],
+            str_starts_with($pageCode, 'recettes.petrole.beac') => [
+                'code' => 'Code',
+                'type_recette' => 'Type de recette',
+                'montant' => 'Montant',
+            ],
+            str_starts_with($pageCode, 'recettes.douanes') => [
+                'cle' => 'Compte',
+                'libelle' => 'Libellé',
+                'montant_domf' => 'DOMF',
+                'montant_externe' => 'DRPHP',
+                'ecart' => 'Écart',
+            ],
+            str_starts_with($pageCode, 'recettes.petrole') => [
+                'code' => 'Code',
+                'libelle' => 'Libellé',
+                'type_recette' => 'Type',
+                'montant' => 'Montant',
+                'montant_domf' => 'DOMF',
+                'montant_externe' => 'DRPHP',
+                'ecart' => 'Écart',
+            ],
+            default => [
+                'code' => 'Code',
+                'compte' => 'Compte',
+                'libelle' => 'Libellé',
+                'montant' => 'Montant',
+                'date' => 'Date',
+            ],
+        };
+
+        $clesDispo = [];
+        foreach ($lignes as $row) {
+            foreach (array_keys($row) as $k) {
+                if (!\is_string($k) || $k === '' || str_starts_with($k, '_')) {
+                    continue;
+                }
+                $clesDispo[$k] = true;
+            }
+        }
+
+        $cols = [];
+        foreach ($preferes as $cle => $libelle) {
+            if (isset($clesDispo[$cle])) {
+                $cols[] = ['cle' => $cle, 'libelle' => $libelle];
+                unset($clesDispo[$cle]);
+            }
+        }
+
+        if ($cols === [] && $clesDispo !== []) {
+            $i = 0;
+            foreach (array_keys($clesDispo) as $cle) {
+                $cols[] = ['cle' => $cle, 'libelle' => $cle];
+                if (++$i >= 6) {
+                    break;
+                }
+            }
+        }
+
+        return $cols;
+    }
+
+    private function serialiser(PageActualisation $job): array
+    {
+        return [
+            'id' => $job->getId(),
+            'page_code' => $job->getPageCode(),
+            'plage' => [
+                'debut' => $job->getDateDebut()->format('Y-m-d'),
+                'fin' => $job->getDateFin()->format('Y-m-d'),
+            ],
+            'periode_id' => $job->getPeriodeId(),
+            'etat' => $job->getEtat(),
+            'statut' => $job->getEtat(),
+            'progression' => $job->getProgression(),
+            'pourcentage' => $job->getProgression(),
+            'etape' => $job->getEtape(),
+            'message' => $job->getMessage(),
+            'etapes' => $job->getDetailEtapes(),
+            'detail_etapes' => $job->getDetailEtapes(),
+            'resultat' => $job->getResultat(),
+            'cree_le' => $job->getCreeLe()->format(\DateTimeInterface::ATOM),
+            'termine_le' => $job->getTermineLe()?->format(\DateTimeInterface::ATOM),
+        ];
+    }
+}

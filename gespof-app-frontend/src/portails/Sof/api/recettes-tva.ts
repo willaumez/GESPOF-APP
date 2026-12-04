@@ -215,7 +215,7 @@ export interface RapTvaPage {
 
 export function obtenirRapTva(
   periodeId?: number,
-  opts?: { page?: number; pageSize?: number; q?: string },
+  opts?: { page?: number; pageSize?: number; q?: string; force?: boolean },
 ): Promise<RapTvaPage> {
   return requeteApi(
     `${BASE}/rap${qs({
@@ -223,6 +223,7 @@ export function obtenirRapTva(
       page: opts?.page ?? 1,
       page_size: opts?.pageSize ?? 50,
       q: opts?.q || undefined,
+      force: opts?.force ? "1" : undefined,
     })}`,
   );
 }

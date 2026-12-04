@@ -39,11 +39,22 @@ export function listerGrilleDouanes(periodeId?: number): Promise<{
   return requeteApi(`${BASE}${q}`);
 }
 
+export type RapprochementCompteDetail = {
+  cle: string;
+  libelle: string;
+  montant_domf: string;
+  montant_externe: string;
+  ecart: string;
+  commentaire: string | null;
+  valide: boolean;
+};
+
 export function obtenirCompteDouane(params: {
   compte: string;
   periode_id?: number;
   page?: number;
   page_size?: number;
+  force?: boolean;
 }): Promise<{
   compte: string;
   libelle: string;
@@ -55,12 +66,16 @@ export function obtenirCompteDouane(params: {
   page_size: number;
   pages: number;
   message: string | null;
+  source?: string;
+  plage?: { debut: string; fin: string };
+  rapprochement?: RapprochementCompteDetail | null;
 }> {
   const q = new URLSearchParams();
   q.set("compte", params.compte);
   if (params.periode_id != null) q.set("periode_id", String(params.periode_id));
   if (params.page != null) q.set("page", String(params.page));
   if (params.page_size != null) q.set("page_size", String(params.page_size));
+  if (params.force) q.set("force", "1");
   return requeteApi(`${BASE}/compte?${q}`);
 }
 

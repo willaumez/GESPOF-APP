@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Loader2, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   creerSocietePetroliere,
   enregistrerSocietePetroliere,
@@ -271,10 +272,7 @@ export default function SocietesPetrolieres() {
         </div>
 
         {chargement ? (
-          <div className="flex min-h-[240px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" />
-            Chargement…
-          </div>
+          <SofChargement minHeight={240} />
         ) : (
           <div className="overflow-x-auto">
             <div style={{ minWidth: 720 }}>

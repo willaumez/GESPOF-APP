@@ -15,6 +15,7 @@ import {
   moisPeriodeLibelle,
   usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   importerExcelCorrespondants,
   obtenirEtatCorrespondants,
@@ -190,7 +191,7 @@ export default function CorrespondantsDsi() {
   function validerImport() {
     setStatut("reçu");
     setVue("resultats");
-    toast.success("Import validé : le lot précédent est remplacé.");
+    toast.success("Import validé : les données précédentes sont remplacées.");
   }
 
   function annulerCharge() {
@@ -251,16 +252,13 @@ export default function CorrespondantsDsi() {
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
         title="Correspondants (DSI)"
-        description="Source Service · DSI. Deux onglets : dépenses et recettes. L'import validé remplace le lot précédent du même sens et de la même période."
+        description="Source Service · DSI. Deux onglets : dépenses et recettes. L'import validé remplace les données précédentes du même sens et de la même période."
         remplace="F10 · Correspondants DSI.xlsx"
         actions={enVerification ? null : actionsHeader}
       />
 
       {enVerification ? (
-        <div className="flex min-h-[220px] items-center justify-center gap-2 text-[13.5px] text-[#64748b]">
-          <Loader2 size={18} className="animate-spin" />
-          Vérification des données…
-        </div>
+        <SofChargement minHeight={220} message="Vérification des données…" />
       ) : !afficherResultats ? (
         <div className="flex flex-wrap items-stretch gap-[18px]">
           <div
@@ -428,10 +426,7 @@ export default function CorrespondantsDsi() {
           </SofBarreFiltres>
 
           {chargement ? (
-            <div className="flex items-center gap-2 text-[13.5px] text-[#64748b]">
-              <Loader2 size={16} className="animate-spin" />
-              Chargement…
-            </div>
+            <SofChargement minHeight={160} />
           ) : null}
 
           <div

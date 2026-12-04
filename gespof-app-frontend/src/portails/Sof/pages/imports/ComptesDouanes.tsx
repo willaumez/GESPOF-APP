@@ -14,6 +14,7 @@ import {
   dateFr,
   usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   importerOperationsIgDouanes,
@@ -350,7 +351,7 @@ export default function ComptesDouanes() {
   function validerImport() {
     setStatut("reçu");
     setVue("resultats");
-    toast.success("Import validé : le lot précédent est remplacé.");
+    toast.success("Import validé : les données précédentes sont remplacées.");
   }
 
   function annulerCharge() {
@@ -406,16 +407,13 @@ export default function ComptesDouanes() {
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
         title="Comptes douanes"
-        description="Source IG. L'import validé remplace le lot précédent de la même source et de la même période."
+        description="Source IG. L'import validé remplace les données précédentes de la même source et de la même période."
         remplace="VIDR 4784-*, 1812-1* · MCPT 4663-218"
         actions={!pret || !etatPret ? null : actionsHeader}
       />
 
       {!pret || !etatPret ? (
-        <div className="flex min-h-[220px] items-center justify-center gap-2 text-[13.5px] text-[#64748b]">
-          <Loader2 size={18} className="animate-spin" />
-          Vérification des données…
-        </div>
+        <SofChargement minHeight={220} message="Vérification des données…" />
       ) : vue === "extraction" ? (
       <div className="flex flex-wrap items-stretch gap-[18px]">
         <div
@@ -659,9 +657,7 @@ export default function ComptesDouanes() {
 
           <CardShell title="Grille compte × montant du mois">
             {chargement ? (
-              <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-                <Loader2 size={16} className="animate-spin" /> Chargement…
-              </div>
+              <SofChargement minHeight={160} />
             ) : (
               <div className="overflow-x-auto">
                 <div style={{ minWidth: 640 }}>

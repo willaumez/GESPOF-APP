@@ -35,6 +35,11 @@ import {
   lireEntetesFichier,
   type ColonneModeleImport,
 } from "@/portails/Sof/components/imports/modele-fichier-import";
+import {
+  SofChargement,
+  SofTableZoneChargement,
+  sofChargementPagination,
+} from "@/portails/Sof/components/SofTableChargement";
 
 const PAGE_SIZE = 20;
 
@@ -192,6 +197,10 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
   const anomalies: AnomalieImportSof[] = etat?.anomalies ?? [];
   const lignes = etat?.lignes ?? [];
   const pages = etat?.pages ?? 0;
+  const chargementPagination = sofChargementPagination(
+    chargement,
+    etat != null,
+  );
 
   function toastCharge(res: { nombre?: number }) {
     if ((res.nombre ?? 0) > 0) {
@@ -265,7 +274,7 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
   function validerImport() {
     setStatut("reçu");
     setVue("resultats");
-    toast.success("Import validé : le lot précédent est remplacé.");
+    toast.success("Import validé : les données précédentes sont remplacées.");
   }
 
   function annulerCharge() {
@@ -359,10 +368,7 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
       />
 
       {enVerification ? (
-        <div className="flex min-h-[220px] items-center justify-center gap-2 text-[13.5px] text-[#64748b]">
-          <Loader2 size={18} className="animate-spin" />
-          Vérification des données…
-        </div>
+        <SofChargement minHeight={220} message="Vérification des données…" />
       ) : !afficherResultats ? (
         <div className="flex flex-wrap items-stretch gap-[18px]">
           <div
@@ -567,11 +573,8 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
         </div>
       ) : (
         <>
-          {chargement ? (
-            <div className="flex items-center gap-2 text-[13.5px] text-[#64748b]">
-              <Loader2 size={16} className="animate-spin" />
-              Chargement…
-            </div>
+          {chargement && etat == null ? (
+            <SofChargement minHeight={160} />
           ) : null}
 
           <div
@@ -620,6 +623,7 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
             sub={`Lot chargé pour ${moisPeriodeLibelle(periode)} · ${PAGE_SIZE} par page`}
             headRight={pages > 1 ? pagination : null}
           >
+            <SofTableZoneChargement chargement={chargementPagination}>
             <div className="overflow-x-auto">
               <table
                 className="w-full border-collapse text-[13px]"
@@ -680,6 +684,7 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
                 </tbody>
               </table>
             </div>
+            </SofTableZoneChargement>
             {pages > 1 ? (
               <div
                 className="flex items-center justify-center border-t border-[#e2e8f0]"

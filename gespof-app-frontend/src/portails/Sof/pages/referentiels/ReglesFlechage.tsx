@@ -3,6 +3,7 @@ import { Loader2, Play, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   couvertureReglesFlechage,
   creerRegleFlechage,
@@ -535,10 +536,7 @@ export default function ReglesFlechage() {
           </div>
 
           {chargement ? (
-            <div className="flex min-h-[240px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-              <Loader2 size={16} className="animate-spin" />
-              Chargement…
-            </div>
+            <SofChargement minHeight={240} />
           ) : (
             <div className="overflow-x-auto">
               <div style={{ minWidth: onglet === "ord" ? 900 : 640 }}>
@@ -995,9 +993,7 @@ export default function ReglesFlechage() {
           </DialogHeader>
           <div className="max-h-[65vh] overflow-y-auto px-6 py-4 text-[13px] text-[#334155]">
             {tablesEnCours ? (
-              <div className="flex items-center gap-2 text-[#64748b]">
-                <Loader2 size={14} className="animate-spin" /> Chargement…
-              </div>
+              <SofChargement minHeight={80} />
             ) : !tables ? (
               <p className="text-[#64748b]">Aucune table.</p>
             ) : (

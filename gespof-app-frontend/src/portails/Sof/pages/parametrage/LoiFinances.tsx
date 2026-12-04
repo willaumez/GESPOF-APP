@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, Loader2, Upload } from "lucide-react";
+import { Check, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
@@ -9,6 +9,7 @@ import {
   tdCls,
   thCls,
 } from "@/portails/Sof/components/SofCards";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   enregistrerLoiFinances,
   obtenirLoiFinances,
@@ -174,10 +175,11 @@ export default function LoiFinances() {
         {annee != null ? ` · Exercice courant ${annee}.` : null}
       </p>
 
-      {chargementEx || annee == null ? (
-        <div className="flex min-h-[120px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-          <Loader2 size={16} className="animate-spin" />
-          {chargementEx ? "Chargement de l'exercice…" : "Aucun exercice ouvert."}
+      {chargementEx ? (
+        <SofChargement minHeight={120} message="Chargement de l'exercice…" />
+      ) : annee == null ? (
+        <div className="flex min-h-[120px] items-center justify-center text-[13px] text-[#64748b]">
+          Aucun exercice ouvert.
         </div>
       ) : (
         <>
@@ -217,10 +219,7 @@ export default function LoiFinances() {
           </div>
 
           {chargement || !loi ? (
-            <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-              <Loader2 size={16} className="animate-spin" />
-              Chargement…
-            </div>
+            <SofChargement minHeight={160} />
           ) : tab === "rec" ? (
             <CardShell
               title="Recettes"

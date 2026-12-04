@@ -42,6 +42,7 @@ final class DepensesAutomatiseesController extends AbstractController
                     'page' => $request->query->get('page'),
                     'page_size' => $request->query->get('page_size'),
                 ],
+                $request->query->getBoolean('force'),
             ),
         ));
     }

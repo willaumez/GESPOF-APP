@@ -18,7 +18,10 @@ final class CatalogueListesSofTest extends TestCase
         self::assertContains('COMPTES_EXTRACTION', $codes);
         self::assertContains('TAUX_AFFECTATION', $codes);
         self::assertContains('FICHE_DEPOTS_LIGNES', $codes);
-        self::assertCount(17, $codes);
+        self::assertNotContains('EXEC_TITRES', $codes);
+        self::assertNotContains('EXEC_NATURES_REGLES', $codes);
+        self::assertNotContains('EXEC_CATEGORIES_REGLES', $codes);
+        self::assertCount(18, $codes);
     }
 
     public function testNaturesListeOuModeleGrille(): void

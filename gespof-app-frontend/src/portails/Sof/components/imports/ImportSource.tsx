@@ -89,7 +89,7 @@ export function ImportSource({
         dateDebut: dateValeur || undefined,
         dateFin: dateExtraction || undefined,
       });
-      toast.success("Import validé : le lot précédent est remplacé.");
+      toast.success("Import validé : les données précédentes sont remplacées.");
       setFichier(null);
       setApercu(null);
       setColonnes([]);

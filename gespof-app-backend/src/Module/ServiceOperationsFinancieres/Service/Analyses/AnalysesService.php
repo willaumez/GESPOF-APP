@@ -65,7 +65,7 @@ class AnalysesService
             AnalyseLignesSeed::HORS_EXCEPTIONNELLES => RecettesBudgetairesCalcul::horsExceptionnelles($idx, $lignesDef, $mois, $loiTotale),
             AnalyseLignesSeed::RECETTES_AFFECTEES => $this->recettesAffectees($idx, $lignesDef, $mois),
             AnalyseLignesSeed::TIRAGES,
-            AnalyseLignesSeed::AUTRES_RECETTES => $this->grilleMensuelleZeros($lignesDef),
+            AnalyseLignesSeed::AUTRES_RECETTES => RecettesBudgetairesCalcul::mensualisee($idx, $lignesDef),
             AnalyseLignesSeed::TITRISATION => $this->titrisation($lignesDef),
             default => [],
         };

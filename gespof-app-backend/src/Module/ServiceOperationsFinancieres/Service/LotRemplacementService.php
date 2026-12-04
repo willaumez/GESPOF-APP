@@ -14,12 +14,13 @@ use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * E-03 : remplacement des lots actifs selon la portée (Mois / Cumul / Une fois).
- * Refuse de remplacer un lot plein par une extraction / un import vide.
+ * Snapshot unique : à chaque sync/import, les extractions précédentes de la
+ * même portée sont **supprimées** (CASCADE sur les lignes brutes) — plus d'historique REMPLACE.
+ * Refuse de remplacer un snapshot plein par une extraction / un import vide.
  */
 class LotRemplacementService
 {
-    public const MESSAGE_LOT_VIDE = 'Extraction vide : le lot précédent est conservé';
+    public const MESSAGE_LOT_VIDE = 'Extraction vide : les données précédentes sont conservées.';
 
     public function __construct(
         private readonly LotImportRepository $lotImportRepository,
@@ -29,9 +30,9 @@ class LotRemplacementService
     }
 
     /**
-     * Marque REMPLACE les lots actifs de la même source, selon la portée du preset.
+     * Supprime les snapshots actifs de la même source, selon la portée du preset.
      *
-     * @param int         $nbLignesAcceptees Nombre de lignes du nouveau lot (0 = vide)
+     * @param int         $nbLignesAcceptees Nombre de lignes du nouveau snapshot (0 = vide)
      * @param bool        $forcerLotVide    Contournement CHEF_SOF (motif obligatoire)
      * @param string|null $motifForce       Motif du contournement
      */
@@ -47,9 +48,9 @@ class LotRemplacementService
         $portee = $this->porteePourSource($sourceLot);
 
         if ($portee === PorteeExtraction::CUMUL || $portee === PorteeExtraction::UNE_FOIS) {
-            $this->remplacerDansExercice($periode, $sourceLot);
+            $this->supprimerDansExercice($periode, $sourceLot);
         } else {
-            $this->remplacerDansPeriode($periode, $sourceLot);
+            $this->supprimerDansPeriode($periode, $sourceLot);
         }
     }
 
@@ -127,7 +128,7 @@ class LotRemplacementService
         return PorteeExtraction::MOIS;
     }
 
-    private function remplacerDansPeriode(Periode $periode, string $sourceLot): void
+    private function supprimerDansPeriode(Periode $periode, string $sourceLot): void
     {
         $pid = $periode->getId();
         if ($pid === null) {
@@ -135,13 +136,19 @@ class LotRemplacementService
         }
         foreach ($this->lotImportRepository->lister($pid, StatutLotImport::ACTIF) as $lot) {
             if ((string) ($lot->getParametres()['source'] ?? '') === $sourceLot) {
-                $lot->setStatut(StatutLotImport::REMPLACE);
+                $this->em->remove($lot);
+            }
+        }
+        // Anciens REMPLACE résiduels : purge définitive.
+        foreach ($this->lotImportRepository->lister($pid, StatutLotImport::REMPLACE) as $lot) {
+            if ((string) ($lot->getParametres()['source'] ?? '') === $sourceLot) {
+                $this->em->remove($lot);
             }
         }
         $this->em->flush();
     }
 
-    private function remplacerDansExercice(Periode $periode, string $sourceLot): void
+    private function supprimerDansExercice(Periode $periode, string $sourceLot): void
     {
         $annee = $periode->getExercice()->getAnnee();
 
@@ -150,15 +157,15 @@ class LotRemplacementService
             ->innerJoin('l.periode', 'p')
             ->innerJoin('p.exercice', 'e')
             ->andWhere('e.annee = :annee')
-            ->andWhere('l.statut = :actif')
+            ->andWhere('l.statut IN (:statuts)')
             ->setParameter('annee', $annee)
-            ->setParameter('actif', StatutLotImport::ACTIF)
+            ->setParameter('statuts', [StatutLotImport::ACTIF, StatutLotImport::REMPLACE])
             ->getQuery()
             ->getResult();
 
         foreach ($lots as $lot) {
             if ((string) ($lot->getParametres()['source'] ?? '') === $sourceLot) {
-                $lot->setStatut(StatutLotImport::REMPLACE);
+                $this->em->remove($lot);
             }
         }
         $this->em->flush();

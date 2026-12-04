@@ -93,6 +93,7 @@ export function obtenirDepensesAutomatisees(params: {
   titre?: string;
   page_num?: number;
   page_size?: number;
+  force?: boolean;
 }): Promise<ReponseDepensesAutomatisees> {
   const q = new URLSearchParams();
   if (params.periode_id != null) q.set("periode_id", String(params.periode_id));
@@ -104,6 +105,7 @@ export function obtenirDepensesAutomatisees(params: {
   if (params.titre) q.set("titre", params.titre);
   if (params.page_num != null) q.set("page", String(params.page_num));
   if (params.page_size != null) q.set("page_size", String(params.page_size));
+  if (params.force) q.set("force", "1");
 
   const qs = q.toString();
   return requeteApi(

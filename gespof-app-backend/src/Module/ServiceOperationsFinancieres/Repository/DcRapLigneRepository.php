@@ -38,4 +38,44 @@ class DcRapLigneRepository extends ServiceEntityRepository
             ->getQuery()
             ->getResult();
     }
+
+    public function compterParLot(int $lotId): int
+    {
+        return (int) $this->createQueryBuilder('r')
+            ->select('COUNT(r.id)')
+            ->andWhere('r.lot = :lot')
+            ->setParameter('lot', $lotId)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    public function sommeRapParLot(int $lotId): string
+    {
+        $s = $this->createQueryBuilder('r')
+            ->select('COALESCE(SUM(r.rap), 0)')
+            ->andWhere('r.lot = :lot')
+            ->setParameter('lot', $lotId)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return number_format((float) $s, 2, '.', '');
+    }
+
+    /**
+     * @return list<DcRapLigne>
+     */
+    public function listerParLotPagine(int $lotId, int $limit, int $offset): array
+    {
+        /** @var list<DcRapLigne> */
+        return $this->createQueryBuilder('r')
+            ->andWhere('r.lot = :lot')
+            ->setParameter('lot', $lotId)
+            ->orderBy('r.echeance', 'ASC')
+            ->addOrderBy('r.ordonnance', 'ASC')
+            ->addOrderBy('r.id', 'ASC')
+            ->setFirstResult(max(0, $offset))
+            ->setMaxResults(max(1, $limit))
+            ->getQuery()
+            ->getResult();
+    }
 }

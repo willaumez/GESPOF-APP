@@ -18,7 +18,7 @@ import {
 const CONFIG: ConfigImportExtraction<LigneIgOperationVidr> = {
   titre: "Crédits délégués",
   description:
-    "Source IG. Chaque import validé remplace le lot précédent de la même période pour la source 4742-.",
+    "Source IG. Chaque import validé remplace les données précédentes de la même période pour la source 4742-.",
   remplace: "VIDR 4742-* → Crédits délégués IG.xlsx",
   requeteOracle: "VIDR · Crédits délégués",
   filtres: [
