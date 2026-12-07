@@ -38,12 +38,11 @@ export type OptionsSuiviJob<T> = {
   signal?: AbortSignal;
 };
 
+/** Même détection que pour les requêtes API annulées (AbortError, sans message utilisateur). */
+export { estAnnulation } from "@/shared/lib/api";
+
 function erreurAnnulation(): DOMException {
   return new DOMException("Suivi du traitement annulé.", "AbortError");
-}
-
-export function estAnnulation(erreur: unknown): boolean {
-  return erreur instanceof DOMException && erreur.name === "AbortError";
 }
 
 function pause(ms: number, signal?: AbortSignal): Promise<void> {

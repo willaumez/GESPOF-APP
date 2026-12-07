@@ -10,9 +10,15 @@ export const APP_CONFIG = {
 
 export const API_CONFIG = {
   BASE_URL: ENV.VITE_API_BASE_URL,
-  /** Timeout par défaut (lectures API, pages). */
+  /**
+   * Délai par défaut des lectures (GET). Les pages lisent des instantanés PostgreSQL en moins
+   * d'1 s (mesuré) ; les traitements longs passent par des jobs suivis (actualisation,
+   * productions, traitements différés). Une lecture plus longue doit fixer `timeoutMs`.
+   */
+  TIMEOUT_LECTURE: 30_000,
+  /** Délai par défaut des écritures, envois de fichiers et téléchargements. */
   TIMEOUT: 120_000,
-  /** Extractions / imports Oracle (souvent > 1–2 min). */
+  /** Lectures Oracle synchrones encore existantes (souvent > 1–2 min). */
   TIMEOUT_ORACLE: 600_000,
 } as const;
 

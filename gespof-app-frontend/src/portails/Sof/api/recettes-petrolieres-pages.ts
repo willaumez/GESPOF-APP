@@ -147,7 +147,8 @@ export function qualifierEtRecalculer(
 export function obtenirDetailBeacTransfert(
   igOperationId: number,
 ): Promise<DetailBeacTransfert> {
-  return requeteApi(`${BASE}/transferts/${igOperationId}/beac`);
+  // Lecture Oracle à la demande (180 s côté serveur) : au-delà du délai par défaut des lectures.
+  return requeteApi(`${BASE}/transferts/${igOperationId}/beac`, { timeoutMs: 180_000 });
 }
 
 export interface ConsolidationPage {
