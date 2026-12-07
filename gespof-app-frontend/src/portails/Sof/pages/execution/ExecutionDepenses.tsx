@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -10,10 +10,18 @@ import {
   obtenirExecutionTitres,
   obtenirExecutionTitresNatures,
   obtenirHorsOrdonnances,
+  obtenirProductionExecutionDepenses,
   telechargerExecutionDepensesXlsx,
   telechargerProductionExecutionDepenses,
   type ExecDepensesProduction,
 } from "@/portails/Sof/api/execution";
+import { useRechargementPendantJobs } from "@/portails/Sof/hooks/useRechargementPendantJobs";
+import {
+  estAnnulation,
+  estProductionTerminee,
+  libelleProgression,
+  suivreJob,
+} from "@/portails/Sof/lib/suivi-job";
 import { useAuth } from "@/shared/hooks/use-auth";
 import {
   SofEtatTablePage,
@@ -270,6 +278,50 @@ export default function Page() {
     void chargerHistoProd();
   }, [chargerHistoProd]);
 
+  // Production lancée puis page quittée : au retour, l'historique se met à jour tout seul.
+  useRechargementPendantJobs(histoProd, chargerHistoProd, !prodBusy);
+
+  // Le suivi s'arrête si on quitte la page ; la production continue côté serveur (worker).
+  const suiviProdRef = useRef<AbortController | null>(null);
+  useEffect(() => () => suiviProdRef.current?.abort(), []);
+
+  const lancerProduction = async () => {
+    setProdBusy(true);
+    suiviProdRef.current?.abort();
+    const controleur = new AbortController();
+    suiviProdRef.current = controleur;
+    let toastId: string | number | undefined;
+    try {
+      const cree = await lancerProductionExecutionDepenses(periodeSof?.id ?? null);
+      void chargerHistoProd();
+      toastId = toast.loading(`Situation d’exécution : ${libelleProgression(cree)}`);
+      const fin = await suivreJob({
+        lire: () => obtenirProductionExecutionDepenses(cree.id),
+        estTermine: estProductionTerminee,
+        surProgression: (p) =>
+          toast.loading(`Situation d’exécution : ${libelleProgression(p)}`, {
+            id: toastId,
+          }),
+        signal: controleur.signal,
+      });
+      toast.dismiss(toastId);
+      if (fin.etat_job === "OK") {
+        toast.success("Situation produite.");
+      } else {
+        toast.error(
+          (fin.erreur ?? [fin.message_job ?? "Production en échec."]).join(" · "),
+        );
+      }
+      void chargerHistoProd();
+    } catch (e) {
+      if (toastId !== undefined) toast.dismiss(toastId);
+      if (estAnnulation(e)) return; // page quittée : la production continue côté serveur
+      toast.error(e instanceof Error ? e.message : "Production impossible.");
+    } finally {
+      setProdBusy(false);
+    }
+  };
+
   const charger = useCallback(
     async (force = false, pageCible = page, taille = pageSize) => {
       setChargement(true);
@@ -479,26 +531,7 @@ export default function Page() {
               <button
                 type="button"
                 disabled={prodBusy || chargement}
-                onClick={() => {
-                  setProdBusy(true);
-                  lancerProductionExecutionDepenses(periodeSof?.id ?? null)
-                    .then((p) => {
-                      toast.success(
-                        p.etat_job === "OK"
-                          ? "Situation produite."
-                          : p.message_job || "Production lancée.",
-                      );
-                      void chargerHistoProd();
-                    })
-                    .catch((e) =>
-                      toast.error(
-                        e instanceof Error
-                          ? e.message
-                          : "Production impossible.",
-                      ),
-                    )
-                    .finally(() => setProdBusy(false));
-                }}
+                onClick={() => void lancerProduction()}
                 className="inline-flex h-[38px] items-center gap-1.5 rounded-md px-3.5 text-[13.5px] font-semibold text-white disabled:opacity-50"
                 style={{
                   background:

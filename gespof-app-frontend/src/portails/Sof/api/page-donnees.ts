@@ -1,5 +1,6 @@
 import { API_CONFIG } from "@/shared/config/app";
 import { requeteApi } from "@/shared/lib/api";
+import { INTERVALLE_SUIVI_JOB_MS } from "@/portails/Sof/lib/suivi-job";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 
 export type EtapeActualisation = {
@@ -101,7 +102,9 @@ export function validerActualisationPage(
 export async function attendreActualisationPage(
   id: number,
   onProgress?: (s: ActualisationStatut) => void,
-  intervalMs = 800,
+  // 2,5 s au lieu de 800 ms : 3 fois moins d'appels pendant une actualisation (le job tourne
+  // dans un worker Messenger, la progression avance par étapes de plusieurs secondes).
+  intervalMs = INTERVALLE_SUIVI_JOB_MS,
   timeoutMs = 45 * 60 * 1000,
 ): Promise<ActualisationStatut> {
   const debut = Date.now();

@@ -374,6 +374,13 @@ export function lancerProductionExecutionDepenses(periodeId?: number | null) {
   );
 }
 
+/** État d'une production (suivi du job après le POST, qui répond 202). */
+export function obtenirProductionExecutionDepenses(id: number) {
+  return requeteApi<ExecDepensesProduction>(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/productions/${id}`,
+  );
+}
+
 export function historiqueProductionExecutionDepenses(exercice: number) {
   return requeteApi<{ productions: ExecDepensesProduction[] }>(
     `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/productions/historique?exercice=${exercice}`,
@@ -428,6 +435,13 @@ export function lancerResumeExecution(body: {
       body: JSON.stringify(body),
       timeoutMs: API_CONFIG.TIMEOUT_ORACLE,
     },
+  );
+}
+
+/** État d'une production de résumé (suivi du job après le POST, qui répond 202). */
+export function obtenirProductionResumeExecution(id: number) {
+  return requeteApi<ResumeExecutionProduction>(
+    `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/resume/productions/${id}`,
   );
 }
 
