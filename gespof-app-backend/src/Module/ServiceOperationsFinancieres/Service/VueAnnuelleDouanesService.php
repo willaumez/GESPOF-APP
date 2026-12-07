@@ -43,6 +43,15 @@ class VueAnnuelleDouanesService
         9 => 'Septembre', 10 => 'Octobre', 11 => 'Novembre', 12 => 'Décembre',
     ];
 
+    /**
+     * Lots ACTIFS par « période|format », mémorisés le temps d'un calcul : trouverLotCompte() est
+     * appelé pour chaque compte (22) × chaque mois (12) avec la même requête. Vidé à l'entrée de
+     * chaque méthode publique (pas de données périmées entre deux appels, ni dans un worker).
+     *
+     * @var array<string, list<LotImport>>
+     */
+    private array $lotsActifsMemo = [];
+
     public function __construct(
         private readonly PeriodeRepository $periodeRepository,
         private readonly LotImportRepository $lotImportRepository,
@@ -61,6 +70,7 @@ class VueAnnuelleDouanesService
      */
     public function synthetiser(?int $periodeId = null): array
     {
+        $this->lotsActifsMemo = [];
         $periode = $this->resoudrePeriode($periodeId);
         if (!$periode instanceof Periode || $periode->getId() === null) {
             return [
@@ -233,6 +243,7 @@ class VueAnnuelleDouanesService
      */
     public function recalculer(?int $periodeId = null): array
     {
+        $this->lotsActifsMemo = [];
         $periodeRef = $this->resoudrePeriode($periodeId);
         if (!$periodeRef instanceof Periode || $periodeRef->getId() === null) {
             throw new DonneesInvalidesException('Aucune période SROT.');
@@ -386,7 +397,7 @@ class VueAnnuelleDouanesService
         FormatImport $format = FormatImport::F1,
     ): ?LotImport {
         /** @var list<LotImport> $candidats */
-        $candidats = $this->lotImportRepository->createQueryBuilder('l')
+        $candidats = $this->lotsActifsMemo[$periodeId.'|'.$format->value] ??= $this->lotImportRepository->createQueryBuilder('l')
             ->andWhere('l.periode = :pid')
             ->andWhere('l.format = :format')
             ->andWhere('l.statut = :actif')

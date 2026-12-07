@@ -52,7 +52,8 @@ class ValidationPeriodeService
     {
         $periode = $this->exigerPeriode($periodeId);
         $items = $this->controlesValidationService->evaluer($periode);
-        $bloquants = $this->controlesValidationService->bloquants($periode);
+        // Les bloquants sont extraits des contrôles déjà évalués (auparavant tout était recalculé).
+        $bloquants = ControlesValidationService::bloquantsParmi($items);
         $ok = $bloquants === [];
 
         return [

@@ -61,8 +61,20 @@ class ControlesValidationService
      */
     public function bloquants(Periode $periode): array
     {
+        return self::bloquantsParmi($this->evaluer($periode));
+    }
+
+    /**
+     * Contrôles BLOQUANTS parmi des contrôles déjà évalués (évite de tout recalculer).
+     *
+     * @param list<array<string, mixed>> $controles résultat de evaluer()
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function bloquantsParmi(array $controles): array
+    {
         return array_values(array_filter(
-            $this->evaluer($periode),
+            $controles,
             static fn (array $c): bool => ($c['statut'] ?? '') === StatutControleValidation::BLOQUANT->value,
         ));
     }

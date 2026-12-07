@@ -35,9 +35,14 @@ final class RapParametreService
     {
         $this->assurerJeu($exercice);
         $script = RapParametresDefaut::script();
+        // Une requête pour tout le jeu (unicité exercice + clé) au lieu d'une par clé.
+        $stockes = [];
+        foreach ($this->repository->listerParExercice($exercice) as $p) {
+            $stockes[$p->getCle()] = $p;
+        }
         $parametres = [];
         foreach (RapParametresDefaut::CLES_STOCKEES as $cle) {
-            $ent = $this->repository->trouver($exercice, $cle);
+            $ent = $stockes[$cle] ?? null;
             $valeur = $ent?->getValeur() ?? $script[$cle];
             $valeurScript = $ent?->getValeurScript() ?? $script[$cle];
             $meta = RapParametresDefaut::meta($cle);
