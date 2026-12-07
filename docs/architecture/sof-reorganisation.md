@@ -1,6 +1,20 @@
 # Réorganisation du module SOF par domaine : tableau de correspondance
 
-Statut : **proposition à valider**. Aucun fichier n'a encore été déplacé.
+Statut : **validé et réalisé le 2026-12-07**. Les 12 choix du § 3 ont été retenus tels que proposés. Les déplacements tiennent en 10 commits, de `63a557e0` à `049e87d0`. Le découpage des gros services (§ 5) et le miroir front restent à faire.
+
+Vérifications après chaque commit de déplacement :
+- `lint:container` et `lint:yaml` ;
+- contrôle statique de chaque référence `App\…` (php-parser, casse exacte) ;
+- recherche de FQCN obsolètes, docblocks compris ;
+- chemins `dirname(__DIR__)` existants ;
+- routes identiques (`verifier-routes.ps1`) ;
+- diff de schéma identique à la référence ;
+- PHPUnit : 253 tests, 1 ignoré.
+
+**Contrôle fonctionnel** : 96 lectures GET de tous les domaines (compte de dev, période 2022-03) ont été capturées sur la même base, avant (`03201864`) et après (`049e87d0`) les déplacements.
+- 92 réponses sont identiques. Parmi elles, `recettes/petrolieres/transferts` a été rejouée sur l'ancien code, cache Oracle chaud, après une première expiration à 30 s.
+- 2 lectures échouent de la même façon avant et après : `codes-beac` et `exclusions-rap`. Seuls les chemins de la trace de débogage changent (défauts préexistants, voir § 5).
+- 2 lectures Oracle (`imports/ig/douanes`, `imports/ig/petrole/operations`) dépassent la limite de 30 s dans les deux cas : leur réponse n'a pas pu être comparée.
 
 Ce document couvre l'étape 1 de la phase 6 : il indique où chaque fichier PHP de `Controller/`, `Service/`, `Repository/`, `Support/`, `Import/`, `Extraction/`, `Http/` et `Attribute/` sera rangé. Les chemins sont relatifs à `gespof-app-backend/src/Module/ServiceOperationsFinancieres/`.
 
@@ -158,6 +172,14 @@ Ordre :
 - `Support/Flechage/TitreAb.php` → `Referentiels/Support/Flechage/TitreAb.php` (utilisé par le test `EcartsE16E25Test`)
 
 Les routes sans appel front (`journal-audit`, `periode-courante`, `pages/catalogue`, `extractions/assurer|consulter|sync`…) sont listées au § 5 de `etat-des-lieux.md`. Elles sont conservées.
+
+**Défauts préexistants relevés par le contrôle fonctionnel** (présents avant les déplacements, non corrigés dans ces commits mécaniques) :
+
+| Lecture | Erreur | Cause |
+|---|---|---|
+| `GET /referentiel/codes-beac` (page `referentiels/ComptesExtraction`) | 500 `Undefined method "listerTous"` | `CodeBeacService::lister()` appelle `listerTous()`, mais `CodeBeacRepository` expose `tous()`. |
+| `GET /referentiel/exclusions-rap` | 500 `Could not convert PHP value of type DateTimeImmutable to type DateType` | `ExclusionRapService` écrit un `DateTimeImmutable` dans `date_exclusion`, mappée en `DATE_MUTABLE`. L'erreur survient au premier passage, quand la nature exclue fixe est créée, et aussi dans `creer()`. |
+| `GET /imports/ig/douanes`, `/imports/ig/petrole/operations` ; parfois `/recettes/petrolieres/transferts` | 500 « Maximum execution time of 30 seconds exceeded » | Lectures Oracle de 1 à 4 min, sans traitement différé. |
 
 **Services de plus de 800 lignes** (étape 4 : découpage en `*Lecteur`, `*Calcul` et `*Writer`/`*Exporteur`, avec des tests sur les classes `*Calcul`). Ce découpage viendra **après** les déplacements, dans des commits séparés, et sera soumis à ta validation service par service :
 
