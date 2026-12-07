@@ -8,10 +8,10 @@ import {
   type ActualisationResultat,
   type EtapeActualisation,
   type PageDonneesReponse,
-} from "@/portails/Sof/api/page-donnees";
+} from "@/portails/Sof/api/commun/page-donnees";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import type { ProgressionExtraction } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
-import type { PresetSync, StatutSync } from "@/portails/Sof/api/extractions-sync";
+import type { PresetSync, StatutSync } from "@/portails/Sof/api/imports/extractions-sync";
 
 export type EtatOracle = "idle" | "chargement" | "pret" | "vide" | "erreur";
 

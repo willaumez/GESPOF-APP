@@ -22,7 +22,7 @@ import {
   type AnomalieImportSof,
   type EtatDcReglementsTva,
   type LigneDcMandat,
-} from "@/portails/Sof/api/dc-reglements-tva";
+} from "@/portails/Sof/api/imports/dc-reglements-tva";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";

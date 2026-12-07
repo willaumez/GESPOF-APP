@@ -2,7 +2,7 @@
 import { toast } from "sonner";
 import { FraicheurSources } from "@/portails/Sof/components/FraicheurSources";
 import { SofEtatTablePage } from "@/portails/Sof/components/SofEtatTablePage";
-import { obtenirEquilibreSrot } from "@/portails/Sof/api/srot";
+import { obtenirEquilibreSrot } from "@/portails/Sof/api/srot/srot";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 
 export default function Page() {

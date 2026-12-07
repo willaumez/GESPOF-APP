@@ -26,7 +26,7 @@ import {
   type FiscalesAppariementPage,
   type LigneAppariementFiscal,
   type OngletAppariementFiscal,
-} from "@/portails/Sof/api/recettes-fiscales";
+} from "@/portails/Sof/api/recettes/recettes-fiscales";
 import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { formatMontant } from "@/shared/lib/format";
 

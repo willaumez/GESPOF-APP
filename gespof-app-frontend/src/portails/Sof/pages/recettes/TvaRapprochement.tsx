@@ -31,7 +31,7 @@ import {
   recalculerRapprochementTva,
   type FiltreRapprochementTva,
   type RapprochementTvaPage,
-} from "@/portails/Sof/api/recettes-tva";
+} from "@/portails/Sof/api/recettes/recettes-tva";
 import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import {
   formaterSelonUnite,

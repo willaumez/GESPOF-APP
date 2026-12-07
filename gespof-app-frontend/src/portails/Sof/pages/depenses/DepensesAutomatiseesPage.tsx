@@ -27,7 +27,7 @@ import {
   type DepensesAutomatiseesDetailPage,
   type FiltreLignesDepenses,
   type LigneDetailDepenseAutomatisee,
-} from "@/portails/Sof/api/depenses-automatisees";
+} from "@/portails/Sof/api/depenses/depenses-automatisees";
 import {
   CardShell,
   MONO,

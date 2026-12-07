@@ -19,11 +19,11 @@ import {
   validerRapprochementDouane,
   type LigneRapprochement,
   type RapprochementDouanePage,
-} from "@/portails/Sof/api/recettes-douanieres-pages";
+} from "@/portails/Sof/api/recettes/recettes-douanieres-pages";
 import {
   obtenirCompteDouane,
   type RapprochementCompteDetail,
-} from "@/portails/Sof/api/ig-operations-douanes";
+} from "@/portails/Sof/api/imports/ig-operations-douanes";
 import {
   COLS_VIDR,
   celluleVidr,

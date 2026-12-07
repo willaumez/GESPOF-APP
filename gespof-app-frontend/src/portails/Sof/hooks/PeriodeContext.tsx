@@ -9,13 +9,13 @@ import {
 import type { DateRange } from "react-day-picker";
 import { useQueryClient } from "@tanstack/react-query";
 import { isoLocal } from "@/shared/components/date/PeriodDatePicker";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
+import { listerPeriodes } from "@/portails/Sof/api/referentiels/referentiel";
 import {
   construireContexteRequetesSof,
   contexteDeCle,
   memeContexte,
   type ContexteRequetesSof,
-} from "@/portails/Sof/api/contexte-requetes";
+} from "@/portails/Sof/api/commun/contexte-requetes";
 import {
   ecrirePeriodeActiveHeader,
   ecrirePlageActiveHeaders,

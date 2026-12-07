@@ -7,7 +7,7 @@ import {
   importerOracleIgReglementsTva,
   obtenirEtatIgReglementsTva,
   type LigneIgReglementTva,
-} from "@/portails/Sof/api/ig-reglements-tva";
+} from "@/portails/Sof/api/imports/ig-reglements-tva";
 import { dateFr } from "@/portails/Sof/components/SofCards";
 import { formatMontant } from "@/shared/lib/format";
 

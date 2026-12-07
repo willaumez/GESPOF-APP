@@ -7,7 +7,7 @@ import {
   creerSocietePetroliere,
   enregistrerSocietePetroliere,
   listerSocietesPetrolieres,
-} from "@/portails/Sof/api/referentiel";
+} from "@/portails/Sof/api/referentiels/referentiel";
 import type { SocietePetroliereSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";

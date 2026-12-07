@@ -11,7 +11,7 @@ import {
   listerReglesFlechage,
   listerTablesDecisionFlechage,
   testerRegleFlechage,
-} from "@/portails/Sof/api/referentiel";
+} from "@/portails/Sof/api/referentiels/referentiel";
 import type {
   CouvertureFlechage,
   DomaineFlechage,

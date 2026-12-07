@@ -22,7 +22,7 @@ import {
   type BlocRemboursementsTva,
   type PerimetreTva,
   type RemboursementsTvaPage,
-} from "@/portails/Sof/api/recettes-tva";
+} from "@/portails/Sof/api/recettes/recettes-tva";
 import {
   formaterSelonUnite,
   type UniteMontant,

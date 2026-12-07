@@ -9,7 +9,7 @@ import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import {
   obtenirConsolidation,
   type ConsolidationPage,
-} from "@/portails/Sof/api/recettes-petrolieres-pages";
+} from "@/portails/Sof/api/recettes/recettes-petrolieres-pages";
 import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {

@@ -10,7 +10,7 @@ import { ExtractionProgress } from "@/portails/Sof/components/recettes-douaniere
 import type {
   ActualisationResultat,
   EtapeActualisation,
-} from "@/portails/Sof/api/page-donnees";
+} from "@/portails/Sof/api/commun/page-donnees";
 import { cn } from "@/shared/lib/utils";
 
 const SOF = "#2a7f62";

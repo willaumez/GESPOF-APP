@@ -24,7 +24,7 @@ import {
 } from "@/portails/Sof/components/execution/ApercuClasseurRapDialog";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
-import type { RapParametreItem } from "@/portails/Sof/api/parametrage";
+import type { RapParametreItem } from "@/portails/Sof/api/parametrage/parametrage";
 import {
   apercuMiseEnPageRap,
   historiqueRapProductions,
@@ -35,7 +35,7 @@ import {
   supprimerRapProduction,
   telechargerRapProduction,
   type RapProduction,
-} from "@/portails/Sof/api/rapProduction";
+} from "@/portails/Sof/api/execution/rapProduction";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { useRechargementPendantJobs } from "@/portails/Sof/hooks/useRechargementPendantJobs";
 import {

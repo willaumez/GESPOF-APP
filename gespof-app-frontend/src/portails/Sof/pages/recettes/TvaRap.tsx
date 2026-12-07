@@ -33,7 +33,7 @@ import {
   obtenirRapTva,
   type LigneRapTva,
   type RapTvaPage,
-} from "@/portails/Sof/api/recettes-tva";
+} from "@/portails/Sof/api/recettes/recettes-tva";
 import {
   formaterSelonUnite,
   type UniteMontant,

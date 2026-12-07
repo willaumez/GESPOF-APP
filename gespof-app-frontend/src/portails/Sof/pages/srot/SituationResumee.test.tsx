@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { creerQueryClient } from "@/shared/lib/query-client";
-import { obtenirSituationSrot } from "@/portails/Sof/api/srot";
+import { obtenirSituationSrot } from "@/portails/Sof/api/srot/srot";
 import Page from "./SituationResumee";
 
 const contexte = { periodeId: 4, periode: "2022-03", debut: "2022-01-01", fin: "2022-03-31" };
@@ -14,7 +14,7 @@ vi.mock("@/portails/Sof/hooks/useContexteRequetesSof", () => ({
 vi.mock("@/portails/Sof/components/FraicheurSources", () => ({
   FraicheurSources: () => null,
 }));
-vi.mock("@/portails/Sof/api/srot", () => ({
+vi.mock("@/portails/Sof/api/srot/srot", () => ({
   obtenirSituationSrot: vi.fn(async () => ({
     periode: { id: 4, exercice_annee: 2022, mois: 3, statut: "OUVERTE" },
     lignes: [

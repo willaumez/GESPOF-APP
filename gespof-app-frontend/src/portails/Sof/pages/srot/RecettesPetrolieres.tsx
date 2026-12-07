@@ -22,7 +22,7 @@ import {
   extraireRecettesPetrolieresOpBeac,
   injecterDetailsEtax,
   prechargerDetailEtax,
-} from "@/portails/Sof/api/recettes-petrolieres";
+} from "@/portails/Sof/api/recettes/recettes-petrolieres";
 import { DialogDetailOperation } from "@/portails/Sof/components/recettes-petrolieres/DialogDetailOperation";
 import { isoLocal, usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import type {

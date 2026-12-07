@@ -14,7 +14,7 @@ import {
   creerExclusionRap,
   listerExclusionsRap,
   supprimerExclusionRap,
-} from "@/portails/Sof/api/referentiel";
+} from "@/portails/Sof/api/referentiels/referentiel";
 import type {
   ExclusionRapSof,
   RegleFixeRap,

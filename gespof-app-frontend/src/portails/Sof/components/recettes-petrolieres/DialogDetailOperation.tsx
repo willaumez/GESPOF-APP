@@ -20,7 +20,7 @@ import {
 import { getPortalMenu } from "@/shared/config/menu";
 import { formatMontant } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
-import { extraireDetailEtax, peekDetailEtax } from "@/portails/Sof/api/recettes-petrolieres";
+import { extraireDetailEtax, peekDetailEtax } from "@/portails/Sof/api/recettes/recettes-petrolieres";
 import type {
   ExtractionDetailEtax,
   LigneDetailEtax,

@@ -11,7 +11,7 @@ import {
   telechargerExportPeriode,
   validerPeriode,
   type ControlesPeriode,
-} from "@/portails/Sof/api/validation";
+} from "@/portails/Sof/api/commun/validation";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { useAuth } from "@/shared/hooks/use-auth";
 

@@ -1,7 +1,7 @@
 import type {
   DepenseAutomatiseeSlug,
   LigneDetailDepenseAutomatisee,
-} from "@/portails/Sof/api/depenses-automatisees";
+} from "@/portails/Sof/api/depenses/depenses-automatisees";
 
 export type DetailColumn = {
   key: string;

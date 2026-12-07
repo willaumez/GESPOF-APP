@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { obtenirSituationSrot } from "@/portails/Sof/api/srot";
-import { enTetesSof, type ContexteRequetesSof } from "@/portails/Sof/api/contexte-requetes";
+import { obtenirSituationSrot } from "@/portails/Sof/api/srot/srot";
+import { enTetesSof, type ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
 import { clesSrot } from "./keys";
 

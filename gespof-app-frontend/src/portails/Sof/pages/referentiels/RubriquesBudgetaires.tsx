@@ -21,7 +21,7 @@ import {
   listerRubriquesRecettes,
   reordonnerRubriquesDepenses,
   reordonnerRubriquesRecettes,
-} from "@/portails/Sof/api/referentiel";
+} from "@/portails/Sof/api/referentiels/referentiel";
 import type {
   NatureDepense,
   RubriqueDepenseNoeud,

@@ -16,14 +16,14 @@ import {
 import {
   obtenirCompteDouane,
   type RapprochementCompteDetail,
-} from "@/portails/Sof/api/ig-operations-douanes";
+} from "@/portails/Sof/api/imports/ig-operations-douanes";
 import {
   obtenirVueAnnuelleDouane,
   recalculerVueAnnuelleDouane,
   type GroupeVueAnnuelleDouane,
   type LigneVueAnnuelleDouane,
   type VueAnnuelleDouanePage,
-} from "@/portails/Sof/api/recettes-douanieres-pages";
+} from "@/portails/Sof/api/recettes/recettes-douanieres-pages";
 import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {

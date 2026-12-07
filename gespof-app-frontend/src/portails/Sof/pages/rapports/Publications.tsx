@@ -1,7 +1,7 @@
 ﻿import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { SofEtatTablePage } from "@/portails/Sof/components/SofEtatTablePage";
-import { listerPublications } from "@/portails/Sof/api/validation";
+import { listerPublications } from "@/portails/Sof/api/commun/validation";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 
 export default function Page() {

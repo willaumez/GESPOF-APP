@@ -7,7 +7,7 @@ import {
   importerOracleDcReglementsOrdonnances,
   obtenirEtatDcReglementsOrdonnances,
   type LigneDcReglementOrdonnance,
-} from "@/portails/Sof/api/dc-reglements-ordonnances";
+} from "@/portails/Sof/api/imports/dc-reglements-ordonnances";
 import { dateFr } from "@/portails/Sof/components/SofCards";
 import { formatMontant } from "@/shared/lib/format";
 

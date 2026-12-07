@@ -17,12 +17,12 @@ import type {
   ImportSourceSof,
   PointAttentionSof,
   StatutEtapeCycle,
-} from "@/portails/Sof/api/periode-en-cours";
+} from "@/portails/Sof/api/commun/periode-en-cours";
 import {
   useBasculerPointAttentionMutation,
   useOuvrirPeriodeSuivanteMutation,
   usePeriodeEnCoursQuery,
-} from "@/portails/Sof/api/periode-en-cours/queries";
+} from "@/portails/Sof/api/commun/queries";
 import { useToastErreurRequete } from "@/shared/hooks/useToastErreurRequete";
 import { formatMontant } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";

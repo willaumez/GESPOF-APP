@@ -9,7 +9,7 @@ import {
   type DrillRdModel,
   type EtatRdModel,
   type ModeRdModel,
-} from "@/portails/Sof/api/rd-model";
+} from "@/portails/Sof/api/srot/rd-model";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";

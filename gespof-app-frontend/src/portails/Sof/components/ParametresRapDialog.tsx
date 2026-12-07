@@ -8,7 +8,7 @@ import {
   retablirRapParametre,
   type RapParametreItem,
   type RapParametresReponse,
-} from "@/portails/Sof/api/parametrage";
+} from "@/portails/Sof/api/parametrage/parametrage";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";

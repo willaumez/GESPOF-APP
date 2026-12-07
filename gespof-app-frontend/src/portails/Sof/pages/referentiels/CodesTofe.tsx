@@ -7,7 +7,7 @@ import {
   creerCodeTofe,
   enregistrerCodeTofe,
   listerCodesTofe,
-} from "@/portails/Sof/api/referentiel";
+} from "@/portails/Sof/api/referentiels/referentiel";
 import type { CodeTofeSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";

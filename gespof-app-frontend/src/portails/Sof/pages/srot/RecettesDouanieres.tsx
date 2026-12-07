@@ -14,7 +14,7 @@ import {
 } from "@/shared/components/ui/table";
 import { getPortalMenu } from "@/shared/config/menu";
 import { formatMontant } from "@/shared/lib/format";
-import { extraireLotDouane, listerComptesDouane } from "@/portails/Sof/api/recettes-douanieres";
+import { extraireLotDouane, listerComptesDouane } from "@/portails/Sof/api/recettes/recettes-douanieres";
 import { DialogComptesDouane } from "@/portails/Sof/components/recettes-douanieres/DialogComptesDouane";
 import { DialogLignesCompte } from "@/portails/Sof/components/recettes-douanieres/DialogLignesCompte";
 import {

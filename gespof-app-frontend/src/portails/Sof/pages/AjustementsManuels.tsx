@@ -22,7 +22,7 @@ import {
   type LigneImpactAjustement,
   type NatureAjustement,
   type OperationAjustement,
-} from "@/portails/Sof/api/ajustements";
+} from "@/portails/Sof/api/srot/ajustements";
 import { formatMontant } from "@/shared/lib/format";
 import { useAuth } from "@/shared/hooks/use-auth";
 

@@ -7,13 +7,13 @@ import {
   obtenirExecutionTitresNatures,
   obtenirHorsOrdonnances,
   type ExecDepensesProduction,
-} from "@/portails/Sof/api/execution";
+} from "@/portails/Sof/api/execution/execution";
 import {
   contexteDeCle,
   enTetesSof,
   memeContexte,
   type ContexteRequetesSof,
-} from "@/portails/Sof/api/contexte-requetes";
+} from "@/portails/Sof/api/commun/contexte-requetes";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
 import { estProductionTerminee, INTERVALLE_SUIVI_JOB_MS } from "@/portails/Sof/lib/suivi-job";
 import { clesExecution, type ParametresOngletExecution } from "./keys";

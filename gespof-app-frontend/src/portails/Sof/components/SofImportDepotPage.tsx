@@ -19,7 +19,7 @@ import {
   urlModeleImportFormat,
   validerImportSource,
   type ApercuImportApi,
-} from "@/portails/Sof/api/imports-formats";
+} from "@/portails/Sof/api/imports/imports-formats";
 
 export type ConfigImportDepot = {
   titre: string;

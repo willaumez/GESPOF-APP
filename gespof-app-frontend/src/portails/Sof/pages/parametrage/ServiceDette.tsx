@@ -9,7 +9,7 @@ import {
 import {
   enregistrerGrille,
   obtenirGrille,
-} from "@/portails/Sof/api/parametrage";
+} from "@/portails/Sof/api/parametrage/parametrage";
 import { useExerciceAnneeCourante } from "@/portails/Sof/hooks/useExerciceAnneeCourante";
 import {
   grilleApiVersLignes,

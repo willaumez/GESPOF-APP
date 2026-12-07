@@ -10,7 +10,7 @@ import {
   thCls,
 } from "@/portails/Sof/components/SofCards";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
-import { listerReferentielsParametrables } from "@/portails/Sof/api/referentiels-parametrables";
+import { listerReferentielsParametrables } from "@/portails/Sof/api/referentiels/referentiels-parametrables";
 import {
   messageErreurApi,
 } from "@/portails/Sof/lib/referentiel-parametrable";

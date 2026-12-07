@@ -13,7 +13,7 @@ import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   enregistrerLoiFinances,
   obtenirLoiFinances,
-} from "@/portails/Sof/api/parametrage";
+} from "@/portails/Sof/api/parametrage/parametrage";
 import type {
   LoiFinancesSof,
   TypeLoiFinances,

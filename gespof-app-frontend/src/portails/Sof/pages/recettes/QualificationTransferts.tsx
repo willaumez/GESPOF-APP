@@ -19,7 +19,7 @@ import {
   type DetailBeacTransfert,
   type LigneQualification,
   type QualificationPage,
-} from "@/portails/Sof/api/recettes-petrolieres-pages";
+} from "@/portails/Sof/api/recettes/recettes-petrolieres-pages";
 import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {

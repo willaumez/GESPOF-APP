@@ -23,7 +23,7 @@ import {
   enregistrerTauxChange,
   obtenirTofeTva,
   type TofeTvaPage,
-} from "@/portails/Sof/api/recettes-tva";
+} from "@/portails/Sof/api/recettes/recettes-tva";
 import {
   formaterSelonUnite,
   parseMontant,

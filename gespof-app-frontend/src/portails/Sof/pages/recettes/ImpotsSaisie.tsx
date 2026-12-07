@@ -5,7 +5,7 @@ import type { LigneGrilleMensuelle } from "@/portails/Sof/components/SofGrilleMe
 import {
   enregistrerImpotsSaisie,
   obtenirImpotsSaisie,
-} from "@/portails/Sof/api/recettes-impots";
+} from "@/portails/Sof/api/recettes/recettes-impots";
 import { useExerciceAnneeCourante } from "@/portails/Sof/hooks/useExerciceAnneeCourante";
 import { moisVersNombres } from "@/portails/Sof/lib/grille-mensuelle";
 

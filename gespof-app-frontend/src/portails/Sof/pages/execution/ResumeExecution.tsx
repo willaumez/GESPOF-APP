@@ -9,8 +9,8 @@ import {
   telechargerResumeExecutionPdf,
   type ExecDepensesProduction,
   type ResumeExecutionProduction,
-} from "@/portails/Sof/api/execution";
-import { historiqueRapProductions, type RapProduction } from "@/portails/Sof/api/rapProduction";
+} from "@/portails/Sof/api/execution/execution";
+import { historiqueRapProductions, type RapProduction } from "@/portails/Sof/api/execution/rapProduction";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";

@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Check, Minus, X } from "lucide-react";
 import { toast } from "sonner";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
+import { listerPeriodes } from "@/portails/Sof/api/referentiels/referentiel";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";

@@ -1,4 +1,4 @@
-import { CLE_RACINE_SOF, type ContexteRequetesSof } from "@/portails/Sof/api/contexte-requetes";
+import { CLE_RACINE_SOF, type ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
 
 export type OngletExecutionDepenses =
   | "titres"

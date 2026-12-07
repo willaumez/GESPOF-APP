@@ -1,5 +1,5 @@
 import { ExtractionOraclePage } from "@/portails/Sof/components/extraction-oracle/ExtractionOraclePage";
-import { extraireRapTva } from "@/portails/Sof/api/tva";
+import { extraireRapTva } from "@/portails/Sof/api/recettes/tva";
 import type { LigneRapTva } from "@/portails/Sof/types/tva.interface";
 
 export default function RapTva() {

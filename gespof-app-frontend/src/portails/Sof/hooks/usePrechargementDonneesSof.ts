@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { optionsOngletExecution } from "@/portails/Sof/api/execution/queries";
-import { optionsPeriodeEnCours } from "@/portails/Sof/api/periode-en-cours/queries";
+import { optionsPeriodeEnCours } from "@/portails/Sof/api/commun/queries";
 import { optionsSituationSrot } from "@/portails/Sof/api/srot/queries";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
 import { enregistrerPrechargement } from "@/shared/lib/prechargement";

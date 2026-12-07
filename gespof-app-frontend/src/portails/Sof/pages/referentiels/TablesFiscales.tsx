@@ -4,7 +4,7 @@ import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { CardShell } from "@/portails/Sof/components/SofCards";
 import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import { requeteApi } from "@/shared/lib/api";
-import { SERVICE_OPERATIONS_ENDPOINTS } from "@/portails/Sof/api/endpoints";
+import { ENDPOINTS_REFERENTIELS } from "@/portails/Sof/api/referentiels/endpoints";
 
 type OrphelinRf = { type: string; detail: string };
 
@@ -25,7 +25,7 @@ export default function TablesFiscales() {
       comptes: unknown[];
       tables: unknown[];
       orphelins?: OrphelinRf[];
-    }>(SERVICE_OPERATIONS_ENDPOINTS.TABLES_FISCALES)
+    }>(ENDPOINTS_REFERENTIELS.TABLES_FISCALES)
       .then((data) => {
         if (!actif) return;
         setNbComptes(data.comptes?.length ?? 0);

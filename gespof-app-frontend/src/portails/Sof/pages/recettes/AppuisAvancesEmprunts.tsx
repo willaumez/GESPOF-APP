@@ -16,7 +16,7 @@ import {
   obtenirAppuisEmprunts,
   recalculerAppuisEmprunts,
   type AppuisEmpruntsPage,
-} from "@/portails/Sof/api/appuis-emprunts";
+} from "@/portails/Sof/api/recettes/appuis-emprunts";
 import { formatMontant } from "@/shared/lib/format";
 import { useAuth } from "@/shared/hooks/use-auth";
 

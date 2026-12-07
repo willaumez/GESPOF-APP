@@ -8,7 +8,7 @@ import {
   enregistrerExercice,
   obtenirExercice,
   ouvrirNouvelExercice,
-} from "@/portails/Sof/api/referentiel";
+} from "@/portails/Sof/api/referentiels/referentiel";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import type {
   ExerciceSof,
