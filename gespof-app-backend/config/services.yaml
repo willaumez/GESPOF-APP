@@ -13,6 +13,13 @@ parameters:
     # Exécution des dépenses : détail XRGV/XLOP (0, référence) ; agrégats Oracle (1) uniquement si comparer-agreg = 0 écart
     env(SOF_EXEC_AGREG): '0'
     sof.execution.agregat_oracle: '%env(bool:SOF_EXEC_AGREG)%'
+    # Comptes par défaut (commande app:comptes-defaut:assurer) : mot de passe hors du code,
+    # à définir dans .env.local. Création refusée en prod sauf GESPOF_COMPTES_DEFAUT_EN_PROD=1.
+    env(GESPOF_COMPTES_DEFAUT_MOT_DE_PASSE): ''
+    env(GESPOF_COMPTES_DEFAUT_EN_PROD): '0'
+    # Cache « session JWT ouverte » (secondes) : délai maximal avant qu'une session
+    # fermée (nouvelle connexion ailleurs, déconnexion) soit refusée. 0 = désactivé.
+    env(GESPOF_SESSION_CACHE_TTL): '30'
 
 services:
     # default configuration for services in *this* file
@@ -42,6 +49,9 @@ services:
             string $appEnv: '%kernel.environment%'
             string $defaultUri: '%env(DEFAULT_URI)%'
             string $corsAllowOriginPattern: '%env(CORS_ALLOW_ORIGIN)%'
+            string $comptesDefautMotDePasse: '%env(GESPOF_COMPTES_DEFAUT_MOT_DE_PASSE)%'
+            bool $comptesDefautEnProd: '%env(bool:GESPOF_COMPTES_DEFAUT_EN_PROD)%'
+            int $sessionCacheTtl: '%env(int:GESPOF_SESSION_CACHE_TTL)%'
 
     # Couche Service ServiceReglement : lie chaque interface à son implémentation concrète.
     # Interfaces et implémentations vivent toutes deux dans Module/ServiceReglement/Service/.

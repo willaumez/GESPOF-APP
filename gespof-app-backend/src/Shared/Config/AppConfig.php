@@ -16,7 +16,31 @@ final class AppConfig
         private readonly string $appEnv,
         private readonly string $defaultUri,
         private readonly string $corsAllowOriginPattern,
+        private readonly string $comptesDefautMotDePasse = '',
+        private readonly bool $comptesDefautEnProd = false,
+        private readonly int $sessionCacheTtl = 30,
     ) {
+    }
+
+    /** Mot de passe initial des comptes par défaut (GESPOF_COMPTES_DEFAUT_MOT_DE_PASSE) ; vide = non configuré. */
+    public function comptesDefautMotDePasse(): string
+    {
+        return $this->comptesDefautMotDePasse;
+    }
+
+    /** Autorise explicitement la création des comptes par défaut en prod (GESPOF_COMPTES_DEFAUT_EN_PROD). */
+    public function comptesDefautAutorisesEnProd(): bool
+    {
+        return $this->comptesDefautEnProd;
+    }
+
+    /**
+     * Durée (secondes) pendant laquelle « la session JWT est ouverte » est mise en cache
+     * (GESPOF_SESSION_CACHE_TTL). 0 = pas de cache.
+     */
+    public function sessionCacheTtl(): int
+    {
+        return max(0, $this->sessionCacheTtl);
     }
 
     public function projectDir(): string
