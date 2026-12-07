@@ -12,14 +12,21 @@ use App\Shared\Enum\Portail;
 use App\Shared\Enum\RoleAcces;
 use App\Shared\Exception\ActionInterditeException;
 use App\Shared\Exception\DonneesInvalidesException;
+use App\Shared\Config\AppConfig;
 use App\Shared\Repository\SessionConnexionRepository;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Contracts\Cache\ItemInterface;
+use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
 class AuditConnexionService implements AuditConnexionServiceInterface
 {
     public function __construct(
         private readonly SessionConnexionRepository $sessionRepository,
         private readonly RequestStack $requestStack,
+        #[Autowire(service: 'sessions.cache')]
+        private readonly TagAwareCacheInterface $sessionsCache,
+        private readonly AppConfig $appConfig,
     ) {
     }
 
@@ -39,11 +46,67 @@ class AuditConnexionService implements AuditConnexionServiceInterface
         return $this->ouvrirSession($utilisateur, $expirationJeton);
     }
 
+    /**
+     * Appelée à chaque requête API (JWT décodé). Le résultat est mis en cache
+     * GESPOF_SESSION_CACHE_TTL secondes (30 par défaut) avec le tag utilisateur_{id},
+     * invalidé à chaque fermeture de session (déconnexion, nouvelle connexion).
+     *
+     * Compromis : si une fermeture n'est pas suivie d'une invalidation (ex. modification
+     * manuelle en base), la session reste acceptée au plus TTL secondes.
+     */
     public function sessionEstActive(string $uuid): bool
+    {
+        $ttl = $this->appConfig->sessionCacheTtl();
+        if ($ttl === 0) {
+            return $this->lireSessionOuverte($uuid)['ouverte'];
+        }
+
+        return $this->sessionsCache->get(
+            self::cleCacheSession($uuid),
+            function (ItemInterface $item) use ($uuid, $ttl): bool {
+                $etat = $this->lireSessionOuverte($uuid);
+                $item->expiresAfter($ttl);
+                if ($etat['utilisateur_id'] !== null) {
+                    $item->tag(self::tagUtilisateur($etat['utilisateur_id']));
+                }
+
+                return $etat['ouverte'];
+            },
+        );
+    }
+
+    /**
+     * @return array{ouverte: bool, utilisateur_id: int|null}
+     */
+    private function lireSessionOuverte(string $uuid): array
     {
         $session = $this->sessionRepository->findByUuid($uuid);
 
-        return $session !== null && $session->estOuverte();
+        return [
+            'ouverte' => $session !== null && $session->estOuverte(),
+            'utilisateur_id' => $session?->getUtilisateur()?->getId(),
+        ];
+    }
+
+    private function invaliderCacheSessions(?int $utilisateurId, ?string $uuid = null): void
+    {
+        if ($utilisateurId !== null) {
+            $this->sessionsCache->invalidateTags([self::tagUtilisateur($utilisateurId)]);
+        }
+        if ($uuid !== null && $uuid !== '') {
+            $this->sessionsCache->delete(self::cleCacheSession($uuid));
+        }
+    }
+
+    private static function cleCacheSession(string $uuid): string
+    {
+        // Caractères réservés PSR-6 ({}()/\@:) exclus : un UUID n'en contient pas, mais on se protège.
+        return 'session_'.preg_replace('/[^A-Za-z0-9_.\-]/', '_', $uuid);
+    }
+
+    private static function tagUtilisateur(int $utilisateurId): string
+    {
+        return 'utilisateur_'.$utilisateurId;
     }
 
     private function ouvrirSession(Utilisateur $utilisateur, \DateTimeImmutable $expirationJeton): SessionConnexion
@@ -55,6 +118,8 @@ class AuditConnexionService implements AuditConnexionServiceInterface
                 MotifDeconnexion::NOUVELLE_CONNEXION,
                 new \DateTimeImmutable(),
             );
+            // Règle « une seule session active » : les autres appareils sont refusés dès maintenant.
+            $this->invaliderCacheSessions($utilisateurId);
         }
 
         $role = $utilisateur->getRolesAcces()[0] ?? null;
@@ -108,6 +173,7 @@ class AuditConnexionService implements AuditConnexionServiceInterface
 
         $session->cloturer(new \DateTimeImmutable(), $motif);
         $this->sessionRepository->flush();
+        $this->invaliderCacheSessions($session->getUtilisateur()?->getId(), $session->getUuid());
     }
 
     public function lister(

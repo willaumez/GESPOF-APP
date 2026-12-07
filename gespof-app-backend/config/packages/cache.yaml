@@ -15,5 +15,20 @@ framework:
         #app: cache.adapter.apcu
 
         # Namespaced pools use the above "app" backend by default
-        #pools:
-            #my.dedicated.cache: null
+        pools:
+            # État « session JWT ouverte » (AuditConnexionService::sessionEstActive), tag
+            # utilisateur_{id}. Filesystem : partagé par tous les processus php-cgi/FPM et le
+            # worker, donc l'invalidation par tag est immédiate partout. Avec Redis/APCu en
+            # prod, remplacer l'adaptateur (voir docs/architecture/perf-php.md).
+            sessions.cache:
+                adapter: cache.adapter.filesystem
+                tags: true
+                default_lifetime: 30
+
+when@test:
+    framework:
+        cache:
+            pools:
+                sessions.cache:
+                    adapter: cache.adapter.array
+                    tags: true
