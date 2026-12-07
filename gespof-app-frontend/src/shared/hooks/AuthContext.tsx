@@ -7,6 +7,7 @@ import {
   effacerUtilisateur, ecrireUtilisateur, lireUtilisateur,
 } from "@/shared/lib/auth-stockage";
 import { serviceAuthentification } from "@/shared/lib/auth.service";
+import { queryClient } from "@/shared/lib/query-client";
 import {
   EVENEMENT_SESSION_EXPIREE, MESSAGE_SESSION_EXPIREE, requeteApi,
 } from "@/shared/lib/api";
@@ -135,6 +136,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     effacerUtilisateur();
     setToken(null);
     setUser(null);
+    // Fin de session : annuler les requêtes en cours et oublier les données mises en cache,
+    // pour qu'elles ne réapparaissent jamais au compte suivant dans ce navigateur.
+    void queryClient.cancelQueries();
+    queryClient.clear();
   }, []);
 
   const activerSession = useCallback(async (jeton: string, emailConnexion?: string, persistant = true) => {
