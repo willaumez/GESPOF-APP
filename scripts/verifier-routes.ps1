@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Compare deux exports `debug:router --format=json` sur ce qui fait le contrat HTTP.
 
