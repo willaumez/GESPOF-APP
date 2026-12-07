@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Execution\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionRapCalcul;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\RapSyntheseBuilder;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Support\RapParametresDefaut;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionRapCalcul;
-use App\Module\ServiceOperationsFinancieres\Support\RapSyntheseBuilder;
 
 /**
  * Pipeline Methods.donnees_rap (SPEC-RAP-production §4).

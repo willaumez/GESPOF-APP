@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Execution\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;

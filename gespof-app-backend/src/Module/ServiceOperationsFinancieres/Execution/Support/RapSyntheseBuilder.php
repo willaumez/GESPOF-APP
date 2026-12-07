@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support;
+namespace App\Module\ServiceOperationsFinancieres\Execution\Support;
 
 /**
  * Matrice RAP Synthèse alignée sur CSV 60 / RAP Global.xlsx (lot 11).

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Execution\Service\RapSituationService;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Support\RapParametresDefaut;
-use App\Module\ServiceOperationsFinancieres\Service\RapSituationService;
 use PHPUnit\Framework\TestCase;
 
 final class RapSituationServiceTest extends TestCase

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Parametrage\Support;
 
-use App\Module\ServiceOperationsFinancieres\Support\CalculRapFiltres;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\CalculRapFiltres;
 
 /**
  * Valeurs par défaut Methods.donnees_rap (SPEC-RAP-production §3).

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
-use App\Module\ServiceOperationsFinancieres\Support\RapSyntheseBuilder;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\RapSyntheseBuilder;
 use PHPUnit\Framework\TestCase;
 
 /**

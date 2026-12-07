@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Execution\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Rap\RapProductionLigne;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionRapCalcul;
-use App\Module\ServiceOperationsFinancieres\Support\RapSyntheseBuilder;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionRapCalcul;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\RapSyntheseBuilder;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**

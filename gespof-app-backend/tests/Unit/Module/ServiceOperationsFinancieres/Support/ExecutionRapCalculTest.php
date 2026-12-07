@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Module\ServiceOperationsFinancieres\Support;
 
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionRapCalcul;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionRapCalcul;
 use PHPUnit\Framework\TestCase;
 
 final class ExecutionRapCalculTest extends TestCase

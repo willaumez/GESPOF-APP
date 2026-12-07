@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Execution\Service;
 
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer;

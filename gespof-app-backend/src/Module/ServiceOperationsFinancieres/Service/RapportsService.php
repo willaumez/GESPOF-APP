@@ -13,6 +13,8 @@ use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RapportCommentair
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
+use App\Module\ServiceOperationsFinancieres\Execution\Service\ExecutionDepensesService;
+use App\Module\ServiceOperationsFinancieres\Execution\Service\ExecutionRapService;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\LoiFinancesRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RapportCommentaireRepository;
 use App\Module\ServiceOperationsFinancieres\Support\DgbfipRecettesMapping;

@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Referentiels\Service;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\ExclusionRap;
+use App\Module\ServiceOperationsFinancieres\Execution\Service\CalculRapService;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\CalculRapFiltres;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Exception\RubriqueIntrouvableException;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ExclusionRapRepository;
-use App\Module\ServiceOperationsFinancieres\Service\CalculRapService;
-use App\Module\ServiceOperationsFinancieres\Support\CalculRapFiltres;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 

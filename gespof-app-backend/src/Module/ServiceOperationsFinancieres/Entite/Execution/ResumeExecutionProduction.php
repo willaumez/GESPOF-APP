@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite\Execution;
 
-use App\Module\ServiceOperationsFinancieres\Repository\ResumeExecutionProductionRepository;
+use App\Module\ServiceOperationsFinancieres\Execution\Repository\ResumeExecutionProductionRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

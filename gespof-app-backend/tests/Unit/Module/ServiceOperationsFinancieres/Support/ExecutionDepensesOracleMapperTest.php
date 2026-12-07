@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Module\ServiceOperationsFinancieres\Support;
 
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesCalcul;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesOracleMapper;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesCalcul;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesOracleMapper;
 use App\Shared\Exception\DonneesInvalidesException;
 use PHPUnit\Framework\TestCase;
 

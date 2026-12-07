@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support;
+namespace App\Module\ServiceOperationsFinancieres\Execution\Support;
 
 /**
  * Règles fixes Methods.donnees_rap (SPEC §3.2 / §10.1) — filtrages unitaires Lot 1.

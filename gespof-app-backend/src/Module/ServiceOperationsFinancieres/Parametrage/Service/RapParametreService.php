@@ -6,10 +6,10 @@ namespace App\Module\ServiceOperationsFinancieres\Parametrage\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 use App\Module\ServiceOperationsFinancieres\Entite\Rap\RapParametre;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\CalculRapFiltres;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\RapParametreRepository;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Support\RapParametresDefaut;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ExclusionRapRepository;
-use App\Module\ServiceOperationsFinancieres\Support\CalculRapFiltres;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;

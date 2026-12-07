@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\MessageHandler;
 
+use App\Module\ServiceOperationsFinancieres\Execution\Service\ExecutionDepensesProductionService;
 use App\Module\ServiceOperationsFinancieres\Message\ProduireExecutionDepensesMessage;
-use App\Module\ServiceOperationsFinancieres\Service\ExecutionDepensesProductionService;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler]

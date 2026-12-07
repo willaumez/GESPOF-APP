@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Execution\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Execution\ExecutionDepensesProduction;
+use App\Module\ServiceOperationsFinancieres\Execution\Repository\ExecutionDepensesProductionRepository;
 use App\Module\ServiceOperationsFinancieres\Message\ProduireExecutionDepensesMessage;
-use App\Module\ServiceOperationsFinancieres\Repository\ExecutionDepensesProductionRepository;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;

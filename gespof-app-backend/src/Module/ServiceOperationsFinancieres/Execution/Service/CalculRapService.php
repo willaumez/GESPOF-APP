@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Execution\Service;
 
 use App\Module\ServiceOperationsFinancieres\Depenses\Support\ClassementCreditDelegue;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\CalculRapFiltres;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ExclusionRapRepository;
-use App\Module\ServiceOperationsFinancieres\Support\CalculRapFiltres;
 
 /**
  * Application des exclusions RAP (Lot 1 — règles fixes + table sof_exclusion_rap).

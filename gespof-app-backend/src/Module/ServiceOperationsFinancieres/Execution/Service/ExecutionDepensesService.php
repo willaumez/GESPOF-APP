@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Execution\Service;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\NatureAjustement;
@@ -14,11 +14,11 @@ use App\Module\ServiceOperationsFinancieres\Repository\OperationAjustementReposi
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\RapAnterieurLotRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesCalcul;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesCatalogue;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesOracleMapper;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesParametres;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionDotations;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesCalcul;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesCatalogue;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesOracleMapper;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesParametres;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDotations;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleExtractionParallele;
@@ -35,6 +35,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteSe
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDeterministeService;
 use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesAutomatiseesService;
 use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesManuellesService;
+use App\Module\ServiceOperationsFinancieres\Service\SrotSituationService;
 
 /**
  * Exécution des dépenses — SPEC-EXECUTION-DEPENSES (prévaut sur §10.2).

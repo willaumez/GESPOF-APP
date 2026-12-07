@@ -19,7 +19,7 @@ use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationReposi
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionDotations;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDotations;
 use App\Module\ServiceOperationsFinancieres\Depenses\Support\LotsCumules;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Service\PageSnapshotLecteur;

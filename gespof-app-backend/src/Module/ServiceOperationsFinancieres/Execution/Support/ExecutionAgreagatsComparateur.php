@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support;
+namespace App\Module\ServiceOperationsFinancieres\Execution\Support;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 

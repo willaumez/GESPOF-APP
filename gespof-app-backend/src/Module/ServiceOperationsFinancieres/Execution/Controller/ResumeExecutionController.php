@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Controller;
+namespace App\Module\ServiceOperationsFinancieres\Execution\Controller;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Http\Attribute\PlageActive;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
-use App\Module\ServiceOperationsFinancieres\Service\ResumeExecutionService;
+use App\Module\ServiceOperationsFinancieres\Execution\Service\ResumeExecutionService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use App\Shared\Entite\Utilisateur;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;

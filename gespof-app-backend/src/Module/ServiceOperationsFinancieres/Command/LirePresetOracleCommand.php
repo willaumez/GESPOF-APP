@@ -8,7 +8,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteSe
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
-use App\Module\ServiceOperationsFinancieres\Service\RapExtractionsApercuService;
+use App\Module\ServiceOperationsFinancieres\Execution\Service\RapExtractionsApercuService;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;

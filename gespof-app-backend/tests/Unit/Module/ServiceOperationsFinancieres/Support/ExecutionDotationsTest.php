@@ -7,8 +7,8 @@ namespace App\Tests\Unit\Module\ServiceOperationsFinancieres\Support;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LfDepense;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LoiFinances;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDotations;
 use App\Module\ServiceOperationsFinancieres\Support\EquilibreDefinition;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionDotations;
 use PHPUnit\Framework\TestCase;
 
 final class ExecutionDotationsTest extends TestCase

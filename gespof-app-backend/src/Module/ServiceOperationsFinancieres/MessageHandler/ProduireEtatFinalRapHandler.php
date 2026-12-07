@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\MessageHandler;
 
+use App\Module\ServiceOperationsFinancieres\Execution\Service\RapProductionService;
 use App\Module\ServiceOperationsFinancieres\Message\ProduireEtatFinalRapMessage;
-use App\Module\ServiceOperationsFinancieres\Service\RapProductionService;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler]

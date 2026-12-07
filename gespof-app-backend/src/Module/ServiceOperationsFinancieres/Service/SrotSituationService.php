@@ -17,7 +17,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelR
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\SrotArchiveRepository;
 use App\Module\ServiceOperationsFinancieres\Support\EquilibreDefinition;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionDotations;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDotations;
 use App\Module\ServiceOperationsFinancieres\Support\SrotAgregats;
 use App\Shared\Exception\DonneesInvalidesException;
 
