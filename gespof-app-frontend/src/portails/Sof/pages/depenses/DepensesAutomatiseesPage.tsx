@@ -210,7 +210,9 @@ export function DepensesAutomatiseesPage({
       }
       if (payload) {
         setData(
-          payload as DepensesAutomatiseesAgregeesPage | DepensesAutomatiseesDetailPage,
+          payload as unknown as
+            | DepensesAutomatiseesAgregeesPage
+            | DepensesAutomatiseesDetailPage,
         );
         return;
       }

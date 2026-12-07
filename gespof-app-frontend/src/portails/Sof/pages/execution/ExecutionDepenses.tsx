@@ -119,8 +119,8 @@ function niveauLigneExec(
   ) {
     return 0;
   }
-  // Nature sous titre, ou programme sous mission.
-  if (l.g_nat != null && l.g_nat !== "" && l.est_titre !== true) {
+  // Nature sous titre, ou programme sous mission (les titres sont déjà sortis plus haut).
+  if (l.g_nat != null && l.g_nat !== "") {
     return 1;
   }
   if (String(l.prog ?? "").trim() !== "") {

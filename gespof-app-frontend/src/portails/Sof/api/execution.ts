@@ -426,7 +426,6 @@ export function lancerResumeExecution(body: {
     {
       method: "POST",
       body: JSON.stringify(body),
-      headers: { "Content-Type": "application/json" },
       timeoutMs: API_CONFIG.TIMEOUT_ORACLE,
     },
   );
