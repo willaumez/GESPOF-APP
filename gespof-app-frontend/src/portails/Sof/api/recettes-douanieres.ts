@@ -1,4 +1,5 @@
 import { requeteApi } from "@/shared/lib/api";
+import { requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 import type {
   ExtractionCompteDouane,
@@ -22,7 +23,7 @@ export function extraireCompteDouane(
     date_fin: dateFin,
     compte,
   });
-  return requeteApi(`${BASE}/extraction?${query.toString()}`, { timeoutMs: 180_000 });
+  return requeteApiDifferee(`${BASE}/extraction?${query.toString()}`);
 }
 
 export function extraireLotDouane(
@@ -33,7 +34,7 @@ export function extraireLotDouane(
     date_debut: dateDebut,
     date_fin: dateFin,
   });
-  return requeteApi(`${BASE}/extraction/lot?${query.toString()}`, { timeoutMs: 300_000 });
+  return requeteApiDifferee(`${BASE}/extraction/lot?${query.toString()}`);
 }
 
 export function extraireRusid(
@@ -44,5 +45,5 @@ export function extraireRusid(
     date_debut: dateDebut,
     date_fin: dateFin,
   });
-  return requeteApi(`${BASE}/extraction/rusid?${query.toString()}`, { timeoutMs: 180_000 });
+  return requeteApiDifferee(`${BASE}/extraction/rusid?${query.toString()}`);
 }

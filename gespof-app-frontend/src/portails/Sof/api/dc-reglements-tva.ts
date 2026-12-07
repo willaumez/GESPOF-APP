@@ -8,6 +8,7 @@ import {
 } from "@/shared/lib/api";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 import type { LotImportSof } from "@/portails/Sof/types/imports.interface";
+import { requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
 
 const BASE = SERVICE_OPERATIONS_ENDPOINTS.DC_REGLEMENTS_TVA;
 
@@ -85,10 +86,10 @@ export function importerOracleDcReglementsTva(donnees: {
   date_fin: string;
   periode_id?: number;
 }): Promise<EtatDcReglementsTva & { nb_anomalies?: number }> {
-  return requeteApi(`${BASE}/importer-oracle`, {
+  // Lecture Oracle longue : exécutée par un worker (même réponse), sans bloquer le serveur.
+  return requeteApiDifferee(`${BASE}/importer-oracle`, {
     method: "POST",
     body: JSON.stringify(donnees),
-    timeoutMs: 180_000,
   });
 }
 

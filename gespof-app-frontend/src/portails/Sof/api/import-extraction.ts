@@ -7,6 +7,7 @@ import {
   requeteApi,
 } from "@/shared/lib/api";
 import type { LotImportSof } from "@/portails/Sof/types/imports.interface";
+import { requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
 
 export interface AnomalieImportSof {
   id?: number;
@@ -138,10 +139,10 @@ export function creerClientImportExtraction<TLigne>(
       return requeteApi(`${base}${qs ? `?${qs}` : ""}`);
     },
     importerOracle(donnees) {
-      return requeteApi(`${base}/importer-oracle`, {
+      // Lecture Oracle longue : exécutée par un worker (même réponse), sans bloquer le serveur.
+      return requeteApiDifferee(`${base}/importer-oracle`, {
         method: "POST",
         body: JSON.stringify(donnees),
-        timeoutMs: 180_000,
       });
     },
     importerExcel(params) {

@@ -95,6 +95,16 @@ Tant qu'un appel long tourne (extraction Oracle, import, et avant la phase 3 les
 
 Le gain ×2,3–2,5 (et non ×4) vient de ce que les 6 appels se partagent aussi le CPU et la base. L'extraction Oracle a pris 110 à 158 s selon l'essai, durée qui dépend d'Oracle.
 
+**Appels Oracle longs exécutés en différé (décision validée).** Les 12 imports et extractions Oracle synchrones (6 `importer-oracle`, 6 extractions de recettes) restent **inchangés côté API**. Le front ne les appelle plus directement : il les fait rejouer par un worker (`POST /api/v1/sof/traitements-differes`), puis récupère la réponse via `GET /api/v1/sof/traitements-differes/{id}`. La consultation E-TAX déclenchée au survol reste directe. Vérification de bout en bout sur la base de dev :
+
+| Contrôle | Résultat |
+|---|---|
+| `GET /recettes-douanieres/extraction/lot` (2022-01 → 2022-03) : direct puis différé | direct 104 s, **4,5 Mo** ; réponse différée **identique** octet pour octet une fois décodée |
+| `GET /recettes-douanieres/extraction/rusid` : direct puis différé | réponse **identique** |
+| Même appel relancé pendant le traitement | même identifiant (pas de second traitement) |
+| Route non autorisée / identifiant inconnu | 400 / 404 |
+| Requêtes HTTP pendant le traitement | aucune requête longue côté serveur web : le POST répond en moins d'1 s, chaque suivi en environ 0,2 s |
+
 ### 3. Pistes mesurées et écartées
 
 | Piste du brief | Mesure | Décision |

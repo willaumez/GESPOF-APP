@@ -1,4 +1,5 @@
 import { requeteApi } from "@/shared/lib/api";
+import { requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 import type {
   ExtractionDetailEtax,
@@ -17,9 +18,7 @@ export function extraireRecettesPetrolieresOpBeac(
     date_debut: dateDebut,
     date_fin: dateFin,
   });
-  return requeteApi(`${BASE}/extraction/op-beac?${query.toString()}`, {
-    timeoutMs: 180_000,
-  });
+  return requeteApiDifferee(`${BASE}/extraction/op-beac?${query.toString()}`);
 }
 
 export function extraireRecettesPetrolieresEtatParCompte(
@@ -30,9 +29,7 @@ export function extraireRecettesPetrolieresEtatParCompte(
     date_debut: dateDebut,
     date_fin: dateFin,
   });
-  return requeteApi(`${BASE}/extraction/etat-par-compte?${query.toString()}`, {
-    timeoutMs: 180_000,
-  });
+  return requeteApiDifferee(`${BASE}/extraction/etat-par-compte?${query.toString()}`);
 }
 
 /** Cache navigateur : une même réf. E-TAX n’est demandée qu’une fois. */
@@ -94,7 +91,5 @@ export function extraireRecettesPetrolieres1812201(
     date_debut: dateDebut,
     date_fin: dateFin,
   });
-  return requeteApi(`${BASE}/extraction/1812-201?${query.toString()}`, {
-    timeoutMs: 180_000,
-  });
+  return requeteApiDifferee(`${BASE}/extraction/1812-201?${query.toString()}`);
 }

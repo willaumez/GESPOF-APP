@@ -7,6 +7,7 @@ import {
 import type { LotImportSof } from "@/portails/Sof/types/imports.interface";
 import type { LigneIgOperationVidr } from "@/portails/Sof/components/imports/ig-vidr";
 import { requeteApi } from "@/shared/lib/api";
+import { requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
 
 const BASE = SERVICE_OPERATIONS_ENDPOINTS.IG_AVANCES_BUDGET;
 
@@ -69,10 +70,10 @@ export function importerOracleIgAvancesBudget(donnees: {
   date_fin: string;
   periode_id?: number;
 }): Promise<EtatIgAvancesBudget> {
-  return requeteApi(`${BASE}/importer-oracle`, {
+  // Lecture Oracle longue : exécutée par un worker (même réponse), sans bloquer le serveur.
+  return requeteApiDifferee(`${BASE}/importer-oracle`, {
     method: "POST",
     body: JSON.stringify(donnees),
-    timeoutMs: 180_000,
   });
 }
 
