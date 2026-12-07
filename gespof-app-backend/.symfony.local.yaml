@@ -1,0 +1,17 @@
+# Configuration du serveur local Symfony CLI (`symfony server:start -d`), versionnée.
+# Remplace les options passées à la main (--no-tls, --port…) et démarre le worker Messenger
+# avec le serveur. Documentation : https://symfony.com/doc/current/setup/symfony_server.html
+
+http:
+    port: 8000
+    # Même protocole que le front (http://localhost:8082 → VITE_API_BASE_URL=http://127.0.0.1:8000).
+    # Pour le HTTPS local, voir README (symfony server:ca:install, puis no_tls: false).
+    no_tls: true
+    # Compression gzip des réponses JSON (les tableaux SOF dépassent souvent 1 Mo).
+    use_gzip: true
+
+workers:
+    # Nom réservé : Symfony CLI le (re)démarre avec le serveur et le relance si le code change.
+    messenger_consume_async:
+        cmd: ['symfony', 'console', 'messenger:consume', 'async', '--time-limit=3600', '--memory-limit=256M']
+        watch: ['config', 'src', 'vendor/composer']
