@@ -9,6 +9,7 @@ import {
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 import type { LotImportSof } from "@/portails/Sof/types/imports.interface";
 import { requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
+import type { AnomalieImportSof, VsPrecedent } from "./import-extraction";
 
 const BASE = SERVICE_OPERATIONS_ENDPOINTS.DC_REGLEMENTS_TVA;
 
@@ -30,18 +31,8 @@ export interface LigneDcMandat {
   num_bv: string | null;
 }
 
-export interface AnomalieImportSof {
-  id?: number;
-  ligne: number;
-  colonne: string | null;
-  motif: string;
-}
-
-export interface VsPrecedent {
-  pct: number;
-  libelle: string;
-  alerte: boolean;
-}
+// Types partagés avec les autres imports (déclarés une seule fois dans import-extraction).
+export type { AnomalieImportSof, VsPrecedent };
 
 export interface EtatDcReglementsTva {
   periode: {
