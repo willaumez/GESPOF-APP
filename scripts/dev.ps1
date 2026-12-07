@@ -65,6 +65,7 @@ function Stop-ServeurProjet {
     $dossierVar = Join-Path $env:USERPROFILE '.symfony5\var'
     $empreintes = @{ (Get-EmpreinteDossier $back) = $true }
     $racines = @()
+    $demarrageServeur = (Get-Date).AddDays(-1)
 
     if (Test-Path $dossierVar) {
         foreach ($fichier in Get-ChildItem $dossierVar -Filter '*.pid') {
@@ -76,6 +77,8 @@ function Stop-ServeurProjet {
             if ([string]$info.dir -ieq $back) {
                 $empreintes[$fichier.BaseName] = $true
                 if ($null -ne $info.pid) { $racines += [int]$info.pid }
+                # Le fichier pid est écrit au démarrage : borne basse pour reconnaître les enfants du serveur.
+                $demarrageServeur = $fichier.LastWriteTime.AddMinutes(-1)
             }
         }
     }
@@ -105,6 +108,36 @@ function Stop-ServeurProjet {
                 # déjà terminé entre-temps
             }
         }
+    }
+
+    # 4. Pendant l'arrêt, le serveur relance parfois ses workers juste avant de mourir : ces
+    #    processus n'étaient pas dans l'arbre relevé. On termine tout descendant d'un PID connu
+    #    (serveur, workers…) créé après le démarrage du serveur, jusqu'à ce qu'il n'en reste plus.
+    $connus = @{}
+    foreach ($p in $arbre) { $connus[[int]$p.ProcessId] = $true }
+    foreach ($r in $racines) { $connus[$r] = $true }
+    for ($passe = 0; $passe -lt 5; $passe++) {
+        # Sous-arbre complet relevé AVANT de tuer : tuer un lanceur (shim scoop) fait disparaître
+        # son enfant, et ses petits-enfants ne seraient plus rattachables ensuite.
+        $instantane = @(Get-CimInstance Win32_Process | Where-Object { $_.CreationDate -ge $demarrageServeur })
+        $nouveaux = @()
+        do {
+            $ajout = @($instantane | Where-Object {
+                $connus.ContainsKey([int]$_.ParentProcessId) -and -not $connus.ContainsKey([int]$_.ProcessId)
+            })
+            foreach ($a in $ajout) { $connus[[int]$a.ProcessId] = $true }
+            $nouveaux += $ajout
+        } while ($ajout.Count -gt 0)
+        if ($nouveaux.Count -eq 0) { break }
+        foreach ($n in ($nouveaux | Sort-Object CreationDate -Descending)) {
+            try {
+                Stop-Process -Id $n.ProcessId -Force -ErrorAction Stop
+                Write-Host "  $($n.Name) $($n.ProcessId) arrêté (relancé pendant l'arrêt)"
+            } catch {
+                # déjà terminé
+            }
+        }
+        Start-Sleep -Milliseconds 500
     }
 
     # php-cgi de ce projet restés orphelins (journal ~/.symfony5/log/<empreinte>.log).
