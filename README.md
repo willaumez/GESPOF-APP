@@ -114,7 +114,13 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 -Arreter   # tout arrê
 Le serveur back est décrit par [gespof-app-backend/.symfony.local.yaml](gespof-app-backend/.symfony.local.yaml) :
 - port 8000, en **HTTP** (`no_tls: true`) : `--no-tls` n'est plus nécessaire ;
 - compression gzip ;
-- worker Messenger (`messenger:consume async`) démarré et relancé automatiquement avec le serveur.
+- 2 workers Messenger, démarrés et relancés automatiquement avec le serveur.
+
+**Les workers sont indispensables.** Les traitements SOF longs passent par la file `sof_long` :
+- actualisation des pages (bouton « Actualiser ») ;
+- productions RAP brut et final, exécution des dépenses, résumé.
+
+Le POST répond immédiatement et le front suit la progression. Sans worker, un traitement reste « en file d'attente » ; pour une actualisation de page, il est déclaré en échec après 90 s. Pour vérifier : `symfony server:status` (rubrique *Workers*) et `php bin/console messenger:stats`. Les messages en échec se consultent avec `php bin/console messenger:failed:show`.
 
 Sans le script : `cd gespof-app-backend ; symfony server:start -d`, puis `cd ..\gespof-app-frontend ; npm run dev`.
 
