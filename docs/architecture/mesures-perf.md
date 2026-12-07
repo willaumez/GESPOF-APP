@@ -115,3 +115,31 @@ Le gain ×2,3–2,5 (et non ×4) vient de ce que les 6 appels se partagent aussi
 | Pagination serveur | Réponses de lecture ≤ 27 Ko. Les listes longues sont déjà paginées (`/imports/ig/douanes/compte` : `page`, `page_size`) ou bornées (lignes de lot : `limite`, 100 par défaut). Exception : les extractions Oracle synchrones renvoient tout d'un bloc (4 Mo mesurés pour `/recettes-douanieres/extraction/lot`). | Rien à ajouter sur les pages mesurées ; les extractions relèvent de la décision ci-dessous. |
 | Endpoint agrégé par page | 2 à 3 appels au montage pour les pages mesurées (seuil du brief : plus de 3) | Non nécessaire. |
 | Connexion Oracle paresseuse | Aucune requête `sgp` dans les profils des lectures | Déjà le cas. |
+
+## Phase 5 : front React
+
+### Requêtes
+
+| Avant | Après |
+|---|---|
+| Aucune requête n'était annulable : quitter une page ou changer de période laissait les appels se terminer, et une réponse ancienne pouvait écraser une réponse récente. | `requeteApi` accepte un `signal`. TanStack Query annule les requêtes d'une page quittée ; `PeriodeContext` annule celles d'une autre période. Une annulation n'affiche aucun message ; un délai dépassé reste une erreur 408. |
+| En-têtes `X-SOF-*` lus dans le localStorage, écrit par `PeriodeContext` **après** le rendu : une requête lancée juste après un changement de période pouvait partir avec l'ancienne période. | Chaque clé de requête contient le contexte `{ periodeId, periode, debut, fin }`, et la requête envoie les en-têtes de **sa** clé (`contexteSof`). Le cache ne mélange jamais deux périodes. |
+| Délai par défaut de 120 s pour toutes les lectures. | 30 s pour les lectures (`GET`) ; 120 s pour les écritures, envois de fichiers et téléchargements ; délais explicites conservés pour les lectures Oracle encore synchrones. |
+| Chaque visite rechargeait la page. | Pages pilotes : données fraîches 30 s (`staleTime`), donc revenir sur la page dans ce délai n'appelle pas l'API. Gardées 10 min (`gcTime`). Pas de nouvelle tentative sur une erreur 4xx, au plus 2 sur une erreur serveur. Cache vidé à la déconnexion. |
+| — | Survol d'un lien du menu : le code et les données des pages pilotes sont préchargés. |
+
+Pages migrées (pilotes) : Tableau de bord SOF, SROT · Situation résumée, Exécution des dépenses (données d'onglet et historique des productions ; le hook partagé `useDonneesOracle` garde son API). Les recherches serveur existantes (`DepensesAutomatiseesPage`, `TvaRap`) attendaient déjà 300 ms avant d'interroger l'API ; les autres recherches filtrent localement, sans requête.
+
+### Bundles (build prod, JS chargé à l'ouverture d'une page = son chunk + ses imports statiques)
+
+| Page | Avant | Après |
+|---|---:|---:|
+| SR · Liste des fiches de dépôt | 1 569 Ko | **666 Ko** |
+| SR · Historique | 1 563 Ko | **660 Ko** |
+| SOF · Tableau de bord | 610 Ko | 608 Ko |
+| SOF · Exécution des dépenses | 646 Ko | 644 Ko |
+
+Cause : `Sr/lib/exporter-tableau.ts` importait statiquement `xlsx` (482 Ko) et `jspdf` + `jspdf-autotable` (425 Ko). Six pages d'audit et SR les chargeaient à l'ouverture, même sans exporter ; ces bibliothèques sont désormais chargées au moment de l'export. Le reste était déjà correctement découpé :
+- `xlsx` dans le modèle d'import, `html2canvas` et `canvg` : chargés à la demande ;
+- `recharts` : uniquement dans les pages à graphiques ;
+- chunk principal de 400 Ko (react-dom, react-router, tailwind-merge, sonner, TanStack Query).
