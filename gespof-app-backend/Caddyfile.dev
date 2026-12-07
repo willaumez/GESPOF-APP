@@ -1,0 +1,37 @@
+# Serveur de développement Windows multi-processus, lancé par scripts\dev.ps1.
+#
+# Le Symfony CLI sert PHP sous Windows avec un seul php-cgi : les requêtes sont traitées une
+# par une, et un appel long (extraction Oracle) bloque tous les autres (mesuré : un appel de
+# 0,3 s attendait 158 s). Ici, Caddy répartit les requêtes sur plusieurs php-cgi
+# (GESPOF_PHP_CGI = liste « hôte:port »), en choisissant le moins occupé.
+#
+# Variables fournies par dev.ps1 : GESPOF_PORT, GESPOF_PUBLIC, GESPOF_PHP_CGI, GESPOF_LOG.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+http://127.0.0.1:{$GESPOF_PORT:8000}, http://localhost:{$GESPOF_PORT:8000} {
+	root * "{$GESPOF_PUBLIC}"
+	encode zstd gzip
+
+	php_fastcgi {$GESPOF_PHP_CGI} {
+		lb_policy least_conn
+		# Tous les php-cgi occupés : attendre qu'un se libère plutôt que répondre 502.
+		lb_try_duration 60s
+		# Lectures synchrones longues encore existantes (ex. extractions Oracle de 2 à 3 min).
+		read_timeout 900s
+		write_timeout 900s
+	}
+
+	file_server
+
+	log {
+		output file "{$GESPOF_LOG}" {
+			roll_size 20MiB
+			roll_keep 3
+		}
+		format console
+	}
+}

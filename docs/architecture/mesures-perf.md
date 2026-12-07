@@ -85,6 +85,16 @@ Sous Windows, le Symfony CLI sert PHP avec **un seul processus `php-cgi`** : PHP
 
 Tant qu'un appel long tourne (extraction Oracle, import, et avant la phase 3 les productions et l'actualisation), **tous les autres appels de tous les onglets attendent**. Le front abandonne ses lectures au bout de 120 s (« La requête a expiré ») : ce sont les requêtes « interrompues » observées.
 
+**Correction (décision validée) : Caddy + 4 `php-cgi`** (`scripts\dev.ps1`, `gespof-app-backend/Caddyfile.dev`). Mêmes mesures, même poste :
+
+| Mesure | Symfony CLI (1 php-cgi) | Caddy + 4 php-cgi |
+|---|---:|---:|
+| 6 appels d'une page en parallèle, essai 1 | 1 119 ms (×1,12) | **595 ms (×2,30)** |
+| 6 appels d'une page en parallèle, essai 2 | 1 412 ms (×0,94) | **466 ms (×2,47)** |
+| Appel court lancé pendant une extraction Oracle synchrone | **157,8 s** | **0,18 s** |
+
+Le gain ×2,3–2,5 (et non ×4) vient de ce que les 6 appels se partagent aussi le CPU et la base. L'extraction Oracle a pris 110 à 158 s selon l'essai, durée qui dépend d'Oracle.
+
 ### 3. Pistes mesurées et écartées
 
 | Piste du brief | Mesure | Décision |

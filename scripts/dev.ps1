@@ -1,40 +1,65 @@
 ﻿<#
 .SYNOPSIS
-    Démarre l'environnement de développement GESPOF : API Symfony + worker Messenger + front Vite.
+    Démarre l'environnement de développement GESPOF : API Symfony + workers Messenger + front Vite.
 
 .DESCRIPTION
-    1. Arrête un éventuel serveur Symfony déjà lancé pour ce projet. Sous Windows (Symfony CLI
-       5.8), `symfony server:stop` affiche « Stopped … successfully » alors que le serveur, son
-       php-cgi et le worker Messenger restent souvent vivants (le serveur relance même le worker).
-       Ces processus provoquent « unable to write pid file: Process is already running » et
-       s'accumulent. Le script termine donc lui-même l'arbre de processus du serveur de CE projet
-       (fichier pid ~/.symfony5/var/<sha1 du dossier>.pid) et les php-cgi qui portent son empreinte.
-    2. Vérifie que PostgreSQL répond (hôte et port lus dans DATABASE_URL de .env.local ou .env).
-    3. Démarre le serveur en arrière-plan (`symfony server:start -d`). Le port, le HTTP sans TLS,
-       le gzip et le worker Messenger viennent de gespof-app-backend/.symfony.local.yaml.
+    Par défaut (mode Caddy), l'API est servie par Caddy (gespof-app-backend/Caddyfile.dev) qui
+    répartit les requêtes sur plusieurs php-cgi. Le Symfony CLI, lui, n'utilise qu'un seul php-cgi
+    sous Windows et traite donc les requêtes une par une (mesuré : un appel de 0,3 s attendait
+    158 s derrière une extraction Oracle). Prérequis : `scoop install caddy`.
+
+    1. Arrête ce qui tourne déjà pour ce projet :
+       - le serveur Caddy, les php-cgi et les workers lancés par ce script (var/dev-serveur.json) ;
+       - un éventuel serveur Symfony CLI. Avec le Symfony CLI 5.8 sous Windows, `symfony
+         server:stop` annonce un succès mais laisse souvent vivants le serveur, php-cgi et les
+         workers ; le script termine lui-même l'arbre de processus du projet.
+    2. Vérifie le port 8000 et PostgreSQL (hôte et port lus dans DATABASE_URL de .env.local ou .env).
+    3. Démarre N php-cgi (127.0.0.1:9101…), Caddy sur http://127.0.0.1:8000 (gzip) et les workers
+       Messenger (`async` + `sof_long`), relancés automatiquement par scripts\dev-worker.ps1.
+       Avec -SymfonyCli : `symfony server:start -d` (.symfony.local.yaml) à la place.
     4. Crée les comptes par défaut manquants (app:comptes-defaut:assurer).
     5. Lance le front (`npm run dev`, http://localhost:8082) au premier plan ; Ctrl+C l'arrête.
        Le back continue de tourner : `scripts\dev.ps1 -Arreter` pour tout arrêter.
 
+    Après une modification d'un handler Messenger : `php bin/console messenger:stop-workers`
+    (les workers repartent avec le nouveau code). Le code servi par php-cgi est relu tout seul.
+
 .PARAMETER Arreter
-    Arrête le serveur Symfony et le worker, nettoie les php-cgi orphelins, puis quitte.
+    Arrête le back (Caddy, php-cgi, workers, ou serveur Symfony CLI), puis quitte.
 
 .PARAMETER SansFront
-    Démarre uniquement le back (serveur + worker).
+    Démarre uniquement le back.
+
+.PARAMETER SymfonyCli
+    Utilise `symfony server:start` (un seul php-cgi) au lieu de Caddy.
+
+.PARAMETER ProcessusPhp
+    Nombre de php-cgi derrière Caddy (requêtes traitées en parallèle). 4 par défaut.
+
+.PARAMETER WorkersLongs
+    Nombre de workers lisant la file `sof_long` (traitements longs en parallèle). 2 par défaut.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 -SansFront -ProcessusPhp 6
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 -Arreter
 #>
 param(
     [switch]$Arreter,
-    [switch]$SansFront
+    [switch]$SansFront,
+    [switch]$SymfonyCli,
+    [ValidateRange(1, 16)][int]$ProcessusPhp = 4,
+    [ValidateRange(1, 8)][int]$WorkersLongs = 2
 )
 
 $racine = Split-Path -Parent $PSScriptRoot
 $back = Join-Path $racine 'gespof-app-backend'
 $front = Join-Path $racine 'gespof-app-frontend'
+$fichierEtat = Join-Path $back 'var\dev-serveur.json'
+$port = 8000
+$premierPortPhp = 9101
 
 function Write-Etape([string]$Message) {
     Write-Host "> $Message" -ForegroundColor Cyan
@@ -61,7 +86,54 @@ function Get-ArbreProcessus([int]$Racine, $Processus) {
     return $resultat + @($p)
 }
 
-function Stop-ServeurProjet {
+function Stop-ListeProcessus($Liste, [string]$Motif) {
+    foreach ($p in $Liste) {
+        try {
+            Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop
+            Write-Host "  $($p.Name) $($p.ProcessId) arrêté ($Motif)"
+        } catch {
+            # déjà terminé
+        }
+    }
+}
+
+function Stop-ServeurCaddy {
+    # Processus lancés par ce script : relus dans var/dev-serveur.json (PID + date de création,
+    # pour ne jamais tuer un PID réutilisé), puis repli par ligne de commande.
+    $processus = @(Get-CimInstance Win32_Process)
+    $aArreter = @()
+    if (Test-Path $fichierEtat) {
+        try {
+            $etat = Get-Content -Raw -Path $fichierEtat | ConvertFrom-Json
+            foreach ($e in @($etat.processus)) {
+                $p = $processus | Where-Object { [int]$_.ProcessId -eq [int]$e.pid } | Select-Object -First 1
+                if ($null -ne $p -and $p.CreationDate.ToString('o') -eq [string]$e.cree_le) {
+                    $aArreter += Get-ArbreProcessus ([int]$e.pid) $processus
+                }
+            }
+        } catch {
+            Write-Warning "  $fichierEtat illisible : repli sur la recherche par ligne de commande."
+        }
+    }
+    $caddyfile = Join-Path $back 'Caddyfile.dev'
+    foreach ($p in $processus) {
+        $ligne = [string]$p.CommandLine
+        if (($p.Name -eq 'caddy.exe' -and $ligne -like "*$caddyfile*") -or
+            ($p.Name -eq 'powershell.exe' -and $ligne -like '*dev-worker.ps1*' -and $ligne -like "*$back*") -or
+            ($p.Name -eq 'php-cgi.exe' -and $ligne -match '-b\s+127\.0\.0\.1:91\d\d\b')) {
+            $aArreter += Get-ArbreProcessus ([int]$p.ProcessId) $processus
+        }
+    }
+    # Un même processus peut être trouvé par le fichier d'état ET par sa ligne de commande.
+    $aArreter = @($aArreter | Sort-Object ProcessId -Unique)
+    # Superviseurs d'abord (sinon ils relancent leur worker), puis le reste.
+    $superviseurs = @($aArreter | Where-Object { $_.Name -eq 'powershell.exe' })
+    Stop-ListeProcessus $superviseurs 'superviseur de worker'
+    Stop-ListeProcessus @($aArreter | Where-Object { $_.Name -ne 'powershell.exe' } | Sort-Object CreationDate -Descending) 'mode Caddy'
+    if (Test-Path $fichierEtat) { Remove-Item $fichierEtat -Force }
+}
+
+function Stop-ServeurSymfonyCli {
     $dossierVar = Join-Path $env:USERPROFILE '.symfony5\var'
     $empreintes = @{ (Get-EmpreinteDossier $back) = $true }
     $racines = @()
@@ -82,6 +154,7 @@ function Stop-ServeurProjet {
             }
         }
     }
+    if ($racines.Count -eq 0) { return }
 
     # 1. Relever l'arbre AVANT l'arrêt : `server:stop` tue les lanceurs du worker et laisse
     #    sinon php.exe (messenger:consume) orphelin, donc impossible à rattacher au projet.
@@ -98,27 +171,17 @@ function Stop-ServeurProjet {
     # 3. Arrêt forcé de ce qui a survécu (même PID ET même date de création : pas de PID réutilisé).
     $encore = @{}
     Get-CimInstance Win32_Process | ForEach-Object { $encore[[int]$_.ProcessId] = $_.CreationDate }
-    foreach ($p in $arbre) {
-        $id = [int]$p.ProcessId
-        if ($encore.ContainsKey($id) -and $encore[$id] -eq $p.CreationDate) {
-            try {
-                Stop-Process -Id $id -Force -ErrorAction Stop
-                Write-Host "  $($p.Name) $id arrêté (survivant de server:stop)"
-            } catch {
-                # déjà terminé entre-temps
-            }
-        }
-    }
+    Stop-ListeProcessus @($arbre | Where-Object {
+        $encore.ContainsKey([int]$_.ProcessId) -and $encore[[int]$_.ProcessId] -eq $_.CreationDate
+    }) 'survivant de server:stop'
 
-    # 4. Pendant l'arrêt, le serveur relance parfois ses workers juste avant de mourir : ces
-    #    processus n'étaient pas dans l'arbre relevé. On termine tout descendant d'un PID connu
-    #    (serveur, workers…) créé après le démarrage du serveur, jusqu'à ce qu'il n'en reste plus.
+    # 4. Pendant l'arrêt, le serveur relance parfois ses workers juste avant de mourir : on termine
+    #    tout descendant d'un PID connu créé après le démarrage du serveur. Le sous-arbre est relevé
+    #    AVANT de tuer : tuer un lanceur (shim scoop) fait disparaître son enfant.
     $connus = @{}
     foreach ($p in $arbre) { $connus[[int]$p.ProcessId] = $true }
     foreach ($r in $racines) { $connus[$r] = $true }
     for ($passe = 0; $passe -lt 5; $passe++) {
-        # Sous-arbre complet relevé AVANT de tuer : tuer un lanceur (shim scoop) fait disparaître
-        # son enfant, et ses petits-enfants ne seraient plus rattachables ensuite.
         $instantane = @(Get-CimInstance Win32_Process | Where-Object { $_.CreationDate -ge $demarrageServeur })
         $nouveaux = @()
         do {
@@ -129,40 +192,17 @@ function Stop-ServeurProjet {
             $nouveaux += $ajout
         } while ($ajout.Count -gt 0)
         if ($nouveaux.Count -eq 0) { break }
-        foreach ($n in ($nouveaux | Sort-Object CreationDate -Descending)) {
-            try {
-                Stop-Process -Id $n.ProcessId -Force -ErrorAction Stop
-                Write-Host "  $($n.Name) $($n.ProcessId) arrêté (relancé pendant l'arrêt)"
-            } catch {
-                # déjà terminé
-            }
-        }
+        Stop-ListeProcessus @($nouveaux | Sort-Object CreationDate -Descending) 'relancé pendant l''arrêt'
         Start-Sleep -Milliseconds 500
     }
 
     # php-cgi de ce projet restés orphelins (journal ~/.symfony5/log/<empreinte>.log).
-    $processus = @(Get-CimInstance Win32_Process -Filter "Name='php-cgi.exe'")
-    foreach ($p in $processus) {
+    foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name='php-cgi.exe'")) {
         foreach ($e in $empreintes.Keys) {
             if ($p.CommandLine -like "*$e.log*") {
-                try {
-                    Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop
-                    Write-Host "  php-cgi orphelin $($p.ProcessId) arrêté"
-                } catch {
-                    # déjà terminé
-                }
+                Stop-ListeProcessus @($p) 'php-cgi orphelin'
             }
         }
-    }
-
-    # Workers Messenger orphelins : impossible de les attribuer à coup sûr à ce projet, on les signale.
-    $vivants = @{}
-    Get-Process | ForEach-Object { $vivants[$_.Id] = $true }
-    $workers = @(Get-CimInstance Win32_Process -Filter "Name='php.exe'" | Where-Object {
-        $_.CommandLine -like '*messenger:consume*' -and -not $vivants.ContainsKey([int]$_.ParentProcessId)
-    })
-    foreach ($w in $workers) {
-        Write-Warning "  Worker Messenger orphelin possible : PID $($w.ProcessId) ($($w.CommandLine)). Stop-Process -Id $($w.ProcessId) s'il appartient à GESPOF."
     }
 }
 
@@ -190,20 +230,84 @@ function Test-PortOuvert([string]$Hote, [int]$Port) {
     }
 }
 
+function Start-ServeurCaddy {
+    $caddy = (Get-Command caddy -ErrorAction SilentlyContinue).Source
+    if ($null -eq $caddy) {
+        Write-Warning 'Caddy est introuvable : `scoop install caddy`, ou relancez avec -SymfonyCli.'
+        return $false
+    }
+    $php = (Get-Command php -ErrorAction Stop).Source
+    $phpCgi = Join-Path (Split-Path $php) 'php-cgi.exe'
+    if (-not (Test-Path $phpCgi)) {
+        Write-Warning "php-cgi.exe introuvable à côté de $php."
+        return $false
+    }
+    $dossierLog = Join-Path $back 'var\log'
+    New-Item -ItemType Directory -Force -Path $dossierLog | Out-Null
+
+    $lances = @()
+    # php-cgi s'arrête par défaut après 500 requêtes (PHP_FCGI_MAX_REQUESTS) : 0 = jamais.
+    $env:PHP_FCGI_MAX_REQUESTS = '0'
+    $adresses = @()
+    for ($i = 0; $i -lt $ProcessusPhp; $i++) {
+        $adresse = "127.0.0.1:$($premierPortPhp + $i)"
+        $adresses += $adresse
+        $lances += Start-Process -FilePath $phpCgi -ArgumentList '-b', $adresse -WorkingDirectory $back -WindowStyle Hidden -PassThru
+    }
+
+    $env:GESPOF_PORT = [string]$port
+    $env:GESPOF_PUBLIC = (Join-Path $back 'public') -replace '\\', '/'
+    $env:GESPOF_PHP_CGI = $adresses -join ' '
+    $env:GESPOF_LOG = (Join-Path $dossierLog 'caddy-dev.log') -replace '\\', '/'
+    $lances += Start-Process -FilePath $caddy -ArgumentList 'run', '--config', (Join-Path $back 'Caddyfile.dev'), '--adapter', 'caddyfile' -WorkingDirectory $back -WindowStyle Hidden -PassThru
+
+    $superviseur = Join-Path $PSScriptRoot 'dev-worker.ps1'
+    for ($i = 1; $i -le $WorkersLongs; $i++) {
+        $transports = if ($i -eq 1) { 'async sof_long' } else { 'sof_long' }
+        $journal = Join-Path $dossierLog "worker-$i.log"
+        $lances += Start-Process -FilePath 'powershell.exe' -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$superviseur`"",
+            '-Back', "`"$back`"", '-Php', "`"$php`"", '-Transports', "`"$transports`"", '-Journal', "`"$journal`""
+        ) -WindowStyle Hidden -PassThru
+    }
+
+    $etat = @{
+        demarre_le = (Get-Date).ToString('o')
+        processus = @($lances | ForEach-Object {
+            $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)"
+            @{ pid = $_.Id; nom = $_.ProcessName; cree_le = $p.CreationDate.ToString('o') }
+        })
+    }
+    $etat | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 -Path $fichierEtat
+
+    for ($t = 0; $t -lt 30 -and -not (Test-PortOuvert '127.0.0.1' $port); $t++) {
+        Start-Sleep -Milliseconds 500
+    }
+    if (-not (Test-PortOuvert '127.0.0.1' $port)) {
+        Write-Warning "Caddy n'écoute pas sur le port $port : voir var\log\caddy-dev.log."
+        return $false
+    }
+    Write-Host "  API      : http://127.0.0.1:$port  (Caddy → $ProcessusPhp php-cgi : $($adresses -join ', '))"
+    Write-Host "  Workers  : $WorkersLongs (async + sof_long, journaux var\log\worker-N.log)"
+    Write-Host "  Profiler : http://127.0.0.1:$port/_profiler"
+    return $true
+}
+
 Push-Location $back
 try {
-    Write-Etape 'Arrêt du serveur Symfony éventuellement lancé'
-    Stop-ServeurProjet
+    Write-Etape 'Arrêt du back éventuellement lancé'
+    Stop-ServeurCaddy
+    Stop-ServeurSymfonyCli
 
     if ($Arreter) {
         Write-Host 'Back arrêté.' -ForegroundColor Green
         return
     }
 
-    $occupant = Get-NetTCPConnection -State Listen -LocalPort 8000 -ErrorAction SilentlyContinue | Select-Object -First 1
+    $occupant = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($null -ne $occupant) {
         $nom = (Get-Process -Id $occupant.OwningProcess -ErrorAction SilentlyContinue).ProcessName
-        Write-Warning "Le port 8000 est déjà utilisé par $nom (PID $($occupant.OwningProcess)). Libérez-le, puis relancez."
+        Write-Warning "Le port $port est déjà utilisé par $nom (PID $($occupant.OwningProcess)). Libérez-le, puis relancez."
         return
     }
 
@@ -215,14 +319,21 @@ try {
         }
     }
 
-    Write-Etape 'Démarrage du serveur Symfony et du worker Messenger (.symfony.local.yaml)'
-    $sortie = & symfony server:start -d 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        $sortie | ForEach-Object { Write-Host $_ }
-        Write-Warning 'Échec du démarrage. Relancez ce script : il nettoie les processus orphelins.'
-        return
+    if ($SymfonyCli) {
+        Write-Etape 'Démarrage du serveur Symfony CLI et des workers (.symfony.local.yaml)'
+        $sortie = & symfony server:start -d 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            $sortie | ForEach-Object { Write-Host $_ }
+            Write-Warning 'Échec du démarrage. Relancez ce script : il nettoie les processus orphelins.'
+            return
+        }
+        & symfony server:status
+    } else {
+        Write-Etape "Démarrage de Caddy, $ProcessusPhp php-cgi et $WorkersLongs workers Messenger"
+        if (-not (Start-ServeurCaddy)) {
+            return
+        }
     }
-    & symfony server:status
 
     Write-Etape 'Comptes par défaut'
     & php bin/console app:comptes-defaut:assurer --no-interaction
