@@ -218,7 +218,13 @@ Les routes sans appel front (`journal-audit`, `periode-courante`, `pages/catalog
 | `api/referentiels/` | `referentiel.ts`, `referentiels-parametrables.ts` |
 | `api/parametrage/` | `parametrage.ts` |
 
-Chaque dossier aura `endpoints.ts`, `keys.ts`, `queries.ts`, `types.ts` et `index.ts`. Les pages restent dans `pages/<domaine>/`.
+Les pages restent dans `pages/<domaine>/`.
+
+**Réalisé (`5f4d5cc3`)**, avec un écart par rapport au modèle `endpoints/keys/queries/types/index` :
+- **Un module par zone d'API.** Les modules ont été déplacés tels quels dans leur dossier de domaine. Les fusionner en un seul fichier par domaine aurait produit des fichiers de plus de 1 000 lignes (imports : environ 1 100, recettes : environ 1 300), et les types restent déclarés à côté des fonctions qui les utilisent.
+- **`endpoints.ts` par domaine.** Le `endpoints.ts` global est scindé en un fichier par domaine (`ENDPOINTS_<DOMAINE>`), et chaque URL est rangée avec les modules qui l'utilisent. Les valeurs sont inchangées.
+- **Clés et requêtes.** Il y a un `keys.ts` et un `queries.ts` là où des pages utilisent TanStack Query : `commun` (période en cours), `execution` et `srot`.
+- **`index.ts` par domaine.** Il réexporte tous les modules et sert de point d'entrée public. Les imports existants visent le module précis, ce qui garde des `vi.mock` ciblés.
 
 ## 6. Tableau de correspondance complet
 

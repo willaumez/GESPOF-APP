@@ -120,7 +120,7 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 -SymfonyCli      # anci
 **Les workers sont indispensables.** Les traitements SOF longs passent par la file `sof_long` :
 - actualisation des pages (bouton « Actualiser ») ;
 - productions RAP brut et final, exécution des dépenses, résumé ;
-- imports Oracle et extractions Oracle de recettes (requêtes différées).
+- imports Oracle, extractions Oracle de recettes et lectures de page qui relisent Oracle (grille IG douanes, opérations IG pétrole, qualification des transferts) : requêtes différées.
 
 Le front suit leur progression. Sans worker, un traitement reste « en file d'attente » et finit en échec avec un message explicite. Pour vérifier : `php bin/console messenger:stats`. Les messages en échec se consultent avec `php bin/console messenger:failed:show`. Après une modification d'un handler Messenger : `php bin/console messenger:stop-workers` (les workers repartent avec le nouveau code). Le code servi par `php-cgi` est relu tout seul.
 
@@ -147,4 +147,4 @@ En mode `-SymfonyCli`, la configuration du serveur vient de [gespof-app-backend/
 
 Pour un environnement identique au serveur cible (Linux + Nginx + PHP-FPM), le back peut aussi tourner sous **WSL2** ou dans **Docker**. Il faut alors installer `oci8` et l'Oracle Instant Client côté Linux, et garder le code dans le système de fichiers Linux (`~/projets/…`) et non dans `/mnt/c/…`, qui est lent. Le mode Caddy ci-dessus règle le problème de parallélisme sans quitter Windows.
 
-Architecture, conventions et mesures : [docs/architecture/](docs/architecture/).
+Architecture, conventions et mesures : [docs/architecture/](docs/architecture/). Règles et emplacements à respecter (URL, routes, schéma, rangement par domaine) : [CLAUDE.md](CLAUDE.md).
