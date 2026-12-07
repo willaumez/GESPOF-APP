@@ -12,11 +12,11 @@ use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\TableFiscaleCompt
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\TableFiscaleLigne;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\SocietePetroliereRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\TableFiscaleCompteRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\TableFiscaleLigneRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\SocietePetroliereRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\TableFiscaleCompteRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\TableFiscaleLigneRepository;
 use App\Module\ServiceOperationsFinancieres\Support\RecettesImpotsFiltres;
 
 /**

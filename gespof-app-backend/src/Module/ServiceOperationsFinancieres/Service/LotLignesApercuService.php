@@ -12,13 +12,13 @@ use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\RecapBeac;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Exception\RubriqueIntrouvableException;
 use App\Module\ServiceOperationsFinancieres\Repository\CorrespondantMouvementRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\DcMandatRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\DcReglementRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RecapBeacRepository;
-use App\Module\ServiceOperationsFinancieres\Service\Exception\RubriqueIntrouvableException;
 
 /**
  * Aperçu des lignes métier d'un lot (colonnes attendues du format).

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Parametrable;
 
-use App\Module\ServiceOperationsFinancieres\Support\Parametrable\CompositionNomenclature;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\CompositionNomenclature;
 use PHPUnit\Framework\TestCase;
 
 /**

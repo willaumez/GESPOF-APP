@@ -6,7 +6,7 @@ namespace App\Module\ServiceOperationsFinancieres\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 use App\Module\ServiceOperationsFinancieres\Entite\Rap\RapParametre;
-use App\Module\ServiceOperationsFinancieres\Repository\ExclusionRapRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ExclusionRapRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RapParametreRepository;
 use App\Module\ServiceOperationsFinancieres\Support\CalculRapFiltres;
 use App\Module\ServiceOperationsFinancieres\Support\RapParametresDefaut;

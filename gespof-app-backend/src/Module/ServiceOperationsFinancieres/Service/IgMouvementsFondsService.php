@@ -12,7 +12,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Import\FormatImportRegistry;
 use App\Module\ServiceOperationsFinancieres\Import\LecteurFichierExcelImport;
-use App\Module\ServiceOperationsFinancieres\Support\ComptesExtractionSeed;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesExtractionSeed;
 use App\Module\ServiceOperationsFinancieres\Support\PeriodeImportResolver;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;

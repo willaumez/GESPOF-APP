@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite\Recette;
 
-use App\Module\ServiceOperationsFinancieres\Repository\SocietePetroliereRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\SocietePetroliereRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

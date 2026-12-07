@@ -19,11 +19,11 @@ use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeRecetteTransfert;
-use App\Module\ServiceOperationsFinancieres\Repository\CompteSuiviRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\CompteSuiviRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesPetroleReferentiel;
 use App\Module\ServiceOperationsFinancieres\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\QualificationTransfertRepository;
-use App\Module\ServiceOperationsFinancieres\Support\ComptesPetroleReferentiel;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 

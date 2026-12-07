@@ -22,6 +22,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeCompteDouane;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionProvider;
 use App\Module\ServiceOperationsFinancieres\Repository\CompteDouaneRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;

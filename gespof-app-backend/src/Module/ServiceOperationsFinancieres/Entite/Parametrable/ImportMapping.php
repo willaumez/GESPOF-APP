@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite\Parametrable;
 
-use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ImportMappingRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Repository\ImportMappingRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

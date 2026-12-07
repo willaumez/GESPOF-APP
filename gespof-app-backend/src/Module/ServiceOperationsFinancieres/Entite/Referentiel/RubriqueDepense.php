@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Entite\Referentiel;
 
 use App\Module\ServiceOperationsFinancieres\Enum\NatureDepense;
-use App\Module\ServiceOperationsFinancieres\Repository\RubriqueDepenseRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\RubriqueDepenseRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;

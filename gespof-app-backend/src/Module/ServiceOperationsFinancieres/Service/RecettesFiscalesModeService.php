@@ -14,7 +14,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\SectionRecette;
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RecetteFiscaleModeRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\RubriqueRecetteRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\RubriqueRecetteRepository;
 use App\Module\ServiceOperationsFinancieres\Support\RecettesFiscalesDgiVersement;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Extraction;
 
-use App\Module\ServiceOperationsFinancieres\Support\ComptesPetroleReferentiel;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesPetroleReferentiel;
 
 /**
  * Registre déclaratif des presets d'extraction / dépôt par catégorie métier.

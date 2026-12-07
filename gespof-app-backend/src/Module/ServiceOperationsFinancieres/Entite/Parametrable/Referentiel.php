@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Entite\Parametrable;
 
 use App\Module\ServiceOperationsFinancieres\Enum\NatureReferentiel;
-use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ReferentielRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Repository\ReferentielRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

@@ -11,10 +11,10 @@ use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeRecetteTransfert;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\SocietePetroliereRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\QualificationTransfertRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\SocietePetroliereRepository;
 
 /**
  * Recettes › Pétrolières › Détail par société

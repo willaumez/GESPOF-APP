@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
-use App\Module\ServiceOperationsFinancieres\Repository\ExclusionRapRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ExclusionRapRepository;
 use App\Module\ServiceOperationsFinancieres\Support\CalculRapFiltres;
 use App\Module\ServiceOperationsFinancieres\Support\ClassementCreditDelegue;
 

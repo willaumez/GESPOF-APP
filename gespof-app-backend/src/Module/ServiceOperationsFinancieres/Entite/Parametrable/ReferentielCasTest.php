@@ -6,7 +6,7 @@ namespace App\Module\ServiceOperationsFinancieres\Entite\Parametrable;
 
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineCasTest;
 use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
-use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ReferentielCasTestRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Repository\ReferentielCasTestRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
