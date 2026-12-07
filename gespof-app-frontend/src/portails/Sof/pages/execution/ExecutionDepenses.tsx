@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  historiqueProductionExecutionDepenses,
   lancerProductionExecutionDepenses,
-  obtenirExecutionControles,
-  obtenirExecutionMissions,
-  obtenirExecutionTitres,
-  obtenirExecutionTitresNatures,
-  obtenirHorsOrdonnances,
   obtenirProductionExecutionDepenses,
   telechargerExecutionDepensesXlsx,
   telechargerProductionExecutionDepenses,
-  type ExecDepensesProduction,
 } from "@/portails/Sof/api/execution";
-import { useRechargementPendantJobs } from "@/portails/Sof/hooks/useRechargementPendantJobs";
+import { clesExecution } from "@/portails/Sof/api/execution/keys";
+import {
+  useHistoriqueProductionsDepensesQuery,
+  useOngletExecutionQuery,
+  type ResultatOngletExecution,
+} from "@/portails/Sof/api/execution/queries";
+import { useToastErreurRequete } from "@/shared/hooks/useToastErreurRequete";
 import {
   estAnnulation,
   estProductionTerminee,
@@ -168,10 +168,166 @@ function mapLignesExec(
   });
 }
 
+type LigneTableau = Record<string, string | number | null>;
+
+/** Référence stable (évite de recalculer les mémos à chaque rendu). */
+const AUCUNE_LIGNE: LigneTableau[] = [];
+
+/** Ce que la page affiche pour un onglet, dérivé de la réponse brute de l'API. */
+type VueOnglet = {
+  lignes: LigneTableau[];
+  /** Liste complète (pagination locale) — onglet Contrôles. */
+  lignesControles: LigneTableau[];
+  /** Nombre de pages calculé par le serveur (onglet hors-ordonnances). */
+  pagesServeur: number;
+  sousTitre?: string;
+  kpisHors: { nb: number; part: string; total: string } | null;
+  manques: string[];
+  bandeauSources: string;
+};
+
+const VUE_VIDE: VueOnglet = {
+  lignes: [],
+  lignesControles: [],
+  pagesServeur: 0,
+  sousTitre: undefined,
+  kpisHors: null,
+  manques: [],
+  bandeauSources: "",
+};
+
+function resumerSources(
+  sources?: Record<
+    string,
+    { nombre?: number; total?: string; extrait_le?: string | null }
+  >,
+): string {
+  const parts: string[] = [];
+  for (const [, s] of Object.entries(sources ?? {})) {
+    const lib = (s as { libelle?: string }).libelle ?? "";
+    const err = (s as { erreur?: string }).erreur;
+    const lien = (s as { lien?: string | null }).lien;
+    if (err) {
+      parts.push(`${lib || "Source"} manquante${lien ? ` → ${lien}` : ""}`);
+      continue;
+    }
+    if (s.nombre != null) {
+      const heure = s.extrait_le
+        ? new Date(s.extrait_le).toLocaleString("fr-FR", {
+            day: "2-digit",
+            month: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : null;
+      parts.push(
+        `${lib || "Source"}: ${s.nombre.toLocaleString("fr-FR")} l.${s.total != null ? ` · ${formatMontant(Number(s.total) || 0)}` : ""}${heure ? ` · ${heure}` : ""}`,
+      );
+    }
+  }
+  return parts.join(" · ");
+}
+
+function vueOnglet(resultat: ResultatOngletExecution | undefined): VueOnglet {
+  if (!resultat) return VUE_VIDE;
+
+  switch (resultat.onglet) {
+    case "titres-natures": {
+      const data = resultat.donnees;
+      return {
+        ...VUE_VIDE,
+        manques: data.manques ?? [],
+        bandeauSources: resumerSources(data.sources),
+        lignes: mapLignesExec(data.lignes),
+        sousTitre: data.manques?.length
+          ? data.manques.join(" · ")
+          : `${data.lignes.length} lignes`,
+      };
+    }
+    case "titres": {
+      const data = resultat.donnees;
+      const neg = data.nb_restes_negatifs ?? 0;
+      return {
+        ...VUE_VIDE,
+        manques: data.manques ?? [],
+        bandeauSources: resumerSources(data.sources),
+        lignes: mapLignesExec(data.lignes),
+        sousTitre:
+          neg > 0
+            ? `${data.lignes.length} lignes · ${neg} reste(s) négatif(s) signalé(s)`
+            : `${data.lignes.length} lignes`,
+      };
+    }
+    case "missions": {
+      const data = resultat.donnees;
+      return {
+        ...VUE_VIDE,
+        manques: data.manques ?? [],
+        bandeauSources: resumerSources(data.sources),
+        lignes: mapLignesExec(data.lignes),
+        sousTitre: data.hors_lf?.length
+          ? `${data.hors_lf.length} couple(s) hors LF`
+          : `${data.lignes.length} lignes`,
+      };
+    }
+    case "hors-ordonnances": {
+      const data = resultat.donnees;
+      const base = {
+        ...VUE_VIDE,
+        manques: data.manques ?? [],
+        bandeauSources: resumerSources(data.sources),
+      };
+      // SPEC §5.1 : sans sources (XRGV/XLOP/RAP), pas de KPI trompeur.
+      if (!data.kpis) {
+        return {
+          ...base,
+          sousTitre: data.manques?.length
+            ? `${data.manques.join(" · ")} — Imports / Paramétrage RAP`
+            : "Sources manquantes",
+        };
+      }
+      return {
+        ...base,
+        lignes: data.lignes.map((l) => ({
+          ordonnance: String(l.ordonnance ?? ""),
+          date: String(l.date ?? "—"),
+          beneficiaire: String(l.beneficiaire ?? "—"),
+          titre: String(l.titre ?? "—"),
+          montant: Number(l.montant) || 0,
+        })),
+        pagesServeur: data.pages,
+        kpisHors: {
+          nb: data.kpis.nb_lignes,
+          part: String(data.kpis.part_pct),
+          total: String(data.kpis.total_hors),
+        },
+        sousTitre: `${data.kpis.nb_lignes.toLocaleString("fr-FR")} lignes · ${data.kpis.part_pct} % des règlements · ${formatMontant(Number(data.kpis.total_hors) || 0)} FCFA`,
+      };
+    }
+    case "controles": {
+      const data = resultat.donnees;
+      return {
+        ...VUE_VIDE,
+        manques: data.manques ?? [],
+        bandeauSources: resumerSources(data.sources),
+        lignesControles: data.controles.map((c) => ({
+          code: c.code,
+          niveau: c.niveau,
+          message: c.message,
+        })),
+        sousTitre: data.manques?.length
+          ? data.manques.join(" · ")
+          : `${data.controles.length} contrôle(s)`,
+      };
+    }
+  }
+}
+
 export default function Page() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { periodeSof, exerciceSof } = usePeriode();
+  const { periodeSof, exerciceSof, contexteRequetes } = usePeriode();
   const { hasAnyRole } = useAuth();
   const chef = hasAnyRole(["CHEF_SOF"]);
 
@@ -180,29 +336,17 @@ export default function Page() {
     ? ongletParam
     : "titres-natures";
 
-  const [lignes, setLignes] = useState<
-    Array<Record<string, string | number | null>>
-  >([]);
-  /** Liste complète (pagination locale) — onglet Contrôles. */
-  const [lignesControles, setLignesControles] = useState<
-    Array<Record<string, string | number | null>>
-  >([]);
-  const [sousTitre, setSousTitre] = useState<string>();
-  const [manques, setManques] = useState<string[]>([]);
-  const [bandeauSources, setBandeauSources] = useState<string>("");
-  const [chargement, setChargement] = useState(true);
-  const [rechargement, setRechargement] = useState(false);
   const [exportEnCours, setExportEnCours] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
-  const [pages, setPages] = useState(0);
-  const [kpisHors, setKpisHors] = useState<{
-    nb: number;
-    part: string;
-    total: string;
-  } | null>(null);
-  const [histoProd, setHistoProd] = useState<ExecDepensesProduction[]>([]);
   const [prodBusy, setProdBusy] = useState(false);
+
+  // Changement de période : retour à la première page (motif « réinitialiser pendant le rendu »).
+  const [contexteVu, setContexteVu] = useState(contexteRequetes);
+  if (contexteVu !== contexteRequetes) {
+    setContexteVu(contexteRequetes);
+    setPage(1);
+  }
 
   const paginationActive =
     onglet === "hors-ordonnances" || onglet === "controles";
@@ -220,66 +364,17 @@ export default function Page() {
     }
   }, [ongletParam, setSearchParams]);
 
-  const appliquerSources = useCallback(
-    (
-      sources?: Record<
-        string,
-        {
-          nombre?: number;
-          total?: string;
-          extrait_le?: string | null;
-        }
-      >,
-      manquesRep?: string[],
-    ) => {
-      setManques(manquesRep ?? []);
-      const parts: string[] = [];
-      for (const [, s] of Object.entries(sources ?? {})) {
-        const lib = (s as { libelle?: string }).libelle ?? "";
-        const err = (s as { erreur?: string }).erreur;
-        const lien = (s as { lien?: string | null }).lien;
-        if (err) {
-          parts.push(
-            `${lib || "Source"} manquante${lien ? ` → ${lien}` : ""}`,
-          );
-          continue;
-        }
-        if (s.nombre != null) {
-          const heure = s.extrait_le
-            ? new Date(s.extrait_le).toLocaleString("fr-FR", {
-                day: "2-digit",
-                month: "2-digit",
-                hour: "2-digit",
-                minute: "2-digit",
-              })
-            : null;
-          parts.push(
-            `${lib || "Source"}: ${s.nombre.toLocaleString("fr-FR")} l.${s.total != null ? ` · ${formatMontant(Number(s.total) || 0)}` : ""}${heure ? ` · ${heure}` : ""}`,
-          );
-        }
-      }
-      setBandeauSources(parts.join(" · "));
-    },
-    [],
+  // --- Historique des productions (relu toutes les 2,5 s tant qu'une production tourne) ---
+  const annee = exerciceSof?.annee ?? null;
+  const historique = useHistoriqueProductionsDepensesQuery(annee, !prodBusy);
+  const histoProd = historique.data?.productions ?? [];
+  const rafraichirHistorique = useCallback(
+    () =>
+      queryClient.invalidateQueries({
+        queryKey: clesExecution.productionsDepenses(contexteRequetes, annee),
+      }),
+    [queryClient, contexteRequetes, annee],
   );
-
-  const chargerHistoProd = useCallback(async () => {
-    const annee = exerciceSof?.annee;
-    if (!annee) return;
-    try {
-      const h = await historiqueProductionExecutionDepenses(annee);
-      setHistoProd(h.productions ?? []);
-    } catch {
-      setHistoProd([]);
-    }
-  }, [exerciceSof?.annee]);
-
-  useEffect(() => {
-    void chargerHistoProd();
-  }, [chargerHistoProd]);
-
-  // Production lancée puis page quittée : au retour, l'historique se met à jour tout seul.
-  useRechargementPendantJobs(histoProd, chargerHistoProd, !prodBusy);
 
   // Le suivi s'arrête si on quitte la page ; la production continue côté serveur (worker).
   const suiviProdRef = useRef<AbortController | null>(null);
@@ -293,7 +388,7 @@ export default function Page() {
     let toastId: string | number | undefined;
     try {
       const cree = await lancerProductionExecutionDepenses(periodeSof?.id ?? null);
-      void chargerHistoProd();
+      void rafraichirHistorique();
       toastId = toast.loading(`Situation d’exécution : ${libelleProgression(cree)}`);
       const fin = await suivreJob({
         lire: () => obtenirProductionExecutionDepenses(cree.id),
@@ -312,7 +407,7 @@ export default function Page() {
           (fin.erreur ?? [fin.message_job ?? "Production en échec."]).join(" · "),
         );
       }
-      void chargerHistoProd();
+      void rafraichirHistorique();
     } catch (e) {
       if (toastId !== undefined) toast.dismiss(toastId);
       if (estAnnulation(e)) return; // page quittée : la production continue côté serveur
@@ -322,181 +417,73 @@ export default function Page() {
     }
   };
 
-  const charger = useCallback(
-    async (force = false, pageCible = page, taille = pageSize) => {
-      setChargement(true);
-      const periodeId = periodeSof?.id ?? null;
-      try {
-        // Backend : XRGV ∥ XLOP (workers) + cache résultat 30 min. Timeout long côté client.
-        if (onglet === "titres-natures") {
-          const data = await obtenirExecutionTitresNatures(periodeId, force);
-          appliquerSources(data.sources, data.manques);
-          setLignesControles([]);
-          setLignes(mapLignesExec(data.lignes));
-          setPages(0);
-          setSousTitre(
-            data.manques?.length
-              ? data.manques.join(" · ")
-              : `${data.lignes.length} lignes`,
-          );
-          setKpisHors(null);
-        } else if (onglet === "titres") {
-          const data = await obtenirExecutionTitres(periodeId, force);
-          appliquerSources(data.sources, data.manques);
-          setLignesControles([]);
-          setLignes(mapLignesExec(data.lignes));
-          setPages(0);
-          const neg = data.nb_restes_negatifs ?? 0;
-          setSousTitre(
-            neg > 0
-              ? `${data.lignes.length} lignes · ${neg} reste(s) négatif(s) signalé(s)`
-              : `${data.lignes.length} lignes`,
-          );
-          setKpisHors(null);
-        } else if (onglet === "missions") {
-          const data = await obtenirExecutionMissions(periodeId, force);
-          appliquerSources(data.sources, data.manques);
-          setLignesControles([]);
-          setLignes(mapLignesExec(data.lignes));
-          setPages(0);
-          setSousTitre(
-            data.hors_lf?.length
-              ? `${data.hors_lf.length} couple(s) hors LF`
-              : `${data.lignes.length} lignes`,
-          );
-          setKpisHors(null);
-        } else if (onglet === "hors-ordonnances") {
-          const data = await obtenirHorsOrdonnances(periodeId, {
-            page: pageCible,
-            pageSize: taille,
-            force,
-          });
-          appliquerSources(data.sources, data.manques);
-          setLignesControles([]);
-          // SPEC §5.1 : sans sources (XRGV/XLOP/RAP), pas de KPI trompeur.
-          if (!data.kpis) {
-            setLignes([]);
-            setPages(0);
-            setKpisHors(null);
-            setSousTitre(
-              data.manques?.length
-                ? `${data.manques.join(" · ")} — Imports / Paramétrage RAP`
-                : "Sources manquantes",
-            );
-          } else {
-            setLignes(
-              data.lignes.map((l) => ({
-                ordonnance: String(l.ordonnance ?? ""),
-                date: String(l.date ?? "—"),
-                beneficiaire: String(l.beneficiaire ?? "—"),
-                titre: String(l.titre ?? "—"),
-                montant: Number(l.montant) || 0,
-              })),
-            );
-            setPages(data.pages);
-            setKpisHors({
-              nb: data.kpis.nb_lignes,
-              part: String(data.kpis.part_pct),
-              total: String(data.kpis.total_hors),
-            });
-            setSousTitre(
-              `${data.kpis.nb_lignes.toLocaleString("fr-FR")} lignes · ${data.kpis.part_pct} % des règlements · ${formatMontant(Number(data.kpis.total_hors) || 0)} FCFA`,
-            );
-          }
-        } else {
-          const data = await obtenirExecutionControles(periodeId, force);
-          appliquerSources(data.sources, data.manques);
-          const mapped = data.controles.map((c) => ({
-            code: c.code,
-            niveau: c.niveau,
-            message: c.message,
-          }));
-          setLignesControles(mapped);
-          setLignes([]);
-          setPages(
-            mapped.length === 0 ? 0 : Math.ceil(mapped.length / taille),
-          );
-          setSousTitre(
-            data.manques?.length
-              ? data.manques.join(" · ")
-              : `${data.controles.length} contrôle(s)`,
-          );
-          setKpisHors(null);
-        }
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Chargement impossible.");
-        setLignes([]);
-        setLignesControles([]);
-        setPages(0);
-        setSousTitre(undefined);
-      } finally {
-        setChargement(false);
-        setRechargement(false);
-      }
-    },
-    [appliquerSources, onglet, periodeSof?.id],
-  );
-
+  // --- Instantané Oracle / PostgreSQL de la page (hook partagé useDonneesOracle) ---
+  // Premier chargement : les requêtes d'onglet partent d'elles-mêmes (et profitent du cache).
+  // Ensuite (Actualiser + Valider, Recharger) : les onglets de la période sont relus.
+  const instantaneDejaCharge = useRef(false);
   const oracle = useDonneesOracle(
     PRESETS_EXEC,
     async (payload) => {
-      if (payload === null) {
-        setLignes([]);
-        setLignesControles([]);
-        setSousTitre("Aucune donnée enregistrée — Actualiser.");
-        setChargement(false);
+      if (!instantaneDejaCharge.current) {
+        instantaneDejaCharge.current = true;
         return;
       }
-      void charger(false, 1, pageSize);
+      if (payload !== null) {
+        await queryClient.invalidateQueries({
+          queryKey: clesExecution.depenses(contexteRequetes),
+        });
+      }
     },
     { pageCode: "execution.depenses" },
   );
 
-  // Rechargement métier (onglet / période) — repart de la page 1 (PG snapshot).
-  useEffect(() => {
-    if (oracle.etat === "vide") return;
-    if (oracle.etat !== "pret" && oracle.etat !== "erreur") return;
-    setLignes([]);
-    setLignesControles([]);
-    setPage(1);
-    void charger(false, 1, pageSize);
-    // pageSize hors deps : changement de taille géré via SofPageSizeSelect
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [charger, oracle.etat]);
+  // --- Données de l'onglet (TanStack Query) ---
+  const instantanePret = oracle.etat === "pret" || oracle.etat === "erreur";
+  const requete = useOngletExecutionQuery(
+    onglet === "hors-ordonnances"
+      ? { onglet, page, taille: pageSize }
+      : { onglet },
+    instantanePret,
+  );
+  useToastErreurRequete(requete.error, "Chargement impossible.");
 
-  // Contrôles : pagination locale — recalcul du nombre de pages.
-  useEffect(() => {
-    if (onglet !== "controles") return;
-    const total =
-      lignesControles.length === 0
+  const vue = useMemo(() => vueOnglet(requete.data), [requete.data]);
+  const sansDonnees = oracle.etat === "vide";
+  const lignes = sansDonnees ? AUCUNE_LIGNE : vue.lignes;
+  const lignesControles = sansDonnees ? AUCUNE_LIGNE : vue.lignesControles;
+  const sousTitre = sansDonnees
+    ? "Aucune donnée enregistrée — Actualiser."
+    : vue.sousTitre;
+  const manques = sansDonnees ? [] : vue.manques;
+  const bandeauSources = sansDonnees ? "" : vue.bandeauSources;
+  const kpisHors = sansDonnees ? null : vue.kpisHors;
+  // Chargement initial (instantané ou onglet) ; un rafraîchissement garde le tableau affiché.
+  const chargement = !sansDonnees && (!instantanePret || requete.isLoading);
+
+  // Pagination : serveur (hors-ordonnances) ou locale (contrôles).
+  const pages =
+    onglet === "controles"
+      ? lignesControles.length === 0
         ? 0
-        : Math.ceil(lignesControles.length / pageSize);
-    setPages(total);
-    if (total > 0 && page > total) {
-      setPage(total);
-    }
-  }, [onglet, lignesControles.length, page, pageSize]);
+        : Math.ceil(lignesControles.length / pageSize)
+      : onglet === "hors-ordonnances"
+        ? vue.pagesServeur
+        : 0;
+  const pageAffichee =
+    onglet === "controles" && pages > 0 ? Math.min(page, pages) : page;
 
-  const allerPage = (p: number) => {
-    setPage(p);
-    if (onglet === "hors-ordonnances") {
-      void charger(false, p, pageSize);
-    }
-  };
+  const allerPage = (p: number) => setPage(p);
 
   const changerTaillePage = (n: number) => {
     setPageSize(n);
     setPage(1);
-    if (onglet === "hors-ordonnances") {
-      void charger(false, 1, n);
-    }
   };
 
   const lignesAffichees = useMemo(() => {
     if (onglet !== "controles") return lignes;
-    const debut = (page - 1) * pageSize;
+    const debut = (pageAffichee - 1) * pageSize;
     return lignesControles.slice(debut, debut + pageSize);
-  }, [onglet, lignes, lignesControles, page, pageSize]);
+  }, [onglet, lignes, lignesControles, pageAffichee, pageSize]);
 
   const meta = useMemo(
     () => ONGLETS.find((o) => o.id === onglet) ?? ONGLETS[0],
@@ -515,11 +502,8 @@ export default function Page() {
       <SofPageHeader
         title="Exécution des dépenses"
         description={meta.description}
-        onRecharger={() => {
-          setRechargement(true);
-          oracle.recharger();
-        }}
-        rechargementEnCours={rechargement || chargement || oracle.enChargement}
+        onRecharger={() => oracle.recharger()}
+        rechargementEnCours={requete.isFetching || oracle.enChargement}
         synchroEnCours={oracle.synchroEnCours}
         extraitLe={oracle.extraitLe}
         messageSync={bandeauSources || oracle.message || null}
@@ -684,7 +668,7 @@ export default function Page() {
                 disabled={chargement}
               />
               <SofTablePager
-                page={page}
+                page={pageAffichee}
                 pages={pages}
                 onPage={allerPage}
                 disabled={chargement}
@@ -694,7 +678,7 @@ export default function Page() {
           pied:
             paginationActive && pages > 1 ? (
               <SofTablePager
-                page={page}
+                page={pageAffichee}
                 pages={pages}
                 onPage={allerPage}
                 disabled={chargement}

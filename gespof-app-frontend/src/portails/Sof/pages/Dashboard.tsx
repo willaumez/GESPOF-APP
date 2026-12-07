@@ -1,9 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useState,
-  type CSSProperties,
-} from "react";
+import { type CSSProperties } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Check, ChevronRight, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -17,17 +12,18 @@ import {
   SOF_VERT,
 } from "@/portails/Sof/components/SofCards";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
-import {
-  basculerPointAttention,
-  obtenirPeriodeEnCours,
-  ouvrirPeriodeSuivante,
-  type EtapeCycleSof,
-  type ImportSourceSof,
-  type PeriodeEnCoursSof,
-  type PointAttentionSof,
-  type StatutEtapeCycle,
+import type {
+  EtapeCycleSof,
+  ImportSourceSof,
+  PointAttentionSof,
+  StatutEtapeCycle,
 } from "@/portails/Sof/api/periode-en-cours";
-import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
+import {
+  useBasculerPointAttentionMutation,
+  useOuvrirPeriodeSuivanteMutation,
+  usePeriodeEnCoursQuery,
+} from "@/portails/Sof/api/periode-en-cours/queries";
+import { useToastErreurRequete } from "@/shared/hooks/useToastErreurRequete";
 import { formatMontant } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
@@ -236,75 +232,41 @@ function PointsAttention({
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { periodeSof } = usePeriode();
-  const [data, setData] = useState<PeriodeEnCoursSof | null>(null);
-  const [chargement, setChargement] = useState(true);
-  const [busyPoint, setBusyPoint] = useState<string | null>(null);
-  const [busyOuvrir, setBusyOuvrir] = useState(false);
+  // Période SROT de la topbar (source de vérité) : ne pas la remplacer par celle renvoyée par
+  // l'API, sinon on retombe sur l'exercice API courant (ex. 2026-10).
+  const requete = usePeriodeEnCoursQuery();
+  const data = requete.data ?? null;
+  // Chargement initial seulement : un rafraîchissement garde la synthèse affichée.
+  const chargement = requete.isLoading;
+  useToastErreurRequete(requete.error, "Impossible de charger la période en cours.");
 
-  const charger = useCallback(async (periodeId?: number) => {
-    setChargement(true);
-    try {
-      const res = await obtenirPeriodeEnCours(periodeId);
-      setData(res);
-      // Ne pas appeler setPeriodeSof ici : la topbar Dev (date de fin) est
-      // la source de vérité — sinon on retombe sur l'exercice API courant (ex. 2026-10).
-    } catch (e) {
-      toast.error(
-        e instanceof Error
-          ? e.message
-          : "Impossible de charger la période en cours.",
-      );
-    } finally {
-      setChargement(false);
-    }
-  }, []);
+  const basculer = useBasculerPointAttentionMutation();
+  const ouvrir = useOuvrirPeriodeSuivanteMutation();
+  const busyPoint = basculer.isPending ? (basculer.variables?.code ?? null) : null;
+  const busyOuvrir = ouvrir.isPending;
 
-  useEffect(() => {
-    if (periodeSof?.id == null) {
-      setData(null);
-      setChargement(false);
-      return;
-    }
-    void charger(periodeSof.id);
-  }, [periodeSof?.id, charger]);
-
-  async function togglePoint(p: PointAttentionSof) {
-    if (!data?.periode?.id || p.lecture_seule) return;
-    setBusyPoint(p.code);
-    try {
-      const res = await basculerPointAttention({
-        periode_id: data.periode.id,
-        code: p.code,
-        coche: !p.coche,
-      });
-      setData(res);
-    } catch (e) {
-      toast.error(
-        e instanceof Error ? e.message : "Impossible de mettre à jour le point.",
-      );
-    } finally {
-      setBusyPoint(null);
-    }
+  function togglePoint(p: PointAttentionSof) {
+    if (!data?.periode?.id || p.lecture_seule || basculer.isPending) return;
+    basculer.mutate(
+      { periode_id: data.periode.id, code: p.code, coche: !p.coche },
+      {
+        onError: (e) =>
+          toast.error(e instanceof Error ? e.message : "Impossible de mettre à jour le point."),
+      },
+    );
   }
 
-  async function ouvrirSuivante() {
+  function ouvrirSuivante() {
     if (!data?.periode?.id) return;
-    setBusyOuvrir(true);
-    try {
-      const res = await ouvrirPeriodeSuivante(data.periode.id);
-      setData(res.synthese);
-      // Ne pas écraser la topbar Dev : l'utilisateur fixe la plage via EXERCICE.
-      toast.success(
-        `${res.periode.mois_libelle ? res.periode.mois_libelle.charAt(0).toUpperCase() + res.periode.mois_libelle.slice(1) : res.periode.mois} ${res.periode.exercice_annee} ouverte.`,
-      );
-    } catch (e) {
-      toast.error(
-        e instanceof Error ? e.message : "Impossible d'ouvrir la période suivante.",
-      );
-    } finally {
-      setBusyOuvrir(false);
-    }
+    // Ne pas écraser la topbar Dev : l'utilisateur fixe la plage via EXERCICE.
+    ouvrir.mutate(data.periode.id, {
+      onSuccess: (res) =>
+        toast.success(
+          `${res.periode.mois_libelle ? res.periode.mois_libelle.charAt(0).toUpperCase() + res.periode.mois_libelle.slice(1) : res.periode.mois} ${res.periode.exercice_annee} ouverte.`,
+        ),
+      onError: (e) =>
+        toast.error(e instanceof Error ? e.message : "Impossible d'ouvrir la période suivante."),
+    });
   }
 
   const imports = data?.imports ?? [];
@@ -345,7 +307,7 @@ export default function Dashboard() {
                   ? undefined
                   : "Disponible une fois la période publiée"
               }
-              onClick={() => void ouvrirSuivante()}
+              onClick={ouvrirSuivante}
             >
               {busyOuvrir ? (
                 <Loader2 size={14} className="animate-spin" />
@@ -524,7 +486,7 @@ export default function Dashboard() {
               <PointsAttention
                 points={points}
                 pied={data?.points_pied ?? ""}
-                onToggle={(p) => void togglePoint(p)}
+                onToggle={togglePoint}
                 busy={busyPoint}
               />
             </div>
