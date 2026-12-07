@@ -21,7 +21,7 @@ use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
-use App\Module\ServiceOperationsFinancieres\Service\RdModelCumulService;
+use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
 
 /**
  * Recettes › Fiscales (DGI) › Par mode de recouvrement (e-Tax / SWIFT / numéraire / bancaire).

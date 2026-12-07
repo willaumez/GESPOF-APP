@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support;
+namespace App\Module\ServiceOperationsFinancieres\Srot\Support;
 
 /**
  * Agrégats SROT — codes RD Model / nomenclature (SPEC §8).

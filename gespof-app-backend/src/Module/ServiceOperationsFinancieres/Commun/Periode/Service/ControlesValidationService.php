@@ -12,8 +12,8 @@ use App\Module\ServiceOperationsFinancieres\Enum\StatutControleValidation;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Execution\Service\ExecutionRapService;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\OperationAjustementRepository;
-use App\Module\ServiceOperationsFinancieres\Service\SrotSituationService;
+use App\Module\ServiceOperationsFinancieres\Srot\Repository\OperationAjustementRepository;
+use App\Module\ServiceOperationsFinancieres\Srot\Service\SrotSituationService;
 
 /**
  * Contrôles uniques de validation du mois — SPEC §9 / lot 10.

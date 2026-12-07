@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Controller;
+namespace App\Module\ServiceOperationsFinancieres\Srot\Controller;
 
-use App\Module\ServiceOperationsFinancieres\Service\FicheDepotsService;
-use App\Module\ServiceOperationsFinancieres\Service\SrotSituationService;
+use App\Module\ServiceOperationsFinancieres\Srot\Service\FicheDepotsService;
+use App\Module\ServiceOperationsFinancieres\Srot\Service\SrotSituationService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;

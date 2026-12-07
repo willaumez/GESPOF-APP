@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Srot\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
@@ -13,8 +13,8 @@ use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\OperationAjusteme
 use App\Module\ServiceOperationsFinancieres\Enum\NatureAjustement;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
-use App\Module\ServiceOperationsFinancieres\Repository\OperationAjustementRepository;
-use App\Module\ServiceOperationsFinancieres\Support\AjustementsNomenclature;
+use App\Module\ServiceOperationsFinancieres\Srot\Repository\OperationAjustementRepository;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\AjustementsNomenclature;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;

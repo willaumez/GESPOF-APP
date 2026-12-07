@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Support;
 
+use App\Module\ServiceOperationsFinancieres\Srot\Support\SrotAgregats;
+
 /**
  * Correspondance DGBFiP articles → codes RD Model recettes (SPEC §11).
  * Sous-ensemble opérationnel ; CSV complet = référence documentaire.

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support\Parametrable;
+namespace App\Module\ServiceOperationsFinancieres\Srot\Support;
 
 /**
  * Charge la nomenclature SROT (composition signée) depuis les CSV listes.

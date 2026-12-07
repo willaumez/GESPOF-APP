@@ -24,7 +24,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRep
 use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementRepository;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
-use App\Module\ServiceOperationsFinancieres\Service\RdModelCumulService;
+use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
 
 /**
  * Recettes › Douanières › Vue annuelle

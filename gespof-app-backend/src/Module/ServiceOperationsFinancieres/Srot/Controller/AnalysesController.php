@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Controller;
+namespace App\Module\ServiceOperationsFinancieres\Srot\Controller;
 
-use App\Module\ServiceOperationsFinancieres\Service\Analyses\AnalysesService;
+use App\Module\ServiceOperationsFinancieres\Srot\Service\AnalysesService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;

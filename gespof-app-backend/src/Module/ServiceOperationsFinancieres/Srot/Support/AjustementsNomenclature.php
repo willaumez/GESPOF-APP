@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support;
+namespace App\Module\ServiceOperationsFinancieres\Srot\Support;
 
 use App\Module\ServiceOperationsFinancieres\Enum\NatureAjustement;
 
@@ -136,7 +136,7 @@ final class AjustementsNomenclature
             return self::$cache;
         }
 
-        $base = dirname(__DIR__, 4).'/resources/sof';
+        $base = dirname(__DIR__, 5).'/resources/sof';
         self::$cache = [
             'nomenclature_recettes' => self::lireNomenclature($base.'/ajustements-nomenclature-recettes.csv'),
             'nomenclature_depenses' => self::lireNomenclature($base.'/ajustements-nomenclature-depenses.csv'),

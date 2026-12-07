@@ -10,7 +10,7 @@ use App\Module\ServiceOperationsFinancieres\Execution\Repository\RapProductionRe
 use App\Module\ServiceOperationsFinancieres\Execution\Repository\ResumeExecutionProductionRepository;
 use App\Module\ServiceOperationsFinancieres\Execution\Support\ResumeExecutionCatalogue;
 use App\Module\ServiceOperationsFinancieres\Message\ProduireResumeExecutionMessage;
-use App\Module\ServiceOperationsFinancieres\Service\SrotSituationService;
+use App\Module\ServiceOperationsFinancieres\Srot\Service\SrotSituationService;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;

@@ -8,7 +8,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LfDepense;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LoiFinances;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
 use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDotations;
-use App\Module\ServiceOperationsFinancieres\Support\EquilibreDefinition;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\EquilibreDefinition;
 use PHPUnit\Framework\TestCase;
 
 final class ExecutionDotationsTest extends TestCase

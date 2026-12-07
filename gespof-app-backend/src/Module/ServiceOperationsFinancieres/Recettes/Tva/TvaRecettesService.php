@@ -32,7 +32,7 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\CodeTofeRepo
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\RubriqueRecetteRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\SocietePetroliereRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDeterministeService;
-use App\Module\ServiceOperationsFinancieres\Service\RdModelCumulService;
+use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;

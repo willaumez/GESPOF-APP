@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service\Analyses;
+namespace App\Module\ServiceOperationsFinancieres\Srot\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
@@ -10,10 +10,10 @@ use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\LoiFinancesRepository;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Service\ExecutionN1Service;
-use App\Module\ServiceOperationsFinancieres\Support\Analyses\AnalyseLignesSeed;
-use App\Module\ServiceOperationsFinancieres\Support\Analyses\AnalyseMontantIndex;
-use App\Module\ServiceOperationsFinancieres\Support\Analyses\RecettesAffecteesCalcul;
-use App\Module\ServiceOperationsFinancieres\Support\Analyses\RecettesBudgetairesCalcul;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\AnalyseLignesSeed;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\AnalyseMontantIndex;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\RecettesAffecteesCalcul;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\RecettesBudgetairesCalcul;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**

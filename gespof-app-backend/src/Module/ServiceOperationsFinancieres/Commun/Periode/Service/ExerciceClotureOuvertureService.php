@@ -16,7 +16,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutExercice;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Service\RapParametreService;
-use App\Module\ServiceOperationsFinancieres\Service\FicheDepotsService;
+use App\Module\ServiceOperationsFinancieres\Srot\Service\FicheDepotsService;
 use App\Shared\Exception\ConflitMetierException;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;

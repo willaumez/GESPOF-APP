@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support\Analyses;
+namespace App\Module\ServiceOperationsFinancieres\Srot\Support;
 
 /**
  * Index code SROT → montants mensuels (unité = millions FCFA pour affichage analyses).

@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Srot\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\ExerciceRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\FicheDepotLigne;
-use App\Module\ServiceOperationsFinancieres\Repository\FicheDepotLigneRepository;
+use App\Module\ServiceOperationsFinancieres\Srot\Repository\FicheDepotLigneRepository;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 

@@ -10,7 +10,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRep
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LigneFlechee;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
-use App\Module\ServiceOperationsFinancieres\Service\RdModelCumulService;
+use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 

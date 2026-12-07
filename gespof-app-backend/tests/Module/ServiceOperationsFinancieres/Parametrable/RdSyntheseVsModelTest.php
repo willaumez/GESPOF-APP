@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Module\ServiceOperationsFinancieres\Parametrable;
 
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\CompositionNomenclature;
-use App\Module\ServiceOperationsFinancieres\Support\Parametrable\NomenclatureSrotLoader;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\NomenclatureSrotLoader;
 use PHPUnit\Framework\TestCase;
 
 /**

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support\Analyses;
+namespace App\Module\ServiceOperationsFinancieres\Srot\Support;
 
 /**
  * Calculs analyses recettes budgétaires (cumul / mensuel / N-1 / HRE) — lot 13.

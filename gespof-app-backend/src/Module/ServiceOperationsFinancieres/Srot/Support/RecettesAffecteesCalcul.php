@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support\Analyses;
+namespace App\Module\ServiceOperationsFinancieres\Srot\Support;
 
 /**
  * Recettes affectées = taux (CSV 41) × montant du code (mois / cumul).

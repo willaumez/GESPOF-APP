@@ -22,7 +22,7 @@ use App\Module\ServiceOperationsFinancieres\Imports\Service\LotImportService;
 use App\Module\ServiceOperationsFinancieres\Imports\Service\LotRemplacementService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReferentielLecteur;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDeterministeService;
-use App\Module\ServiceOperationsFinancieres\Service\RdModelCumulService;
+use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;

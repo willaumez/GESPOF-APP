@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Srot\Service;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Exercice;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
@@ -15,10 +15,10 @@ use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\GrilleReposit
 use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\LoiFinancesRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\SrotArchiveRepository;
-use App\Module\ServiceOperationsFinancieres\Support\EquilibreDefinition;
+use App\Module\ServiceOperationsFinancieres\Srot\Repository\SrotArchiveRepository;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\EquilibreDefinition;
 use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDotations;
-use App\Module\ServiceOperationsFinancieres\Support\SrotAgregats;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\SrotAgregats;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**

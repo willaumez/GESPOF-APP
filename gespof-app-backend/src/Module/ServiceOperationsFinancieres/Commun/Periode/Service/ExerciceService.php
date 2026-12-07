@@ -12,7 +12,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\LoiEnVigueur;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
-use App\Module\ServiceOperationsFinancieres\Service\FicheDepotsService;
+use App\Module\ServiceOperationsFinancieres\Srot\Service\FicheDepotsService;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 

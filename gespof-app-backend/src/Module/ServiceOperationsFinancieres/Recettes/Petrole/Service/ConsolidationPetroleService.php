@@ -24,7 +24,7 @@ use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportReposito
 use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Repository\QualificationTransfertRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\CompteSuiviRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesPetroleReferentiel;
-use App\Module\ServiceOperationsFinancieres\Service\RdModelCumulService;
+use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 

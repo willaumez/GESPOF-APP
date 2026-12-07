@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Support\ControlesEquilibre;
-use App\Module\ServiceOperationsFinancieres\Support\SrotAgregats;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\SrotAgregats;
 use PHPUnit\Framework\TestCase;
 
 final class SrotAgregatsE06Test extends TestCase

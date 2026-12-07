@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Srot\Service;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\MontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RubriqueDepense;
@@ -14,7 +14,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRep
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\RubriqueDepenseRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\RubriqueRecetteRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\CompositionNomenclature;
-use App\Module\ServiceOperationsFinancieres\Support\Parametrable\NomenclatureSrotLoader;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\NomenclatureSrotLoader;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 

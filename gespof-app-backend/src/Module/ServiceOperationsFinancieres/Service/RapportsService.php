@@ -17,12 +17,13 @@ use App\Module\ServiceOperationsFinancieres\Execution\Service\ExecutionDepensesS
 use App\Module\ServiceOperationsFinancieres\Execution\Service\ExecutionRapService;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\LoiFinancesRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RapportCommentaireRepository;
+use App\Module\ServiceOperationsFinancieres\Srot\Service\SrotSituationService;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\SrotAgregats;
 use App\Module\ServiceOperationsFinancieres\Support\DgbfipRecettesMapping;
 use App\Module\ServiceOperationsFinancieres\Support\Rapports\DgbfipCsvLoader;
 use App\Module\ServiceOperationsFinancieres\Support\Rapports\Resume0Grille;
 use App\Module\ServiceOperationsFinancieres\Support\Rapports\TableRapportFiche;
 use App\Module\ServiceOperationsFinancieres\Support\Rapports\TdbReferenceLoader;
-use App\Module\ServiceOperationsFinancieres\Support\SrotAgregats;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;

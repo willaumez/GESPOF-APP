@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support\Analyses;
-
-use App\Module\ServiceOperationsFinancieres\Support\SrotAgregats;
+namespace App\Module\ServiceOperationsFinancieres\Srot\Support;
 
 /**
  * Lignes ANALYSE_LIGNES (lot 13) — seed stable hors DB.
