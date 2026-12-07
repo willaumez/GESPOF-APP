@@ -46,6 +46,9 @@ export type OptionsRequete = {
   contexteSof?: ContexteSof;
 };
 
+/** Options passées par les hooks TanStack Query aux fonctions de lecture des fichiers api/. */
+export type OptionsLecture = Pick<OptionsRequete, "signal" | "contexteSof">;
+
 export class ErreurApi extends Error {
   status: number;
 

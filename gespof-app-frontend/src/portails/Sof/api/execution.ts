@@ -1,5 +1,5 @@
 import { API_CONFIG } from "@/shared/config/app";
-import { requeteApi, requeteApiBlob } from "@/shared/lib/api";
+import { requeteApi, requeteApiBlob, type OptionsLecture } from "@/shared/lib/api";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 
 const optsOracle = { timeoutMs: API_CONFIG.TIMEOUT_ORACLE };
@@ -239,6 +239,7 @@ export type ColonneExecution = {
 export function obtenirExecutionTitres(
   periodeId?: number | null,
   force = false,
+  options?: OptionsLecture,
 ) {
   return requeteApi<{
     lignes: Array<Record<string, string | number | null | boolean>>;
@@ -249,13 +250,14 @@ export function obtenirExecutionTitres(
     colonnes?: ColonneExecution[];
   }>(
     `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/titres${qDepenses(periodeId, { force: force || undefined })}`,
-    optsOracle,
+    { ...optsOracle, ...options },
   );
 }
 
 export function obtenirExecutionTitresNatures(
   periodeId?: number | null,
   force = false,
+  options?: OptionsLecture,
 ) {
   return requeteApi<{
     lignes: Array<Record<string, string | number | null | boolean>>;
@@ -264,13 +266,14 @@ export function obtenirExecutionTitresNatures(
     colonnes?: ColonneExecution[];
   }>(
     `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/titres-natures${qDepenses(periodeId, { force: force || undefined })}`,
-    optsOracle,
+    { ...optsOracle, ...options },
   );
 }
 
 export function obtenirExecutionMissions(
   periodeId?: number | null,
   force = false,
+  options?: OptionsLecture,
 ) {
   return requeteApi<{
     lignes: Array<Record<string, string | number | null | boolean>>;
@@ -280,13 +283,14 @@ export function obtenirExecutionMissions(
     colonnes?: ColonneExecution[];
   }>(
     `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/missions${qDepenses(periodeId, { force: force || undefined })}`,
-    optsOracle,
+    { ...optsOracle, ...options },
   );
 }
 
 export function obtenirHorsOrdonnances(
   periodeId?: number | null,
   opts?: { page?: number; pageSize?: number; force?: boolean },
+  options?: OptionsLecture,
 ) {
   return requeteApi<{
     kpis: {
@@ -309,13 +313,14 @@ export function obtenirHorsOrdonnances(
       page_size: opts?.pageSize,
       force: opts?.force || undefined,
     })}`,
-    optsOracle,
+    { ...optsOracle, ...options },
   );
 }
 
 export function obtenirExecutionControles(
   periodeId?: number | null,
   force = false,
+  options?: OptionsLecture,
 ) {
   return requeteApi<{
     controles: Array<{
@@ -333,7 +338,7 @@ export function obtenirExecutionControles(
     blocage_publication?: boolean;
   }>(
     `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/controles${qDepenses(periodeId, { force: force || undefined })}`,
-    optsOracle,
+    { ...optsOracle, ...options },
   );
 }
 
@@ -381,9 +386,13 @@ export function obtenirProductionExecutionDepenses(id: number) {
   );
 }
 
-export function historiqueProductionExecutionDepenses(exercice: number) {
+export function historiqueProductionExecutionDepenses(
+  exercice: number,
+  options?: OptionsLecture,
+) {
   return requeteApi<{ productions: ExecDepensesProduction[] }>(
     `${SERVICE_OPERATIONS_ENDPOINTS.EXECUTION}/depenses/productions/historique?exercice=${exercice}`,
+    options,
   );
 }
 

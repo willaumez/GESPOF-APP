@@ -1,4 +1,4 @@
-import { requeteApi } from "@/shared/lib/api";
+import { requeteApi, type OptionsLecture } from "@/shared/lib/api";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 import type {
   ExerciceSof,
@@ -106,12 +106,13 @@ export interface PeriodeEnCoursSof {
 
 export function obtenirPeriodeEnCours(
   periodeId?: number,
+  options?: OptionsLecture,
 ): Promise<PeriodeEnCoursSof> {
   const q =
     periodeId != null
       ? `?periode_id=${encodeURIComponent(String(periodeId))}`
       : "";
-  return requeteApi(`${SERVICE_OPERATIONS_ENDPOINTS.PERIODE_EN_COURS}${q}`);
+  return requeteApi(`${SERVICE_OPERATIONS_ENDPOINTS.PERIODE_EN_COURS}${q}`, options);
 }
 
 export function basculerPointAttention(donnees: {

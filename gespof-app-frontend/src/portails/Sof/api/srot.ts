@@ -1,4 +1,4 @@
-import { requeteApi } from "@/shared/lib/api";
+import { requeteApi, type OptionsLecture } from "@/shared/lib/api";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 
 export type LigneSituation = {
@@ -51,13 +51,17 @@ function qPeriode(periodeId?: number | null): string {
   return periodeId ? `?periode_id=${periodeId}` : "";
 }
 
-export function obtenirSituationSrot(periodeId?: number | null): Promise<{
+export function obtenirSituationSrot(
+  periodeId?: number | null,
+  options?: OptionsLecture,
+): Promise<{
   periode: { id: number; exercice_annee: number; mois: number; statut: string };
   lignes: LigneSituation[];
   note?: string;
 }> {
   return requeteApi(
     `${SERVICE_OPERATIONS_ENDPOINTS.SROT}/situation${qPeriode(periodeId)}`,
+    options,
   );
 }
 
