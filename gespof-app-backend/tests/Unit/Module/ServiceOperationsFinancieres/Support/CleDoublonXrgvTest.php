@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Module\ServiceOperationsFinancieres\Support;
 
-use App\Module\ServiceOperationsFinancieres\Support\CleDoublonXrgv;
+use App\Module\ServiceOperationsFinancieres\Imports\Support\CleDoublonXrgv;
 use PHPUnit\Framework\TestCase;
 
 final class CleDoublonXrgvTest extends TestCase

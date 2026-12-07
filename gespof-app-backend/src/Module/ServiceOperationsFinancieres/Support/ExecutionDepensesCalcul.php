@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Support;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
+use App\Module\ServiceOperationsFinancieres\Imports\Support\CleDoublonXrgv;
 
 /**
  * Calcul unique d'exécution des dépenses — SPEC-EXECUTION-DEPENSES §3–§4.

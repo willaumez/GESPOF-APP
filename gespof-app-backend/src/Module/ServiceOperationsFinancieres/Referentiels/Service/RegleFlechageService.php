@@ -9,8 +9,8 @@ use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
+use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\CorrespondantMouvementRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**

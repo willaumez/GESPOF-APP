@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Import;
 
-use App\Module\ServiceOperationsFinancieres\Import\ControleEnTetesImport;
-use App\Module\ServiceOperationsFinancieres\Import\FormatImportRegistry;
-use App\Module\ServiceOperationsFinancieres\Import\ImportApercuCache;
-use App\Module\ServiceOperationsFinancieres\Import\ImportExcelDispatch;
-use App\Module\ServiceOperationsFinancieres\Import\ImportExcelMoteur;
-use App\Module\ServiceOperationsFinancieres\Import\ImportLotStubService;
-use App\Module\ServiceOperationsFinancieres\Import\LecteurFichierExcelImport;
-use App\Module\ServiceOperationsFinancieres\Extraction\ExtractionRegistry;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\ControleEnTetesImport;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\FormatImportRegistry;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\ImportApercuCache;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\ImportExcelDispatch;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\ImportExcelMoteur;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\ImportLotStubService;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\LecteurFichierExcelImport;
+use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\ExtractionRegistry;
 use Doctrine\ORM\EntityManagerInterface;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;

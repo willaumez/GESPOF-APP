@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Commun\Support;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
-use App\Module\ServiceOperationsFinancieres\Extraction\PeriodeParDefaut;
+use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\PeriodeParDefaut;
 
 /**
  * Lot 18 — plage de dates de la topbar + période SROT active.

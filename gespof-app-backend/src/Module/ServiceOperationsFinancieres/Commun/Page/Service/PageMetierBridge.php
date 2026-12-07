@@ -9,7 +9,7 @@ use App\Module\ServiceOperationsFinancieres\Service\ConsolidationPetroleService;
 use App\Module\ServiceOperationsFinancieres\Service\DepensesAutomatiseesService;
 use App\Module\ServiceOperationsFinancieres\Service\DetailParSocieteService;
 use App\Module\ServiceOperationsFinancieres\Service\ExecutionDepensesService;
-use App\Module\ServiceOperationsFinancieres\Service\IgMouvementsFondsService;
+use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Service\IgMouvementsFondsService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
 use App\Module\ServiceOperationsFinancieres\Service\QualificationTransfertService;
 use App\Module\ServiceOperationsFinancieres\Service\RapprochementService;

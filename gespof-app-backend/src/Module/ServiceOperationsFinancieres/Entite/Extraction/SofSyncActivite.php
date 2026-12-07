@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite\Extraction;
 
-use App\Module\ServiceOperationsFinancieres\Repository\SofSyncActiviteRepository;
+use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Repository\SofSyncActiviteRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

@@ -11,18 +11,19 @@ use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\OracleSnapshot;
-use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
+use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Repository\OracleSnapshotRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RecapBeacRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
-use App\Module\ServiceOperationsFinancieres\Service\LotRemplacementService;
+use App\Module\ServiceOperationsFinancieres\Imports\Service\LotRemplacementService;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
+use App\Module\ServiceOperationsFinancieres\Imports\Service\LotImportService;
 
 /**
  * Import F7 — récapitulatif des encaissements BEAC (table recap_beac).

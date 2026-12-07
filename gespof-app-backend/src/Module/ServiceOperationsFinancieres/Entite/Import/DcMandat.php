@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Entite\Import;
 
 use App\Module\ServiceOperationsFinancieres\Enum\TypeDcMandat;
-use App\Module\ServiceOperationsFinancieres\Repository\DcMandatRepository;
+use App\Module\ServiceOperationsFinancieres\Imports\Repository\DcMandatRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

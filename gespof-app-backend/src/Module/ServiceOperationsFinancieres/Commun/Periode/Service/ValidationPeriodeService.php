@@ -13,7 +13,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\SrotPublication;
 use App\Module\ServiceOperationsFinancieres\Enum\PointAttentionCode;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
-use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
+use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\SrotArchiveRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\SrotPublicationRepository;
 use App\Module\ServiceOperationsFinancieres\Service\ExecutionRapService;

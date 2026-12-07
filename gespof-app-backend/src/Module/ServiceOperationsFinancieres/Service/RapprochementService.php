@@ -20,10 +20,10 @@ use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeCompteDouane;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeRecetteTransfert;
+use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationRepository;
+use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
+use App\Module\ServiceOperationsFinancieres\Imports\Repository\MontantSaisiCompteRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\CompteDouaneRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\IgOperationRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\MontantSaisiCompteRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\QualificationTransfertRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RapprochementRepository;
 use App\Shared\Entite\Utilisateur;
@@ -143,7 +143,7 @@ class RapprochementService
 
         $prefererApercu = $plage instanceof PlageDates
             && !$plage->estPlageMoisEnregistrable(
-                \App\Module\ServiceOperationsFinancieres\Extraction\PeriodeParDefaut::MOIS,
+                \App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\PeriodeParDefaut::MOIS,
             );
 
         $cles = $this->clesDomaine($domaine);
@@ -198,7 +198,7 @@ class RapprochementService
 
         $prefererApercu = $plage instanceof PlageDates
             && !$plage->estPlageMoisEnregistrable(
-                \App\Module\ServiceOperationsFinancieres\Extraction\PeriodeParDefaut::MOIS,
+                \App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\PeriodeParDefaut::MOIS,
             );
 
         $cles = $this->clesDomaine($domaine);
