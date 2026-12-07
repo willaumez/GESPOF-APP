@@ -181,7 +181,9 @@ Les routes sans appel front (`journal-audit`, `periode-courante`, `pages/catalog
 | `GET /referentiel/exclusions-rap` | 500 `Could not convert PHP value of type DateTimeImmutable to type DateType` | `ExclusionRapService` écrit un `DateTimeImmutable` dans `date_exclusion`, mappée en `DATE_MUTABLE`. L'erreur survient au premier passage, quand la nature exclue fixe est créée, et aussi dans `creer()`. |
 | `GET /imports/ig/douanes`, `/imports/ig/petrole/operations` ; parfois `/recettes/petrolieres/transferts` | 500 « Maximum execution time of 30 seconds exceeded » | Lectures Oracle de 1 à 4 min, sans traitement différé. |
 
-**Services de plus de 800 lignes** (étape 4 : découpage en `*Lecteur`, `*Calcul` et `*Writer`/`*Exporteur`, avec des tests sur les classes `*Calcul`). Ce découpage viendra **après** les déplacements, dans des commits séparés, et sera soumis à ta validation service par service :
+**Services de plus de 800 lignes** (étape 4 : découpage en `*Lecteur`, `*Calcul` et `*Writer`/`*Exporteur`, avec des tests sur les classes `*Calcul`). Ce découpage viendra **après** les déplacements, dans des commits séparés, et sera soumis à ta validation service par service.
+
+**Décision du 2026-12-07** : le découpage proposé pour `ExecutionDepensesService` a été refusé. Il aurait créé `ExecutionDepensesLecteur`, `ExecutionDepensesAgregatsCalcul` et `ExecutionDepensesExporteur`, derrière la même façade. Aucun des services ci-dessous n'est découpé sans nouvelle demande.
 
 | Fichier | Lignes | Domaine cible |
 |---|---:|---|
