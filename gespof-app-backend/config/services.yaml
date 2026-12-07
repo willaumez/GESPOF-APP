@@ -102,5 +102,15 @@ services:
         arguments:
             $cache: '@sof.oracle.cache.adapter'
 
+    # Verrous SOF anti-doublon (ex. un seul job Actualiser par page + plage) : verrous
+    # « advisory » PostgreSQL sur la connexion default. Aucune table créée (schéma inchangé),
+    # indépendants de LOCK_DSN, libérés automatiquement si le processus meurt.
+    sof.lock.store:
+        class: Symfony\Component\Lock\Store\DoctrineDbalPostgreSqlStore
+        arguments: ['@doctrine.dbal.default_connection']
+    sof.lock.factory:
+        class: Symfony\Component\Lock\LockFactory
+        arguments: ['@sof.lock.store']
+
     # Le dossier des fiches generees passe desormais par Shared/Config/AppConfig
     # (injecte automatiquement, plus besoin de bind explicite ici).

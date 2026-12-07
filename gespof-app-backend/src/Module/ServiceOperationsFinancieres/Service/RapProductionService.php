@@ -156,6 +156,7 @@ final class RapProductionService
         $prod->setLotAvantBop(isset($pre['avant_bop']['depot']['id'])
             ? (string) $pre['avant_bop']['depot']['id']
             : null);
+        $prod->progresser(2, 'En file d’attente (worker Messenger)…');
         $this->em->persist($prod);
         $this->em->flush();
 
@@ -386,6 +387,7 @@ final class RapProductionService
         $prod->setExtractionXravAt($brut->getExtractionXravAt());
         $prod->setExtractionCdelAt($brut->getExtractionCdelAt());
         $prod->setLotAvantBop($brut->getLotAvantBop());
+        $prod->progresser(2, 'En file d’attente (worker Messenger)…');
         $this->em->persist($prod);
         $this->em->flush();
 

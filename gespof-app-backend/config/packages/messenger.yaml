@@ -2,6 +2,13 @@ framework:
     messenger:
         failure_transport: failed
 
+        buses:
+            messenger.bus.default:
+                middleware:
+                    # Workers longue durée : reconnecte la connexion Doctrine si elle a été coupée
+                    # entre deux messages (n'agit que dans `messenger:consume`, pas dans les requêtes HTTP).
+                    - doctrine_ping_connection
+
         transports:
             async:
                 dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
@@ -11,18 +18,35 @@ framework:
                     max_retries: 2
                     delay: 2000
                     multiplier: 2
+            # Traitements SOF longs (minutes) : actualisation des pages, productions RAP /
+            # exécution / résumé. File dédiée de la même table messenger_messages (queue_name),
+            # consommée par `messenger:consume sof_long` (voir .symfony.local.yaml).
+            #  - pas de retry : un job de calcul relancé automatiquement doublerait le travail ;
+            #    l'état ERREUR est déjà enregistré sur le job, le message va dans `failed`.
+            #  - redeliver_timeout 2 h : un job de plus d'1 h (défaut) ne doit pas être
+            #    redistribué à un 2e worker pendant qu'il tourne encore.
+            sof_long:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options:
+                    auto_setup: true
+                    queue_name: sof_long
+                    redeliver_timeout: 7200
+                retry_strategy:
+                    max_retries: 0
             failed: 'doctrine://default?queue_name=failed'
             sync: 'sync://'
 
-        # Production RAP / exécution dépenses / résumé : sync pour exécution immédiate.
+        # POST → 202 immédiat ; le front suit la progression du job (GET …/{id}).
         routing:
-            'App\Module\ServiceOperationsFinancieres\Message\ProduireEtatBrutRapMessage': sync
-            'App\Module\ServiceOperationsFinancieres\Message\ProduireEtatFinalRapMessage': sync
-            'App\Module\ServiceOperationsFinancieres\Message\ProduireExecutionDepensesMessage': sync
-            'App\Module\ServiceOperationsFinancieres\Message\ProduireResumeExecutionMessage': sync
+            'App\Module\ServiceOperationsFinancieres\Message\ActualiserPageMessage': sof_long
+            'App\Module\ServiceOperationsFinancieres\Message\ProduireEtatBrutRapMessage': sof_long
+            'App\Module\ServiceOperationsFinancieres\Message\ProduireEtatFinalRapMessage': sof_long
+            'App\Module\ServiceOperationsFinancieres\Message\ProduireExecutionDepensesMessage': sof_long
+            'App\Module\ServiceOperationsFinancieres\Message\ProduireResumeExecutionMessage': sof_long
 
 when@test:
     framework:
         messenger:
             transports:
                 async: 'in-memory://'
+                sof_long: 'in-memory://'

@@ -7,6 +7,7 @@ namespace App\Module\ServiceOperationsFinancieres\Service\Page;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\OracleSnapshot;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageActualisation;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageSnapshot;
+use App\Module\ServiceOperationsFinancieres\Message\ActualiserPageMessage;
 use App\Module\ServiceOperationsFinancieres\Repository\OracleSnapshotRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PageActualisationRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PageSnapshotRepository;
@@ -14,17 +15,29 @@ use App\Module\ServiceOperationsFinancieres\Service\OracleLectureDirecteService;
 use App\Module\ServiceOperationsFinancieres\Service\RapprochementService;
 use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Support\SofPageOracleCatalogue;
-use App\Shared\Config\AppConfig;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\Process\Process;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * Actualiser page-scopé : Oracle → métier → PG, avec progression.
+ *
+ * Le POST crée le job (sof_page_actualisation) et envoie ActualiserPageMessage sur le transport
+ * Messenger `sof_long` : le calcul tourne dans un worker (`messenger:consume sof_long`), le front
+ * suit la progression via GET /api/v1/sof/pages/actualisations/{id}.
  */
 final class PageActualisationService
 {
+    /** Délai max d'attente du verrou anti-doublon (création du job, quelques ms en pratique). */
+    private const VERROU_TTL_SECONDES = 30.0;
+
+    private const MESSAGE_WORKER_ABSENT = 'Actualisation non démarrée après 90 s : aucun worker Messenger disponible '
+        .'(messenger:consume sof_long arrêté, ou occupé par d\'autres traitements longs). '
+        .'En dev : scripts\dev.ps1 ou `symfony server:start -d`, puis relancez Actualiser.';
+
     public function __construct(
         private readonly PageActualisationRepository $actualisationRepository,
         private readonly PageSnapshotRepository $pageSnapshotRepository,
@@ -34,7 +47,9 @@ final class PageActualisationService
         private readonly OracleLectureDirecteService $oracleLecture,
         private readonly RapprochementService $rapprochementService,
         private readonly EntityManagerInterface $em,
-        private readonly AppConfig $appConfig,
+        private readonly MessageBusInterface $messageBus,
+        #[Autowire(service: 'sof.lock.factory')]
+        private readonly LockFactory $verrous,
     ) {
     }
 
@@ -104,34 +119,45 @@ final class PageActualisationService
             throw new DonneesInvalidesException(sprintf('Page inconnue : %s', $pageCode));
         }
 
-        $enCours = $this->actualisationRepository->enCoursPourPage($pageCode, $plage->debut, $plage->fin);
-        if ($enCours instanceof PageActualisation) {
-            if ($enCours->getEtat() === PageActualisation::ETAT_A_VALIDER) {
-                return $this->serialiser($enCours);
-            }
-            // Worker jamais démarré / planté : libérer après 2 min sans progression.
-            if ($this->estJobBloque($enCours)) {
-                $enCours->echouer('Actualisation bloquée (worker non démarré ou interrompu). Relancez Actualiser.');
-                $this->em->flush();
-            } else {
-                return $this->serialiser($enCours);
-            }
-        }
-
-        $job = new PageActualisation(
-            $pageCode,
-            $plage->debut,
-            $plage->fin,
-            $plage->periode?->getId(),
-            $user?->getUserIdentifier(),
-            SofPageOracleCatalogue::etapesActualisation($pageCode),
+        // Verrou page + plage : deux clics (ou deux agents) simultanés ne créent qu'un seul job ;
+        // le second reçoit l'id du job déjà en cours.
+        $verrou = $this->verrous->createLock(
+            sprintf('sof_page_actualisation:%s:%s:%s', $pageCode, $plage->debutIso(), $plage->finIso()),
+            self::VERROU_TTL_SECONDES,
         );
-        $this->em->persist($job);
-        $this->em->flush();
+        $verrou->acquire(true);
+        try {
+            $enCours = $this->actualisationRepository->enCoursPourPage($pageCode, $plage->debut, $plage->fin);
+            if ($enCours instanceof PageActualisation) {
+                if ($enCours->getEtat() === PageActualisation::ETAT_A_VALIDER) {
+                    return $this->serialiser($enCours);
+                }
+                // Worker jamais démarré / planté : libérer le job pour en relancer un.
+                if ($this->estJobBloque($enCours)) {
+                    $enCours->echouer(self::MESSAGE_WORKER_ABSENT);
+                    $this->em->flush();
+                } else {
+                    return $this->serialiser($enCours);
+                }
+            }
 
-        $this->demarrerEnArrierePlan((int) $job->getId());
+            $job = new PageActualisation(
+                $pageCode,
+                $plage->debut,
+                $plage->fin,
+                $plage->periode?->getId(),
+                $user?->getUserIdentifier(),
+                SofPageOracleCatalogue::etapesActualisation($pageCode),
+            );
+            $this->em->persist($job);
+            $this->em->flush();
 
-        return $this->serialiser($job);
+            $this->messageBus->dispatch(new ActualiserPageMessage((int) $job->getId()));
+
+            return $this->serialiser($job);
+        } finally {
+            $verrou->release();
+        }
     }
 
     public function executer(int $actualisationId): void
@@ -382,7 +408,9 @@ final class PageActualisationService
         $job = $this->exiger($id);
         if ($this->estJobBloque($job)) {
             $job->echouer(
-                'Actualisation bloquée (Oracle injoignable ou worker interrompu). Relancez Actualiser.',
+                $job->getProgression() === 0 && $job->getEtape() === null
+                    ? self::MESSAGE_WORKER_ABSENT
+                    : 'Actualisation bloquée (Oracle injoignable ou worker interrompu). Relancez Actualiser.',
             );
             $this->em->flush();
         }
@@ -430,7 +458,7 @@ final class PageActualisationService
             return false;
         }
         $age = (new \DateTimeImmutable())->getTimestamp() - $job->getCreeLe()->getTimestamp();
-        // Sans aucune étape après 90 s = worker OS non lancé (cas Windows fréquent).
+        // Sans aucune étape après 90 s = message jamais pris par un worker Messenger.
         if ($job->getProgression() === 0 && $job->getEtape() === null && $age >= 90) {
             return true;
         }
@@ -466,69 +494,6 @@ final class PageActualisationService
         }
 
         return false;
-    }
-
-    private function demarrerEnArrierePlan(int $id): void
-    {
-        $dir = $this->appConfig->projectDir();
-        $php = $this->phpCliBinary();
-        $console = $dir.\DIRECTORY_SEPARATOR.'bin'.\DIRECTORY_SEPARATOR.'console';
-        $logDir = $dir.\DIRECTORY_SEPARATOR.'var'.\DIRECTORY_SEPARATOR.'log';
-        if (!is_dir($logDir)) {
-            @mkdir($logDir, 0775, true);
-        }
-        $log = $logDir.\DIRECTORY_SEPARATOR.'sof-page-actualiser-'.$id.'.log';
-
-        // Windows : sous Symfony CGI, PHP_BINARY = php-cgi.exe (inutile en CLI).
-        // Process::start() meurt avec la requête HTTP — détacher via cmd start /B.
-        if (\PHP_OS_FAMILY === 'Windows') {
-            $ligne = sprintf(
-                'cmd /c start /B "" %s %s sof:page:actualiser %d --no-interaction > %s 2>&1',
-                escapeshellarg($php),
-                escapeshellarg($console),
-                $id,
-                escapeshellarg($log),
-            );
-            $handle = popen($ligne, 'r');
-            if (\is_resource($handle)) {
-                pclose($handle);
-            }
-
-            return;
-        }
-
-        $cmd = [$php, $console, 'sof:page:actualiser', (string) $id, '--no-interaction'];
-        $p = new Process($cmd, $dir, null, null, null);
-        $p->setTimeout(null);
-        $p->disableOutput();
-        $p->start();
-    }
-
-    /**
-     * Binaire PHP CLI (jamais php-cgi) pour les workers Actualiser.
-     */
-    private function phpCliBinary(): string
-    {
-        $bin = \PHP_BINARY;
-        $lower = strtolower($bin);
-        if (str_contains($lower, 'php-cgi') || str_contains($lower, 'php-fpm')) {
-            $candidate = \dirname($bin).\DIRECTORY_SEPARATOR.'php.exe';
-            if (is_file($candidate)) {
-                return $candidate;
-            }
-            $candidate = \dirname($bin).\DIRECTORY_SEPARATOR.'php';
-            if (is_file($candidate)) {
-                return $candidate;
-            }
-        }
-        if (\PHP_SAPI !== 'cli' && \PHP_SAPI !== 'cli-server') {
-            $candidate = \dirname($bin).\DIRECTORY_SEPARATOR.(\PHP_OS_FAMILY === 'Windows' ? 'php.exe' : 'php');
-            if (is_file($candidate)) {
-                return $candidate;
-            }
-        }
-
-        return $bin;
     }
 
     private function exiger(int $id): PageActualisation

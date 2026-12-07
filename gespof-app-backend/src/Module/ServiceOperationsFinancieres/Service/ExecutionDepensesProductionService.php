@@ -75,6 +75,7 @@ final class ExecutionDepensesProductionService
             ],
             $user?->getUserIdentifier(),
         );
+        $prod->progresser(2, 'En file d’attente (worker Messenger)…');
         $this->em->persist($prod);
         $this->em->flush();
 

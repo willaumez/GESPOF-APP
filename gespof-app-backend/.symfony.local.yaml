@@ -11,7 +11,15 @@ http:
     use_gzip: true
 
 workers:
-    # Nom réservé : Symfony CLI le (re)démarre avec le serveur et le relance si le code change.
+    # Démarrés et surveillés par Symfony CLI avec le serveur, relancés si le code change.
+    # --time-limit / --memory-limit : le worker s'arrête proprement APRÈS le message en cours
+    # (jamais au milieu d'un calcul) et Symfony CLI le relance, ce qui libère la mémoire.
+    #
+    # Deux workers lisent `sof_long` (actualisation des pages, productions RAP / exécution /
+    # résumé) : deux traitements longs peuvent tourner en parallèle ; le premier sert aussi `async`.
     messenger_consume_async:
-        cmd: ['symfony', 'console', 'messenger:consume', 'async', '--time-limit=3600', '--memory-limit=256M']
+        cmd: ['symfony', 'console', 'messenger:consume', 'async', 'sof_long', '--time-limit=3600', '--memory-limit=256M']
+        watch: ['config', 'src', 'vendor/composer']
+    messenger_sof_long:
+        cmd: ['symfony', 'console', 'messenger:consume', 'sof_long', '--time-limit=3600', '--memory-limit=256M']
         watch: ['config', 'src', 'vendor/composer']
