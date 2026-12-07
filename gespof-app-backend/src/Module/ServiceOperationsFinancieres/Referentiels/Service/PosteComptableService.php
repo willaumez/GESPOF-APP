@@ -7,10 +7,10 @@ namespace App\Module\ServiceOperationsFinancieres\Referentiels\Service;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\PosteComptable;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RapAnterieurLot;
 use App\Module\ServiceOperationsFinancieres\Enum\CategoriePosteComptable;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\RapAnterieurLigneRepository;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\RapAnterieurLotRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Exception\RubriqueIntrouvableException;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\PosteComptableRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\RapAnterieurLigneRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\RapAnterieurLotRepository;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 

@@ -9,6 +9,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\MontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeGrille;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Service\GrilleService;
 use App\Module\ServiceOperationsFinancieres\Support\DepensesManuellesDefinition;
 use App\Module\ServiceOperationsFinancieres\Support\ImputationsCalculEngine;
 use App\Module\ServiceOperationsFinancieres\Support\ImputationsModele;

@@ -8,8 +8,8 @@ use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelR
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
-use App\Module\ServiceOperationsFinancieres\Repository\LoiFinancesRepository;
-use App\Module\ServiceOperationsFinancieres\Service\ExecutionN1Service;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\LoiFinancesRepository;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Service\ExecutionN1Service;
 use App\Module\ServiceOperationsFinancieres\Support\Analyses\AnalyseLignesSeed;
 use App\Module\ServiceOperationsFinancieres\Support\Analyses\AnalyseMontantIndex;
 use App\Module\ServiceOperationsFinancieres\Support\Analyses\RecettesAffecteesCalcul;

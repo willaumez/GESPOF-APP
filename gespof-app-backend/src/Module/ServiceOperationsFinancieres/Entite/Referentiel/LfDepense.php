@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Entite\Referentiel;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
-use App\Module\ServiceOperationsFinancieres\Repository\LfDepenseRepository;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\LfDepenseRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

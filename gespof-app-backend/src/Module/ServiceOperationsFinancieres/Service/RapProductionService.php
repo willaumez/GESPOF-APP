@@ -9,6 +9,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Rap\RapProduction;
 use App\Module\ServiceOperationsFinancieres\Entite\Rap\RapProductionLigne;
 use App\Module\ServiceOperationsFinancieres\Message\ProduireEtatBrutRapMessage;
 use App\Module\ServiceOperationsFinancieres\Message\ProduireEtatFinalRapMessage;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Service\RapParametreService;
 use App\Module\ServiceOperationsFinancieres\Repository\RapProductionLigneRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RapProductionRepository;
 use App\Shared\Entite\Utilisateur;

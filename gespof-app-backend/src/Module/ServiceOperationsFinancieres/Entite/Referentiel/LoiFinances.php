@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Entite\Referentiel;
 
 use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
-use App\Module\ServiceOperationsFinancieres\Repository\LoiFinancesRepository;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\LoiFinancesRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;

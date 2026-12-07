@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Parametrage\Service;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RapAnterieurLigne;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RapAnterieurLot;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutRapAnterieur;
-use App\Module\ServiceOperationsFinancieres\Repository\RapAnterieurLotRepository;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\RapAnterieurLotRepository;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 

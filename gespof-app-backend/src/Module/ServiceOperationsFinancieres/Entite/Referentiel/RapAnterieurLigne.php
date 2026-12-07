@@ -6,7 +6,7 @@ namespace App\Module\ServiceOperationsFinancieres\Entite\Referentiel;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutRapAnterieur;
-use App\Module\ServiceOperationsFinancieres\Repository\RapAnterieurLigneRepository;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\RapAnterieurLigneRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

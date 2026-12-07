@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Controller;
+namespace App\Module\ServiceOperationsFinancieres\Parametrage\Controller;
 
-use App\Module\ServiceOperationsFinancieres\Service\RapAnterieurService;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Service\RapAnterieurService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Entite\Referentiel;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
-use App\Module\ServiceOperationsFinancieres\Repository\RapAnterieurLotRepository;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\RapAnterieurLotRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Controller;
+namespace App\Module\ServiceOperationsFinancieres\Parametrage\Controller;
 
-use App\Module\ServiceOperationsFinancieres\Service\RapParametreService;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Service\RapParametreService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use App\Shared\Entite\Utilisateur;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;

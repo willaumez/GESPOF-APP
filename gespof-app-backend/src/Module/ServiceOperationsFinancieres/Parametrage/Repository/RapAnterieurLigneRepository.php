@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Repository;
+namespace App\Module\ServiceOperationsFinancieres\Parametrage\Repository;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RapAnterieurLigne;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;

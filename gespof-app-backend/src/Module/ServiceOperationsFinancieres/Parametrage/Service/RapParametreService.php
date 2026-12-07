@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Parametrage\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 use App\Module\ServiceOperationsFinancieres\Entite\Rap\RapParametre;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\RapParametreRepository;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Support\RapParametresDefaut;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ExclusionRapRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\RapParametreRepository;
 use App\Module\ServiceOperationsFinancieres\Support\CalculRapFiltres;
-use App\Module\ServiceOperationsFinancieres\Support\RapParametresDefaut;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
