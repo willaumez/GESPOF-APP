@@ -190,7 +190,7 @@ Ces routes sont **conservées** (règle : aucune URL supprimée). Elles peuvent 
 
 | Étape | Requêtes SQL | Source |
 |---|---:|---|
-| `DefaultAdminBootstrapListener` (`kernel.request`, priorité 2048) | 2 à 7 `SELECT utilisateur WHERE matricule = ?` | le drapeau `static $verifie` est inefficace hors processus persistant |
+| `DefaultAdminBootstrapListener` (`kernel.request`, priorité 2048) | **7** `SELECT utilisateur WHERE matricule = ?` (mesuré au profiler sur 4 requêtes successives) | le drapeau `static $verifie` ne survit pas d'une requête à l'autre sous le php-cgi du Symfony CLI |
 | `JwtAuthenticationSuccessListener::onJwtDecoded` → `sessionEstActive()` | 1 `SELECT session_connexion WHERE uuid = ?` (index unique) | |
 | `GsrAwareUserProvider::loadUserByIdentifier` | 1 `SELECT utilisateur WHERE (email = ? OR matricule = ?) AND actif` (index uniques) | |
 | `PlageActiveValueResolver` (routes SOF avec `#[PlageActive]`) | 1 `SELECT periode …` | |

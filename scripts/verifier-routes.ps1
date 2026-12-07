@@ -7,6 +7,9 @@
     et valeurs par défaut hors `_controller`. Le contrôleur (FQCN) est volontairement ignoré :
     les déplacements de classes (réorganisation SOF) le modifient sans changer l'API.
 
+    Les routes d'outillage de dev (Web Profiler : _profiler*, _wdt*) sont ignorées par
+    défaut, car elles ne font pas partie de l'API (voir -IgnorerNoms).
+
     Code de sortie : 0 si aucun écart, 1 sinon.
 
 .EXAMPLE
@@ -16,7 +19,9 @@
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Avant,
-    [Parameter(Mandatory = $true)][string]$Apres
+    [Parameter(Mandatory = $true)][string]$Apres,
+    # Expression régulière des noms de routes à ignorer ('' pour tout comparer).
+    [string]$IgnorerNoms = '^_(profiler|wdt)'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,6 +36,7 @@ function Get-Contrat([string]$Chemin) {
     $json = Get-Content -Raw -Encoding UTF8 -Path $Chemin | ConvertFrom-Json
     $contrat = @{}
     foreach ($propriete in $json.PSObject.Properties) {
+        if ($IgnorerNoms -ne '' -and $propriete.Name -match $IgnorerNoms) { continue }
         $r = $propriete.Value
         $defauts = @(Get-Paires $r.defaults | Where-Object { $_.Nom -ne '_controller' } | ForEach-Object { "$($_.Nom)=$($_.Valeur)" })
         $prerequis = @(Get-Paires $r.requirements | ForEach-Object { "$($_.Nom)=$($_.Valeur)" })
