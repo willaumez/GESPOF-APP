@@ -6,7 +6,7 @@ namespace App\Module\ServiceOperationsFinancieres\Commun\Page\Service;
 
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineRapprochement;
 use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Service\ConsolidationPetroleService;
-use App\Module\ServiceOperationsFinancieres\Service\DepensesAutomatiseesService;
+use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesAutomatiseesService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Service\DetailParSocieteService;
 use App\Module\ServiceOperationsFinancieres\Service\ExecutionDepensesService;
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Service\IgMouvementsFondsService;

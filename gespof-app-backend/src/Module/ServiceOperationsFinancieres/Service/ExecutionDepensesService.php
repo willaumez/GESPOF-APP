@@ -33,6 +33,8 @@ use OpenSpout\Writer\XLSX\Writer as XlsxWriter;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDeterministeService;
+use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesAutomatiseesService;
+use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesManuellesService;
 
 /**
  * Exécution des dépenses — SPEC-EXECUTION-DEPENSES (prévaut sur §10.2).

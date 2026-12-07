@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Depenses\Service;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Import\CorrespondantMouvement;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
@@ -20,7 +20,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\LigneFlecheeRep
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Support\ExecutionDotations;
-use App\Module\ServiceOperationsFinancieres\Support\LotsCumules;
+use App\Module\ServiceOperationsFinancieres\Depenses\Support\LotsCumules;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Service\PageSnapshotLecteur;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
@@ -29,6 +29,7 @@ use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDeterministeService;
+use App\Module\ServiceOperationsFinancieres\Service\RdModelCumulService;
 
 /**
  * Pages SOF › Dépenses automatisées (ordonnances, crédits délégués, avances, correspondants).
@@ -423,7 +424,7 @@ class DepensesAutomatiseesService
                 continue;
             }
             $cRef1 = $this->texte($op['c_ref1'] ?? null);
-            $classement = \App\Module\ServiceOperationsFinancieres\Support\ClassementCreditDelegue::classer(
+            $classement = \App\Module\ServiceOperationsFinancieres\Depenses\Support\ClassementCreditDelegue::classer(
                 $cRef1,
                 $prefixeAd,
             );

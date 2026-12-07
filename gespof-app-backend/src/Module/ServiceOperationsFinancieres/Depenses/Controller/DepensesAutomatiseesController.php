@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Controller;
+namespace App\Module\ServiceOperationsFinancieres\Depenses\Controller;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Http\Attribute\PeriodeActive;
+use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesAutomatiseesService;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
-use App\Module\ServiceOperationsFinancieres\Service\DepensesAutomatiseesService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;

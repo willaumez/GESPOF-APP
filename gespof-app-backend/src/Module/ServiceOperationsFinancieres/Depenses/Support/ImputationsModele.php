@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support;
+namespace App\Module\ServiceOperationsFinancieres\Depenses\Support;
 
 /**
  * Modèle 79 lignes Imputations Dépenses (CSV 42 / MODELE_GRILLE, lot 6).
@@ -81,7 +81,7 @@ final class ImputationsModele
 
     public static function cheminDefaut(): string
     {
-        return \dirname(__DIR__, 4).'/resources/sof/parametrable/listes/42-depenses-manuelles-imputations.csv';
+        return \dirname(__DIR__, 5).'/resources/sof/parametrable/listes/42-depenses-manuelles-imputations.csv';
     }
 
     /**

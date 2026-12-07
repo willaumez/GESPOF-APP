@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Repository;
+namespace App\Module\ServiceOperationsFinancieres\Depenses\Repository;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Depense;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;

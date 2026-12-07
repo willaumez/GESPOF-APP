@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Controller;
+namespace App\Module\ServiceOperationsFinancieres\Depenses\Controller;
 
-use App\Module\ServiceOperationsFinancieres\Service\DepensesManuellesService;
+use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesManuellesService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;

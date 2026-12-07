@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Controller;
+namespace App\Module\ServiceOperationsFinancieres\Depenses\Controller;
 
-use App\Module\ServiceOperationsFinancieres\Service\DepensesOracleService;
+use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesOracleService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;

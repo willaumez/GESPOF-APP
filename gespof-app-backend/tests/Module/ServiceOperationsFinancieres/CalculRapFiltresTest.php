@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
+use App\Module\ServiceOperationsFinancieres\Depenses\Support\ClassementCreditDelegue;
 use App\Module\ServiceOperationsFinancieres\Support\CalculRapFiltres;
-use App\Module\ServiceOperationsFinancieres\Support\ClassementCreditDelegue;
 use PHPUnit\Framework\TestCase;
 
 final class CalculRapFiltresTest extends TestCase

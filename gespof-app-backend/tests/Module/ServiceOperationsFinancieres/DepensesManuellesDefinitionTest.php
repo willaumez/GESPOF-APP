@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
+use App\Module\ServiceOperationsFinancieres\Depenses\Support\DepensesManuellesDefinition;
+use App\Module\ServiceOperationsFinancieres\Depenses\Support\ImputationsCalculEngine;
+use App\Module\ServiceOperationsFinancieres\Depenses\Support\ImputationsModele;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeGrille;
-use App\Module\ServiceOperationsFinancieres\Support\DepensesManuellesDefinition;
-use App\Module\ServiceOperationsFinancieres\Support\ImputationsCalculEngine;
-use App\Module\ServiceOperationsFinancieres\Support\ImputationsModele;
 use PHPUnit\Framework\TestCase;
 
 final class DepensesManuellesDefinitionTest extends TestCase

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Support;
 
+use App\Module\ServiceOperationsFinancieres\Depenses\Support\ClassementCreditDelegue;
+
 /**
  * Calculs ligne RAP / exécution — SPEC §10.1–§10.2.
  */

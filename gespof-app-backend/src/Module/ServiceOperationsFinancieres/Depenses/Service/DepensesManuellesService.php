@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Depenses\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
+use App\Module\ServiceOperationsFinancieres\Depenses\Support\DepensesManuellesDefinition;
+use App\Module\ServiceOperationsFinancieres\Depenses\Support\ImputationsCalculEngine;
+use App\Module\ServiceOperationsFinancieres\Depenses\Support\ImputationsModele;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\MontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeGrille;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Service\GrilleService;
-use App\Module\ServiceOperationsFinancieres\Support\DepensesManuellesDefinition;
-use App\Module\ServiceOperationsFinancieres\Support\ImputationsCalculEngine;
-use App\Module\ServiceOperationsFinancieres\Support\ImputationsModele;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 
