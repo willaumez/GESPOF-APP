@@ -31,7 +31,7 @@ describe("requeteApi", () => {
   });
 
   it("renvoie le JSON et envoie le jeton", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: 1 }), { status: 200 }));
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ ok: 1 }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(requeteApi("/api/v1/auth/me")).resolves.toEqual({ ok: 1 });
@@ -96,7 +96,7 @@ describe("requeteApi", () => {
     localStorage.setItem("gespof.sof.periode-active", "2022-02");
     localStorage.setItem("gespof.sof.date-debut", "2022-01-01");
     localStorage.setItem("gespof.sof.date-fin", "2022-02-20");
-    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
     await requeteApi("/api/v1/sof/srot/situation");
