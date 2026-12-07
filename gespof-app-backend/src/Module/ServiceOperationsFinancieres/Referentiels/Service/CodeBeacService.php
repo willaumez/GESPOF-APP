@@ -28,7 +28,7 @@ class CodeBeacService
      */
     public function lister(): array
     {
-        return array_map(fn (CodeBeac $c): array => $c->serialiser(), $this->repository->listerTous());
+        return array_map(fn (CodeBeac $c): array => $c->serialiser(), $this->repository->tous());
     }
 
     /**
