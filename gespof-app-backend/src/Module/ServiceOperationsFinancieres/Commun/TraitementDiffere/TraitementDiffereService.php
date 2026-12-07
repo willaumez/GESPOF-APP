@@ -41,9 +41,12 @@ final class TraitementDiffereService
     public const ERREUR = 'ERREUR';
 
     /**
-     * Imports et extractions Oracle synchrones (mesurés jusqu'à 158 s). Le détail E-TAX
-     * (sof_recettes_petrolieres_detail_etax) reste en appel direct : consultation par ligne
-     * déclenchée au survol, qu'un cycle de suivi (≈ 2,5 s) ralentirait.
+     * Imports et extractions Oracle synchrones (mesurés jusqu'à 158 s), et trois lectures de
+     * page qui relisent Oracle (grille IG douanes 83–234 s, opérations IG pétrole 118–242 s,
+     * qualification des transferts 11–33 s : au-delà des 30 s de max_execution_time et du
+     * délai de lecture du front). Le détail E-TAX (sof_recettes_petrolieres_detail_etax)
+     * reste en appel direct : consultation par ligne déclenchée au survol, qu'un cycle de
+     * suivi (≈ 2,5 s) ralentirait.
      */
     public const ROUTES_AUTORISEES = [
         'sof_dc_rap_tva_importer_oracle',
@@ -58,6 +61,9 @@ final class TraitementDiffereService
         'sof_recettes_petrolieres_1812_201',
         'sof_recettes_petrolieres_etat_par_compte',
         'sof_recettes_petrolieres_op_beac',
+        'sof_ig_douanes_grille',
+        'sof_ig_op_petrole_lister',
+        'sof_pages_pet_transferts',
     ];
 
     /** En-têtes de la requête d'origine rejoués dans le worker (période et plage SOF). */

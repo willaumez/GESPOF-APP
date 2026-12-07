@@ -1,5 +1,6 @@
 import { API_CONFIG } from "@/shared/config/app";
 import { requeteApi } from "@/shared/lib/api";
+import { requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 import type { LotImportSof } from "@/portails/Sof/types/imports.interface";
 import type { LigneIgOperation } from "./ig-operations-petrole";
@@ -36,7 +37,8 @@ export function listerGrilleDouanes(periodeId?: number): Promise<{
     periodeId != null
       ? `?periode_id=${encodeURIComponent(String(periodeId))}`
       : "";
-  return requeteApi(`${BASE}${q}`);
+  // Relit l'extraction Oracle du mois (83 à 234 s mesurés) : exécutée en différé.
+  return requeteApiDifferee(`${BASE}${q}`);
 }
 
 export type RapprochementCompteDetail = {

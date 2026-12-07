@@ -1,4 +1,5 @@
 import { requeteApi } from "@/shared/lib/api";
+import { requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 import type { LotImportSof } from "@/portails/Sof/types/imports.interface";
 
@@ -48,7 +49,8 @@ export function listerFeuillesIgPetrole(
   if (periodeId != null) q.set("periode_id", String(periodeId));
   if (opts?.force) q.set("force", "1");
   const qs = q.toString();
-  return requeteApi(
+  // Lecture Oracle des feuilles du mois (118 à 242 s mesurés) : exécutée en différé.
+  return requeteApiDifferee(
     `${SERVICE_OPERATIONS_ENDPOINTS.IG_OPERATIONS_PETROLE}${qs ? `?${qs}` : ""}`,
   );
 }

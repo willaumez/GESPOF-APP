@@ -1,5 +1,6 @@
 import { API_CONFIG } from "@/shared/config/app";
 import { requeteApi } from "@/shared/lib/api";
+import { requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
 import { SERVICE_OPERATIONS_ENDPOINTS } from "./endpoints";
 import type { RecapBeacSof } from "./recap-beac";
 
@@ -102,7 +103,8 @@ export function listerQualifications(
   q.set("page", String(page));
   q.set("page_size", String(pageSize));
   const qs = q.toString();
-  return requeteApi(`${BASE}/transferts${qs ? `?${qs}` : ""}`);
+  // Relit l'extraction Oracle 1812-201 (11 à 33 s mesurés, au-delà du délai de lecture) : en différé.
+  return requeteApiDifferee(`${BASE}/transferts${qs ? `?${qs}` : ""}`);
 }
 
 export function enregistrerQualification(
