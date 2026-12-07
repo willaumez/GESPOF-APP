@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Rapports\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\HorsSrotValeurRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
@@ -16,14 +16,14 @@ use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
 use App\Module\ServiceOperationsFinancieres\Execution\Service\ExecutionDepensesService;
 use App\Module\ServiceOperationsFinancieres\Execution\Service\ExecutionRapService;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\LoiFinancesRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\RapportCommentaireRepository;
+use App\Module\ServiceOperationsFinancieres\Rapports\Repository\RapportCommentaireRepository;
+use App\Module\ServiceOperationsFinancieres\Rapports\Support\DgbfipCsvLoader;
+use App\Module\ServiceOperationsFinancieres\Rapports\Support\DgbfipRecettesMapping;
+use App\Module\ServiceOperationsFinancieres\Rapports\Support\Resume0Grille;
+use App\Module\ServiceOperationsFinancieres\Rapports\Support\TableRapportFiche;
+use App\Module\ServiceOperationsFinancieres\Rapports\Support\TdbReferenceLoader;
 use App\Module\ServiceOperationsFinancieres\Srot\Service\SrotSituationService;
 use App\Module\ServiceOperationsFinancieres\Srot\Support\SrotAgregats;
-use App\Module\ServiceOperationsFinancieres\Support\DgbfipRecettesMapping;
-use App\Module\ServiceOperationsFinancieres\Support\Rapports\DgbfipCsvLoader;
-use App\Module\ServiceOperationsFinancieres\Support\Rapports\Resume0Grille;
-use App\Module\ServiceOperationsFinancieres\Support\Rapports\TableRapportFiche;
-use App\Module\ServiceOperationsFinancieres\Support\Rapports\TdbReferenceLoader;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -616,6 +616,6 @@ HTML;
 
     private function dirListes(): string
     {
-        return dirname(__DIR__, 4).'/resources/sof/parametrable/listes';
+        return dirname(__DIR__, 5).'/resources/sof/parametrable/listes';
     }
 }

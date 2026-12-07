@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support\Rapports;
+namespace App\Module\ServiceOperationsFinancieres\Rapports\Support;
 
 /**
  * Table Rapport Fiche SROT — SPEC §11 / CSV 65 (115 variables).

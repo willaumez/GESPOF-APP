@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support\Rapports;
+namespace App\Module\ServiceOperationsFinancieres\Rapports\Support;
 
 /**
  * Charge les onglets DGBFiP de référence (CSV 70–75) — lot 12.

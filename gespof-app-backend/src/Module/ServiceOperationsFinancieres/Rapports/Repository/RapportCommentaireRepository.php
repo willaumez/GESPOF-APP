@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Repository;
+namespace App\Module\ServiceOperationsFinancieres\Rapports\Repository;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RapportCommentaire;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;

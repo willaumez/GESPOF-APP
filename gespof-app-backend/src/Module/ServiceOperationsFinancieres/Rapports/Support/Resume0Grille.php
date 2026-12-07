@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support\Rapports;
+namespace App\Module\ServiceOperationsFinancieres\Rapports\Support;
 
 /**
  * Grille Résumé_0 (colonnes A…BX) pour INDEX(Table Rapport) — lot 12 / CSV 76.

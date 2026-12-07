@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support\Rapports;
+namespace App\Module\ServiceOperationsFinancieres\Rapports\Support;
 
 /**
  * Charge les tableaux de référence TDB (CSV 66–69) pour structure + valeurs de contrôle.
