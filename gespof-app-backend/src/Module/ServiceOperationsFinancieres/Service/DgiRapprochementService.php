@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\ModeRecouvrement;
 use App\Module\ServiceOperationsFinancieres\Import\FormatImportRegistry;
 use App\Module\ServiceOperationsFinancieres\Import\LecteurFichierExcelImport;
-use App\Module\ServiceOperationsFinancieres\Support\LigneImportUtilitaire;
 use App\Module\ServiceOperationsFinancieres\Support\PeriodeImportResolver;
 use App\Module\ServiceOperationsFinancieres\Support\RecettesFiscalesDgiVersement;
 use App\Shared\Exception\DonneesInvalidesException;

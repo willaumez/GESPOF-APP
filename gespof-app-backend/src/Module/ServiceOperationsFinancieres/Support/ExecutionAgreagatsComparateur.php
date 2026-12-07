@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Support;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
+
 /**
  * Compare buckets Oracle GROUP BY vs agrégation PHP du détail Forms
  * (mêmes filtres métier : REG, titre 2, G_NAT, EX/ANT).

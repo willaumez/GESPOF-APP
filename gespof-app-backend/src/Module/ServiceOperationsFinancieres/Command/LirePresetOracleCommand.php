@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Command;
 
-use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
-use App\Module\ServiceOperationsFinancieres\Service\OracleLectureDirecteService;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Service\RapExtractionsApercuService;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
-use App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;

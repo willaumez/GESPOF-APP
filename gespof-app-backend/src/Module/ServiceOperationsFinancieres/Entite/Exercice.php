@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\Recette;
 use App\Module\ServiceOperationsFinancieres\Enum\LoiEnVigueur;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutExercice;
 use App\Module\ServiceOperationsFinancieres\Repository\ExerciceRepository;
-use App\Module\ServiceOperationsFinancieres\Support\Montant;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;

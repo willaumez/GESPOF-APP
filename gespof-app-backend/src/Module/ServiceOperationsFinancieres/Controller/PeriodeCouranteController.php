@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
-use App\Module\ServiceOperationsFinancieres\Http\PeriodeActiveValueResolver;
+use App\Module\ServiceOperationsFinancieres\Commun\Http\PeriodeActiveValueResolver;
 use App\Module\ServiceOperationsFinancieres\Service\PeriodeService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;

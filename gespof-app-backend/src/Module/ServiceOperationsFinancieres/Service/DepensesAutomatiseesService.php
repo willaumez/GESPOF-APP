@@ -21,12 +21,13 @@ use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Support\ExecutionDotations;
 use App\Module\ServiceOperationsFinancieres\Support\LotsCumules;
-use App\Module\ServiceOperationsFinancieres\Support\Montant;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Service\Page\PageSnapshotLecteur;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
-use App\Module\ServiceOperationsFinancieres\Support\SofPageOracleCatalogue;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
 
 /**
  * Pages SOF › Dépenses automatisées (ordonnances, crédits délégués, avances, correspondants).

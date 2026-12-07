@@ -13,24 +13,25 @@ use App\Module\ServiceOperationsFinancieres\Repository\MontantMensuelRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\OperationAjustementRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RapAnterieurLotRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesCalcul;
 use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesCatalogue;
 use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesOracleMapper;
 use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesParametres;
 use App\Module\ServiceOperationsFinancieres\Support\ExecutionDotations;
-use App\Module\ServiceOperationsFinancieres\Support\LigneImportUtilitaire;
-use App\Module\ServiceOperationsFinancieres\Support\Montant;
-use App\Module\ServiceOperationsFinancieres\Support\OracleExtractionParallele;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleExtractionParallele;
 use App\Module\ServiceOperationsFinancieres\Service\Page\PageSnapshotLecteur;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
-use App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache;
-use App\Module\ServiceOperationsFinancieres\Support\SofPageOracleCatalogue;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
 use App\Module\ServiceOperationsFinancieres\Support\SrotAgregats;
 use App\Shared\Exception\DonneesInvalidesException;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer as XlsxWriter;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
 
 /**
  * Exécution des dépenses — SPEC-EXECUTION-DEPENSES (prévaut sur §10.2).

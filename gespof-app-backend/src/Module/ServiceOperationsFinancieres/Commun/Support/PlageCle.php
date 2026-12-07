@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support;
+namespace App\Module\ServiceOperationsFinancieres\Commun\Support;
 
 /**
  * Clé normalisée de plage pour sof_sync_activite.

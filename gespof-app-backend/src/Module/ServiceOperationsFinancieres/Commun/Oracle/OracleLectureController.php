@@ -2,11 +2,10 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Controller;
+namespace App\Module\ServiceOperationsFinancieres\Commun\Oracle;
 
-use App\Module\ServiceOperationsFinancieres\Attribute\PlageActive;
-use App\Module\ServiceOperationsFinancieres\Service\OracleLectureDirecteService;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Commun\Http\Attribute\PlageActive;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;

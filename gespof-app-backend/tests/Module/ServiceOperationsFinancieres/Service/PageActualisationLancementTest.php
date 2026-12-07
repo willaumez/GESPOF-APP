@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageActualisation;
 use App\Module\ServiceOperationsFinancieres\Message\ActualiserPageMessage;
 use App\Module\ServiceOperationsFinancieres\Repository\OracleSnapshotRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PageActualisationRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\PageSnapshotRepository;
-use App\Module\ServiceOperationsFinancieres\Service\OracleLectureDirecteService;
 use App\Module\ServiceOperationsFinancieres\Service\Page\PageActualisationService;
 use App\Module\ServiceOperationsFinancieres\Service\Page\PageMetierBridge;
 use App\Module\ServiceOperationsFinancieres\Service\Page\PageSnapshotLecteur;
 use App\Module\ServiceOperationsFinancieres\Service\RapprochementService;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
-use App\Module\ServiceOperationsFinancieres\Support\SofPageOracleCatalogue;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;

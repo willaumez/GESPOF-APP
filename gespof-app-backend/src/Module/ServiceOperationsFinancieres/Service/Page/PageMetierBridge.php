@@ -10,7 +10,7 @@ use App\Module\ServiceOperationsFinancieres\Service\DepensesAutomatiseesService;
 use App\Module\ServiceOperationsFinancieres\Service\DetailParSocieteService;
 use App\Module\ServiceOperationsFinancieres\Service\ExecutionDepensesService;
 use App\Module\ServiceOperationsFinancieres\Service\IgMouvementsFondsService;
-use App\Module\ServiceOperationsFinancieres\Service\OracleLectureDirecteService;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
 use App\Module\ServiceOperationsFinancieres\Service\QualificationTransfertService;
 use App\Module\ServiceOperationsFinancieres\Service\RapprochementService;
 use App\Module\ServiceOperationsFinancieres\Service\RapExtractionsApercuService;
@@ -18,8 +18,8 @@ use App\Module\ServiceOperationsFinancieres\Service\RecapBeacService;
 use App\Module\ServiceOperationsFinancieres\Service\RecettesFiscalesAppariementService;
 use App\Module\ServiceOperationsFinancieres\Service\TvaRecettesService;
 use App\Module\ServiceOperationsFinancieres\Service\VueAnnuelleDouanesService;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
-use App\Module\ServiceOperationsFinancieres\Support\SofPageOracleCatalogue;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**

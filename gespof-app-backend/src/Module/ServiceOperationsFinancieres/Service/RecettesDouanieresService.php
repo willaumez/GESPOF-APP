@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeCompteDouane;
 use App\Module\ServiceOperationsFinancieres\Repository\CompteDouaneRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
-use App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache;
 use App\Shared\Exception\DonneesInvalidesException;
 
 class RecettesDouanieresService

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Http;
+namespace App\Module\ServiceOperationsFinancieres\Commun\Http;
 
-use App\Module\ServiceOperationsFinancieres\Attribute\PlageActive;
+use App\Module\ServiceOperationsFinancieres\Commun\Http\Attribute\PlageActive;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Controller\ValueResolverInterface;

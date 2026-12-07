@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Attribute;
+namespace App\Module\ServiceOperationsFinancieres\Commun\Http\Attribute;
 
 /**
  * Injecte la période SOF active (lot 5) via {@see PeriodeActiveValueResolver}.

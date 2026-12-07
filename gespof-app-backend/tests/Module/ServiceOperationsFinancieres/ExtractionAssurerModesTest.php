@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
 use App\Module\ServiceOperationsFinancieres\Extraction\ExtractionRegistry;
 use App\Module\ServiceOperationsFinancieres\Extraction\PeriodeParDefaut;
 use App\Module\ServiceOperationsFinancieres\Service\ExtractionAssurerService;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use PHPUnit\Framework\TestCase;
 
 final class ExtractionAssurerModesTest extends TestCase

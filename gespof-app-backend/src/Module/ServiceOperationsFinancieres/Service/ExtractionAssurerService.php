@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Extraction\ExtractionDefinition;
 use App\Module\ServiceOperationsFinancieres\Extraction\ExtractionRegistry;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**

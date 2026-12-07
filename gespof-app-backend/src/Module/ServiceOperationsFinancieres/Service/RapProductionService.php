@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleExtractionParallele;
 use App\Module\ServiceOperationsFinancieres\Entite\Rap\RapProduction;
 use App\Module\ServiceOperationsFinancieres\Entite\Rap\RapProductionLigne;
 use App\Module\ServiceOperationsFinancieres\Message\ProduireEtatBrutRapMessage;
 use App\Module\ServiceOperationsFinancieres\Message\ProduireEtatFinalRapMessage;
 use App\Module\ServiceOperationsFinancieres\Repository\RapProductionLigneRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RapProductionRepository;
-use App\Module\ServiceOperationsFinancieres\Support\OracleExtractionParallele;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;

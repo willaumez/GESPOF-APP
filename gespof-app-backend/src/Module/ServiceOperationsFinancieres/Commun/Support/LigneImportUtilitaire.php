@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support;
+namespace App\Module\ServiceOperationsFinancieres\Commun\Support;
 
 /**
  * Normalisation commune des lignes Oracle / Excel (imports SOF).

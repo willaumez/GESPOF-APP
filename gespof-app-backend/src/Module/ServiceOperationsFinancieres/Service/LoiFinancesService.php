@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LfDepense;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LfFinancement;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LfRecette;
@@ -11,7 +12,6 @@ use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LfTauxAffectation
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LoiFinances;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
 use App\Module\ServiceOperationsFinancieres\Repository\LoiFinancesRepository;
-use App\Module\ServiceOperationsFinancieres\Support\Montant;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 

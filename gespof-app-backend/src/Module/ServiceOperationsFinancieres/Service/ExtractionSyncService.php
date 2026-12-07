@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineSyncExtraction;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /** Façade lecture seule des snapshots locaux (sync Oracle fond retirée). */

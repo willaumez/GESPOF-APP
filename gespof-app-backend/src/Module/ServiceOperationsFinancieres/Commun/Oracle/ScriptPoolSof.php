@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Repository;
+namespace App\Module\ServiceOperationsFinancieres\Commun\Oracle;
 
-use App\Module\ServiceOperationsFinancieres\Support\LigneImportUtilitaire;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
 use App\Shared\ExternalSource\DatabaseReader;
 
 /**
@@ -636,7 +636,7 @@ class ScriptPoolSof
             return $this->sqlFichierCache[$fichier];
         }
 
-        $chemin = dirname(__DIR__).DIRECTORY_SEPARATOR.'Sql'.DIRECTORY_SEPARATOR.$fichier;
+        $chemin = dirname(__DIR__, 2).DIRECTORY_SEPARATOR.'Sql'.DIRECTORY_SEPARATOR.$fichier;
         $contenu = file_get_contents($chemin);
         if ($contenu === false) {
             throw new \RuntimeException(sprintf('Fichier SQL introuvable : %s', $fichier));

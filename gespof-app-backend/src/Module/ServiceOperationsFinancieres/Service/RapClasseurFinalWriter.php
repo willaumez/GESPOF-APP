@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
-use App\Module\ServiceOperationsFinancieres\Support\LigneImportUtilitaire;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 

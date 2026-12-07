@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Support;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Attribute;
+namespace App\Module\ServiceOperationsFinancieres\Commun\Http\Attribute;
 
 /**
  * Injecte la plage topbar SOF (lot 18) via {@see \App\Module\ServiceOperationsFinancieres\Http\PlageActiveValueResolver}.

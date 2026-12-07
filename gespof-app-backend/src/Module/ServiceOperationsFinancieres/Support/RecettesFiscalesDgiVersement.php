@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Support;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
+
 /**
  * Agrégation DGI → ligne_flechee (ECARTS E-04).
  * Une ligne par code × mois = somme des modes de recouvrement.

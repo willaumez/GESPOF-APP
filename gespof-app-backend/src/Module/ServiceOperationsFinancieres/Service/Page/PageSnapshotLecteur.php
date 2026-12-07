@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service\Page;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageSnapshot;
 use App\Module\ServiceOperationsFinancieres\Repository\PageSnapshotRepository;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 
 /**
  * Lecture PG-first des snapshots page (jamais Oracle).

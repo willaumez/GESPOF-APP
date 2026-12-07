@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite\Recette;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Entite\Exercice;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeRecette;
 use App\Module\ServiceOperationsFinancieres\Repository\RecetteRepository;
-use App\Module\ServiceOperationsFinancieres\Support\Montant;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

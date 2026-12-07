@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
-use App\Module\ServiceOperationsFinancieres\Attribute\PlageActive;
+use App\Module\ServiceOperationsFinancieres\Commun\Http\Attribute\PlageActive;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Service\Page\PageActualisationService;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
-use App\Module\ServiceOperationsFinancieres\Support\SofPageOracleCatalogue;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Support;
+namespace App\Module\ServiceOperationsFinancieres\Commun\Oracle;
 
 use App\Shared\Config\AppConfig;
 use Symfony\Component\Process\Process;

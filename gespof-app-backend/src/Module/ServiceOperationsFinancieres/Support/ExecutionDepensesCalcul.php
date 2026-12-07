@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Support;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
+
 /**
  * Calcul unique d'exécution des dépenses — SPEC-EXECUTION-DEPENSES §3–§4.
  * Entrées normalisées (tableaux) ; bcmath scale 2 ; aucun arrondi intermédiaire.

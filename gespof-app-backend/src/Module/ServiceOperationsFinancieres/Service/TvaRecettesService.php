@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\DcMandat;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\IgOperation;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
@@ -29,8 +31,6 @@ use App\Module\ServiceOperationsFinancieres\Repository\RubriqueRecetteRepository
 use App\Module\ServiceOperationsFinancieres\Repository\SocietePetroliereRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\TauxChangeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\TvaRapprochementRepository;
-use App\Module\ServiceOperationsFinancieres\Support\Montant;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
-use App\Module\ServiceOperationsFinancieres\Attribute\PlageActive;
+use App\Module\ServiceOperationsFinancieres\Commun\Http\Attribute\PlageActive;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Service\ExecutionDepensesService;
 use App\Module\ServiceOperationsFinancieres\Service\ExecutionRapService;
 use App\Module\ServiceOperationsFinancieres\Service\RapExtractionsApercuService;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use App\Shared\Exception\ApiExceptionInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;

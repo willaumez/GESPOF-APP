@@ -2,15 +2,17 @@
 
 declare(strict_types=1);
 
-namespace App\Module\ServiceOperationsFinancieres\Service;
+namespace App\Module\ServiceOperationsFinancieres\Commun\Oracle;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\OracleSnapshot;
 use App\Module\ServiceOperationsFinancieres\Extraction\ExtractionRegistry;
 use App\Module\ServiceOperationsFinancieres\Repository\OracleSnapshotRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
-use App\Module\ServiceOperationsFinancieres\Support\OracleExtractionParallele;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
-use App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache;
+use App\Module\ServiceOperationsFinancieres\Service\DepensesOracleService;
+use App\Module\ServiceOperationsFinancieres\Service\IgMouvementsFondsService;
+use App\Module\ServiceOperationsFinancieres\Service\RecettesDouanieresService;
+use App\Module\ServiceOperationsFinancieres\Service\RecettesPetrolieresService;
+use App\Module\ServiceOperationsFinancieres\Service\TvaOracleService;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**

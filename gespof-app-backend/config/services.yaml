@@ -32,10 +32,10 @@ services:
     App\:
         resource: '../src/'
         exclude:
-            - '../src/Module/ServiceOperationsFinancieres/Support/PlageDates.php'
-            - '../src/Module/ServiceOperationsFinancieres/Support/PlageCle.php'
+            - '../src/Module/ServiceOperationsFinancieres/Commun/Support/PlageDates.php'
+            - '../src/Module/ServiceOperationsFinancieres/Commun/Support/PlageCle.php'
             - '../src/Module/ServiceOperationsFinancieres/Support/ExtractionVerrou.php'
-            - '../src/Module/ServiceOperationsFinancieres/Attribute/'
+            - '../src/Module/ServiceOperationsFinancieres/Commun/Http/Attribute/'
             - '../src/Kernel.php'
 
     # add more service definitions when explicit configuration is needed
@@ -98,7 +98,7 @@ services:
             $defaultLifetime: 1800
             $directory: '%kernel.project_dir%/var/sof-oracle-cache'
 
-    App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache:
+    App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache:
         arguments:
             $cache: '@sof.oracle.cache.adapter'
 

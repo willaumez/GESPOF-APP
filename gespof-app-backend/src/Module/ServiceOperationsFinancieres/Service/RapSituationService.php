@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
 use App\Module\ServiceOperationsFinancieres\Support\ExecutionRapCalcul;
-use App\Module\ServiceOperationsFinancieres\Support\LigneImportUtilitaire;
 use App\Module\ServiceOperationsFinancieres\Support\RapParametresDefaut;
 use App\Module\ServiceOperationsFinancieres\Support\RapSyntheseBuilder;
 

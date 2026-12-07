@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
 use App\Module\ServiceOperationsFinancieres\Service\DcCdelService;
 use App\Module\ServiceOperationsFinancieres\Service\DcRapService;
-use App\Module\ServiceOperationsFinancieres\Support\LigneImportUtilitaire;
 use PHPUnit\Framework\TestCase;
 
 final class ImportFiltresRapCdelTest extends TestCase

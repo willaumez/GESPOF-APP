@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Controller;
 
-use App\Module\ServiceOperationsFinancieres\Attribute\PeriodeActive;
+use App\Module\ServiceOperationsFinancieres\Commun\Http\Attribute\PeriodeActive;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Service\CorrespondantsService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
