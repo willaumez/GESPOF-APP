@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Entite\Extraction\ExtractionElement;
 use App\Module\ServiceOperationsFinancieres\Entite\Extraction\ExtractionLancement;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
@@ -16,7 +17,6 @@ use App\Module\ServiceOperationsFinancieres\Extraction\PorteeExtraction;
 use App\Module\ServiceOperationsFinancieres\Extraction\SourceExtraction;
 use App\Module\ServiceOperationsFinancieres\Repository\ExtractionLancementRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use App\Shared\ExternalSource\DatabaseReader;

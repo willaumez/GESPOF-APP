@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\HorsSrotValeurRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\HorsSrotValeur;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RapportCommentaire;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
-use App\Module\ServiceOperationsFinancieres\Repository\HorsSrotValeurRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LoiFinancesRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\MontantMensuelRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RapportCommentaireRepository;
 use App\Module\ServiceOperationsFinancieres\Support\DgbfipRecettesMapping;
 use App\Module\ServiceOperationsFinancieres\Support\Rapports\DgbfipCsvLoader;

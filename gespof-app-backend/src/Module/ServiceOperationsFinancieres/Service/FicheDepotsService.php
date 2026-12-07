@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\ExerciceRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\FicheDepotLigne;
-use App\Module\ServiceOperationsFinancieres\Repository\ExerciceRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\FicheDepotLigneRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 

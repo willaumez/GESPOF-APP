@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\TraitementDiffere\Exception\TraitementDiffereIntrouvableException;
+use App\Module\ServiceOperationsFinancieres\Commun\TraitementDiffere\TraitementDiffereService;
 use App\Module\ServiceOperationsFinancieres\Message\ExecuterTraitementDiffereMessage;
-use App\Module\ServiceOperationsFinancieres\Service\Exception\TraitementDiffereIntrouvableException;
-use App\Module\ServiceOperationsFinancieres\Service\TraitementDiffere\TraitementDiffereService;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Enum\RoleAcces;
 use App\Shared\Exception\DonneesInvalidesException;

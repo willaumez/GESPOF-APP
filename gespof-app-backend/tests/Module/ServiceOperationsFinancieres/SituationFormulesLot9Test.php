@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
-use App\Module\ServiceOperationsFinancieres\Support\ControlesEquilibre;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Support\ControlesEquilibre;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\CompositionNomenclature;
 use PHPUnit\Framework\TestCase;
 

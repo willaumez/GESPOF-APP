@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
+use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\MontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\OperationAjustement;
 use App\Module\ServiceOperationsFinancieres\Enum\NatureAjustement;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
-use App\Module\ServiceOperationsFinancieres\Repository\MontantMensuelRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\OperationAjustementRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Support\AjustementsNomenclature;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;

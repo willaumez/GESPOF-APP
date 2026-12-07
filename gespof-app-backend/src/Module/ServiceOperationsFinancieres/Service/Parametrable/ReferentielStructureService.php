@@ -11,7 +11,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\RoleColonneReferentiel;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeColonneReferentiel;
 use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ReferentielColonneRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ReferentielRepository;
-use App\Module\ServiceOperationsFinancieres\Service\JournalAuditService;
+use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 use App\Shared\Exception\DonneesInvalidesException;
 use App\Shared\Entite\Utilisateur;
 use Doctrine\ORM\EntityManagerInterface;

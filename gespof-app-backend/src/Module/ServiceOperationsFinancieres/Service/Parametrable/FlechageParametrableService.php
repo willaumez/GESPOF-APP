@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service\Parametrable;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\ExerciceRepository;
 use App\Module\ServiceOperationsFinancieres\Entite\Exercice;
 use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
-use App\Module\ServiceOperationsFinancieres\Repository\ExerciceRepository;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\ChaineFlechageMoteur;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\EtapeChaine;
 use App\Module\ServiceOperationsFinancieres\Support\Parametrable\ResultatApplication;

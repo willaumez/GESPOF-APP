@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\MessageHandler;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Page\Service\PageActualisationService;
 use App\Module\ServiceOperationsFinancieres\Message\ActualiserPageMessage;
-use App\Module\ServiceOperationsFinancieres\Service\Page\PageActualisationService;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler]

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\AnomalieImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\DcMandat;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
@@ -15,7 +17,6 @@ use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeDcMandat;
 use App\Module\ServiceOperationsFinancieres\Repository\DcMandatRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;

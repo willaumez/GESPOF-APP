@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Command;
 
-use App\Module\ServiceOperationsFinancieres\Service\Page\PageActualisationService;
+use App\Module\ServiceOperationsFinancieres\Commun\Page\Service\PageActualisationService;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;

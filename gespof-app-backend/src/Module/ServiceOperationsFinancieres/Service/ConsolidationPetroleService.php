@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\LigneFlecheeRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\IgOperation;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
@@ -18,10 +21,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeRecetteTransfert;
 use App\Module\ServiceOperationsFinancieres\Repository\CompteSuiviRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\IgOperationRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\MontantMensuelRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\QualificationTransfertRepository;
 use App\Module\ServiceOperationsFinancieres\Support\ComptesPetroleReferentiel;
 use App\Shared\Exception\DonneesInvalidesException;

@@ -11,8 +11,8 @@ use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LigneFlechee;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\ModeRecouvrement;
 use App\Module\ServiceOperationsFinancieres\Enum\SectionRecette;
-use App\Module\ServiceOperationsFinancieres\Repository\LigneFlecheeRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\LigneFlecheeRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RecetteFiscaleModeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RubriqueRecetteRepository;
 use App\Module\ServiceOperationsFinancieres\Support\RecettesFiscalesDgiVersement;
@@ -20,6 +20,7 @@ use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
+use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 
 /**
  * Recettes › Fiscales (DGI) › Par mode de recouvrement (e-Tax / SWIFT / numéraire / bancaire).

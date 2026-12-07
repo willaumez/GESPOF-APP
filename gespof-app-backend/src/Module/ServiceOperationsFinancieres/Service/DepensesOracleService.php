@@ -6,8 +6,8 @@ namespace App\Module\ServiceOperationsFinancieres\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
+use App\Module\ServiceOperationsFinancieres\Commun\Page\Repository\OracleSnapshotRepository;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\OracleSnapshot;
-use App\Module\ServiceOperationsFinancieres\Repository\OracleSnapshotRepository;
 use App\Shared\Exception\DonneesInvalidesException;
 
 class DepensesOracleService

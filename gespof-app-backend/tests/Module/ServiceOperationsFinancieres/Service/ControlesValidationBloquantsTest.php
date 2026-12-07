@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Service\ControlesValidationService;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutControleValidation;
-use App\Module\ServiceOperationsFinancieres\Service\ControlesValidationService;
 use PHPUnit\Framework\TestCase;
 
 /**

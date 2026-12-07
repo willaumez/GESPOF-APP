@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Commun\Http;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Http\Attribute\PlageActive;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
-use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Controller\ValueResolverInterface;

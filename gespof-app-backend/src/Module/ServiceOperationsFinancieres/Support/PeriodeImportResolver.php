@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Support;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
-use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Shared\Exception\DonneesInvalidesException;
 
 final class PeriodeImportResolver

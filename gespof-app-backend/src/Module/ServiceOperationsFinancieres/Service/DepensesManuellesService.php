@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\MontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeGrille;
-use App\Module\ServiceOperationsFinancieres\Repository\MontantMensuelRepository;
 use App\Module\ServiceOperationsFinancieres\Support\DepensesManuellesDefinition;
 use App\Module\ServiceOperationsFinancieres\Support\ImputationsCalculEngine;
 use App\Module\ServiceOperationsFinancieres\Support\ImputationsModele;

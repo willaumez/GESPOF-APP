@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\IgOperation;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
@@ -23,7 +24,6 @@ use App\Module\ServiceOperationsFinancieres\Repository\CompteDouaneRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\MontantSaisiCompteRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\QualificationTransfertRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RapprochementRepository;
 use App\Shared\Entite\Utilisateur;

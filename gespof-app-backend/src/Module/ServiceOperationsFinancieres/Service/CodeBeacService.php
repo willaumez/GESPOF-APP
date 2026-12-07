@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\CodeBeac;
 use App\Module\ServiceOperationsFinancieres\Repository\CodeBeacRepository;
 use App\Module\ServiceOperationsFinancieres\Service\Exception\RubriqueIntrouvableException;

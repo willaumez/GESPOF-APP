@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\MessageHandler;
 
+use App\Module\ServiceOperationsFinancieres\Commun\TraitementDiffere\TraitementDiffereService;
 use App\Module\ServiceOperationsFinancieres\Message\ExecuterTraitementDiffereMessage;
-use App\Module\ServiceOperationsFinancieres\Service\TraitementDiffere\TraitementDiffereService;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler]

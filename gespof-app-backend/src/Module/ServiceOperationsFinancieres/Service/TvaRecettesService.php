@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
+use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\HorsSrotValeurRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\LigneFlecheeRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\DcMandat;
@@ -22,11 +26,8 @@ use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutTvaRapprochement;
 use App\Module\ServiceOperationsFinancieres\Repository\CodeTofeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\DcMandatRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\HorsSrotValeurRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\IgOperationRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\RubriqueRecetteRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\SocietePetroliereRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\TauxChangeRepository;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\CompteSuivi;
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteSuivi;
 use App\Module\ServiceOperationsFinancieres\Repository\CompteSuiviRepository;

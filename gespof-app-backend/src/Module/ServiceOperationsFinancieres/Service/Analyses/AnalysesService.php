@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Service\Analyses;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
 use App\Module\ServiceOperationsFinancieres\Repository\LoiFinancesRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\MontantMensuelRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Service\ExecutionN1Service;
 use App\Module\ServiceOperationsFinancieres\Support\Analyses\AnalyseLignesSeed;
 use App\Module\ServiceOperationsFinancieres\Support\Analyses\AnalyseMontantIndex;

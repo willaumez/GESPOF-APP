@@ -13,7 +13,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
 use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ReferentielColonneRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ReferentielLigneRepository;
 use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ReferentielVersionRepository;
-use App\Module\ServiceOperationsFinancieres\Service\JournalAuditService;
+use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 use App\Shared\Exception\DonneesInvalidesException;
 use App\Shared\Entite\Utilisateur;
 use Doctrine\ORM\EntityManagerInterface;

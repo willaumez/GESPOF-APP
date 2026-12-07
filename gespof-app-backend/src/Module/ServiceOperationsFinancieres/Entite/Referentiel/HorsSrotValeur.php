@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite\Referentiel;
 
-use App\Module\ServiceOperationsFinancieres\Repository\HorsSrotValeurRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\HorsSrotValeurRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite\Page;
 
-use App\Module\ServiceOperationsFinancieres\Repository\PageSnapshotRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Page\Repository\PageSnapshotRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
