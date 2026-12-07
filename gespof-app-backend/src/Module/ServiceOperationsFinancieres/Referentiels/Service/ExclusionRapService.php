@@ -71,10 +71,11 @@ class ExclusionRapService
         $entite->setPortee(
             $type === 'MDR' ? 'RAP_MODE_BOP' : (isset($donnees['portee']) ? (string) $donnees['portee'] : 'TOUTES'),
         );
+        // date_exclusion est mappée en DATE_MUTABLE : Doctrine n'accepte qu'un \DateTime.
         if (!empty($donnees['date_exclusion'])) {
-            $entite->setDateExclusion(new \DateTimeImmutable((string) $donnees['date_exclusion']));
+            $entite->setDateExclusion(new \DateTime((string) $donnees['date_exclusion']));
         } else {
-            $entite->setDateExclusion(new \DateTimeImmutable('today'));
+            $entite->setDateExclusion(new \DateTime('today'));
         }
 
         $this->em->persist($entite);
@@ -120,7 +121,7 @@ class ExclusionRapService
         $entite->setMotif('Methods.donnees_rap — RAP avant BOP uniquement');
         $entite->setPortee('RAP_AVANT_BOP');
         $entite->setAuteur('SYSTEME');
-        $entite->setDateExclusion(new \DateTimeImmutable('today'));
+        $entite->setDateExclusion(new \DateTime('today'));
         $this->em->persist($entite);
         $this->em->flush();
     }
