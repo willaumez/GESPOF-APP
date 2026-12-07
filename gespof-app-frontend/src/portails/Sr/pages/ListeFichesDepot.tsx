@@ -303,7 +303,7 @@ export default function ListeFichesDepot() {
         return;
       }
 
-      exporterTableau({
+      await exporterTableau({
         format,
         titre: "Liste des fiches de dépôt",
         sousTitre: `Pool SR · ${liste.length} fiche${liste.length > 1 ? "s" : ""}`,

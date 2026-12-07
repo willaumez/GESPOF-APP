@@ -145,7 +145,7 @@ export default function AuditActionsPage() {
         toast.message("Aucune action à exporter.");
         return;
       }
-      exporterTableau({
+      await exporterTableau({
         format,
         titre: "Audit d'actions — SP",
         sousTitre: `${lignes.length} action${lignes.length > 1 ? "s" : ""}`,

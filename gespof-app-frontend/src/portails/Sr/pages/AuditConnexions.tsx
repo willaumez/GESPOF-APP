@@ -202,7 +202,7 @@ export default function AuditConnexionsPage() {
         toast.message("Aucune session à exporter.");
         return;
       }
-      exporterTableau({
+      await exporterTableau({
         format,
         titre: "Audit des connexions — Pool SR",
         sousTitre: `${lignes.length} session${lignes.length > 1 ? "s" : ""}`,
