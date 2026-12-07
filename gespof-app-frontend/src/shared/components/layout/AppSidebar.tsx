@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
+import { precharger } from "@/shared/lib/prechargement";
 import {
   FOOTER_MENU,
   getPortalMenu,
@@ -223,6 +224,9 @@ export function AppSidebar({
             to={cibleParent}
             title={item.label}
             data-actif={active ? "true" : undefined}
+            // Précharge code et données de la page (voir shared/lib/prechargement).
+            onMouseEnter={() => precharger(cibleParent)}
+            onFocus={() => precharger(cibleParent)}
             onClick={() => {
               if (enfants.length > 0) {
                 setExpanded((s) => ({ ...s, [item.id]: true }));

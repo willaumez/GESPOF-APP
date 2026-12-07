@@ -6,6 +6,7 @@ import { AppShell } from "@/shared/components/layout/AppShell";
 import { TopBarPageActions } from "@/shared/components/layout/TopBarPageActions";
 import { Button } from "@/shared/components/ui/button";
 import { PeriodeProvider, usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
+import { usePrechargementDonneesSof } from "@/portails/Sof/hooks/usePrechargementDonneesSof";
 import { SofExercicePicker } from "@/portails/Sof/components/layout/SofExercicePicker";
 import { SofPeriodeMoisPicker } from "@/portails/Sof/components/layout/SofPeriodeMoisPicker";
 import { getPortalMenu } from "@/shared/config/menu";
@@ -16,6 +17,7 @@ function SofShell() {
   const isMobile = useIsMobile();
   const theme = getPortalMenu("sof").theme;
   const { exerciceSof } = usePeriode();
+  usePrechargementDonneesSof();
   const [collapsedManuel, setCollapsedManuel] = useState(false);
   const [moisVisible, setMoisVisible] = useState(false);
   const collapsed = isMobile || collapsedManuel;

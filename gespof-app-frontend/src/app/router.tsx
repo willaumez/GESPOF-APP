@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { useAuth } from "@/shared/hooks/use-auth";
+import { enregistrerPrechargement } from "@/shared/lib/prechargement";
 
 const Login = lazy(() => import("@/pages/Login"));
 const MotDePasseOublie = lazy(() => import("@/pages/MotDePasseOublie"));
@@ -8,7 +9,15 @@ const NotFound = lazy(() => import("@/pages/NotFound"));
 const PortailSelection = lazy(() => import("@/pages/PortailSelection"));
 
 const SofPage = lazy(() => import("@/portails/Sof/layout/SofLayout"));
-const SofDashboard = lazy(() => import("@/portails/Sof/pages/Dashboard"));
+// Pages SOF dont le code est préchargé au survol du menu (les données le sont par SofLayout).
+const chargerSofDashboard = () => import("@/portails/Sof/pages/Dashboard");
+const chargerSofSrotSituation = () => import("@/portails/Sof/pages/srot/SituationResumee");
+const chargerSofExeDepenses = () => import("@/portails/Sof/pages/execution/ExecutionDepenses");
+enregistrerPrechargement("/sof", chargerSofDashboard);
+enregistrerPrechargement("/sof/srot/situation", chargerSofSrotSituation);
+enregistrerPrechargement("/sof/execution/depenses", chargerSofExeDepenses);
+
+const SofDashboard = lazy(chargerSofDashboard);
 const SofUtilisateurs = lazy(() => import("@/portails/Sof/pages/Utilisateurs"));
 const SofAuditConnexions = lazy(() => import("@/portails/Sof/pages/AuditConnexions"));
 const SofAuditActions = lazy(() => import("@/portails/Sof/pages/AuditActions"));
@@ -151,7 +160,7 @@ const SofRemboursementsTvaDc = lazy(() => import("@/portails/Sof/pages/srot/Remb
 const SofRemboursementsTvaIg = lazy(() => import("@/portails/Sof/pages/srot/RemboursementsTvaIg"));
 const SofSrotRecettes = lazy(() => import("@/portails/Sof/pages/srot/RecettesConsolidees"));
 const SofSrotDepenses = lazy(() => import("@/portails/Sof/pages/srot/DepensesConsolidees"));
-const SofSrotSituation = lazy(() => import("@/portails/Sof/pages/srot/SituationResumee"));
+const SofSrotSituation = lazy(chargerSofSrotSituation);
 const SofSrotResume = lazy(() => import("@/portails/Sof/pages/srot/ResumeSrot"));
 const SofSrotEquilibre = lazy(() => import("@/portails/Sof/pages/srot/Equilibre"));
 const SofSrotSoldes = lazy(() => import("@/portails/Sof/pages/srot/SoldesGestion"));
@@ -183,9 +192,7 @@ const SofAnaAutresRecettes = lazy(
 const SofExeSituationRap = lazy(() => import("@/portails/Sof/pages/execution/SituationRap"));
 const SofExeProductionRap = lazy(() => import("@/portails/Sof/pages/execution/ProductionRap"));
 const SofParametresRap = lazy(() => import("@/portails/Sof/pages/parametrage/ParametresRap"));
-const SofExeDepenses = lazy(
-  () => import("@/portails/Sof/pages/execution/ExecutionDepenses"),
-);
+const SofExeDepenses = lazy(chargerSofExeDepenses);
 const SofExeResume = lazy(() => import("@/portails/Sof/pages/execution/ResumeExecution"));
 const SofExeAnalyseRap = lazy(() => import("@/portails/Sof/pages/execution/AnalyseRap"));
 const SofRptTdb = lazy(() => import("@/portails/Sof/pages/rapports/TableauDeBord"));
