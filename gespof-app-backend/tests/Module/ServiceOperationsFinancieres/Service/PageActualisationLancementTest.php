@@ -15,7 +15,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Page\Service\PageSnapshotLect
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageActualisation;
 use App\Module\ServiceOperationsFinancieres\Message\ActualiserPageMessage;
-use App\Module\ServiceOperationsFinancieres\Service\RapprochementService;
+use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
-use App\Module\ServiceOperationsFinancieres\Support\RecettesImpotsFiltres;
+use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Support\RecettesImpotsFiltres;
 use PHPUnit\Framework\TestCase;
 
 final class RecettesImpotsFiltresTest extends TestCase

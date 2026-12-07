@@ -14,7 +14,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Page\OracleSnapshot;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageActualisation;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageSnapshot;
 use App\Module\ServiceOperationsFinancieres\Message\ActualiserPageMessage;
-use App\Module\ServiceOperationsFinancieres\Service\RapprochementService;
+use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementService;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;

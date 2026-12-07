@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Commun\Recette;
 
-use App\Module\ServiceOperationsFinancieres\Support\Dgi\DrhpMontantsReference;
+use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Support\DrhpMontantsReference;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**

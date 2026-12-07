@@ -18,7 +18,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\PointAttentionCode;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\RapprochementRepository;
+use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementRepository;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 

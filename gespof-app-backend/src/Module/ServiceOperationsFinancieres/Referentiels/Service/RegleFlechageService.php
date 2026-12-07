@@ -10,7 +10,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\CorrespondantMouvementRepository;
+use App\Module\ServiceOperationsFinancieres\Recettes\Correspondants\CorrespondantMouvementRepository;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**

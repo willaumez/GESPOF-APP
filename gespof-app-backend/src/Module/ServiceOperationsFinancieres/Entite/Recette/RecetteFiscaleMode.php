@@ -6,7 +6,7 @@ namespace App\Module\ServiceOperationsFinancieres\Entite\Recette;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\ModeRecouvrement;
-use App\Module\ServiceOperationsFinancieres\Repository\RecetteFiscaleModeRepository;
+use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Repository\RecetteFiscaleModeRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

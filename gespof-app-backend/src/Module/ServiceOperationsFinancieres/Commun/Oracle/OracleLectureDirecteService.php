@@ -9,10 +9,10 @@ use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\OracleSnapshot;
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Service\IgMouvementsFondsService;
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\ExtractionRegistry;
+use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\RecettesDouanieresService;
+use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Service\RecettesPetrolieresService;
+use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TvaOracleService;
 use App\Module\ServiceOperationsFinancieres\Service\DepensesOracleService;
-use App\Module\ServiceOperationsFinancieres\Service\RecettesDouanieresService;
-use App\Module\ServiceOperationsFinancieres\Service\RecettesPetrolieresService;
-use App\Module\ServiceOperationsFinancieres\Service\TvaOracleService;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**

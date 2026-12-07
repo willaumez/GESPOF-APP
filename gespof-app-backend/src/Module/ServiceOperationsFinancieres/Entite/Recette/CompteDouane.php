@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Entite\Recette;
 
 use App\Module\ServiceOperationsFinancieres\Enum\TypeCompteDouane;
-use App\Module\ServiceOperationsFinancieres\Repository\CompteDouaneRepository;
+use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\CompteDouaneRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

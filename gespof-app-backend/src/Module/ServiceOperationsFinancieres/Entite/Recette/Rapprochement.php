@@ -6,7 +6,7 @@ namespace App\Module\ServiceOperationsFinancieres\Entite\Recette;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineRapprochement;
-use App\Module\ServiceOperationsFinancieres\Repository\RapprochementRepository;
+use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

@@ -6,7 +6,7 @@ namespace App\Module\ServiceOperationsFinancieres\Entite\Recette;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Import\IgOperation;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeRecetteTransfert;
-use App\Module\ServiceOperationsFinancieres\Repository\QualificationTransfertRepository;
+use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Repository\QualificationTransfertRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

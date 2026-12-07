@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Entite\Import;
 
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
-use App\Module\ServiceOperationsFinancieres\Repository\CorrespondantMouvementRepository;
+use App\Module\ServiceOperationsFinancieres\Recettes\Correspondants\CorrespondantMouvementRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

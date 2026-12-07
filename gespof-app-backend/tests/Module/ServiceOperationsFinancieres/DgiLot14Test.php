@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
-use App\Module\ServiceOperationsFinancieres\Support\Dgi\DrhpMontantsReference;
-use App\Module\ServiceOperationsFinancieres\Support\Dgi\RapprochementDgiMoteur;
+use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Support\DrhpMontantsReference;
+use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Support\RapprochementDgiMoteur;
 use PHPUnit\Framework\TestCase;
 
 /**

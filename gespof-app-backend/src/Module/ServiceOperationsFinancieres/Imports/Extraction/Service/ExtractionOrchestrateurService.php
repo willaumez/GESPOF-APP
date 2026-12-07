@@ -24,7 +24,7 @@ use App\Module\ServiceOperationsFinancieres\Imports\Service\IgCreditsDeleguesSer
 use App\Module\ServiceOperationsFinancieres\Imports\Service\IgOperationDouanesService;
 use App\Module\ServiceOperationsFinancieres\Imports\Service\IgOperationPetroleService;
 use App\Module\ServiceOperationsFinancieres\Imports\Service\IgReglementsTvaService;
-use App\Module\ServiceOperationsFinancieres\Service\RecapBeacService;
+use App\Module\ServiceOperationsFinancieres\Recettes\Beac\RecapBeacService;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use App\Shared\ExternalSource\DatabaseReader;

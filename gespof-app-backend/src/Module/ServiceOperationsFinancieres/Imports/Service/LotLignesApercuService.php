@@ -16,9 +16,9 @@ use App\Module\ServiceOperationsFinancieres\Imports\Repository\DcMandatRepositor
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\DcReglementRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
+use App\Module\ServiceOperationsFinancieres\Recettes\Beac\RecapBeacRepository;
+use App\Module\ServiceOperationsFinancieres\Recettes\Correspondants\CorrespondantMouvementRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Exception\RubriqueIntrouvableException;
-use App\Module\ServiceOperationsFinancieres\Repository\CorrespondantMouvementRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\RecapBeacRepository;
 
 /**
  * Aperçu des lignes métier d'un lot (colonnes attendues du format).
