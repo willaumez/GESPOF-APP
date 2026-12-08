@@ -20,6 +20,13 @@ parameters:
     # Cache « session JWT ouverte » (secondes) : délai maximal avant qu'une session
     # fermée (nouvelle connexion ailleurs, déconnexion) soit refusée. 0 = désactivé.
     env(GESPOF_SESSION_CACHE_TTL): '30'
+    # Cache et préchargement SOF (docs/architecture/cache-prechargement.md). Valeurs par défaut
+    # si la variable manque dans .env / .env.local.
+    env(SOF_SYNC_INTERVAL): '30'
+    env(SOF_PRECHARGEMENT_ACTIF): '1'
+    env(SOF_PRECHARGEMENT_PLAGES_MAX): '2'
+    env(SOF_PRECHARGEMENT_FENETRE_MINUTES): '60'
+    env(ORACLE_DATABASE_URL): ''
 
 services:
     # default configuration for services in *this* file
@@ -52,6 +59,12 @@ services:
             string $comptesDefautMotDePasse: '%env(GESPOF_COMPTES_DEFAUT_MOT_DE_PASSE)%'
             bool $comptesDefautEnProd: '%env(bool:GESPOF_COMPTES_DEFAUT_EN_PROD)%'
             int $sessionCacheTtl: '%env(int:GESPOF_SESSION_CACHE_TTL)%'
+            int $oracleFraicheurMinutes: '%env(int:SOF_SYNC_FRESHNESS)%'
+            int $prechargementIntervalleMinutes: '%env(int:SOF_SYNC_INTERVAL)%'
+            bool $prechargementActif: '%env(bool:SOF_PRECHARGEMENT_ACTIF)%'
+            int $prechargementPlagesMax: '%env(int:SOF_PRECHARGEMENT_PLAGES_MAX)%'
+            int $prechargementFenetreMinutes: '%env(int:SOF_PRECHARGEMENT_FENETRE_MINUTES)%'
+            string $oracleDatabaseUrl: '%env(ORACLE_DATABASE_URL)%'
 
     # Couche Service ServiceReglement : lie chaque interface à son implémentation concrète.
     # Interfaces et implémentations vivent toutes deux dans Module/ServiceReglement/Service/.
@@ -90,17 +103,15 @@ services:
     App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\LecteurCsvParametrable:
         factory: ['App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\LecteurCsvParametrable', 'depuisRacineProjet']
 
-    # Cache Oracle SOF hors var/cache — survit à `cache:clear` / redémarrage backend.
-    sof.oracle.cache.adapter:
-        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+    # Adaptateur des pools SOF persistants (config/packages/cache.yaml) : fichiers dans
+    # var/sof-cache, hors var/cache, donc conservés par `cache:clear` et un redémarrage.
+    # Les pools qui l'utilisent restent gérés par `cache:pool:clear` / `cache:pool:prune`.
+    # Production multi-machines : remplacer l'adaptateur des pools par cache.adapter.redis.
+    sof.cache.adapter.persistant:
+        parent: cache.adapter.filesystem
+        abstract: true
         arguments:
-            $namespace: 'sof_ora'
-            $defaultLifetime: 1800
-            $directory: '%kernel.project_dir%/var/sof-oracle-cache'
-
-    App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache:
-        arguments:
-            $cache: '@sof.oracle.cache.adapter'
+            index_2: '%kernel.project_dir%/var/sof-cache'
 
     # Verrous SOF anti-doublon (ex. un seul job Actualiser par page + plage) : verrous
     # « advisory » PostgreSQL sur la connexion default. Aucune table créée (schéma inchangé),

@@ -16,6 +16,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageActualisation;
 use App\Module\ServiceOperationsFinancieres\Message\ActualiserPageMessage;
 use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementService;
+use App\Shared\Config\AppConfig;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -142,6 +143,7 @@ final class PageActualisationLancementTest extends TestCase
             $this->em,
             $this->bus,
             new LockFactory($this->store),
+            new AppConfig('/projet', 'test', 'http://localhost', '.*'),
         );
     }
 }

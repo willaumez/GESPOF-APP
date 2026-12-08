@@ -81,7 +81,7 @@ L'ordre compte :
 - **`messenger:stop-workers`** : sans cela, les workers continuent avec l'ancien code. Un traitement en cours se termine sur l'ancien code avant le redémarrage.
 
 **Dossiers à conserver d'une version à l'autre** (déploiement par dossiers de version et lien symbolique) :
-- `var/sof-oracle-cache/` : cache des lectures Oracle, 30 min, qui survit à `cache:clear` ;
+- `var/sof-cache/` : pools `sof.oracle.cache` (lectures Oracle) et `sof.prechargement.etat`, qui survivent à `cache:clear` ;
 - `var/log/` ;
 - `config/jwt/`.
 
@@ -173,9 +173,10 @@ Ces pools de cache sont sur **disque** : le web et les workers doivent donc util
 |---|---|
 | `sessions.cache` | session JWT active, invalidée à la connexion et à la déconnexion |
 | `sof.traitements_differes.cache` | état et réponse des traitements différés, écrits par le worker et lus par le web |
-| `sof.oracle.cache.adapter` (`var/sof-oracle-cache/`) | lignes Oracle en cache |
+| `sof.oracle.cache` (`var/sof-cache/`) | lectures Oracle en cache (jetables : la copie persistante est dans PostgreSQL) |
+| `sof.prechargement.etat` (`var/sof-cache/`) | état du préchargement SOF |
 
-Avec plusieurs serveurs web, ou des workers sur une autre machine, ces trois pools doivent passer sur **Redis** (une ligne `adapter` par pool dans `config/packages/cache.yaml`). APCu ne convient pas : il est propre à chaque processus et n'est pas partagé avec les workers (voir `perf-php.md`).
+Avec plusieurs serveurs web, ou des workers sur une autre machine, ces pools doivent passer sur **Redis** (une ligne `adapter` par pool dans `config/packages/cache.yaml`). APCu ne convient pas : il est propre à chaque processus et n'est pas partagé avec les workers (voir `perf-php.md`).
 
 Les verrous anti-doublon (`sof.lock.factory`) sont des verrous advisory PostgreSQL : ils fonctionnent déjà sur plusieurs machines.
 

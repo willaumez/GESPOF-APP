@@ -15,6 +15,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Page\PageActualisation;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageSnapshot;
 use App\Module\ServiceOperationsFinancieres\Message\ActualiserPageMessage;
 use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementService;
+use App\Shared\Config\AppConfig;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -93,6 +94,7 @@ final class PageActualisationService
         private readonly MessageBusInterface $messageBus,
         #[Autowire(service: 'sof.lock.factory')]
         private readonly LockFactory $verrous,
+        private readonly AppConfig $config,
     ) {
     }
 
@@ -535,13 +537,13 @@ final class PageActualisationService
      */
     private function oracleJoignable(): bool
     {
-        $url = $_ENV['ORACLE_DATABASE_URL'] ?? getenv('ORACLE_DATABASE_URL') ?: '';
-        if (!\is_string($url) || $url === '' || !preg_match('#@([^:/?]+):(\d+)#', $url, $m)) {
+        $cible = $this->config->oracleHotePort();
+        if ($cible === null) {
             return true;
         }
         $errno = 0;
         $errstr = '';
-        $fp = @fsockopen($m[1], (int) $m[2], $errno, $errstr, 3.0);
+        $fp = @fsockopen($cible['hote'], $cible['port'], $errno, $errstr, 3.0);
         if (\is_resource($fp)) {
             fclose($fp);
 

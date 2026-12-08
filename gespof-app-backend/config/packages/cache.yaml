@@ -29,6 +29,18 @@ framework:
             sof.traitements_differes.cache:
                 adapter: cache.adapter.filesystem
                 default_lifetime: 7200
+            # Lectures Oracle SOF (lignes brutes, résultats calculés) : jetable, PostgreSQL reste
+            # la copie persistante. Fraîcheur et durée réelles fixées par SofOracleLignesCache
+            # (AppConfig : SOF_SYNC_FRESHNESS, SOF_SYNC_INTERVAL). Tags sof_ora_preset_* /
+            # sof_ora_plage_* pour vider une plage ou un preset. var/sof-cache : survit à cache:clear.
+            sof.oracle.cache:
+                adapter: sof.cache.adapter.persistant
+                tags: true
+                default_lifetime: 7200
+            # État du préchargement SOF (chaîne de cycles, plages actives, dernières synchronisations).
+            sof.prechargement.etat:
+                adapter: sof.cache.adapter.persistant
+                default_lifetime: 2592000
 
 when@test:
     framework:
@@ -38,4 +50,9 @@ when@test:
                     adapter: cache.adapter.array
                     tags: true
                 sof.traitements_differes.cache:
+                    adapter: cache.adapter.array
+                sof.oracle.cache:
+                    adapter: cache.adapter.array
+                    tags: true
+                sof.prechargement.etat:
                     adapter: cache.adapter.array

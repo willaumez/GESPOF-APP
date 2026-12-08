@@ -79,7 +79,8 @@ Points d'attention :
 |---|---|---|
 | `cache.app` | système de fichiers (`var/cache/<env>/pools`) | défaut |
 | `sessions.cache` | système de fichiers + tags | état « session JWT ouverte » (30 s, `GESPOF_SESSION_CACHE_TTL`), invalidé par utilisateur |
-| `sof.oracle.cache.adapter` | système de fichiers (`var/sof-oracle-cache`, 30 min) | lignes Oracle SOF ; survit à `cache:clear` |
+| `sof.oracle.cache` | système de fichiers + tags (`var/sof-cache`, adaptateur `sof.cache.adapter.persistant`) | lectures Oracle SOF : fraîcheur 30 min (`SOF_SYNC_FRESHNESS`), conservées 2 cycles, verrou par clé ; survit à `cache:clear`, purgé par `cache:pool:prune` |
+| `sof.prechargement.etat` | système de fichiers (`var/sof-cache`) | état du préchargement SOF |
 | ORM (prod) | `cache.system` / `cache.app` | cache des requêtes et des résultats Doctrine (`doctrine.yaml`, `when@prod`) |
 
 Pour passer un pool sur APCu ou Redis, il suffit de changer son `adapter` dans `config/packages/cache.yaml`. Le code dépend uniquement des interfaces `CacheInterface` et `TagAwareCacheInterface`.

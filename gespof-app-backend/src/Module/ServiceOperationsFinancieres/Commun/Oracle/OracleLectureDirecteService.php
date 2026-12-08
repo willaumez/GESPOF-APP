@@ -232,6 +232,7 @@ final class OracleLectureDirecteService
                 $cle,
                 fn (): array => $this->extraire($preset, $debut, $fin, $debutFr, $finFr, $plage),
                 true,
+                SofOracleLignesCache::tags($preset, $plage->debut, $plage->fin),
             );
         } catch (\Throwable $e) {
             throw new DonneesInvalidesException(
