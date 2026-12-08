@@ -457,6 +457,10 @@ final class PageActualisationService
                             'source' => $data['source'],
                         ];
                     } catch (\Throwable $e) {
+                        // Erreur SQL (EntityManager fermé) : rien ne peut plus être enregistré pour ce job.
+                        if (!$this->em->isOpen()) {
+                            throw $e;
+                        }
                         $existant = $this->oracleSnapshotRepository->trouver($preset, $plage->debut, $plage->fin);
                         $nbLignes = $existant instanceof OracleSnapshot ? $existant->getNbLignes() : 0;
                         $job->progresser(
@@ -506,10 +510,23 @@ final class PageActualisationService
             );
             $this->em->flush();
         } catch (\Throwable $e) {
-            $job->echouer($e->getMessage());
-            $this->em->flush();
+            $this->echouerSiPossible($job, $e);
             throw $e;
         }
+    }
+
+    /**
+     * Passe le job en erreur. Après une erreur SQL, l'EntityManager est fermé : on ne tente
+     * pas de flush (qui lèverait « EntityManager is closed » et masquerait l'erreur d'origine) ;
+     * l'appelant d'un worker repasse le job en erreur sur un EntityManager neuf.
+     */
+    private function echouerSiPossible(PageActualisation $job, \Throwable $e): void
+    {
+        if (!$this->em->isOpen()) {
+            return;
+        }
+        $job->echouer($e->getMessage());
+        $this->em->flush();
     }
 
     /**
@@ -564,8 +581,7 @@ final class PageActualisationService
 
             return $this->serialiser($job);
         } catch (\Throwable $e) {
-            $job->echouer($e->getMessage());
-            $this->em->flush();
+            $this->echouerSiPossible($job, $e);
             throw $e;
         }
     }
@@ -593,17 +609,29 @@ final class PageActualisationService
      */
     private function persisterOracleSnapshot(string $preset, PlageDates $plage, array $lignes, ?\DateTimeImmutable $extraitLe = null): void
     {
-        $existant = $this->oracleSnapshotRepository->trouver($preset, $plage->debut, $plage->fin);
-        if ($existant instanceof OracleSnapshot) {
-            $existant->remplacerLignes($lignes, null, $extraitLe);
-        } else {
-            $snapshot = new OracleSnapshot($preset, $plage->debut, $plage->fin, $lignes);
-            if ($extraitLe instanceof \DateTimeImmutable) {
-                $snapshot->remplacerLignes($lignes, null, $extraitLe);
+        // Deux pages qui partagent un preset (synchronisations en parallèle) l'enregistrent en même
+        // temps : sans verrou, la seconde insère une ligne déjà créée (contrainte unique preset +
+        // plage) et ferme l'EntityManager. Sous verrou, la seconde relit la ligne et la met à jour.
+        $verrou = $this->verrous->createLock(
+            sprintf('sof_oracle_snapshot:%s:%s:%s', $preset, $plage->debutIso(), $plage->finIso()),
+            self::VERROU_TTL_SECONDES,
+        );
+        $verrou->acquire(true);
+        try {
+            $existant = $this->oracleSnapshotRepository->trouver($preset, $plage->debut, $plage->fin);
+            if ($existant instanceof OracleSnapshot) {
+                $existant->remplacerLignes($lignes, null, $extraitLe);
+            } else {
+                $snapshot = new OracleSnapshot($preset, $plage->debut, $plage->fin, $lignes);
+                if ($extraitLe instanceof \DateTimeImmutable) {
+                    $snapshot->remplacerLignes($lignes, null, $extraitLe);
+                }
+                $this->em->persist($snapshot);
             }
-            $this->em->persist($snapshot);
+            $this->em->flush();
+        } finally {
+            $verrou->release();
         }
-        $this->em->flush();
     }
 
     /** Lecture Oracle de moins de SOF_SYNC_FRESHNESS minutes : réutilisable sans relire Oracle. */

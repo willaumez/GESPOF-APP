@@ -20,6 +20,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
 use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementService;
 use App\Shared\Config\AppConfig;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -112,6 +113,12 @@ final class SynchronisationAutomatiquePageServiceTest extends TestCase
             new AppConfig('/projet', 'test', 'http://localhost', '.*'),
         );
 
-        return new SynchronisationAutomatiquePageService($actualisations, $pageSnapshots, $this->em, new NullLogger());
+        return new SynchronisationAutomatiquePageService(
+            $actualisations,
+            $pageSnapshots,
+            $this->em,
+            $this->createStub(ManagerRegistry::class),
+            new NullLogger(),
+        );
     }
 }

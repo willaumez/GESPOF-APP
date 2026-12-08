@@ -10,6 +10,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageActualisation;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageSnapshot;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -42,6 +43,7 @@ final class SynchronisationAutomatiquePageService
         private readonly PageActualisationService $actualisations,
         private readonly PageSnapshotRepository $pageSnapshotRepository,
         private readonly EntityManagerInterface $em,
+        private readonly ManagerRegistry $doctrine,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -98,7 +100,8 @@ final class SynchronisationAutomatiquePageService
                 $id,
             );
         } catch (\Throwable $e) {
-            // executer() / valider() ont passé le job en ERREUR ; les données PostgreSQL sont intactes.
+            // Les données PostgreSQL sont intactes (rien n'est écrit avant la fin du calcul).
+            $this->marquerEnErreur($id, $e);
             $this->logger->warning('Préchargement SOF : synchronisation de {page} ({debut} → {fin}) en échec : {erreur}', [
                 'page' => $pageCode,
                 'debut' => $plage->debutIso(),
@@ -108,6 +111,31 @@ final class SynchronisationAutomatiquePageService
             ]);
 
             return $this->resultat(self::ERREUR, $e->getMessage(), null, $id);
+        }
+    }
+
+    /**
+     * Repasse le job en ERREUR. Après une erreur SQL l'EntityManager est fermé : il est
+     * réinitialisé, sinon le job resterait « en cours » et bloquerait la page jusqu'au délai.
+     */
+    private function marquerEnErreur(int $id, \Throwable $e): void
+    {
+        try {
+            if (!$this->em->isOpen()) {
+                $this->doctrine->resetManager();
+            }
+            $em = $this->doctrine->getManager();
+            $job = $em->find(PageActualisation::class, $id);
+            if ($job instanceof PageActualisation && \in_array(
+                $job->getEtat(),
+                [PageActualisation::ETAT_EN_COURS, PageActualisation::ETAT_A_VALIDER],
+                true,
+            )) {
+                $job->echouer($e->getMessage());
+                $em->flush();
+            }
+        } catch (\Throwable $f) {
+            $this->logger->error('Préchargement SOF : job #{id} non passé en erreur : {erreur}', ['id' => $id, 'erreur' => $f->getMessage()]);
         }
     }
 
