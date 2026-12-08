@@ -7,6 +7,7 @@ namespace App\Module\ServiceOperationsFinancieres\Commun\Periode\Controller;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Service\ExerciceClotureOuvertureService;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Service\ExerciceService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
+use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -65,6 +66,21 @@ final class ExerciceController extends AbstractController
     {
         return $this->run(function () use ($request) {
             $donnees = $this->payload($request);
+
+            // { "annee": 2024 } : crée cette année et ses 12 mois (« Définir l'exercice », barre du haut).
+            if (\array_key_exists('annee', $donnees)) {
+                $annee = filter_var($donnees['annee'], \FILTER_VALIDATE_INT);
+                if ($annee === false) {
+                    throw new DonneesInvalidesException('Le champ « annee » doit être une année (AAAA).');
+                }
+
+                return new JsonResponse(
+                    ['exercice' => $this->exerciceService->creerExercice($annee)],
+                    Response::HTTP_CREATED,
+                );
+            }
+
+            // Ouverture officielle de N+1 (exercice N clôturé).
             $anneeSource = isset($donnees['annee_source']) ? (int) $donnees['annee_source'] : null;
 
             return new JsonResponse(

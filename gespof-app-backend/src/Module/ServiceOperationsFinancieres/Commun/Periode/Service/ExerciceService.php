@@ -141,6 +141,21 @@ class ExerciceService
     }
 
     /**
+     * Crée l'exercice d'une année absente et ses 12 mois (« Définir l'exercice », barre du haut).
+     *
+     * @return array<string, mixed>
+     */
+    public function creerExercice(int $annee): array
+    {
+        $creation = $this->clotureOuvertureService->creer($annee);
+
+        return array_merge(
+            $this->serialiser($this->exiger($annee)),
+            ['creation' => $creation],
+        );
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function cloturer(int $annee, bool $provisoire = false): array

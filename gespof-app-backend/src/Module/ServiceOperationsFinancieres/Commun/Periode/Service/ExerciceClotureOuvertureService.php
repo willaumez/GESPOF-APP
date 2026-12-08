@@ -8,6 +8,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelR
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Exception\ExerciceIntrouvableException;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\ExerciceRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Support\CreationExerciceCalcul;
 use App\Module\ServiceOperationsFinancieres\Entite\Exercice;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\MontantMensuel;
@@ -20,6 +21,8 @@ use App\Module\ServiceOperationsFinancieres\Srot\Service\FicheDepotsService;
 use App\Shared\Exception\ConflitMetierException;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Lock\LockFactory;
 
 /**
  * Lot 17 — clôture N / ouverture N+1 (périodes, N1, verrouillage, assistant).
@@ -46,6 +49,8 @@ final class ExerciceClotureOuvertureService
         private readonly PeriodeService $periodeService,
         private readonly RapParametreService $rapParametreService,
         private readonly EntityManagerInterface $em,
+        #[Autowire(service: 'sof.lock.factory')]
+        private readonly LockFactory $verrous,
     ) {
     }
 
@@ -175,6 +180,62 @@ final class ExerciceClotureOuvertureService
             'rap_parametres_copies' => $nbRapParams,
             'assistant' => $this->etatAssistant($nouvelleAnnee),
         ];
+    }
+
+    /**
+     * Crée l'exercice d'une année absente et ses 12 périodes mensuelles ouvertes (« Définir
+     * l'exercice » de la barre du haut). Ne clôture rien et ne recopie pas l'exécution N-1 :
+     * c'est le rôle de l'ouverture officielle (ouvrir()). Paramètres (loi en vigueur, délai
+     * d'arriéré) repris de l'exercice le plus proche ; préfixe AD = deux derniers chiffres de
+     * l'année ; balance initiale calculée depuis la Fiche de dépôts.
+     *
+     * @return array<string, mixed>
+     */
+    public function creer(int $annee): array
+    {
+        // Deux clics ou deux utilisateurs : une seule création (l'année est unique).
+        $verrou = $this->verrous->createLock(sprintf('sof_exercice_creation:%d', $annee), 60.0);
+        $verrou->acquire(true);
+        try {
+            $motif = CreationExerciceCalcul::motifRefus($annee, $this->exerciceRepository->findByAnnee($annee) instanceof Exercice);
+            if ($motif !== null) {
+                throw new DonneesInvalidesException($motif);
+            }
+
+            $annees = array_map(static fn (Exercice $e): int => $e->getAnnee(), $this->exerciceRepository->findAll());
+            $anneeSource = CreationExerciceCalcul::anneeSourceParametres($annees, $annee);
+            $source = $anneeSource !== null ? $this->exerciceRepository->findByAnnee($anneeSource) : null;
+            $balance = $this->ficheDepotsService->balanceInitialeCalculee($annee);
+
+            // Exercice et 12 mois ensemble, ou rien (pas d'exercice sans ses périodes).
+            $nouveau = $this->em->wrapInTransaction(function () use ($annee, $balance, $source): Exercice {
+                $exercice = new Exercice(
+                    $annee,
+                    $balance,
+                    $source?->getLoiEnVigueur() ?? LoiEnVigueur::LFI,
+                    CreationExerciceCalcul::prefixeAd($annee),
+                    $source?->getDelaiArriereJours() ?? 90,
+                    StatutExercice::OUVERT,
+                );
+                $this->em->persist($exercice);
+                $this->em->flush();
+                for ($m = 1; $m <= 12; ++$m) {
+                    $this->periodeService->ouvrir($annee, $m);
+                }
+
+                return $exercice;
+            });
+
+            return [
+                'exercice' => $this->serialiserCourt($nouveau),
+                'periodes_creees' => 12,
+                'parametres_repris_de' => $anneeSource,
+                'balance_entree' => $balance,
+                'topbar_cible' => sprintf('%d-01', $annee),
+            ];
+        } finally {
+            $verrou->release();
+        }
     }
 
     /**
