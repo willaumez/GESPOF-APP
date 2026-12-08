@@ -1,4 +1,4 @@
-import { requeteApi } from "@/shared/lib/api";
+import { requeteApi, type OptionsLecture } from "@/shared/lib/api";
 import { ENDPOINTS_REFERENTIELS } from "./endpoints";
 import type {
   CodeTofeSof,
@@ -268,12 +268,15 @@ export function supprimerPosteComptable(code: string): Promise<void> {
   );
 }
 
-export function listerPeriodes(exerciceAnnee?: number): Promise<{ periodes: PeriodeSof[] }> {
+export function listerPeriodes(
+  exerciceAnnee?: number,
+  options?: OptionsLecture,
+): Promise<{ periodes: PeriodeSof[] }> {
   const q =
     exerciceAnnee != null
       ? `?exercice=${encodeURIComponent(String(exerciceAnnee))}`
       : "";
-  return requeteApi(`${ENDPOINTS_REFERENTIELS.PERIODES}${q}`);
+  return requeteApi(`${ENDPOINTS_REFERENTIELS.PERIODES}${q}`, options);
 }
 
 export function ouvrirPeriode(
@@ -296,8 +299,8 @@ export function enregistrerPeriode(
   });
 }
 
-export function listerExercices(): Promise<{ exercices: ExerciceSof[] }> {
-  return requeteApi(ENDPOINTS_REFERENTIELS.EXERCICES);
+export function listerExercices(options?: OptionsLecture): Promise<{ exercices: ExerciceSof[] }> {
+  return requeteApi(ENDPOINTS_REFERENTIELS.EXERCICES, options);
 }
 
 export function obtenirExerciceCourant(): Promise<{ exercice: ExerciceSof | null }> {
@@ -324,6 +327,17 @@ export function ouvrirNouvelExercice(
   return requeteApi(ENDPOINTS_REFERENTIELS.EXERCICES, {
     method: "POST",
     body: JSON.stringify(anneeSource != null ? { annee_source: anneeSource } : {}),
+  });
+}
+
+/**
+ * « Définir l'exercice » (barre du haut) : crée l'exercice d'une année absente et ses 12 mois
+ * ouverts, sans clôturer d'exercice (POST existant, champ « annee »).
+ */
+export function creerExercice(annee: number): Promise<{ exercice: ExerciceSof }> {
+  return requeteApi(ENDPOINTS_REFERENTIELS.EXERCICES, {
+    method: "POST",
+    body: JSON.stringify({ annee }),
   });
 }
 
