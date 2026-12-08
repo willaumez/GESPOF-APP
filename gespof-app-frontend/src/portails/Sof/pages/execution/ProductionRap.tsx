@@ -850,6 +850,7 @@ export default function ProductionRap() {
 
         {chargementHisto ? (
           <SofChargement
+            compact
             minHeight={100}
             message="Chargement de l'historique…"
           />

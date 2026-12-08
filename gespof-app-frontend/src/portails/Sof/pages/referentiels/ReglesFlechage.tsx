@@ -993,7 +993,7 @@ export default function ReglesFlechage() {
           </DialogHeader>
           <div className="max-h-[65vh] overflow-y-auto px-6 py-4 text-[13px] text-[#334155]">
             {tablesEnCours ? (
-              <SofChargement minHeight={80} />
+              <SofChargement compact minHeight={80} />
             ) : !tables ? (
               <p className="text-[#64748b]">Aucune table.</p>
             ) : (

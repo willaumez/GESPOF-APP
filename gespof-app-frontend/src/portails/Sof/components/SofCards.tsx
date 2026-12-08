@@ -387,6 +387,12 @@ export function Chargement({
   message?: string;
   minHeight?: number;
 }) {
-  return <SofChargement message={message ?? texte} minHeight={minHeight} />;
+  return (
+    <SofChargement
+      compact
+      message={message ?? texte}
+      minHeight={minHeight}
+    />
+  );
 }
 

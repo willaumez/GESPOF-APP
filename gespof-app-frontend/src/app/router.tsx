@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { enregistrerPrechargement } from "@/shared/lib/prechargement";
+import { GespofLoaderOverlay } from "@/shared/components/GespofLoader";
 
 const Login = lazy(() => import("@/pages/Login"));
 const MotDePasseOublie = lazy(() => import("@/pages/MotDePasseOublie"));
@@ -244,15 +245,27 @@ function FicheDetailRoute() {
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { isAuthenticated, loading } = useAuth();
-  if (loading) return null;
+  if (loading) {
+    return (
+      <GespofLoaderOverlay
+        mode="fixe"
+        fond="clair"
+        taille="md"
+        message="Chargement…"
+      />
+    );
+  }
   return isAuthenticated ? <>{children}</> : <Navigate to="/" replace />;
 }
 
 function ChargementPage() {
   return (
-    <div className="flex min-h-[200px] items-center justify-center text-sm text-muted-foreground">
-      Chargement…
-    </div>
+    <GespofLoaderOverlay
+      mode="fixe"
+      fond="clair"
+      taille="md"
+      message="Chargement de la page…"
+    />
   );
 }
 

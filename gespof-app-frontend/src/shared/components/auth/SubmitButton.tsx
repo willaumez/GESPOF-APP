@@ -1,4 +1,4 @@
-import { ArrowRight, Loader2 } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 /** Bouton primaire — gradient / typo maquette Prototype v2. */
 export function BoutonSoumission({
@@ -13,10 +13,7 @@ export function BoutonSoumission({
   return (
     <button type="submit" disabled={loading} className="am-submit">
       {loading ? (
-        <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Loader2 size={18} className="animate-spin" aria-hidden />
-          {loadingLabel}
-        </span>
+        <span>{loadingLabel}</span>
       ) : (
         <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
           {label}

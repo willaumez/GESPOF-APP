@@ -17,6 +17,7 @@ import { AuthCard } from "@/shared/components/auth/AuthCard";
 import { AuthBrandPanel } from "@/shared/components/auth/AuthBrandPanel";
 import { BoutonSoumission } from "@/shared/components/auth/SubmitButton";
 import { useAuthEntranceAnimee } from "@/shared/components/auth/AuthEntranceContext";
+import { GespofLoaderOverlay } from "@/shared/components/GespofLoader";
 import {
   Dialog,
   DialogContent,
@@ -271,6 +272,15 @@ export default function Login() {
   const hasLongueur = newPassword.length >= 8;
 
   return (
+    <>
+    {submitting ? (
+      <GespofLoaderOverlay
+        mode="fixe"
+        fond="sombre"
+        taille="md"
+        message="Connexion en cours…"
+      />
+    ) : null}
     <AuthCard>
       <div
         style={{
@@ -785,5 +795,6 @@ export default function Login() {
         </Dialog>
       )}
     </AuthCard>
+    </>
   );
 }

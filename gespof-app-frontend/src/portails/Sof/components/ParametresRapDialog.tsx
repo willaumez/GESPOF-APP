@@ -196,6 +196,7 @@ export function ParametresRapDialog({
         <div className="min-h-0 flex-1 overflow-auto px-5 py-3">
           {chargement ? (
             <SofChargement
+              compact
               minHeight={160}
               message="Chargement des données…"
             />

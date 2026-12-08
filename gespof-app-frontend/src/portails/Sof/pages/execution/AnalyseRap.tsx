@@ -61,7 +61,7 @@ export default function Page() {
         titre: "Analyse des RAP",
         description:
           "RAP Synthèse : ENT / AGC / TPG / CDEL × FCT / INV (CSV 60).",
-        remplace: "RAP Synthèse · SPEC §10.1 / §10.2.7",
+        exporterDansCarte: true,
         colonnes: [
           { key: "bloc", label: "Bloc", width: "100px" },
           { key: "c_categ", label: "Catég.", mono: true, width: "70px" },

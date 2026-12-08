@@ -449,23 +449,9 @@ export default function Page() {
 
   function sousTitreResume() {
     if (onglet === "bop") {
-      if (!bop) return null;
-      if (bop.message) return bop.message;
-      return (
-        <span>
-          {fmt(bop.kpis.nb_lignes)} ligne
-          {bop.kpis.nb_lignes > 1 ? "s" : ""}
-        </span>
-      );
+      return bop?.message ?? null;
     }
-    if (!cdel) return null;
-    if (cdel.message) return cdel.message;
-    return (
-      <span>
-        {fmt(cdel.kpis.nb_lignes)} ligne
-        {cdel.kpis.nb_lignes > 1 ? "s" : ""}
-      </span>
-    );
+    return cdel?.message ?? null;
   }
 
   const extraitBop = bop?.lot?.importe_le
@@ -493,35 +479,12 @@ export default function Page() {
   }
 
   const onglets = [
-    {
-      id: "bop" as const,
-      titre: "RAP mode BOP",
-      detail: (
-        <span className="mt-1 flex flex-wrap items-center gap-1">
-          <ParamPuce label="Début" valeur={dDebut} accent />
-          <span className="text-[10px] text-[#cbd5e1]">→</span>
-          <ParamPuce label="Fin" valeur={dFin} accent />
-          <ParamPuce label="Type" valeur={cTyp} />
-          <ParamPuce label="NOP" valeur={cNop} />
-          <ParamPuce label="Catég." valeur={cCateg} />
-        </span>
-      ),
-      basDroite: extraitBop ? `extrait le ${extraitBop}` : null,
-      nombre: bop?.nombre ?? null,
-    },
-    {
-      id: "cdel" as const,
-      titre: "Crédits délégués",
-      detail: (
-        <span className="mt-1 flex flex-wrap items-center gap-1">
-          <ParamPuce label="Exercice" valeur={String(exerciceCdel)} accent />
-          <ParamPuce label="Postes" valeur="Tous" />
-        </span>
-      ),
-      basDroite: extraitCdel ? `extrait le ${extraitCdel}` : null,
-      nombre: cdel?.nombre ?? null,
-    },
+    { id: "bop" as const, label: "i. RAP mode BOP" },
+    { id: "cdel" as const, label: "ii. Crédits délégués" },
   ];
+
+  const nombreActif = onglet === "bop" ? (bop?.nombre ?? null) : (cdel?.nombre ?? null);
+  const extraitActif = onglet === "bop" ? extraitBop : extraitCdel;
 
   const setVisiblesActuel =
     onglet === "bop" ? colonnesBopVisibles : colonnesCdelVisibles;
@@ -572,8 +535,9 @@ export default function Page() {
       />
 
       <SofOraclePageChrome oracle={oracle}>
+        <div className="flex flex-col gap-4">
         <div
-          className="flex gap-1 rounded-lg border border-[#e2e8f0] bg-white p-1"
+          className="flex flex-wrap gap-1 border-b border-[#e2e8f0]"
           role="tablist"
           aria-label="Blocs Situation des RAP"
         >
@@ -590,53 +554,63 @@ export default function Page() {
                   setPage(1);
                   void recharger(1, pageSize, t.id);
                 }}
-                className={cn(
-                  "flex min-w-0 flex-1 items-center justify-between gap-3 rounded-md px-3 py-2 text-left transition-colors",
-                  actif
-                    ? "bg-[#edf7f2] text-[#0f172a] shadow-sm"
-                    : "text-[#64748b] hover:bg-[#f8fafc] hover:text-[#334155]",
-                )}
-                style={
-                  actif
-                    ? { boxShadow: `inset 0 -2px 0 ${SOF_VERT}` }
-                    : undefined
-                }
+                className="px-3.5 py-2 text-[13.5px] font-medium"
+                style={{
+                  color: actif ? SOF_VERT_FONCE : "#64748b",
+                  borderBottom: actif
+                    ? `2px solid ${SOF_VERT}`
+                    : "2px solid transparent",
+                }}
               >
-                <span className="min-w-0 flex-1">
-                  <span
-                    className="block text-[13px] font-semibold leading-tight"
-                    style={{ color: actif ? SOF_VERT_FONCE : undefined }}
-                  >
-                    {t.id === "bop" ? "i. " : "ii. "}
-                    {t.titre}
-                  </span>
-                  <span className="block min-w-0">{t.detail}</span>
-                </span>
-                <span className="flex shrink-0 flex-col items-end justify-center gap-1 self-stretch">
-                  {t.nombre != null ? (
-                    <span
-                      className="rounded-md px-2 py-0.5 text-[11.5px] font-semibold tabular-nums"
-                      style={{
-                        fontFamily: MONO,
-                        background: actif ? "#d8efe6" : "#f1f5f9",
-                        color: actif ? SOF_VERT_FONCE : "#64748b",
-                      }}
-                    >
-                      {fmt(t.nombre)}
-                    </span>
-                  ) : null}
-                  {t.basDroite ? (
-                    <span
-                      className="text-right text-[10.5px] font-normal leading-tight text-[#64748b]"
-                      style={{ fontFamily: MONO }}
-                    >
-                      {t.basDroite}
-                    </span>
-                  ) : null}
-                </span>
+                {t.label}
               </button>
             );
           })}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3.5 py-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#94a3b8]">
+              Paramètres
+            </span>
+            {onglet === "bop" ? (
+              <>
+                <ParamPuce label="Début" valeur={dDebut} accent />
+                <span className="text-[10px] text-[#cbd5e1]">→</span>
+                <ParamPuce label="Fin" valeur={dFin} accent />
+                <ParamPuce label="Type" valeur={cTyp} />
+                <ParamPuce label="NOP" valeur={cNop} />
+                <ParamPuce label="Catég." valeur={cCateg} />
+              </>
+            ) : (
+              <>
+                <ParamPuce
+                  label="Exercice"
+                  valeur={String(exerciceCdel)}
+                  accent
+                />
+                <ParamPuce label="Postes" valeur="Tous" />
+              </>
+            )}
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {nombreActif != null ? (
+              <span
+                className="rounded-md bg-[#edf7f2] px-2 py-0.5 text-[11.5px] font-semibold tabular-nums text-[#1e6650]"
+                style={{ fontFamily: MONO }}
+              >
+                {fmt(nombreActif)} ligne{nombreActif > 1 ? "s" : ""}
+              </span>
+            ) : null}
+            {extraitActif ? (
+              <span
+                className="text-[11px] text-[#64748b]"
+                style={{ fontFamily: MONO }}
+              >
+                extrait le {extraitActif}
+              </span>
+            ) : null}
+          </div>
         </div>
 
         {enChargementPage ? (
@@ -869,6 +843,7 @@ export default function Page() {
             ) : null}
           </CardShell>
         )}
+        </div>
       </SofOraclePageChrome>
     </div>
   );

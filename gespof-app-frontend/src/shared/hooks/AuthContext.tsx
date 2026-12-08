@@ -13,6 +13,7 @@ import {
 } from "@/shared/lib/api";
 import { API_ENDPOINTS } from "@/shared/config/app";
 import type { Acces } from "@/shared/lib/acces";
+import { GespofLoaderOverlay } from "@/shared/components/GespofLoader";
 import { toast } from "sonner";
 
 const INACTIVITE_MAX_MS = 60 * 60 * 1000;
@@ -129,6 +130,7 @@ function initialiserUser(): User | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(initialiserToken);
   const [user,  setUser]  = useState<User | null>(initialiserUser);
+  const [deconnexionEnCours, setDeconnexionEnCours] = useState(false);
   const loading = false;
 
   const effacer = useCallback(() => {
@@ -176,15 +178,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [activerSession]);
 
   const logout = useCallback(async (motif: "DECONNEXION" | "INACTIVITE" = "DECONNEXION") => {
-    const jeton = lireJeton();
-    if (jeton) {
-      try {
-        await serviceAuthentification.deconnexion(jeton, motif);
-      } catch {
-        // La session locale est fermée même si le journal n'a pas pu être mis à jour.
+    setDeconnexionEnCours(true);
+    try {
+      const jeton = lireJeton();
+      if (jeton) {
+        try {
+          await serviceAuthentification.deconnexion(jeton, motif);
+        } catch {
+          // La session locale est fermée même si le journal n'a pas pu être mis à jour.
+        }
       }
+      effacer();
+    } finally {
+      // Laisse le temps à la navigation vers / avant de retirer l'overlay.
+      window.setTimeout(() => setDeconnexionEnCours(false), 400);
     }
-    effacer();
   }, [effacer]);
 
   // Le backend a rejeté le jeton (401) : on ferme la session pour que les
@@ -258,6 +266,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={{ user, token, loading, isAuthenticated: !!user, login, activerSession, logout }}>
+      {deconnexionEnCours ? (
+        <GespofLoaderOverlay
+          mode="fixe"
+          fond="clair"
+          taille="md"
+          message="Déconnexion…"
+        />
+      ) : null}
       {children}
     </AuthContext.Provider>
   );
