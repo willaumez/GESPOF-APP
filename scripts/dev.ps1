@@ -39,6 +39,11 @@
 .PARAMETER WorkersLongs
     Nombre de workers lisant la file `sof_long` (traitements longs en parallèle). 2 par défaut.
 
+.PARAMETER WorkersPrechargement
+    Nombre de workers lisant la file `sof_prechargement` (préchargement SOF en arrière-plan :
+    synchronisations Oracle → PostgreSQL en parallèle, tant qu'un utilisateur SOF est connecté).
+    2 par défaut ; 0 désactive la consommation (les cycles attendent dans la file).
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 .EXAMPLE
@@ -51,7 +56,8 @@ param(
     [switch]$SansFront,
     [switch]$SymfonyCli,
     [ValidateRange(1, 16)][int]$ProcessusPhp = 4,
-    [ValidateRange(1, 8)][int]$WorkersLongs = 2
+    [ValidateRange(1, 8)][int]$WorkersLongs = 2,
+    [ValidateRange(0, 8)][int]$WorkersPrechargement = 2
 )
 
 $racine = Split-Path -Parent $PSScriptRoot
@@ -270,6 +276,13 @@ function Start-ServeurCaddy {
             '-Back', "`"$back`"", '-Php', "`"$php`"", '-Transports', "`"$transports`"", '-Journal', "`"$journal`""
         ) -WindowStyle Hidden -PassThru
     }
+    for ($i = 1; $i -le $WorkersPrechargement; $i++) {
+        $journal = Join-Path $dossierLog "worker-prechargement-$i.log"
+        $lances += Start-Process -FilePath 'powershell.exe' -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$superviseur`"",
+            '-Back', "`"$back`"", '-Php', "`"$php`"", '-Transports', 'sof_prechargement', '-Journal', "`"$journal`""
+        ) -WindowStyle Hidden -PassThru
+    }
 
     $etat = @{
         demarre_le = (Get-Date).ToString('o')
@@ -289,6 +302,7 @@ function Start-ServeurCaddy {
     }
     Write-Host "  API      : http://127.0.0.1:$port  (Caddy → $ProcessusPhp php-cgi : $($adresses -join ', '))"
     Write-Host "  Workers  : $WorkersLongs (async + sof_long, journaux var\log\worker-N.log)"
+    Write-Host "  Préchargement : $WorkersPrechargement worker(s) sof_prechargement (var\log\worker-prechargement-N.log)"
     Write-Host "  Profiler : http://127.0.0.1:$port/_profiler"
     return $true
 }
@@ -329,7 +343,7 @@ try {
         }
         & symfony server:status
     } else {
-        Write-Etape "Démarrage de Caddy, $ProcessusPhp php-cgi et $WorkersLongs workers Messenger"
+        Write-Etape "Démarrage de Caddy, $ProcessusPhp php-cgi et $($WorkersLongs + $WorkersPrechargement) workers Messenger"
         if (-not (Start-ServeurCaddy)) {
             return
         }
