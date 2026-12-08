@@ -48,6 +48,9 @@ class ExecutionDepensesService
 
     private ?string $cacheCle = null;
 
+    /** Le résultat mémorisé vient d'un recalcul après Actualiser (pas du cache partagé). */
+    private bool $cacheRecalcule = false;
+
     public function __construct(
         private readonly PeriodeRepository $periodeRepository,
         private readonly LoiFinancesRepository $loiFinancesRepository,
@@ -72,12 +75,12 @@ class ExecutionDepensesService
     /**
      * @return array<string, mixed>
      */
-    public function sources(?int $periodeId, ?PlageDates $plage, bool $force = false): array
+    public function sources(?int $periodeId, ?PlageDates $plage, bool $force = false, bool $sansInstantane = false): array
     {
-        if (!$force && ($snap = $this->snapshotPart($plage, 'sources')) !== null) {
+        if (!$force && !$sansInstantane && ($snap = $this->snapshotPart($plage, 'sources')) !== null) {
             return $snap;
         }
-        $ctx = $this->chargerEtCalculer($periodeId, $plage, $force);
+        $ctx = $this->chargerEtCalculer($periodeId, $plage, $force, $sansInstantane);
 
         return [
             'periode' => $ctx['periode_meta'],
@@ -91,12 +94,12 @@ class ExecutionDepensesService
     /**
      * @return array<string, mixed>
      */
-    public function parTitres(?int $periodeId = null, ?PlageDates $plage = null, bool $force = false): array
+    public function parTitres(?int $periodeId = null, ?PlageDates $plage = null, bool $force = false, bool $sansInstantane = false): array
     {
-        if (!$force && ($snap = $this->snapshotPart($plage, 'titres')) !== null) {
+        if (!$force && !$sansInstantane && ($snap = $this->snapshotPart($plage, 'titres')) !== null) {
             return $snap;
         }
-        $ctx = $this->chargerEtCalculer($periodeId, $plage, $force);
+        $ctx = $this->chargerEtCalculer($periodeId, $plage, $force, $sansInstantane);
 
         return $this->enveloppeEtat($ctx, 'titre', $ctx['resultat']['titres']);
     }
@@ -104,12 +107,12 @@ class ExecutionDepensesService
     /**
      * @return array<string, mixed>
      */
-    public function parTitresNatures(?int $periodeId = null, ?PlageDates $plage = null, bool $force = false): array
+    public function parTitresNatures(?int $periodeId = null, ?PlageDates $plage = null, bool $force = false, bool $sansInstantane = false): array
     {
-        if (!$force && ($snap = $this->snapshotPart($plage, 'titres_natures')) !== null) {
+        if (!$force && !$sansInstantane && ($snap = $this->snapshotPart($plage, 'titres_natures')) !== null) {
             return $snap;
         }
-        $ctx = $this->chargerEtCalculer($periodeId, $plage, $force);
+        $ctx = $this->chargerEtCalculer($periodeId, $plage, $force, $sansInstantane);
 
         return $this->enveloppeEtat($ctx, 'titre_nature', $ctx['resultat']['titres_natures']);
     }
@@ -117,12 +120,12 @@ class ExecutionDepensesService
     /**
      * @return array<string, mixed>
      */
-    public function parMissions(?int $periodeId = null, ?PlageDates $plage = null, bool $force = false): array
+    public function parMissions(?int $periodeId = null, ?PlageDates $plage = null, bool $force = false, bool $sansInstantane = false): array
     {
-        if (!$force && ($snap = $this->snapshotPart($plage, 'missions')) !== null) {
+        if (!$force && !$sansInstantane && ($snap = $this->snapshotPart($plage, 'missions')) !== null) {
             return $snap;
         }
-        $ctx = $this->chargerEtCalculer($periodeId, $plage, $force);
+        $ctx = $this->chargerEtCalculer($periodeId, $plage, $force, $sansInstantane);
         $missions = $ctx['resultat']['missions'];
 
         return $this->enveloppeEtat($ctx, 'mission_prog', $missions['lignes'], [
@@ -250,13 +253,13 @@ class ExecutionDepensesService
         return $part;
     }
 
-    public function controles(?int $periodeId = null, ?PlageDates $plage = null, bool $force = false): array
+    public function controles(?int $periodeId = null, ?PlageDates $plage = null, bool $force = false, bool $sansInstantane = false): array
     {
-        if (!$force && ($snap = $this->snapshotPart($plage, 'controles')) !== null) {
+        if (!$force && !$sansInstantane && ($snap = $this->snapshotPart($plage, 'controles')) !== null) {
             return $snap;
         }
 
-        $ctx = $this->chargerEtCalculer($periodeId, $plage, $force);
+        $ctx = $this->chargerEtCalculer($periodeId, $plage, $force, $sansInstantane);
 
         return [
             'periode' => $ctx['periode_meta'],
@@ -384,7 +387,7 @@ class ExecutionDepensesService
     /**
      * @return array<string, mixed>
      */
-    private function chargerEtCalculer(?int $periodeId, ?PlageDates $plage, bool $force): array
+    private function chargerEtCalculer(?int $periodeId, ?PlageDates $plage, bool $force, bool $recalcul = false): array
     {
         $this->preparerRuntime();
         $periode = $this->exigerPeriode($periodeId);
@@ -398,7 +401,8 @@ class ExecutionDepensesService
             $plageEff->finIso(),
             $empreinte,
         );
-        if (!$force && $this->cacheCle === $cle && $this->cacheResultat !== null) {
+        if (!$force && $this->cacheCle === $cle && $this->cacheResultat !== null
+            && (!$recalcul || $this->cacheRecalcule)) {
             return $this->cacheResultat;
         }
 
@@ -558,10 +562,12 @@ class ExecutionDepensesService
                     'rap_disponible' => $rapDisponible,
                 ];
             },
-            $force,
+            // Recalcul après Actualiser : le cache partagé (30 min) date d'avant l'extraction.
+            $force || $recalcul,
         );
         $this->cacheCle = $cle;
         $this->cacheResultat = $out;
+        $this->cacheRecalcule = $recalcul;
 
         return $out;
     }

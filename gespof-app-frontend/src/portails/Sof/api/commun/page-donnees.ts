@@ -37,6 +37,12 @@ export type ActualisationTableau = {
 export type ActualisationResultat = {
   page_code?: string;
   tableau?: ActualisationTableau;
+  /** Pages à onglets (ex. Situation des RAP) : un tableau de comparaison par onglet. */
+  tableaux?: Array<{
+    cle: string;
+    libelle: string;
+    tableau: ActualisationTableau;
+  }>;
   imports?: Array<{
     preset: string;
     libelle: string;
@@ -99,13 +105,19 @@ export function validerActualisationPage(
   );
 }
 
+/**
+ * Une lecture Oracle ne fait pas bouger la progression pendant plusieurs minutes. Le serveur
+ * déclare lui-même le job bloqué (20 min par étape) : ce seuil n'est qu'un filet au-delà.
+ */
+const STAGNATION_MAX_MS = 21 * 60 * 1000;
+
 export async function attendreActualisationPage(
   id: number,
   onProgress?: (s: ActualisationStatut) => void,
   // 2,5 s au lieu de 800 ms : 3 fois moins d'appels pendant une actualisation (le job tourne
   // dans un worker Messenger, la progression avance par étapes de plusieurs secondes).
   intervalMs = INTERVALLE_SUIVI_JOB_MS,
-  timeoutMs = 45 * 60 * 1000,
+  timeoutMs = 60 * 60 * 1000,
 ): Promise<ActualisationStatut> {
   const debut = Date.now();
   let stagnantDepuis = Date.now();
@@ -134,7 +146,7 @@ export async function attendreActualisationPage(
     if (s.progression !== derniereProgression) {
       derniereProgression = s.progression;
       stagnantDepuis = Date.now();
-    } else if (Date.now() - stagnantDepuis > 3 * 60 * 1000) {
+    } else if (Date.now() - stagnantDepuis > STAGNATION_MAX_MS) {
       throw new Error(
         s.progression === 0
           ? "Actualisation bloquée (worker non démarré). Réessayez Actualiser."

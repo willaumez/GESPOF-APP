@@ -30,7 +30,7 @@ export function SofOraclePageChrome({
         onValider={oracle.validerEnregistrement}
         onActualiser={() => oracle.recharger()}
         extraitLe={oracle.extraitLe}
-        actualiserEnCours={oracle.enChargement || oracle.synchroEnCours}
+        actualiserEnCours={oracle.enChargement}
       />
       {oracle.etat === "vide" && (
         <div className="rounded-[10px] border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-5 py-8 text-center">

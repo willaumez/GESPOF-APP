@@ -65,12 +65,13 @@ final class PageMetierBridge
 
         // Après préchauffage Actualiser, force=false lit sof_oracle_snapshot (pas de 2e extract).
         return match ($pageCode) {
+            // Après Oracle : recalcul depuis sof_oracle_snapshot, sans relire l'ancien instantané de page.
             SofPageOracleCatalogue::EXECUTION_DEPENSES => [
-                'sources' => $this->executionDepensesService->sources($periodeId, $plage, false),
-                'titres' => $this->executionDepensesService->parTitres($periodeId, $plage, false),
-                'titres_natures' => $this->executionDepensesService->parTitresNatures($periodeId, $plage, false),
-                'missions' => $this->executionDepensesService->parMissions($periodeId, $plage, false),
-                'controles' => $this->executionDepensesService->controles($periodeId, $plage, false),
+                'sources' => $this->executionDepensesService->sources($periodeId, $plage, false, $apresOracle),
+                'titres' => $this->executionDepensesService->parTitres($periodeId, $plage, false, $apresOracle),
+                'titres_natures' => $this->executionDepensesService->parTitresNatures($periodeId, $plage, false, $apresOracle),
+                'missions' => $this->executionDepensesService->parMissions($periodeId, $plage, false, $apresOracle),
+                'controles' => $this->executionDepensesService->controles($periodeId, $plage, false, $apresOracle),
             ],
             SofPageOracleCatalogue::EXECUTION_RAP => $this->calculerRap($plage),
             SofPageOracleCatalogue::DEPENSES_ORDONNANCES => $this->depensesAutomatiseesService->obtenir(
@@ -157,7 +158,7 @@ final class PageMetierBridge
             SofPageOracleCatalogue::DEPENSES_CORRESPONDANTS => $this->depensesAutomatiseesService->recalculer(
                 'correspondants', $periodeId, 'agregee', 'mois', [],
             ),
-            SofPageOracleCatalogue::EXECUTION_DEPENSES,
+            SofPageOracleCatalogue::EXECUTION_DEPENSES => $this->calculer($pageCode, $plage, $periodeId, true),
             SofPageOracleCatalogue::EXECUTION_RAP => $this->calculer($pageCode, $plage, $periodeId, false),
             default => $this->calculer($pageCode, $plage, $periodeId, false),
         };

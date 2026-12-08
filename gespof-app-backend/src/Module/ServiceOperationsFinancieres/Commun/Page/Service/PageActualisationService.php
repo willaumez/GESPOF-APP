@@ -34,6 +34,49 @@ final class PageActualisationService
     /** Délai max d'attente du verrou anti-doublon (création du job, quelques ms en pratique). */
     private const VERROU_TTL_SECONDES = 30.0;
 
+    /** Une étape (une lecture Oracle sans délai OCI, ou la synthèse) au-delà = worker tué ou Oracle figé. */
+    private const DELAI_ETAPE_BLOQUEE_SECONDES = 20 * 60;
+
+    /** Garde-fou global, même si les étapes avancent. */
+    private const DELAI_JOB_BLOQUE_SECONDES = 60 * 60;
+
+    /**
+     * Onglets de la page Situation des RAP, repris dans le dialog Actualiser (clé = valeur de `bloc`).
+     *
+     * @var array<string, array{cle: string, libelle: string, colonnes: list<array{cle: string, libelle: string}>}>
+     */
+    private const ONGLETS_RAP = [
+        'BOP' => [
+            'cle' => 'bop',
+            'libelle' => 'i. RAP mode BOP',
+            'colonnes' => [
+                ['cle' => 'ordonnance', 'libelle' => 'Ordonnance'],
+                ['cle' => 'n_lig', 'libelle' => 'N° ligne'],
+                ['cle' => 'ex', 'libelle' => 'Ex.'],
+                ['cle' => 'libelle', 'libelle' => 'Objet / Nom'],
+            ],
+        ],
+        'CDEL' => [
+            'cle' => 'cdel',
+            'libelle' => 'ii. Crédits délégués',
+            'colonnes' => [
+                ['cle' => 'n_ad', 'libelle' => 'N° AD'],
+                ['cle' => 'aagest', 'libelle' => 'AAGEST'],
+                ['cle' => 'c_bop', 'libelle' => 'BOP'],
+                ['cle' => 'c_uo', 'libelle' => 'UO'],
+                ['cle' => 'libelle', 'libelle' => 'Libellé'],
+            ],
+        ],
+    ];
+
+    /** Onglets de la page Exécution des dépenses repris dans le dialog Actualiser (clé = bloc du payload). */
+    private const ONGLETS_EXECUTION_DEPENSES = [
+        'titres_natures' => 'Titres et natures',
+        'missions' => 'Missions et programmes',
+        'titres' => 'Titres',
+        'controles' => 'Contrôles',
+    ];
+
     private const MESSAGE_WORKER_ABSENT = 'Actualisation non démarrée après 90 s : aucun worker Messenger disponible '
         .'(messenger:consume sof_long arrêté, ou occupé par d\'autres traitements longs). '
         .'En dev : scripts\dev.ps1 ou `symfony server:start -d`, puis relancez Actualiser.';
@@ -130,10 +173,14 @@ final class PageActualisationService
             $enCours = $this->actualisationRepository->enCoursPourPage($pageCode, $plage->debut, $plage->fin);
             if ($enCours instanceof PageActualisation) {
                 if ($enCours->getEtat() === PageActualisation::ETAT_A_VALIDER) {
-                    return $this->serialiser($enCours);
-                }
-                // Worker jamais démarré / planté : libérer le job pour en relancer un.
-                if ($this->estJobBloque($enCours)) {
+                    if (!$this->resultatObsolete($enCours)) {
+                        return $this->serialiser($enCours);
+                    }
+                    // Résultat calculé avec un ancien format (sans onglets) : on repart sur un job neuf.
+                    $enCours->echouer('Résultat obsolète — actualisation relancée.');
+                    $this->em->flush();
+                } elseif ($this->estJobBloque($enCours)) {
+                    // Worker jamais démarré / planté : libérer le job pour en relancer un.
                     $enCours->echouer(self::MESSAGE_WORKER_ABSENT);
                     $this->em->flush();
                 } else {
@@ -452,27 +499,35 @@ final class PageActualisationService
         $this->em->flush();
     }
 
+    /** Un job « À valider » d'une page à onglets sans `tableaux` a été calculé avec l'ancien format. */
+    private function resultatObsolete(PageActualisation $job): bool
+    {
+        if (!$this->aOngletsComparaison($job->getPageCode())) {
+            return false;
+        }
+
+        return !isset($job->getResultat()['tableaux']);
+    }
+
     private function estJobBloque(PageActualisation $job): bool
     {
         if ($job->getEtat() !== PageActualisation::ETAT_EN_COURS) {
             return false;
         }
-        $age = (new \DateTimeImmutable())->getTimestamp() - $job->getCreeLe()->getTimestamp();
+        $maintenant = (new \DateTimeImmutable())->getTimestamp();
+        $age = $maintenant - $job->getCreeLe()->getTimestamp();
         // Sans aucune étape après 90 s = message jamais pris par un worker Messenger.
         if ($job->getProgression() === 0 && $job->getEtape() === null && $age >= 90) {
             return true;
         }
-        // Import Oracle planté : toujours sous 60 % après 3 min.
-        $etape = (string) $job->getEtape();
-        if (
-            ($etape === PageActualisation::ETAPE_ORACLE || str_starts_with($etape, 'import:'))
-            && $job->getProgression() < 60
-            && $age >= 180
-        ) {
+        // Une page enchaîne plusieurs lectures Oracle (jusqu'à 5) : le délai porte sur l'étape courante.
+        $debutEtape = $job->getDebutEtapeCourante();
+        if ($debutEtape instanceof \DateTimeImmutable
+            && $maintenant - $debutEtape->getTimestamp() >= self::DELAI_ETAPE_BLOQUEE_SECONDES) {
             return true;
         }
-        // Mid-job : worker tué / Oracle bloqué.
-        return $age >= 10 * 60;
+
+        return $age >= self::DELAI_JOB_BLOQUE_SECONDES;
     }
 
     /**
@@ -529,10 +584,174 @@ final class PageActualisationService
             $this->extraireLignesBrutes($payloadActuel, [], $plage, prefererSnapshots: false),
         );
 
-        return [
+        $resultat = [
             'page_code' => $pageCode,
             'tableau' => $this->construireTableauComparaison($pageCode, $lignesNouvelles, $lignesActuelles),
         ];
+
+        $onglets = match ($pageCode) {
+            SofPageOracleCatalogue::EXECUTION_RAP => $this->ongletsRap($lignesNouvelles, $lignesActuelles),
+            SofPageOracleCatalogue::EXECUTION_DEPENSES => $this->ongletsExecutionDepenses($payloadNouveau, $payloadActuel),
+            default => null,
+        };
+        if ($onglets !== null) {
+            $resultat['tableaux'] = $onglets;
+            // Le tableau fusionné ne sait pas comparer ces blocs : la décision Valider suit les onglets.
+            $resume = ['nouveaux' => 0, 'modifies' => 0, 'identiques' => 0, 'absents' => 0];
+            foreach ($onglets as $o) {
+                foreach ($resume as $k => $v) {
+                    $resume[$k] = $v + (int) ($o['tableau']['resume'][$k] ?? 0);
+                }
+            }
+            $resultat['tableau']['resume'] = $resume;
+        }
+
+        return $resultat;
+    }
+
+    /** Pages dont le dialog Actualiser présente un tableau par onglet de la page. */
+    private function aOngletsComparaison(string $pageCode): bool
+    {
+        return \in_array($pageCode, [
+            SofPageOracleCatalogue::EXECUTION_RAP,
+            SofPageOracleCatalogue::EXECUTION_DEPENSES,
+        ], true);
+    }
+
+    /**
+     * i. RAP mode BOP · ii. Crédits délégués.
+     *
+     * @param list<array<string, mixed>> $lignesNouvelles
+     * @param list<array<string, mixed>> $lignesActuelles
+     *
+     * @return list<array{cle: string, libelle: string, tableau: array<string, mixed>}>
+     */
+    private function ongletsRap(array $lignesNouvelles, array $lignesActuelles): array
+    {
+        $onglets = [];
+        foreach (self::ONGLETS_RAP as $bloc => $def) {
+            $filtre = static fn (array $l): bool => ($l['bloc'] ?? '') === $bloc;
+            $onglets[] = [
+                'cle' => $def['cle'],
+                'libelle' => $def['libelle'],
+                'tableau' => $this->construireTableauComparaison(
+                    SofPageOracleCatalogue::EXECUTION_RAP,
+                    array_values(array_filter($lignesNouvelles, $filtre)),
+                    array_values(array_filter($lignesActuelles, $filtre)),
+                    $def['colonnes'],
+                ),
+            ];
+        }
+
+        return $onglets;
+    }
+
+    /**
+     * Titres et natures · Missions et programmes · Titres · Contrôles.
+     * « Hors ordonnances » n'est pas dans le payload (requête paginée dédiée) : pas d'onglet.
+     *
+     * @param array<string, mixed> $payloadNouveau
+     * @param array<string, mixed> $payloadActuel
+     *
+     * @return list<array{cle: string, libelle: string, tableau: array<string, mixed>}>
+     */
+    private function ongletsExecutionDepenses(array $payloadNouveau, array $payloadActuel): array
+    {
+        $onglets = [];
+        foreach (self::ONGLETS_EXECUTION_DEPENSES as $bloc => $libelle) {
+            $estControles = $bloc === 'controles';
+            $normaliser = fn (array $payload): array => $estControles
+                ? $this->lignesControlesExecution($payload)
+                : $this->lignesEtatExecution($payload, $bloc);
+
+            $onglets[] = [
+                'cle' => $bloc,
+                'libelle' => $libelle,
+                'tableau' => $this->construireTableauComparaison(
+                    SofPageOracleCatalogue::EXECUTION_DEPENSES,
+                    $normaliser($payloadNouveau),
+                    $normaliser($payloadActuel),
+                    $estControles
+                        ? [
+                            ['cle' => 'niveau', 'libelle' => 'Niveau'],
+                            ['cle' => 'code_controle', 'libelle' => 'Contrôle'],
+                            ['cle' => 'libelle', 'libelle' => 'Message'],
+                        ]
+                        : [
+                            ['cle' => 'code_ligne', 'libelle' => 'Code'],
+                            ['cle' => 'libelle', 'libelle' => 'Libellé'],
+                            ['cle' => 'dotation', 'libelle' => 'Dotation'],
+                            ['cle' => 'regl_total', 'libelle' => 'Règlements'],
+                        ],
+                    $estControles ? null : 'Ordonnancé',
+                ),
+            ];
+        }
+
+        return $onglets;
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function lignesEtatExecution(array $payload, string $bloc): array
+    {
+        $out = [];
+        foreach (($payload[$bloc]['lignes'] ?? []) as $l) {
+            if (!\is_array($l)) {
+                continue;
+            }
+            $code = trim((string) ($l['code'] ?? ''));
+            $libelle = trim((string) ($l['libelle'] ?? ''));
+            if ($code === '' && $libelle === '') {
+                continue;
+            }
+            $montants = [];
+            foreach (['dotation', 'ordonne', 'regl_ex', 'regl_ant', 'instances_ant'] as $k) {
+                $montants[] = number_format((float) ($l[$k] ?? 0), 2, '.', '');
+            }
+            $out[] = [
+                'code' => $code !== '' ? $code : $libelle,
+                'code_ligne' => $code,
+                'libelle' => $libelle !== '' ? $libelle : $code,
+                'montant' => (string) ($l['ordonne'] ?? '0'),
+                'dotation' => (string) ($l['dotation'] ?? '0'),
+                'regl_total' => (string) ($l['total_reglements'] ?? '0'),
+                '_signature' => implode('|', $montants),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function lignesControlesExecution(array $payload): array
+    {
+        $out = [];
+        foreach (($payload['controles']['controles'] ?? []) as $c) {
+            if (!\is_array($c)) {
+                continue;
+            }
+            $code = trim((string) ($c['code'] ?? ''));
+            $message = trim((string) ($c['message'] ?? ''));
+            if ($code === '' && $message === '') {
+                continue;
+            }
+            $out[] = [
+                'code' => $code.'|'.$message,
+                'code_controle' => $code,
+                'niveau' => (string) ($c['niveau'] ?? ''),
+                'libelle' => $message,
+            ];
+        }
+
+        return $out;
     }
 
     /**
@@ -663,6 +882,13 @@ final class PageActualisationService
                 'libelle' => $libelle !== '' ? $libelle : $code,
                 'montant' => \is_scalar($montant) ? (string) $montant : '0',
                 'bloc' => $bloc === 'cdel' ? 'CDEL' : 'BOP',
+                'ordonnance' => trim((string) ($l['ORDONNANCE'] ?? $l['N_ORDO'] ?? '')),
+                'n_lig' => trim((string) ($l['N_LIG'] ?? $l['N_LIG_R'] ?? '')),
+                'ex' => trim((string) ($l['EX'] ?? '')),
+                'n_ad' => trim((string) ($l['N_AD'] ?? '')),
+                'aagest' => trim((string) ($l['AAGEST'] ?? '')),
+                'c_bop' => trim((string) ($l['C_BOP'] ?? '')),
+                'c_uo' => trim((string) ($l['C_UO'] ?? '')),
             ];
         }
 
@@ -679,6 +905,8 @@ final class PageActualisationService
         string $pageCode,
         array $lignesNouvelles,
         array $lignesActuelles,
+        ?array $colonnesImposees = null,
+        ?string $libelleMontant = null,
     ): array {
         $cleId = $this->cleIdentifiant($pageCode);
         $cleMontant = $this->cleMontant($pageCode);
@@ -705,7 +933,7 @@ final class PageActualisationService
 
         $refs = array_values($mapNouv !== [] ? $mapNouv : $mapAct);
         $estDouane = str_starts_with($pageCode, 'recettes.douanes');
-        $colsBase = array_values(array_filter(
+        $colsBase = $colonnesImposees ?? array_values(array_filter(
             $this->colonnesTableau($pageCode, $refs),
             static function (array $c) use ($cleMontant, $estDouane): bool {
                 if ($c['cle'] === $cleMontant) {
@@ -725,10 +953,15 @@ final class PageActualisationService
 
         $colonnes = [
             ...$colsBase,
-            ['cle' => 'montant_pg', 'libelle' => 'En base (PG)'],
+            [
+                'cle' => 'montant_pg',
+                'libelle' => $libelleMontant !== null ? $libelleMontant.' (PG)' : 'En base (PG)',
+            ],
             [
                 'cle' => 'montant_nouveau',
-                'libelle' => $estDouane ? 'DOMF (nouveau)' : 'Nouveau',
+                'libelle' => $libelleMontant !== null
+                    ? $libelleMontant.' (nouveau)'
+                    : ($estDouane ? 'DOMF (nouveau)' : 'Nouveau'),
             ],
             ['cle' => 'delta', 'libelle' => 'Δ'],
             ['cle' => 'statut_cmp', 'libelle' => 'Statut'],
@@ -748,7 +981,11 @@ final class PageActualisationService
             } elseif ($n === null && $a !== null) {
                 $statut = 'absent';
                 ++$resume['absents'];
-            } elseif ($mntN !== null && $mntA !== null && bccomp($mntN, $mntA, 2) !== 0) {
+            } elseif (
+                ($mntN !== null && $mntA !== null && bccomp($mntN, $mntA, 2) !== 0)
+                // `_signature` : autres montants de la ligne (dotation, règlements…) comparés aussi.
+                || (isset($n['_signature'], $a['_signature']) && $n['_signature'] !== $a['_signature'])
+            ) {
                 $statut = 'modifie';
                 ++$resume['modifies'];
             } else {

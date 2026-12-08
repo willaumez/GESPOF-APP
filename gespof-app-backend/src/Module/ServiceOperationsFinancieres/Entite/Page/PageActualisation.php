@@ -54,7 +54,7 @@ class PageActualisation
     private ?string $message = null;
 
     /**
-     * @var list<array{code: string, libelle: string, pourcentage: int, statut: string}>
+     * @var list<array{code: string, libelle: string, pourcentage: int, statut: string, debut_le?: string}>
      */
     #[ORM\Column(name: 'detail_etapes', type: Types::JSON)]
     private array $detailEtapes = [];
@@ -178,6 +178,14 @@ class PageActualisation
         // Jamais redescendre (évite 60 → 5 si flush/race).
         $this->progression = max($this->progression, max(0, min(99, $progression)));
         $this->message = $message;
+        if ($this->etat !== self::ETAT_EN_COURS) {
+            // Reprise après « À valider » : l'attente utilisateur ne compte pas dans la durée de l'étape.
+            foreach ($this->detailEtapes as $i => $e) {
+                if ($e['code'] === $etape) {
+                    unset($this->detailEtapes[$i]['debut_le']);
+                }
+            }
+        }
         $this->etat = self::ETAT_EN_COURS;
         $this->majDetail($etape, $statutEtape ?? 'en_cours');
     }
@@ -210,6 +218,21 @@ class PageActualisation
         }
     }
 
+    /** Début de l'étape courante (premier passage « en_cours »), ou null si inconnu. */
+    public function getDebutEtapeCourante(): ?\DateTimeImmutable
+    {
+        foreach ($this->detailEtapes as $e) {
+            if ($e['code'] !== $this->etape || !isset($e['debut_le'])) {
+                continue;
+            }
+            $d = \DateTimeImmutable::createFromFormat(\DateTimeInterface::ATOM, (string) $e['debut_le']);
+
+            return $d instanceof \DateTimeImmutable ? $d : null;
+        }
+
+        return null;
+    }
+
     public function echouer(string $message): void
     {
         $this->etat = self::ETAT_ERREUR;
@@ -236,6 +259,9 @@ class PageActualisation
                 'en_cours' => max(15, min(85, $this->detailEtapes[$i]['pourcentage'] ?: 15)),
                 default => 0,
             };
+            if ($statut === 'en_cours' && !isset($this->detailEtapes[$i]['debut_le'])) {
+                $this->detailEtapes[$i]['debut_le'] = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+            }
             if ($statut === 'en_cours' || $statut === 'ok' || $statut === 'erreur') {
                 for ($j = 0; $j < $i; ++$j) {
                     if (\in_array($this->detailEtapes[$j]['statut'], ['attente', 'en_cours'], true)) {

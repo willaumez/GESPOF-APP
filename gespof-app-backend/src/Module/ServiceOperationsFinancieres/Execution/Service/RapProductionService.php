@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Execution\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleExtractionParallele;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Rap\RapProduction;
 use App\Module\ServiceOperationsFinancieres\Entite\Rap\RapProductionLigne;
 use App\Module\ServiceOperationsFinancieres\Execution\Repository\RapProductionLigneRepository;
@@ -67,7 +68,11 @@ final class RapProductionService
         }
 
         try {
-            $lignesCdel = $this->rapExtractionsApercuService->toutesLignesCdel((int) $fin->format('Y'));
+            $lignesCdel = $this->rapExtractionsApercuService->toutesLignesCdel(
+                (int) $fin->format('Y'),
+                false,
+                new PlageDates($debut, $fin),
+            );
             $sum = $sumDel = $sumRegl = '0.00';
             foreach ($lignesCdel as $l) {
                 $sum = bcadd($sum, (string) ($l['RAP'] ?? '0'), 2);
@@ -225,7 +230,11 @@ final class RapProductionService
             ]);
             $bop = $this->rapExtractionsApercuService->toutesLignesBop($debut, $fin);
             $prod->setExtractionXravAt(new \DateTimeImmutable());
-            $cdel = $this->rapExtractionsApercuService->toutesLignesCdel((int) $fin->format('Y'));
+            $cdel = $this->rapExtractionsApercuService->toutesLignesCdel(
+                (int) $fin->format('Y'),
+                false,
+                new PlageDates($debut, $fin),
+            );
             $prod->setExtractionCdelAt(new \DateTimeImmutable());
             $prod->progresser(40, 'Lecture RAP avant BOP…');
             $this->em->flush();

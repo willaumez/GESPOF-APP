@@ -85,7 +85,11 @@ final class LirePresetOracleCommand extends Command
                 return Command::SUCCESS;
             }
             if ($preset === 'rap-cdel') {
-                $n = \count($this->rapApercu->toutesLignesCdel((int) $fin->format('Y'), $force));
+                $n = \count($this->rapApercu->toutesLignesCdel(
+                    (int) $fin->format('Y'),
+                    $force,
+                    new PlageDates($debut, $fin),
+                ));
                 $output->writeln(sprintf('OK rap-cdel · %d lignes', $n));
 
                 return Command::SUCCESS;
