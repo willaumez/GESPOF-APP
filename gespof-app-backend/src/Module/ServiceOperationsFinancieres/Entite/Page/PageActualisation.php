@@ -205,6 +205,37 @@ class PageActualisation
         $this->majDetail(self::ETAPE_VALIDATION, 'en_cours');
     }
 
+    /**
+     * Job automatique (préchargement) : ne garder que les comptes d'écarts, pas les tableaux
+     * de comparaison ligne à ligne, pour ne pas alourdir sof_page_actualisation.
+     */
+    public function allegerResultat(): void
+    {
+        if ($this->resultat === null) {
+            return;
+        }
+        $resume = static fn (mixed $t): array => \is_array($t) && \is_array($t['resume'] ?? null) ? ['resume' => $t['resume']] : [];
+        $leger = [
+            'page_code' => $this->resultat['page_code'] ?? $this->pageCode,
+            'automatique' => true,
+            'tableau' => $resume($this->resultat['tableau'] ?? null),
+        ];
+        if (\is_array($this->resultat['tableaux'] ?? null)) {
+            $leger['tableaux'] = array_values(array_map(
+                static fn (mixed $o): array => \is_array($o) ? [
+                    'cle' => $o['cle'] ?? null,
+                    'libelle' => $o['libelle'] ?? null,
+                    'tableau' => $resume($o['tableau'] ?? null),
+                ] : [],
+                $this->resultat['tableaux'],
+            ));
+        }
+        if (\is_array($this->resultat['imports'] ?? null)) {
+            $leger['imports'] = $this->resultat['imports'];
+        }
+        $this->resultat = $leger;
+    }
+
     public function terminerOk(string $message = 'Actualisation terminée.'): void
     {
         $this->etat = self::ETAT_OK;

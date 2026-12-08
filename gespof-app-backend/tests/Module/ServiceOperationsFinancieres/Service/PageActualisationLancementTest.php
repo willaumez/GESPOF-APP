@@ -15,6 +15,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Page\Service\PageSnapshotLect
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageActualisation;
 use App\Module\ServiceOperationsFinancieres\Message\ActualiserPageMessage;
+use App\Module\ServiceOperationsFinancieres\Message\RelireOraclePageMessage;
 use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementService;
 use App\Shared\Config\AppConfig;
 use Doctrine\ORM\EntityManagerInterface;
@@ -94,6 +95,81 @@ final class PageActualisationLancementTest extends TestCase
         self::assertVerrouLibere();
     }
 
+    public function testRelireOracleEnvoieLeMessageDeRelecture(): void
+    {
+        $this->repository->method('enCoursPourPage')->willReturn(null);
+        $this->em->method('persist')->willReturnCallback(
+            static fn (PageActualisation $job) => (new \ReflectionProperty(PageActualisation::class, 'id'))->setValue($job, 43),
+        );
+        $this->bus->expects(self::once())->method('dispatch')
+            ->with(self::callback(static fn (object $m): bool => $m instanceof RelireOraclePageMessage && $m->actualisationId === 43))
+            ->willReturnCallback(static fn (object $m): Envelope => new Envelope($m));
+
+        $this->service()->lancer($this->pageCode, $this->plage, null, relireOracle: true);
+
+        self::assertVerrouLibere();
+    }
+
+    public function testUnJobAValiderEstRepresenteSansRelecture(): void
+    {
+        $aValider = $this->jobAValider();
+        $this->repository->method('enCoursPourPage')->willReturn($aValider);
+        $this->em->expects(self::never())->method('persist');
+        $this->bus->expects(self::never())->method('dispatch');
+
+        $reponse = $this->service()->lancer($this->pageCode, $this->plage);
+
+        self::assertSame(8, $reponse['id']);
+        self::assertSame(PageActualisation::ETAT_A_VALIDER, $aValider->getEtat());
+    }
+
+    public function testRelireOracleRemplaceUnJobAValider(): void
+    {
+        $aValider = $this->jobAValider();
+        $this->repository->method('enCoursPourPage')->willReturn($aValider);
+        $this->em->expects(self::once())->method('persist');
+        $this->bus->expects(self::once())->method('dispatch')
+            ->willReturnCallback(static fn (object $m): Envelope => new Envelope($m));
+
+        $this->service()->lancer($this->pageCode, $this->plage, null, relireOracle: true);
+
+        self::assertSame(PageActualisation::ETAT_ERREUR, $aValider->getEtat());
+        self::assertSame('Remplacé par une relecture Oracle.', $aValider->getMessage());
+    }
+
+    public function testLeJobAutomatiqueNEstPasCreeSiUneActualisationEstOuverte(): void
+    {
+        $this->repository->method('enCoursPourPage')->willReturn($this->job(ageSecondes: 10));
+        $this->em->expects(self::never())->method('persist');
+        $this->bus->expects(self::never())->method('dispatch');
+
+        self::assertNull($this->service()->creerJobAutomatique($this->pageCode, $this->plage, 'SYSTEME (préchargement)'));
+        self::assertVerrouLibere();
+    }
+
+    public function testLeJobAutomatiqueEstCreeSansMessage(): void
+    {
+        $this->repository->method('enCoursPourPage')->willReturn(null);
+        $this->em->expects(self::once())->method('persist');
+        $this->bus->expects(self::never())->method('dispatch');
+
+        $job = $this->service()->creerJobAutomatique($this->pageCode, $this->plage, 'SYSTEME (préchargement)');
+
+        self::assertInstanceOf(PageActualisation::class, $job);
+        self::assertSame('SYSTEME (préchargement)', $job->getAuteur());
+        self::assertSame(PageActualisation::ETAT_EN_COURS, $job->getEtat());
+        self::assertVerrouLibere();
+    }
+
+    public function testNombreEcartsAdditionneNouveauxModifiesEtAbsents(): void
+    {
+        self::assertNull(PageActualisationService::nombreEcarts(null));
+        self::assertNull(PageActualisationService::nombreEcarts(['tableau' => []]));
+        self::assertSame(6, PageActualisationService::nombreEcarts(['tableau' => ['resume' => [
+            'nouveaux' => 1, 'modifies' => 2, 'identiques' => 40, 'absents' => 3,
+        ]]]));
+    }
+
     public function testLeVerrouEstLibereMemeEnCasDErreur(): void
     {
         $this->repository->method('enCoursPourPage')->willThrowException(new \RuntimeException('base indisponible'));
@@ -124,6 +200,15 @@ final class PageActualisationLancementTest extends TestCase
         $job = new PageActualisation($this->pageCode, $this->plage->debut, $this->plage->fin);
         (new \ReflectionProperty(PageActualisation::class, 'creeLe'))
             ->setValue($job, new \DateTimeImmutable(sprintf('-%d seconds', $ageSecondes)));
+
+        return $job;
+    }
+
+    private function jobAValider(): PageActualisation
+    {
+        $job = $this->job(ageSecondes: 30);
+        (new \ReflectionProperty(PageActualisation::class, 'id'))->setValue($job, 8);
+        $job->attendreValidation(['tableau' => ['resume' => ['nouveaux' => 1, 'modifies' => 0, 'absents' => 0]]]);
 
         return $job;
     }

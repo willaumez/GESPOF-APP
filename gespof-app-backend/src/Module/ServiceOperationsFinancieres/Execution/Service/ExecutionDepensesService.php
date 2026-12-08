@@ -36,12 +36,13 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDetermi
 use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesAutomatiseesService;
 use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesManuellesService;
 use App\Module\ServiceOperationsFinancieres\Srot\Service\SrotSituationService;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Exécution des dépenses — SPEC-EXECUTION-DEPENSES (prévaut sur §10.2).
  * Chemin détail dc-xrgv/dc-xlop par défaut (SOF_EXEC_AGREG=0).
  */
-class ExecutionDepensesService
+class ExecutionDepensesService implements ResetInterface
 {
     /** @var array<string, mixed>|null */
     private ?array $cacheResultat = null;
@@ -70,6 +71,18 @@ class ExecutionDepensesService
         #[Autowire('%sof.execution.agregat_oracle%')]
         private readonly bool $utiliserAgreagatOracle = false,
     ) {
+    }
+
+    /**
+     * Oublie le calcul mémorisé dans cette instance. Appelé entre deux messages Messenger
+     * (kernel.reset) et avant un recalcul après lecture Oracle (PageMetierBridge) : un worker
+     * vit jusqu'à une heure et synchronise la même page plusieurs fois.
+     */
+    public function reset(): void
+    {
+        $this->cacheResultat = null;
+        $this->cacheCle = null;
+        $this->cacheRecalcule = false;
     }
 
     /**

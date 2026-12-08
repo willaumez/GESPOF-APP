@@ -39,6 +39,7 @@ framework:
         # POST → 202 immédiat ; le front suit la progression du job (GET …/{id}).
         routing:
             'App\Module\ServiceOperationsFinancieres\Message\ActualiserPageMessage': sof_long
+            'App\Module\ServiceOperationsFinancieres\Message\RelireOraclePageMessage': sof_long
             'App\Module\ServiceOperationsFinancieres\Message\ExecuterTraitementDiffereMessage': sof_long
             'App\Module\ServiceOperationsFinancieres\Message\ProduireEtatBrutRapMessage': sof_long
             'App\Module\ServiceOperationsFinancieres\Message\ProduireEtatFinalRapMessage': sof_long

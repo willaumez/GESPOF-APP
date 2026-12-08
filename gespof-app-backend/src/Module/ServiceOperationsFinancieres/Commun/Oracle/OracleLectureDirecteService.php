@@ -18,7 +18,9 @@ use App\Shared\Exception\DonneesInvalidesException;
 /**
  * Lecture Oracle par preset.
  * force=false : snapshot Postgres (sof_oracle_snapshot) uniquement — jamais Oracle live.
- * force=true  : extraction live (job Actualiser) + cache fichier temporaire + PG.
+ * force=true  : lecture Oracle via le cache sof.oracle.cache (job Actualiser, préchargement) ;
+ *               relireOracle=false réutilise une lecture de moins de SOF_SYNC_FRESHNESS minutes,
+ *               relireOracle=true relit Oracle dans tous les cas.
  */
 final class OracleLectureDirecteService
 {
@@ -149,6 +151,7 @@ final class OracleLectureDirecteService
 
     /**
      * Toutes les lignes Oracle (sans pagination) — exécution des dépenses SPEC §2.
+     * Source : postgres | vide (force=false), oracle_live (lu à l'instant) | cache_oracle (lecture récente réutilisée).
      *
      * @return array{
      *   preset: string,
@@ -164,6 +167,7 @@ final class OracleLectureDirecteService
         string $preset,
         PlageDates $plage,
         bool $force = false,
+        bool $relireOracle = true,
     ): array {
         if (\function_exists('ini_set')) {
             @ini_set('memory_limit', '2048M');
@@ -184,7 +188,7 @@ final class OracleLectureDirecteService
 
         $debut = $plage->debutIso();
         $fin = $plage->finIso();
-        $charge = $this->chargerLignes($preset, $plage, $force);
+        $charge = $this->chargerLignes($preset, $plage, $force, $relireOracle);
 
         return [
             'preset' => $preset,
@@ -200,7 +204,7 @@ final class OracleLectureDirecteService
     /**
      * @return array{lignes: list<array<string, mixed>>, source: string, extrait_le: string}
      */
-    private function chargerLignes(string $preset, PlageDates $plage, bool $force): array
+    private function chargerLignes(string $preset, PlageDates $plage, bool $force, bool $relireOracle = true): array
     {
         if (!$force) {
             $snap = $this->oracleSnapshotRepository->trouver($preset, $plage->debut, $plage->fin);
@@ -224,14 +228,12 @@ final class OracleLectureDirecteService
         $debutFr = $plage->debut->format('d/m/Y');
         $finFr = $plage->fin->format('d/m/Y');
         $cle = $this->cleCache($preset, $plage);
-        $extraitLe = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
 
         try {
-            /** @var list<array<string, mixed>> $brutes */
-            $brutes = $this->oracleCache->obtenir(
+            $lecture = $this->oracleCache->obtenirAvecDate(
                 $cle,
                 fn (): array => $this->extraire($preset, $debut, $fin, $debutFr, $finFr, $plage),
-                true,
+                $relireOracle,
                 SofOracleLignesCache::tags($preset, $plage->debut, $plage->fin),
             );
         } catch (\Throwable $e) {
@@ -240,10 +242,13 @@ final class OracleLectureDirecteService
             );
         }
 
+        /** @var list<array<string, mixed>> $brutes */
+        $brutes = $lecture['valeur'];
+
         return [
             'lignes' => $brutes,
-            'source' => 'oracle_live',
-            'extrait_le' => $extraitLe,
+            'source' => $lecture['depuis_cache'] ? 'cache_oracle' : 'oracle_live',
+            'extrait_le' => $lecture['extrait_le']->format(\DateTimeInterface::ATOM),
         ];
     }
 

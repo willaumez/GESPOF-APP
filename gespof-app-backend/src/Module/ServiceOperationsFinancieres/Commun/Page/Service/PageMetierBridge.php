@@ -48,6 +48,7 @@ final class PageMetierBridge
     public function invaliderCachesLecture(): void
     {
         $this->rapExtractionsApercuService->reinitialiserCache();
+        $this->executionDepensesService->reset();
     }
 
     /**

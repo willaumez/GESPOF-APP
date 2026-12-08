@@ -103,11 +103,12 @@ class OracleSnapshot
     /**
      * @param list<array<string, mixed>> $lignes
      */
-    public function remplacerLignes(array $lignes, ?string $empreinte = null): void
+    public function remplacerLignes(array $lignes, ?string $empreinte = null, ?\DateTimeImmutable $extraitLe = null): void
     {
         $this->lignes = $lignes;
         $this->nbLignes = \count($lignes);
-        $this->extraitLe = new \DateTimeImmutable();
+        // Lecture réutilisée depuis le cache Oracle : garder sa vraie date d'extraction.
+        $this->extraitLe = $extraitLe ?? new \DateTimeImmutable();
         $this->empreinte = $empreinte ?? hash('sha256', (string) json_encode($lignes));
     }
 }

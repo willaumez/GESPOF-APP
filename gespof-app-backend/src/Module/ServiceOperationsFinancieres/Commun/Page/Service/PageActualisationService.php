@@ -14,6 +14,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Page\OracleSnapshot;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageActualisation;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageSnapshot;
 use App\Module\ServiceOperationsFinancieres\Message\ActualiserPageMessage;
+use App\Module\ServiceOperationsFinancieres\Message\RelireOraclePageMessage;
 use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementService;
 use App\Shared\Config\AppConfig;
 use App\Shared\Entite\Utilisateur;
@@ -158,58 +159,149 @@ final class PageActualisationService
     /**
      * @return array<string, mixed>
      */
-    public function lancer(string $pageCode, PlageDates $plage, ?Utilisateur $user = null): array
+    /**
+     * $relireOracle = false : une lecture Oracle de moins de SOF_SYNC_FRESHNESS minutes (préchargement,
+     * autre page) est réutilisée. true (« Relire Oracle maintenant ») : Oracle est relu pour chaque preset.
+     *
+     * @return array<string, mixed>
+     */
+    public function lancer(string $pageCode, PlageDates $plage, ?Utilisateur $user = null, bool $relireOracle = false): array
     {
-        if (!SofPageOracleCatalogue::connu($pageCode)) {
-            throw new DonneesInvalidesException(sprintf('Page inconnue : %s', $pageCode));
-        }
+        $this->exigerPageConnue($pageCode);
 
         // Verrou page + plage : deux clics (ou deux agents) simultanés ne créent qu'un seul job ;
         // le second reçoit l'id du job déjà en cours.
+        return $this->sousVerrouPage($pageCode, $plage, function () use ($pageCode, $plage, $user, $relireOracle): array {
+            $enCours = $this->jobOuvertReutilisable($pageCode, $plage, $relireOracle);
+            if ($enCours instanceof PageActualisation) {
+                return $this->serialiser($enCours);
+            }
+
+            $job = $this->creerJob($pageCode, $plage, $user?->getUserIdentifier());
+            $id = (int) $job->getId();
+            $this->messageBus->dispatch($relireOracle ? new RelireOraclePageMessage($id) : new ActualiserPageMessage($id));
+
+            return $this->serialiser($job);
+        });
+    }
+
+    /**
+     * Préchargement : crée le job d'une synchronisation automatique (exécutée ensuite par l'appelant,
+     * dans son worker), ou null si la page a déjà une actualisation en cours ou à valider.
+     */
+    public function creerJobAutomatique(string $pageCode, PlageDates $plage, string $auteur): ?PageActualisation
+    {
+        $this->exigerPageConnue($pageCode);
+
+        return $this->sousVerrouPage($pageCode, $plage, function () use ($pageCode, $plage, $auteur): ?PageActualisation {
+            if ($this->jobOuvertReutilisable($pageCode, $plage, false) instanceof PageActualisation) {
+                return null;
+            }
+
+            return $this->creerJob($pageCode, $plage, $auteur);
+        });
+    }
+
+    /**
+     * Nombre d'écarts (nouveaux + modifiés + absents) d'un résultat de comparaison, ou null si
+     * le résultat n'a pas de résumé.
+     *
+     * @param array<string, mixed>|null $resultat
+     */
+    public static function nombreEcarts(?array $resultat): ?int
+    {
+        $resume = $resultat['tableau']['resume'] ?? null;
+        if (!\is_array($resume)) {
+            return null;
+        }
+
+        return (int) ($resume['nouveaux'] ?? 0)
+            + (int) ($resume['modifies'] ?? 0)
+            + (int) ($resume['absents'] ?? 0);
+    }
+
+    /**
+     * @template T
+     *
+     * @param callable(): T $action
+     *
+     * @return T
+     */
+    private function sousVerrouPage(string $pageCode, PlageDates $plage, callable $action): mixed
+    {
         $verrou = $this->verrous->createLock(
             sprintf('sof_page_actualisation:%s:%s:%s', $pageCode, $plage->debutIso(), $plage->finIso()),
             self::VERROU_TTL_SECONDES,
         );
         $verrou->acquire(true);
         try {
-            $enCours = $this->actualisationRepository->enCoursPourPage($pageCode, $plage->debut, $plage->fin);
-            if ($enCours instanceof PageActualisation) {
-                if ($enCours->getEtat() === PageActualisation::ETAT_A_VALIDER) {
-                    if (!$this->resultatObsolete($enCours)) {
-                        return $this->serialiser($enCours);
-                    }
-                    // Résultat calculé avec un ancien format (sans onglets) : on repart sur un job neuf.
-                    $enCours->echouer('Résultat obsolète — actualisation relancée.');
-                    $this->em->flush();
-                } elseif ($this->estJobBloque($enCours)) {
-                    // Worker jamais démarré / planté : libérer le job pour en relancer un.
-                    $enCours->echouer(self::MESSAGE_WORKER_ABSENT);
-                    $this->em->flush();
-                } else {
-                    return $this->serialiser($enCours);
-                }
-            }
-
-            $job = new PageActualisation(
-                $pageCode,
-                $plage->debut,
-                $plage->fin,
-                $plage->periode?->getId(),
-                $user?->getUserIdentifier(),
-                SofPageOracleCatalogue::etapesActualisation($pageCode),
-            );
-            $this->em->persist($job);
-            $this->em->flush();
-
-            $this->messageBus->dispatch(new ActualiserPageMessage((int) $job->getId()));
-
-            return $this->serialiser($job);
+            return $action();
         } finally {
             $verrou->release();
         }
     }
 
-    public function executer(int $actualisationId): void
+    /**
+     * Job en cours ou à valider à suivre au lieu d'en créer un. Un job bloqué ou obsolète est
+     * passé en erreur ; un job à valider aussi quand l'utilisateur demande de relire Oracle.
+     */
+    private function jobOuvertReutilisable(string $pageCode, PlageDates $plage, bool $relireOracle): ?PageActualisation
+    {
+        $enCours = $this->actualisationRepository->enCoursPourPage($pageCode, $plage->debut, $plage->fin);
+        if (!$enCours instanceof PageActualisation) {
+            return null;
+        }
+        if ($enCours->getEtat() === PageActualisation::ETAT_A_VALIDER) {
+            if ($relireOracle) {
+                $enCours->echouer('Remplacé par une relecture Oracle.');
+                $this->em->flush();
+
+                return null;
+            }
+            if (!$this->resultatObsolete($enCours)) {
+                return $enCours;
+            }
+            // Résultat calculé avec un ancien format (sans onglets) : on repart sur un job neuf.
+            $enCours->echouer('Résultat obsolète — actualisation relancée.');
+            $this->em->flush();
+
+            return null;
+        }
+        if ($this->estJobBloque($enCours)) {
+            // Worker jamais démarré / planté : libérer le job pour en relancer un.
+            $enCours->echouer(self::MESSAGE_WORKER_ABSENT);
+            $this->em->flush();
+
+            return null;
+        }
+
+        return $enCours;
+    }
+
+    private function creerJob(string $pageCode, PlageDates $plage, ?string $auteur): PageActualisation
+    {
+        $job = new PageActualisation(
+            $pageCode,
+            $plage->debut,
+            $plage->fin,
+            $plage->periode?->getId(),
+            $auteur,
+            SofPageOracleCatalogue::etapesActualisation($pageCode),
+        );
+        $this->em->persist($job);
+        $this->em->flush();
+
+        return $job;
+    }
+
+    private function exigerPageConnue(string $pageCode): void
+    {
+        if (!SofPageOracleCatalogue::connu($pageCode)) {
+            throw new DonneesInvalidesException(sprintf('Page inconnue : %s', $pageCode));
+        }
+    }
+
+    public function executer(int $actualisationId, bool $relireOracle = false): void
     {
         if (\function_exists('ini_set')) {
             @ini_set('memory_limit', '2048M');
@@ -271,6 +363,30 @@ final class PageActualisationService
                     $pctFin = $importDebut + (int) floor((($i + 1) / max(1, $nb)) * ($importFin - $importDebut));
                     $existant = $this->oracleSnapshotRepository->trouver($preset, $plage->debut, $plage->fin);
 
+                    // Lecture Oracle récente (préchargement, autre page) : pas de nouvelle extraction,
+                    // sauf « Relire Oracle maintenant ».
+                    if (!$relireOracle && $existant instanceof OracleSnapshot && $this->lectureOracleFraiche($existant->getExtraitLe())) {
+                        $job->progresser(
+                            $codeEtape,
+                            $pctFin,
+                            sprintf(
+                                '%s — Oracle lu à %s, réutilisé (%d lignes).',
+                                SofPageOracleCatalogue::libellePreset($preset),
+                                $existant->getExtraitLe()->format('H:i'),
+                                $existant->getNbLignes(),
+                            ),
+                            'ok',
+                        );
+                        $this->em->flush();
+                        $importsResume[] = [
+                            'preset' => $preset,
+                            'libelle' => SofPageOracleCatalogue::libellePreset($preset),
+                            'nb_lignes' => $existant->getNbLignes(),
+                            'source' => 'oracle_recent',
+                        ];
+                        continue;
+                    }
+
                     if (!$oracleUp) {
                         $nbLignes = $existant instanceof OracleSnapshot ? $existant->getNbLignes() : 0;
                         $job->progresser(
@@ -310,13 +426,17 @@ final class PageActualisationService
                     }
 
                     try {
-                        $data = $this->oracleLecture->lireToutes($preset, $plage, true);
+                        $data = $this->oracleLecture->lireToutes($preset, $plage, true, $relireOracle);
                         $lignes = $data['lignes'] ?? [];
-                        $this->persisterOracleSnapshot($preset, $plage, $lignes);
+                        $extraitLe = \DateTimeImmutable::createFromFormat(\DateTimeInterface::ATOM, (string) $data['extrait_le']);
+                        $depuisCache = $data['source'] === 'cache_oracle' && $extraitLe instanceof \DateTimeImmutable;
+                        $this->persisterOracleSnapshot($preset, $plage, $lignes, $depuisCache ? $extraitLe : null);
                         $job->progresser(
                             $codeEtape,
                             max($pctFin, $pctMilieu + 1),
-                            sprintf('%d lignes extraites.', \count($lignes)),
+                            $depuisCache
+                                ? sprintf('Oracle lu à %s, réutilisé (%d lignes).', $extraitLe->format('H:i'), \count($lignes))
+                                : sprintf('%d lignes extraites.', \count($lignes)),
                             'ok',
                         );
                         $this->em->flush();
@@ -324,7 +444,7 @@ final class PageActualisationService
                             'preset' => $preset,
                             'libelle' => SofPageOracleCatalogue::libellePreset($preset),
                             'nb_lignes' => \count($lignes),
-                            'source' => 'oracle_live',
+                            'source' => $data['source'],
                         ];
                     } catch (\Throwable $e) {
                         $existant = $this->oracleSnapshotRepository->trouver($preset, $plage->debut, $plage->fin);
@@ -367,10 +487,7 @@ final class PageActualisationService
                 $importsResume,
                 $plage,
             );
-            $cmp = $resume['tableau']['resume'] ?? [];
-            $nbEcarts = (int) ($cmp['nouveaux'] ?? 0)
-                + (int) ($cmp['modifies'] ?? 0)
-                + (int) ($cmp['absents'] ?? 0);
+            $nbEcarts = (int) self::nombreEcarts($resume);
             $job->attendreValidation(
                 $resume,
                 $nbEcarts > 0
@@ -407,16 +524,10 @@ final class PageActualisationService
         $presets = SofPageOracleCatalogue::presets($pageCode);
 
         try {
-            $resumeCmp = $job->getResultat()['tableau']['resume'] ?? null;
-            $nbEcarts = 0;
-            if (\is_array($resumeCmp)) {
-                $nbEcarts = (int) ($resumeCmp['nouveaux'] ?? 0)
-                    + (int) ($resumeCmp['modifies'] ?? 0)
-                    + (int) ($resumeCmp['absents'] ?? 0);
-            }
+            $nbEcarts = self::nombreEcarts($job->getResultat());
 
             // Rien de nouveau / modifié / absent → pas d’écriture métier (sauf force).
-            if (\is_array($resumeCmp) && $nbEcarts === 0 && !$force) {
+            if ($nbEcarts === 0 && !$force) {
                 $job->terminerOk('Aucun écart — rien à enregistrer.');
                 $this->em->flush();
 
@@ -470,15 +581,25 @@ final class PageActualisationService
     /**
      * @param list<array<string, mixed>> $lignes
      */
-    private function persisterOracleSnapshot(string $preset, PlageDates $plage, array $lignes): void
+    private function persisterOracleSnapshot(string $preset, PlageDates $plage, array $lignes, ?\DateTimeImmutable $extraitLe = null): void
     {
         $existant = $this->oracleSnapshotRepository->trouver($preset, $plage->debut, $plage->fin);
         if ($existant instanceof OracleSnapshot) {
-            $existant->remplacerLignes($lignes);
+            $existant->remplacerLignes($lignes, null, $extraitLe);
         } else {
-            $this->em->persist(new OracleSnapshot($preset, $plage->debut, $plage->fin, $lignes));
+            $snapshot = new OracleSnapshot($preset, $plage->debut, $plage->fin, $lignes);
+            if ($extraitLe instanceof \DateTimeImmutable) {
+                $snapshot->remplacerLignes($lignes, null, $extraitLe);
+            }
+            $this->em->persist($snapshot);
         }
         $this->em->flush();
+    }
+
+    /** Lecture Oracle de moins de SOF_SYNC_FRESHNESS minutes : réutilisable sans relire Oracle. */
+    private function lectureOracleFraiche(\DateTimeImmutable $extraitLe): bool
+    {
+        return (new \DateTimeImmutable())->getTimestamp() - $extraitLe->getTimestamp() < $this->config->oracleFraicheurSecondes();
     }
 
     /**

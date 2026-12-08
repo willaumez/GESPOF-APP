@@ -49,14 +49,17 @@ final class PageDonneesController extends AbstractController
     }
 
     #[Route('/{pageCode}/actualiser', name: 'sof_pages_actualiser', methods: ['POST'], requirements: ['pageCode' => '[a-z0-9._-]+'])]
-    public function actualiser(string $pageCode, #[PlageActive] PlageDates $plage): JsonResponse
+    public function actualiser(string $pageCode, #[PlageActive] PlageDates $plage, Request $request): JsonResponse
     {
-        return $this->run(function () use ($pageCode, $plage) {
+        // ?relire_oracle=1 : relit Oracle au lieu de réutiliser une lecture de moins de 30 min.
+        $relireOracle = $request->query->getBoolean('relire_oracle');
+
+        return $this->run(function () use ($pageCode, $plage, $relireOracle) {
             $user = $this->getUser();
             $auteur = $user instanceof Utilisateur ? $user : null;
 
             return new JsonResponse(
-                $this->pageActualisationService->lancer($pageCode, $plage, $auteur),
+                $this->pageActualisationService->lancer($pageCode, $plage, $auteur, $relireOracle),
                 Response::HTTP_ACCEPTED,
             );
         });

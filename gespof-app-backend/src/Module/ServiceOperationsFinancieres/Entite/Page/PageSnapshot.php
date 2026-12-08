@@ -139,6 +139,17 @@ class PageSnapshot
         $this->message = null;
     }
 
+    /**
+     * Synchronisation automatique sans écart : les données enregistrées sont confirmées par
+     * Oracle à cette date (affichée « Actualisé HH:MM » sur la page), sans changer le payload.
+     */
+    public function marquerVerifie(\DateTimeImmutable $verifieLe): void
+    {
+        if ($this->statut === self::STATUT_OK) {
+            $this->extraitLe = $verifieLe;
+        }
+    }
+
     public function marquerErreur(string $message): void
     {
         $this->statut = self::STATUT_ERREUR;
