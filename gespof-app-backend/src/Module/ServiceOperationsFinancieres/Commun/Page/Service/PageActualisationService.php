@@ -79,6 +79,8 @@ final class PageActualisationService
         'controles' => 'Contrôles',
     ];
 
+    private const MESSAGE_COMPARAISON_ABANDONNEE = 'Comparaison non validée depuis plus d’un cycle — remplacée par la synchronisation automatique.';
+
     private const MESSAGE_WORKER_ABSENT = 'Actualisation non démarrée après 90 s : aucun worker Messenger disponible '
         .'(messenger:consume sof_long arrêté, ou occupé par d\'autres traitements longs). '
         .'En dev : scripts\dev.ps1 ou `symfony server:start -d`, puis relancez Actualiser.';
@@ -187,14 +189,22 @@ final class PageActualisationService
 
     /**
      * Préchargement : crée le job d'une synchronisation automatique (exécutée ensuite par l'appelant,
-     * dans son worker), ou null si la page a déjà une actualisation en cours ou à valider.
+     * dans son worker), ou null si la page a déjà une actualisation en cours, ou une comparaison
+     * à valider depuis moins d'un cycle (SOF_SYNC_INTERVAL). Au-delà, la comparaison est considérée
+     * comme abandonnée (« Plus tard » sans retour) : elle est close et la page est synchronisée.
      */
     public function creerJobAutomatique(string $pageCode, PlageDates $plage, string $auteur): ?PageActualisation
     {
         $this->exigerPageConnue($pageCode);
 
         return $this->sousVerrouPage($pageCode, $plage, function () use ($pageCode, $plage, $auteur): ?PageActualisation {
-            if ($this->jobOuvertReutilisable($pageCode, $plage, false) instanceof PageActualisation) {
+            $ouvert = $this->jobOuvertReutilisable($pageCode, $plage, false);
+            if ($ouvert instanceof PageActualisation && $this->comparaisonAbandonnee($ouvert)) {
+                $ouvert->echouer(self::MESSAGE_COMPARAISON_ABANDONNEE);
+                $this->em->flush();
+                $ouvert = null;
+            }
+            if ($ouvert instanceof PageActualisation) {
                 return null;
             }
 
@@ -245,6 +255,22 @@ final class PageActualisationService
      * Job en cours ou à valider à suivre au lieu d'en créer un. Un job bloqué ou obsolète est
      * passé en erreur ; un job à valider aussi quand l'utilisateur demande de relire Oracle.
      */
+    /**
+     * Comparaison « à valider » laissée ouverte depuis au moins un cycle de préchargement : son
+     * auteur ne l'a pas validée, et ses chiffres ont déjà été dépassés par Oracle.
+     */
+    private function comparaisonAbandonnee(PageActualisation $job): bool
+    {
+        if ($job->getEtat() !== PageActualisation::ETAT_A_VALIDER) {
+            return false;
+        }
+        // Début de l'étape « validation » (entrée en « à valider »), sinon création du job.
+        $depuis = $job->getDebutEtapeCourante() ?? $job->getCreeLe();
+
+        return (new \DateTimeImmutable())->getTimestamp() - $depuis->getTimestamp()
+            >= $this->config->prechargementIntervalleSecondes();
+    }
+
     private function jobOuvertReutilisable(string $pageCode, PlageDates $plage, bool $relireOracle): ?PageActualisation
     {
         $enCours = $this->actualisationRepository->enCoursPourPage($pageCode, $plage->debut, $plage->fin);

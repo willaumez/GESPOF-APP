@@ -161,6 +161,43 @@ final class PageActualisationLancementTest extends TestCase
         self::assertVerrouLibere();
     }
 
+    public function testLaSynchronisationRemplaceUneComparaisonAbandonneeDepuisUnCycle(): void
+    {
+        $abandonnee = $this->jobAValider(ageSecondes: 31 * 60);
+        $this->repository->method('enCoursPourPage')->willReturn($abandonnee);
+        $this->em->expects(self::once())->method('persist');
+
+        $job = $this->service()->creerJobAutomatique($this->pageCode, $this->plage, 'SYSTEME (préchargement)');
+
+        self::assertInstanceOf(PageActualisation::class, $job);
+        self::assertSame(PageActualisation::ETAT_ERREUR, $abandonnee->getEtat());
+        self::assertStringContainsString('synchronisation automatique', (string) $abandonnee->getMessage());
+        self::assertVerrouLibere();
+    }
+
+    public function testLaSynchronisationLaisseUneComparaisonRecente(): void
+    {
+        $recente = $this->jobAValider(ageSecondes: 10 * 60);
+        $this->repository->method('enCoursPourPage')->willReturn($recente);
+        $this->em->expects(self::never())->method('persist');
+
+        self::assertNull($this->service()->creerJobAutomatique($this->pageCode, $this->plage, 'SYSTEME (préchargement)'));
+        self::assertSame(PageActualisation::ETAT_A_VALIDER, $recente->getEtat());
+    }
+
+    public function testActualiserNAbandonneJamaisUneComparaison(): void
+    {
+        $ancienne = $this->jobAValider(ageSecondes: 5 * 3600);
+        $this->repository->method('enCoursPourPage')->willReturn($ancienne);
+        $this->em->expects(self::never())->method('persist');
+        $this->bus->expects(self::never())->method('dispatch');
+
+        $reponse = $this->service()->lancer($this->pageCode, $this->plage);
+
+        self::assertSame(8, $reponse['id']);
+        self::assertSame(PageActualisation::ETAT_A_VALIDER, $ancienne->getEtat());
+    }
+
     public function testNombreEcartsAdditionneNouveauxModifiesEtAbsents(): void
     {
         self::assertNull(PageActualisationService::nombreEcarts(null));
@@ -204,11 +241,20 @@ final class PageActualisationLancementTest extends TestCase
         return $job;
     }
 
-    private function jobAValider(): PageActualisation
+    private function jobAValider(int $ageSecondes = 30): PageActualisation
     {
-        $job = $this->job(ageSecondes: 30);
+        $job = $this->job(ageSecondes: $ageSecondes);
         (new \ReflectionProperty(PageActualisation::class, 'id'))->setValue($job, 8);
         $job->attendreValidation(['tableau' => ['resume' => ['nouveaux' => 1, 'modifies' => 0, 'absents' => 0]]]);
+        // Entrée en « à valider » il y a $ageSecondes (début de l'étape validation).
+        $detail = new \ReflectionProperty(PageActualisation::class, 'detailEtapes');
+        $etapes = $detail->getValue($job);
+        foreach ($etapes as $i => $e) {
+            if (isset($e['debut_le'])) {
+                $etapes[$i]['debut_le'] = (new \DateTimeImmutable(sprintf('-%d seconds', $ageSecondes)))->format(\DateTimeInterface::ATOM);
+            }
+        }
+        $detail->setValue($job, $etapes);
 
         return $job;
     }

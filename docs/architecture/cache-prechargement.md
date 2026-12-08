@@ -53,7 +53,7 @@ Il n'y a ni cron ni Scheduler. **Ce sont les utilisateurs connectés qui entreti
 
 **Synchronisation automatique d'une page** (`SynchronisationAutomatiquePageService`). C'est le même chemin qu'Actualiser puis Valider, sans validation humaine. Décision du 2026-12-08 : Oracle → PostgreSQL automatiquement.
 - **Période non ouverte** (en contrôle, validée, publiée) : la page est sautée. Ses données ne changent que par une action humaine.
-- **Actualisation manuelle en cours ou à valider** sur la page : elle est laissée tranquille.
+- **Actualisation manuelle en cours** sur la page, ou **comparaison à valider depuis moins d'un cycle** (30 min) : la page est laissée tranquille. Au-delà, la comparaison est considérée comme abandonnée (« Plus tard » sans retour) : elle est close (« remplacée par la synchronisation automatique ») et la page est synchronisée. Décision du 2026-12-08 : sinon, une comparaison oubliée bloquerait la page indéfiniment. Actualiser, lancé à la main, reprend toujours la comparaison en attente.
 - **Aucun écart** : rien n'est écrit. L'heure de l'instantané (« Actualiser HH:MM ») est mise à jour.
 - **Écarts, ou page encore vide** : écriture métier et instantané, exactement comme au clic sur Valider. Le job reste dans `sof_page_actualisation` avec ses comptes d'écarts, et l'auteur `SYSTEME (préchargement)`.
 - **Échec Oracle ou calcul** : le job reste en erreur, et PostgreSQL n'est pas modifié.

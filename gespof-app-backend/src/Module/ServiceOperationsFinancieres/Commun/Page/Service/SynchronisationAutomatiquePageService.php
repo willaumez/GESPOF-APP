@@ -18,7 +18,8 @@ use Psr\Log\LoggerInterface;
  *
  * Même chemin que « Actualiser » puis « Valider » (PageActualisationService::executer() et
  * valider()), sans attendre de validation humaine :
- *  - période non ouverte, ou actualisation déjà en cours / à valider : page sautée ;
+ *  - période non ouverte, actualisation en cours ou comparaison à valider depuis moins d'un
+ *    cycle : page sautée (au-delà, la comparaison abandonnée est close et la page synchronisée) ;
  *  - lecture Oracle récente (moins de SOF_SYNC_FRESHNESS minutes) réutilisée ;
  *  - aucun écart : rien n'est écrit, l'instantané est marqué « vérifié » ;
  *  - écarts (ou page encore vide) : écriture métier et instantané, comme au clic sur Valider ;
