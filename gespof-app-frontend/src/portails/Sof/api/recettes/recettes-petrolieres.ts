@@ -1,5 +1,6 @@
 import { requeteApi } from "@/shared/lib/api";
 import { requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
+import { paramRelireOracle, type OptionsLectureOracle } from "@/portails/Sof/api/commun/lecture-oracle";
 import { ENDPOINTS_RECETTES } from "./endpoints";
 import type {
   ExtractionDetailEtax,
@@ -13,10 +14,12 @@ const BASE = ENDPOINTS_RECETTES.RECETTES_PETROLIERES;
 export function extraireRecettesPetrolieresOpBeac(
   dateDebut: string,
   dateFin: string,
+  opts?: OptionsLectureOracle,
 ): Promise<ExtractionRecettesPetrolieres> {
   const query = new URLSearchParams({
     date_debut: dateDebut,
     date_fin: dateFin,
+    ...paramRelireOracle(opts),
   });
   return requeteApiDifferee(`${BASE}/extraction/op-beac?${query.toString()}`);
 }
@@ -24,10 +27,12 @@ export function extraireRecettesPetrolieresOpBeac(
 export function extraireRecettesPetrolieresEtatParCompte(
   dateDebut: string,
   dateFin: string,
+  opts?: OptionsLectureOracle,
 ): Promise<ExtractionRecettesPetrolieresEtatParCompte> {
   const query = new URLSearchParams({
     date_debut: dateDebut,
     date_fin: dateFin,
+    ...paramRelireOracle(opts),
   });
   return requeteApiDifferee(`${BASE}/extraction/etat-par-compte?${query.toString()}`);
 }
@@ -86,10 +91,12 @@ export function prechargerDetailEtax(refEtax: string | null | undefined): void {
 export function extraireRecettesPetrolieres1812201(
   dateDebut: string,
   dateFin: string,
+  opts?: OptionsLectureOracle,
 ): Promise<ExtractionRecettesPetrolieresDetail> {
   const query = new URLSearchParams({
     date_debut: dateDebut,
     date_fin: dateFin,
+    ...paramRelireOracle(opts),
   });
   return requeteApiDifferee(`${BASE}/extraction/1812-201?${query.toString()}`);
 }

@@ -165,7 +165,7 @@ export default function RecettesPetrolieres() {
     setChargementBeac(true);
 
     try {
-      const resultat = await extraireRecettesPetrolieresOpBeac(dateDebut, dateFin);
+      const resultat = await extraireRecettesPetrolieresOpBeac(dateDebut, dateFin, { relireOracle: force });
       if (generationBeac.current !== gen) return;
       setExtractionBeac(resultat);
       periodeBeacChargee.current = periodeCle;
@@ -197,7 +197,7 @@ export default function RecettesPetrolieres() {
     setChargement1812(true);
 
     try {
-      const resultat = await extraireRecettesPetrolieres1812201(dateDebut, dateFin);
+      const resultat = await extraireRecettesPetrolieres1812201(dateDebut, dateFin, { relireOracle: force });
       if (generation1812.current !== gen) return;
       setExtraction1812(resultat);
       periode1812Chargee.current = periodeCle;
@@ -229,7 +229,7 @@ export default function RecettesPetrolieres() {
     setChargementEtat(true);
 
     try {
-      const resultat = await extraireRecettesPetrolieresEtatParCompte(dateDebut, dateFin);
+      const resultat = await extraireRecettesPetrolieresEtatParCompte(dateDebut, dateFin, { relireOracle: force });
       if (generationEtat.current !== gen) return;
       injecterDetailsEtax(resultat.details_etax);
       setExtractionEtat(resultat);

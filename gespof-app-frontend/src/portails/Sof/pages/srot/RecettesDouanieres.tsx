@@ -184,7 +184,8 @@ export default function RecettesDouanieres() {
     }
   }
 
-  async function extraire() {
+  /** Ouverture : lecture préchargée (≤ 30 min) ; bouton « Extraire » : relecture d'Oracle. */
+  async function extraire(relireOracle = false) {
     if (!periode?.from || !periode.to) {
       toast.error("Sélectionnez une période complète (début et fin).");
       return;
@@ -218,7 +219,7 @@ export default function RecettesDouanieres() {
         libelle: "Extraction groupée Oracle…",
       });
 
-      const resultat = await extraireLotDouane(dateDebut, dateFin);
+      const resultat = await extraireLotDouane(dateDebut, dateFin, { relireOracle });
       if (generationExtraction.current !== gen) return;
 
       const parCompte = new Map(resultat.comptes.map((c) => [c.compte, c]));
@@ -278,7 +279,7 @@ export default function RecettesDouanieres() {
           <Button
             type="button"
             disabled={!periodeComplete || chargementExtraction}
-            onClick={() => void extraire()}
+            onClick={() => void extraire(true)}
             style={{ background: theme.topColor, color: "#fff" }}
           >
             {chargementExtraction ? <Loader2 className="animate-spin" /> : <Play />}

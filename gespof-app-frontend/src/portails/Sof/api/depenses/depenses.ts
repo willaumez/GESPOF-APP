@@ -1,4 +1,5 @@
 import { requeteApi } from "@/shared/lib/api";
+import { paramRelireOracle, type OptionsLectureOracle } from "@/portails/Sof/api/commun/lecture-oracle";
 import { ENDPOINTS_DEPENSES } from "./endpoints";
 import type {
   ExtractionEtatsLiquidation,
@@ -8,10 +9,11 @@ import type {
 
 const BASE = ENDPOINTS_DEPENSES.DEPENSES;
 
-function queryPeriode(dateDebut: string, dateFin: string): string {
+function queryPeriode(dateDebut: string, dateFin: string, opts?: OptionsLectureOracle): string {
   return new URLSearchParams({
     date_debut: dateDebut,
     date_fin: dateFin,
+    ...paramRelireOracle(opts),
   }).toString();
 }
 
@@ -36,8 +38,9 @@ export function extraireAvancesPoste(
 export function extraireEtatsLiquidation(
   dateDebut: string,
   dateFin: string,
+  opts?: OptionsLectureOracle,
 ): Promise<ExtractionEtatsLiquidation> {
-  return requeteApi(`${BASE}/etats-liquidation?${queryPeriode(dateDebut, dateFin)}`, {
+  return requeteApi(`${BASE}/etats-liquidation?${queryPeriode(dateDebut, dateFin, opts)}`, {
     timeoutMs: 180_000,
   });
 }

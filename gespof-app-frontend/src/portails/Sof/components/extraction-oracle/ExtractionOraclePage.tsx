@@ -15,6 +15,7 @@ import {
 import { getPortalMenu } from "@/shared/config/menu";
 import { formatMontant } from "@/shared/lib/format";
 import { isoLocal, usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
+import type { OptionsLectureOracle } from "@/portails/Sof/api/commun/lecture-oracle";
 
 export type AlignementColonne = "left" | "right";
 
@@ -43,7 +44,12 @@ interface ExtractionOraclePageProps<T> {
   titreCarte: string;
   colonnes: ColonneExtraction<T>[];
   champTotal?: string;
-  extraire: (dateDebut: string, dateFin: string) => Promise<ExtractionOraclePayload<T>>;
+  /** `relireOracle` : bouton « Rafraîchir » (sinon le serveur réutilise une lecture de moins de 30 min). */
+  extraire: (
+    dateDebut: string,
+    dateFin: string,
+    opts?: OptionsLectureOracle,
+  ) => Promise<ExtractionOraclePayload<T>>;
   cleLigne: (ligne: T, index: number) => string;
   actions?: ReactNode;
   childrenAvant?: ReactNode;
@@ -100,7 +106,8 @@ export function ExtractionOraclePage<T>({
     setChargement(true);
 
     try {
-      const resultat = await extraire(dateDebut, dateFin);
+      // Ouverture : lecture préchargée (≤ 30 min) ; « Rafraîchir » : relecture d'Oracle.
+      const resultat = await extraire(dateDebut, dateFin, { relireOracle: force });
       if (generation.current !== gen) return;
       setExtraction(resultat);
       periodeChargee.current = periodeCle;
