@@ -218,8 +218,18 @@ final class PrechargementSofService
      */
     public function etat(): array
     {
+        // Plages du registre, plus celles du dernier cycle (un cycle lancé sur une plage précise,
+        // ex. sof:prechargement:lancer --debut --fin, ne l'inscrit pas au registre).
+        $plagesSuivies = [];
+        foreach ([...array_values($this->etat->plages()), ...($this->etat->chaine()['plages'] ?? [])] as $p) {
+            $plagesSuivies[Planification::clePlage((string) $p['debut'], (string) $p['fin'])] = [
+                'debut' => (string) $p['debut'],
+                'fin' => (string) $p['fin'],
+            ];
+        }
+
         $unites = [];
-        foreach ($this->etat->plages() as $p) {
+        foreach ($plagesSuivies as $p) {
             foreach (array_keys(SofPageOracleCatalogue::tous()) as $page) {
                 $unites[] = ['type' => 'page', 'code' => $page, ...$p, 'unite' => $this->etat->unite(EtatPrechargement::cleUnite('page', $page, $p['debut'], $p['fin']))];
             }

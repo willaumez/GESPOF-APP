@@ -269,7 +269,7 @@ final class PageActualisationService
         }
         if ($this->estJobBloque($enCours)) {
             // Worker jamais démarré / planté : libérer le job pour en relancer un.
-            $enCours->echouer(self::MESSAGE_WORKER_ABSENT);
+            $enCours->echouer($this->messageBlocage($enCours));
             $this->em->flush();
 
             return null;
@@ -593,11 +593,7 @@ final class PageActualisationService
     {
         $job = $this->exiger($id);
         if ($this->estJobBloque($job)) {
-            $job->echouer(
-                $job->getProgression() === 0 && $job->getEtape() === null
-                    ? self::MESSAGE_WORKER_ABSENT
-                    : 'Actualisation bloquée (Oracle injoignable ou worker interrompu). Relancez Actualiser.',
-            );
+            $job->echouer($this->messageBlocage($job));
             $this->em->flush();
         }
 
@@ -668,6 +664,14 @@ final class PageActualisationService
         }
 
         return !isset($job->getResultat()['tableaux']);
+    }
+
+    /** Jamais pris par un worker, ou arrêté en cours de route : deux causes, deux messages. */
+    private function messageBlocage(PageActualisation $job): string
+    {
+        return $job->getProgression() === 0 && $job->getEtape() === null
+            ? self::MESSAGE_WORKER_ABSENT
+            : 'Actualisation bloquée (Oracle injoignable ou worker interrompu). Relancez Actualiser.';
     }
 
     private function estJobBloque(PageActualisation $job): bool
