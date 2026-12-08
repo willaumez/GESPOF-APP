@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { creerQueryClient } from "@/shared/lib/query-client";
-import { creerExercice, listerExercices, listerPeriodes } from "@/portails/Sof/api/referentiels/referentiel";
+import {
+  apercuSuppressionPeriode,
+  creerExercice,
+  listerExercices,
+  listerPeriodes,
+} from "@/portails/Sof/api/referentiels/referentiel";
 import type { ExerciceSof, PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { SofExercicePicker } from "./SofExercicePicker";
 
@@ -11,7 +16,7 @@ const periode = vi.hoisted(() => ({
   setPeriodeSof: vi.fn(),
   setExerciceSof: vi.fn(),
 }));
-const auth = vi.hoisted(() => ({ chef: true }));
+const auth = vi.hoisted(() => ({ roles: ["CHEF_SOF"] as string[] }));
 
 vi.mock("@/portails/Sof/hooks/PeriodeContext", () => ({
   usePeriode: () => ({
@@ -23,12 +28,16 @@ vi.mock("@/portails/Sof/hooks/PeriodeContext", () => ({
   }),
 }));
 vi.mock("@/shared/hooks/use-auth", () => ({
-  useAuth: () => ({ hasAnyRole: () => auth.chef }),
+  useAuth: () => ({ hasAnyRole: (roles: string[]) => roles.some((r) => auth.roles.includes(r)) }),
 }));
 vi.mock("@/portails/Sof/api/referentiels/referentiel", () => ({
   listerExercices: vi.fn(),
   listerPeriodes: vi.fn(),
   creerExercice: vi.fn(),
+  apercuSuppressionExercice: vi.fn(),
+  apercuSuppressionPeriode: vi.fn(),
+  supprimerExercice: vi.fn(),
+  supprimerPeriode: vi.fn(),
 }));
 
 function exercice(annee: number, statut: ExerciceSof["statut"] = "ouvert"): ExerciceSof {
@@ -71,7 +80,7 @@ function rendre() {
 describe("SofExercicePicker (exercice puis mois, comme le sélecteur de journée SP)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    auth.chef = true;
+    auth.roles = ["CHEF_SOF"];
     vi.mocked(listerExercices).mockResolvedValue({ exercices: [exercice(2022), exercice(2026), exercice(2027, "cloture")] });
     vi.mocked(listerPeriodes).mockImplementation(async (annee) => ({
       periodes: annee === 2026 ? [periodeSof(2026, 10)] : Array.from({ length: 12 }, (_, i) => periodeSof(2022, i + 1)),
@@ -109,10 +118,37 @@ describe("SofExercicePicker (exercice puis mois, comme le sélecteur de journée
   });
 
   it("un agent sans droit de création ne voit pas « Définir un exercice »", async () => {
-    auth.chef = false;
+    auth.roles = ["AGENT_SOF"];
     rendre();
     await screen.findByText("Exercice 2022");
 
     expect(screen.queryByLabelText("Année de l'exercice à définir")).toBeNull();
+  });
+
+  it("seul l'administrateur voit la suppression d'un exercice et d'un mois", async () => {
+    rendre();
+    await screen.findByText("Exercice 2022");
+    expect(screen.queryByRole("button", { name: "Supprimer l'exercice 2022" })).toBeNull();
+    expect(screen.queryByText("Supprimer un mois")).toBeNull();
+  });
+
+  it("l'administrateur ouvre la confirmation depuis un exercice ou un mois", async () => {
+    auth.roles = ["ADMINISTRATEUR"];
+    vi.mocked(apercuSuppressionPeriode).mockResolvedValue({
+      cible: "Mois 03/2022",
+      confirmation_attendue: "2022-03",
+      impact: [],
+      total: 0,
+    });
+    rendre();
+
+    expect(await screen.findByRole("button", { name: "Supprimer l'exercice 2022" })).toBeTruthy();
+    fireEvent.click(await screen.findByText("Supprimer un mois"));
+    fireEvent.click(await screen.findByRole("button", { name: "Supprimer mars 2022" }));
+
+    expect(await screen.findByText(/Supprimer le mois 03\/2022/)).toBeTruthy();
+    await waitFor(() => expect(apercuSuppressionPeriode).toHaveBeenCalledWith(202203));
+    // En mode suppression, cliquer un mois ne le sélectionne pas.
+    expect(periode.setPeriodeSof).not.toHaveBeenCalled();
   });
 });

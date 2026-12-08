@@ -341,6 +341,43 @@ export function creerExercice(annee: number): Promise<{ exercice: ExerciceSof }>
   });
 }
 
+/** Ce qu'une suppression d'exercice ou de mois emporterait (aucune donnée supprimée). */
+export type ApercuSuppression = {
+  cible: string;
+  /** Texte à retaper pour confirmer : « 2024 » (exercice) ou « 2024-03 » (mois). */
+  confirmation_attendue: string;
+  impact: Array<{ table: string; libelle: string; nombre: number }>;
+  total: number;
+};
+
+export type ResultatSuppression = {
+  cible: string;
+  supprime: Array<{ table: string; libelle: string; nombre: number }>;
+  total: number;
+};
+
+/** Aperçu de la suppression d'un exercice (administrateur) : rien n'est supprimé. */
+export function apercuSuppressionExercice(annee: number): Promise<ApercuSuppression> {
+  return requeteApi(`${ENDPOINTS_REFERENTIELS.EXERCICES}/${annee}?apercu=1`, { method: "DELETE" });
+}
+
+/** Supprime l'exercice, ses mois et toutes leurs données (irréversible, administrateur). */
+export function supprimerExercice(annee: number, confirmation: string): Promise<ResultatSuppression> {
+  const q = new URLSearchParams({ confirmation });
+  return requeteApi(`${ENDPOINTS_REFERENTIELS.EXERCICES}/${annee}?${q.toString()}`, { method: "DELETE" });
+}
+
+/** Aperçu de la suppression d'un mois (administrateur) : rien n'est supprimé. */
+export function apercuSuppressionPeriode(periodeId: number): Promise<ApercuSuppression> {
+  return requeteApi(`${ENDPOINTS_REFERENTIELS.PERIODES}/${periodeId}?apercu=1`, { method: "DELETE" });
+}
+
+/** Supprime un mois et toutes ses données (irréversible, administrateur). */
+export function supprimerPeriode(periodeId: number, confirmation: string): Promise<ResultatSuppression> {
+  const q = new URLSearchParams({ confirmation });
+  return requeteApi(`${ENDPOINTS_REFERENTIELS.PERIODES}/${periodeId}?${q.toString()}`, { method: "DELETE" });
+}
+
 export function cloturerExercice(annee: number): Promise<{ exercice: ExerciceSof }> {
   return requeteApi(`${ENDPOINTS_REFERENTIELS.EXERCICES}/${annee}/cloturer`, {
     method: "POST",

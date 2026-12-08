@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarRange, CheckCircle2, ChevronDown, Landmark, Loader2, Plus } from "lucide-react";
+import { CalendarRange, CheckCircle2, ChevronDown, Landmark, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
+import { DialogSuppressionExercice, type CibleSuppression } from "@/portails/Sof/components/layout/DialogSuppressionExercice";
 import {
   optionsExercices,
   optionsPeriodesExercice,
@@ -62,7 +63,8 @@ function dernierJourMoisIso(annee: number, mois: number): string {
  * Sélecteur d'exercice SOF (barre du haut), sur le modèle du sélecteur de journée du SP :
  * liste des exercices, puis choix du mois de l'exercice ; « Définir un exercice » crée une
  * année absente et ses 12 mois (chef SOF, administrateur). « Plage personnalisée… » garde la
- * saisie libre de deux dates (l'année de la date de fin devient l'exercice).
+ * saisie libre de deux dates (l'année de la date de fin devient l'exercice). L'administrateur
+ * peut supprimer un exercice ou un mois, avec toutes ses données (confirmation forte).
  */
 export function SofExercicePicker() {
   const theme = getPortalMenu("sof").theme;
@@ -77,11 +79,14 @@ export function SofExercicePicker() {
   } = usePeriode();
   const { hasAnyRole } = useAuth();
   const peutCreer = hasAnyRole(["CHEF_SOF"]);
+  const peutSupprimer = hasAnyRole(["ADMINISTRATEUR"]);
 
   const [ouvert, setOuvert] = useState(false);
   const [anneeChoisie, setAnneeChoisie] = useState<number | null>(null);
   const [saisieAnnee, setSaisieAnnee] = useState("");
   const [plagePerso, setPlagePerso] = useState(false);
+  const [modeSuppressionMois, setModeSuppressionMois] = useState(false);
+  const [aSupprimer, setASupprimer] = useState<CibleSuppression | null>(null);
   const init = resoudrePeriodeDev();
   const [debut, setDebut] = useState(init.debut);
   const [fin, setFin] = useState(init.fin);
@@ -114,6 +119,24 @@ export function SofExercicePicker() {
     if (!prochain) {
       setAnneeChoisie(null);
       setSaisieAnnee("");
+      setModeSuppressionMois(false);
+    }
+  }
+
+  function demanderSuppression(cible: CibleSuppression) {
+    changerOuverture(false);
+    setASupprimer(cible);
+  }
+
+  /** L'exercice ou le mois affiché n'existe plus : la barre du haut n'a plus de période. */
+  function apresSuppression(cible: CibleSuppression) {
+    const affichee =
+      cible.type === "exercice"
+        ? exerciceSof?.annee === cible.annee || periodeSof?.exercice_annee === cible.annee
+        : periodeSof?.id === cible.periodeId;
+    if (affichee) {
+      setPeriodeSof(null);
+      toast.message("La période affichée a été supprimée : choisissez un autre exercice ou mois.");
     }
   }
 
@@ -248,12 +271,12 @@ export function SofExercicePicker() {
                 {listeExercices.map((exo: ExerciceSof) => {
                   const choisi = exo.annee === anneeListe;
                   return (
-                    <li key={exo.annee}>
+                    <li key={exo.annee} className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => setAnneeChoisie(exo.annee)}
                         aria-current={choisi ? "true" : undefined}
-                        className="flex w-full items-center gap-3 rounded-lg border border-transparent px-2.5 py-1.5 text-left transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-transparent px-2.5 py-1.5 text-left transition-colors hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
                         style={choisi ? styleSelection : undefined}
                       >
                         <span
@@ -270,6 +293,17 @@ export function SofExercicePicker() {
                           {exo.statut_libelle}
                         </Badge>
                       </button>
+                      {peutSupprimer ? (
+                        <button
+                          type="button"
+                          onClick={() => demanderSuppression({ type: "exercice", annee: exo.annee })}
+                          aria-label={`Supprimer l'exercice ${exo.annee}`}
+                          title={`Supprimer l'exercice ${exo.annee} et toutes ses données`}
+                          className="flex size-7 shrink-0 items-center justify-center rounded-md text-[#94a3b8] transition-colors hover:bg-[#fef2f2] hover:text-[#dc2626] focus-visible:ring-2 focus-visible:ring-[#fca5a5] focus-visible:outline-none"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      ) : null}
                     </li>
                   );
                 })}
@@ -305,9 +339,25 @@ export function SofExercicePicker() {
 
           {/* Mois de l'exercice choisi. */}
           <div className="p-2.5">
-            <p className="pb-1.5 text-[10px] font-semibold tracking-[0.14em] text-foreground/45 uppercase">
-              Mois · exercice {anneeListe}
-            </p>
+            <div className="flex items-center justify-between gap-2 pb-1.5">
+              <p className="text-[10px] font-semibold tracking-[0.14em] text-foreground/45 uppercase">
+                Mois · exercice {anneeListe}
+              </p>
+              {peutSupprimer && (periodes.data ?? []).length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setModeSuppressionMois((v) => !v)}
+                  aria-pressed={modeSuppressionMois}
+                  className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-[#94a3b8] transition-colors hover:bg-[#fef2f2] hover:text-[#dc2626] aria-pressed:bg-[#fef2f2] aria-pressed:text-[#dc2626]"
+                >
+                  <Trash2 className="size-3" />
+                  {modeSuppressionMois ? "Terminer" : "Supprimer un mois"}
+                </button>
+              ) : null}
+            </div>
+            {modeSuppressionMois ? (
+              <p className="pb-1.5 text-[11.5px] text-[#b91c1c]">Cliquez le mois à supprimer (confirmation demandée).</p>
+            ) : null}
             {periodes.isPending ? (
               <p className="flex items-center gap-2 py-2 text-[12px] text-muted-foreground">
                 <Loader2 className="size-3.5 animate-spin" />
@@ -329,11 +379,25 @@ export function SofExercicePicker() {
                       key={libelle}
                       type="button"
                       disabled={!p}
-                      onClick={() => p && choisirMois(p)}
+                      onClick={() => {
+                        if (!p) return;
+                        if (modeSuppressionMois) {
+                          demanderSuppression({ type: "mois", periodeId: p.id, annee: p.exercice_annee, mois: p.mois });
+                        } else {
+                          choisirMois(p);
+                        }
+                      }}
                       aria-current={actif ? "true" : undefined}
+                      aria-label={modeSuppressionMois && p ? `Supprimer ${libelle} ${anneeListe}` : undefined}
                       title={p ? `${libelle} ${anneeListe} · ${p.statut_libelle}` : "Mois non ouvert"}
                       className="flex h-11 flex-col items-center justify-center rounded-lg border text-[12px] font-semibold capitalize transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-40"
-                      style={actif ? { background: theme.topColor, color: "#fff", borderColor: theme.topColor } : { borderColor: "#e2e8f0" }}
+                      style={
+                        modeSuppressionMois && p
+                          ? { borderColor: "#fca5a5", borderStyle: "dashed", color: "#b91c1c" }
+                          : actif
+                            ? { background: theme.topColor, color: "#fff", borderColor: theme.topColor }
+                            : { borderColor: "#e2e8f0" }
+                      }
                     >
                       <span>{libelle}</span>
                       {p ? (
@@ -364,6 +428,12 @@ export function SofExercicePicker() {
           </div>
         </PopoverContent>
       </Popover>
+
+      <DialogSuppressionExercice
+        cible={aSupprimer}
+        onClose={() => setASupprimer(null)}
+        onSupprime={(cible) => apresSuppression(cible)}
+      />
 
       <Dialog open={plagePerso} onOpenChange={setPlagePerso}>
         <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[420px]">
