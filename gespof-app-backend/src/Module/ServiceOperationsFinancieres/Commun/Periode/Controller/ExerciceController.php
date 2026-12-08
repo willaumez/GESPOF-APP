@@ -6,6 +6,7 @@ namespace App\Module\ServiceOperationsFinancieres\Commun\Periode\Controller;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Service\ExerciceClotureOuvertureService;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Service\ExerciceService;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Service\SuppressionExerciceService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -87,6 +88,24 @@ final class ExerciceController extends AbstractController
                 ['exercice' => $this->exerciceService->ouvrirNouvelExercice($anneeSource)],
                 Response::HTTP_CREATED,
             );
+        });
+    }
+
+    /**
+     * Supprime l'exercice, ses 12 mois et toutes leurs données (irréversible, administrateur).
+     * ?apercu=1 : compte ce qui serait supprimé, sans rien supprimer.
+     * ?confirmation=AAAA : supprime (l'année retapée doit correspondre).
+     */
+    #[Route('/{annee}', name: 'sof_exercices_supprimer', methods: ['DELETE'], requirements: ['annee' => '\d{4}'])]
+    #[IsGranted('ROLE_ADMINISTRATEUR')]
+    public function supprimer(int $annee, Request $request, SuppressionExerciceService $suppression): JsonResponse
+    {
+        return $this->run(function () use ($annee, $request, $suppression): JsonResponse {
+            if ($request->query->getBoolean('apercu')) {
+                return new JsonResponse($suppression->apercuExercice($annee));
+            }
+
+            return new JsonResponse($suppression->supprimerExercice($annee, $request->query->getString('confirmation')));
         });
     }
 

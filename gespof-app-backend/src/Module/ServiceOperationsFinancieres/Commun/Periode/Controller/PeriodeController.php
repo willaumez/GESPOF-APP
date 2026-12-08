@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Commun\Periode\Controller;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Service\PeriodeService;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Service\SuppressionExerciceService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -73,6 +74,24 @@ final class PeriodeController extends AbstractController
         return $this->run(fn () => new JsonResponse([
             'periode' => $this->periodeService->enregistrer($id, $this->payload($request)),
         ]));
+    }
+
+    /**
+     * Supprime un mois et toutes ses données (irréversible, administrateur).
+     * ?apercu=1 : compte ce qui serait supprimé, sans rien supprimer.
+     * ?confirmation=AAAA-MM : supprime (le mois retapé doit correspondre).
+     */
+    #[Route('/{id}', name: 'sof_periodes_supprimer', methods: ['DELETE'], requirements: ['id' => '\d+'])]
+    #[IsGranted('ROLE_ADMINISTRATEUR')]
+    public function supprimer(int $id, Request $request, SuppressionExerciceService $suppression): JsonResponse
+    {
+        return $this->run(function () use ($id, $request, $suppression): JsonResponse {
+            if ($request->query->getBoolean('apercu')) {
+                return new JsonResponse($suppression->apercuMois($id));
+            }
+
+            return new JsonResponse($suppression->supprimerMois($id, $request->query->getString('confirmation')));
+        });
     }
 
     /**
