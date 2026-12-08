@@ -4,13 +4,23 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\LectureOracleException;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
 use App\Shared\Exception\DonneesInvalidesException;
 
 class RecettesPetrolieresService
 {
+    /** Cible de préchargement (SofOracleLignesCache::cleLecture). */
+    public const LECTURE_OP_BEAC = 'petrole-op-beac';
+    /** Cible de préchargement (SofOracleLignesCache::cleLecture). */
+    public const LECTURE_ETAT_PAR_COMPTE = 'petrole-etat-par-compte';
+    /** Cible de préchargement (SofOracleLignesCache::cleLecture). */
+    public const LECTURE_1812_201 = 'petrole-1812-201';
+
     public function __construct(
         private readonly ScriptPoolSof $scriptPoolSof,
+        private readonly SofOracleLignesCache $oracleCache,
     ) {
     }
 
@@ -19,7 +29,24 @@ class RecettesPetrolieresService
      *
      * @return array<string, mixed>
      */
-    public function extraireOpBeac(string $dateDebut, string $dateFin): array
+    public function extraireOpBeac(string $dateDebut, string $dateFin, bool $relireOracle = false): array
+    {
+        // Via sof.oracle.cache : une lecture de moins de SOF_SYNC_FRESHNESS minutes (préchargement)
+        // est réutilisée ; $relireOracle (?relire_oracle=1) relit Oracle.
+        [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
+
+        return $this->oracleCache->obtenir(
+            SofOracleLignesCache::cleLecture(self::LECTURE_OP_BEAC, $debut, $fin),
+            fn (): array => $this->extraireOpBeacDepuisOracle($dateDebut, $dateFin),
+            $relireOracle,
+            SofOracleLignesCache::tagsLecture(self::LECTURE_OP_BEAC, $debut, $fin),
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function extraireOpBeacDepuisOracle(string $dateDebut, string $dateFin): array
     {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $dateDeb = $debut->format('d/m/Y');
@@ -28,7 +55,7 @@ class RecettesPetrolieresService
         try {
             $lignesBrutes = $this->scriptPoolSof->extraireRecettesPetrolieresOpBeac($dateDeb, $dateFinFmt);
         } catch (\Throwable $e) {
-            throw new DonneesInvalidesException(
+            throw new LectureOracleException(
                 'Impossible d\'extraire les recettes pétrolières (OP BEAC) : '.$e->getMessage(),
             );
         }
@@ -61,7 +88,24 @@ class RecettesPetrolieresService
      *
      * @return array<string, mixed>
      */
-    public function extraireEtatParCompte(string $dateDebut, string $dateFin): array
+    public function extraireEtatParCompte(string $dateDebut, string $dateFin, bool $relireOracle = false): array
+    {
+        // Via sof.oracle.cache : une lecture de moins de SOF_SYNC_FRESHNESS minutes (préchargement)
+        // est réutilisée ; $relireOracle (?relire_oracle=1) relit Oracle.
+        [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
+
+        return $this->oracleCache->obtenir(
+            SofOracleLignesCache::cleLecture(self::LECTURE_ETAT_PAR_COMPTE, $debut, $fin),
+            fn (): array => $this->extraireEtatParCompteDepuisOracle($dateDebut, $dateFin),
+            $relireOracle,
+            SofOracleLignesCache::tagsLecture(self::LECTURE_ETAT_PAR_COMPTE, $debut, $fin),
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function extraireEtatParCompteDepuisOracle(string $dateDebut, string $dateFin): array
     {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $dateDeb = $debut->format('d/m/Y');
@@ -74,7 +118,7 @@ class RecettesPetrolieresService
                 $dateFinFmt,
             );
         } catch (\Throwable $e) {
-            throw new DonneesInvalidesException(
+            throw new LectureOracleException(
                 'Impossible d\'extraire les états par compte : '.$e->getMessage(),
             );
         }
@@ -110,7 +154,24 @@ class RecettesPetrolieresService
      *
      * @return array<string, mixed>
      */
-    public function extraireCompte1812201(string $dateDebut, string $dateFin): array
+    public function extraireCompte1812201(string $dateDebut, string $dateFin, bool $relireOracle = false): array
+    {
+        // Via sof.oracle.cache : une lecture de moins de SOF_SYNC_FRESHNESS minutes (préchargement)
+        // est réutilisée ; $relireOracle (?relire_oracle=1) relit Oracle.
+        [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
+
+        return $this->oracleCache->obtenir(
+            SofOracleLignesCache::cleLecture(self::LECTURE_1812_201, $debut, $fin),
+            fn (): array => $this->extraireCompte1812201DepuisOracle($dateDebut, $dateFin),
+            $relireOracle,
+            SofOracleLignesCache::tagsLecture(self::LECTURE_1812_201, $debut, $fin),
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function extraireCompte1812201DepuisOracle(string $dateDebut, string $dateFin): array
     {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $dateDeb = $debut->format('d/m/Y');
@@ -119,7 +180,7 @@ class RecettesPetrolieresService
         try {
             $lignesBrutes = $this->scriptPoolSof->extraireRecettesPetrolieres1812201($dateDeb, $dateFinFmt);
         } catch (\Throwable $e) {
-            throw new DonneesInvalidesException(
+            throw new LectureOracleException(
                 'Impossible d\'extraire le compte 1812-201 : '.$e->getMessage(),
             );
         }
@@ -162,7 +223,7 @@ class RecettesPetrolieresService
         try {
             $lignesBrutes = $this->scriptPoolSof->extraireRecettesPetrolieresEtatParCompteDetailEtax($ref);
         } catch (\Throwable $e) {
-            throw new DonneesInvalidesException(
+            throw new LectureOracleException(
                 'Impossible d\'extraire le détail E-TAX : '.$e->getMessage(),
             );
         }

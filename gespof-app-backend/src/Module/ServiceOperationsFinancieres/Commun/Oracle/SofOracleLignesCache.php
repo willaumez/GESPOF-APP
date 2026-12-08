@@ -52,15 +52,17 @@ final class SofOracleLignesCache
      *
      * @template T of array
      *
-     * @param callable(): T $factory
-     * @param list<string>  $tags
+     * @param callable(): T          $factory
+     * @param list<string>           $tags
+     * @param (callable(T): bool)|null $conserver false : valeur renvoyée sans être mise en cache
+     *                                            (ex. extraction partielle, un compte en erreur)
      *
      * @return T
      */
-    public function obtenir(string $cle, callable $factory, bool $relire = false, array $tags = []): array
+    public function obtenir(string $cle, callable $factory, bool $relire = false, array $tags = [], ?callable $conserver = null): array
     {
         /** @var T $valeur */
-        $valeur = $this->obtenirAvecDate($cle, $factory, $relire, $tags)['valeur'];
+        $valeur = $this->obtenirAvecDate($cle, $factory, $relire, $tags, $conserver)['valeur'];
 
         return $valeur;
     }
@@ -70,13 +72,19 @@ final class SofOracleLignesCache
      *
      * @template T of array
      *
-     * @param callable(): T $factory
-     * @param list<string>  $tags
+     * @param callable(): T            $factory
+     * @param list<string>             $tags
+     * @param (callable(T): bool)|null $conserver
      *
      * @return array{valeur: T, extrait_le: \DateTimeImmutable, depuis_cache: bool}
      */
-    public function obtenirAvecDate(string $cle, callable $factory, bool $relire = false, array $tags = []): array
-    {
+    public function obtenirAvecDate(
+        string $cle,
+        callable $factory,
+        bool $relire = false,
+        array $tags = [],
+        ?callable $conserver = null,
+    ): array {
         $demandeLe = $this->horloge->now();
         $entree = $this->lire($cle);
         if (!$relire && $entree !== null && $this->estFraiche($entree['extrait_le'])) {
@@ -106,22 +114,26 @@ final class SofOracleLignesCache
                 $valeur = $factory();
             } catch (DonneesInvalidesException $e) {
                 // Erreur métier (paramètres, période) : jamais masquée par une ancienne valeur.
-                throw $e;
+                // Une panne Oracle (LectureOracleException) l'est, comme les erreurs techniques.
+                if (!$e instanceof LectureOracleException || $relire || $entree === null) {
+                    throw $e;
+                }
+                $this->signalerAncienneValeur($cle, $entree['extrait_le'], $e);
+
+                return [...$entree, 'depuis_cache' => true];
             } catch (\Throwable $e) {
                 if ($relire || $entree === null) {
                     throw $e;
                 }
-                $this->logger->warning('Cache Oracle SOF : relecture de {cle} en échec, ancienne valeur du {date} servie.', [
-                    'cle' => $cle,
-                    'date' => $entree['extrait_le']->format(\DateTimeInterface::ATOM),
-                    'exception' => $e,
-                ]);
+                $this->signalerAncienneValeur($cle, $entree['extrait_le'], $e);
 
                 return [...$entree, 'depuis_cache' => true];
             }
 
             $extraitLe = $this->horloge->now();
-            $this->enregistrer($cle, $valeur, $extraitLe, $tags);
+            if ($conserver === null || $conserver($valeur)) {
+                $this->enregistrer($cle, $valeur, $extraitLe, $tags);
+            }
 
             return ['valeur' => $valeur, 'extrait_le' => $extraitLe, 'depuis_cache' => false];
         } finally {
@@ -172,6 +184,35 @@ final class SofOracleLignesCache
             'sof_ora_preset_'.$preset,
             'sof_ora_plage_'.$debut->format('Ymd').'_'.$fin->format('Ymd'),
         ];
+    }
+
+    /**
+     * Clé d'une lecture Oracle de page (pages qui lisent Oracle à l'ouverture : douanes,
+     * pétrole, TVA, états de liquidation), par plage.
+     */
+    public static function cleLecture(string $cible, \DateTimeInterface $debut, \DateTimeInterface $fin): string
+    {
+        return 'sof.ora.lecture.'.$cible.'.'.$debut->format('Ymd').'.'.$fin->format('Ymd');
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function tagsLecture(string $cible, \DateTimeInterface $debut, \DateTimeInterface $fin): array
+    {
+        return [
+            'sof_ora_lecture_'.$cible,
+            'sof_ora_plage_'.$debut->format('Ymd').'_'.$fin->format('Ymd'),
+        ];
+    }
+
+    private function signalerAncienneValeur(string $cle, \DateTimeImmutable $extraitLe, \Throwable $e): void
+    {
+        $this->logger->warning('Cache Oracle SOF : relecture de {cle} en échec, ancienne valeur du {date} servie.', [
+            'cle' => $cle,
+            'date' => $extraitLe->format(\DateTimeInterface::ATOM),
+            'exception' => $e,
+        ]);
     }
 
     /**

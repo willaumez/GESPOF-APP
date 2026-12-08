@@ -232,7 +232,7 @@ final class OracleLectureDirecteService
         try {
             $lecture = $this->oracleCache->obtenirAvecDate(
                 $cle,
-                fn (): array => $this->extraire($preset, $debut, $fin, $debutFr, $finFr, $plage),
+                fn (): array => $this->extraire($preset, $debut, $fin, $debutFr, $finFr, $plage, $relireOracle),
                 $relireOracle,
                 SofOracleLignesCache::tags($preset, $plage->debut, $plage->fin),
             );
@@ -262,17 +262,20 @@ final class OracleLectureDirecteService
         string $debutFr,
         string $finFr,
         PlageDates $plage,
+        bool $relireOracle = true,
     ): array {
+        // Les lectures passées par un service (douanes, BEAC, TVA IG) ont leur propre cache :
+        // la demande de relecture leur est transmise.
         return match ($preset) {
             'ig-douanes' => $this->aplatirDouanes(
-                $this->recettesDouanieresService->extraireLot($debut, $fin),
+                $this->recettesDouanieresService->extraireLot($debut, $fin, $relireOracle),
             ),
             'ig-rusid' => $this->scriptPoolSof->extraireRecettesDouanieresRusid($debutFr, $finFr),
-            'ig-beac' => (array) ($this->recettesPetrolieresService->extraireOpBeac($debut, $fin)['lignes'] ?? []),
+            'ig-beac' => (array) ($this->recettesPetrolieresService->extraireOpBeac($debut, $fin, $relireOracle)['lignes'] ?? []),
             'ig-petrole-1812-201' => $this->scriptPoolSof->extraireRecettesPetrolieres1812201($debutFr, $finFr),
             'ig-petrole-comptes' => $this->scriptPoolSof->extraireRecettesPetrolieresEtatParCompte($debutFr, $finFr),
             'ig-recettes-fiscales' => $this->scriptPoolSof->extraireRecettesFiscalesVidr($debutFr, $finFr),
-            'ig-tva' => (array) ($this->tvaOracleService->extraireRemboursementsIg($debut, $fin)['lignes'] ?? []),
+            'ig-tva' => (array) ($this->tvaOracleService->extraireRemboursementsIg($debut, $fin, $relireOracle)['lignes'] ?? []),
             'dc-xrgm-tva' => $this->scriptPoolSof->extraireDepensesRemboursementsTvaExercice($debutFr, $finFr),
             'dc-xram-tva' => $this->scriptPoolSof->extraireDepensesResteAPayer478131($debutFr, $finFr),
             'dc-xrgv' => $this->scriptPoolSof->extraireDepensesReglementsOrdonnancesXrgv($debutFr, $finFr),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Commun\Oracle;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\LectureOracleException;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
 use App\Shared\Config\AppConfig;
 use App\Shared\Exception\DonneesInvalidesException;
@@ -114,6 +115,42 @@ final class SofOracleLignesCacheTest extends TestCase
 
         $this->expectException(DonneesInvalidesException::class);
         $cache->obtenir(self::CLE, static fn (): array => throw new DonneesInvalidesException('Période inconnue'));
+    }
+
+    public function testUnePanneOracleServLAncienneValeurMaisPasUneErreurDeParametres(): void
+    {
+        $cache = $this->cache();
+        $cache->obtenir(self::CLE, $this->source(['a']));
+        $this->horloge->sleep(31 * 60);
+
+        $valeur = $cache->obtenir(self::CLE, static fn (): array => throw new LectureOracleException('Impossible d\'extraire : ORA-03113'));
+
+        self::assertSame(['a'], $valeur);
+    }
+
+    public function testUneExtractionPartielleEstRenvoyeeSansEtreConservee(): void
+    {
+        $cache = $this->cache();
+        $complete = static fn (array $r): bool => ($r['echecs'] ?? 0) === 0;
+
+        $partielle = $cache->obtenirAvecDate(self::CLE, static fn (): array => ['echecs' => 1], conserver: $complete);
+        self::assertSame(['echecs' => 1], $partielle['valeur']);
+        self::assertNull($cache->dateExtraction(self::CLE));
+
+        $cache->obtenir(self::CLE, static fn (): array => ['echecs' => 0], conserver: $complete);
+        self::assertNotNull($cache->dateExtraction(self::CLE));
+    }
+
+    public function testLaCleDUneLectureDePageReprendLaCibleEtLaPlage(): void
+    {
+        $debut = new \DateTimeImmutable('2022-01-01');
+        $fin = new \DateTimeImmutable('2022-03-31');
+
+        self::assertSame('sof.ora.lecture.douanes-lot.20220101.20220331', SofOracleLignesCache::cleLecture('douanes-lot', $debut, $fin));
+        self::assertSame(
+            ['sof_ora_lecture_douanes-lot', 'sof_ora_plage_20220101_20220331'],
+            SofOracleLignesCache::tagsLecture('douanes-lot', $debut, $fin),
+        );
     }
 
     public function testUneRelectureEnCoursAilleursLaisseServirLAncienneValeur(): void

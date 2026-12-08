@@ -46,7 +46,7 @@ final class RecettesDouanieresController extends AbstractController
             }
 
             return new JsonResponse(
-                $this->recettesDouanieresService->extraireRusid($dateDebut, $dateFin),
+                $this->recettesDouanieresService->extraireRusid($dateDebut, $dateFin, $request->query->getBoolean('relire_oracle')),
             );
         });
     }
@@ -66,7 +66,7 @@ final class RecettesDouanieresController extends AbstractController
             }
 
             return new JsonResponse(
-                $this->recettesDouanieresService->extraireLot($dateDebut, $dateFin),
+                $this->recettesDouanieresService->extraireLot($dateDebut, $dateFin, $request->query->getBoolean('relire_oracle')),
             );
         });
     }

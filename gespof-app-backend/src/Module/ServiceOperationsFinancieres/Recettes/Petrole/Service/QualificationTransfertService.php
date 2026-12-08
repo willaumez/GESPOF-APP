@@ -422,7 +422,7 @@ class QualificationTransfertService
 
         [$debutIso, $finIso] = $this->bornesPeriode($periode);
         try {
-            $extract = $this->recettesPetrolieresService->extraireEtatParCompte($debutIso, $finIso);
+            $extract = $this->recettesPetrolieresService->extraireEtatParCompte($debutIso, $finIso, relireOracle: true);
         } catch (\Throwable) {
             $extract = ['lignes' => [], 'details_etax' => []];
         }

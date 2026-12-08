@@ -88,7 +88,8 @@ class IgOperationDouanesService
         $nombres = [];
         $rusidMontant = '0.00';
         try {
-            $extraction = $this->recettesDouanieresService->extraireLot($debut, $fin);
+            // Import : toujours une lecture Oracle fraîche (pas le cache de la page).
+            $extraction = $this->recettesDouanieresService->extraireLot($debut, $fin, relireOracle: true);
             foreach ($extraction['comptes'] ?? [] as $entree) {
                 $cp = (string) ($entree['compte'] ?? '');
                 if ($cp === '') {

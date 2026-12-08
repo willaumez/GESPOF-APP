@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Depenses\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\LectureOracleException;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Repository\OracleSnapshotRepository;
@@ -12,6 +13,9 @@ use App\Shared\Exception\DonneesInvalidesException;
 
 class DepensesOracleService
 {
+    /** Cible de préchargement (SofOracleLignesCache::cleLecture). */
+    public const LECTURE_ETATS_LIQUIDATION = 'depenses-etats-liquidation';
+
     public function __construct(
         private readonly ScriptPoolSof $scriptPoolSof,
         private readonly SofOracleLignesCache $oracleCache,
@@ -122,7 +126,7 @@ class DepensesOracleService
             try {
                 $lignesBrutes = $this->scriptPoolSof->extraireDepensesReglementExercice($dateDeb, $dateFinFmt);
             } catch (\Throwable $e) {
-                throw new DonneesInvalidesException(
+                throw new LectureOracleException(
                     'Impossible d\'extraire les règlements de l\'exercice : '.$e->getMessage(),
                 );
             }
@@ -155,7 +159,24 @@ class DepensesOracleService
      *
      * @return array<string, mixed>
      */
-    public function extraireEtatsLiquidation(string $dateDebut, string $dateFin): array
+    public function extraireEtatsLiquidation(string $dateDebut, string $dateFin, bool $relireOracle = false): array
+    {
+        // Via sof.oracle.cache : une lecture de moins de SOF_SYNC_FRESHNESS minutes (préchargement)
+        // est réutilisée ; $relireOracle (?relire_oracle=1) relit Oracle.
+        [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
+
+        return $this->oracleCache->obtenir(
+            SofOracleLignesCache::cleLecture(self::LECTURE_ETATS_LIQUIDATION, $debut, $fin),
+            fn (): array => $this->extraireEtatsLiquidationDepuisOracle($dateDebut, $dateFin),
+            $relireOracle,
+            SofOracleLignesCache::tagsLecture(self::LECTURE_ETATS_LIQUIDATION, $debut, $fin),
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function extraireEtatsLiquidationDepuisOracle(string $dateDebut, string $dateFin): array
     {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $dateDeb = $debut->format('d/m/Y');
@@ -164,7 +185,7 @@ class DepensesOracleService
         try {
             $lignesBrutes = $this->scriptPoolSof->extraireDepensesEtatsLiquidation($dateDeb, $dateFinFmt);
         } catch (\Throwable $e) {
-            throw new DonneesInvalidesException(
+            throw new LectureOracleException(
                 'Impossible d\'extraire les états de liquidation : '.$e->getMessage(),
             );
         }
@@ -252,7 +273,7 @@ class DepensesOracleService
             try {
                 $lignesBrutes = $extracteur($dateDeb, $dateFinFmt);
             } catch (\Throwable $e) {
-                throw new DonneesInvalidesException(
+                throw new LectureOracleException(
                     sprintf('Impossible d\'extraire %s : %s', $etapeLibelle, $e->getMessage()),
                 );
             }

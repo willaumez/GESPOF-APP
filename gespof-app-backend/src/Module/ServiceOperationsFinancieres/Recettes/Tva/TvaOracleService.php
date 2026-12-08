@@ -4,12 +4,20 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Recettes\Tva;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\LectureOracleException;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
 use App\Shared\Exception\DonneesInvalidesException;
 
 class TvaOracleService
 {
+    /** Cible de préchargement (SofOracleLignesCache::cleLecture). */
+    public const LECTURE_RAP = 'tva-rap';
+    /** Cible de préchargement (SofOracleLignesCache::cleLecture). */
+    public const LECTURE_REMBOURSEMENTS_DC = 'tva-remboursements-dc';
+    /** Cible de préchargement (SofOracleLignesCache::cleLecture). */
+    public const LECTURE_REMBOURSEMENTS_IG = 'tva-remboursements-ig';
+
     public function __construct(
         private readonly ScriptPoolSof $scriptPoolSof,
         private readonly SofOracleLignesCache $oracleCache,
@@ -26,13 +34,13 @@ class TvaOracleService
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $dateDeb = $debut->format('d/m/Y');
         $dateFinFmt = $fin->format('d/m/Y');
-        $cle = 'sof.ora.tva-rap.'.$debut->format('Ymd').'.'.$fin->format('Ymd');
+        $cle = SofOracleLignesCache::cleLecture(self::LECTURE_RAP, $debut, $fin);
 
         return $this->oracleCache->obtenir($cle, function () use ($dateDeb, $dateFinFmt): array {
             try {
                 $lignesBrutes = $this->scriptPoolSof->extraireDepensesResteAPayer478131($dateDeb, $dateFinFmt);
             } catch (\Throwable $e) {
-                throw new DonneesInvalidesException(
+                throw new LectureOracleException(
                     'Impossible d\'extraire les RAP TVA : '.$e->getMessage(),
                 );
             }
@@ -57,7 +65,7 @@ class TvaOracleService
                     ? 'Aucun reste à payer TVA pour cette période.'
                     : null,
             ];
-        }, $force);
+        }, $force, SofOracleLignesCache::tagsLecture(self::LECTURE_RAP, $debut, $fin));
     }
 
     /**
@@ -65,7 +73,24 @@ class TvaOracleService
      *
      * @return array<string, mixed>
      */
-    public function extraireRemboursementsDc(string $dateDebut, string $dateFin): array
+    public function extraireRemboursementsDc(string $dateDebut, string $dateFin, bool $relireOracle = false): array
+    {
+        // Via sof.oracle.cache : une lecture de moins de SOF_SYNC_FRESHNESS minutes (préchargement)
+        // est réutilisée ; $relireOracle (?relire_oracle=1) relit Oracle.
+        [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
+
+        return $this->oracleCache->obtenir(
+            SofOracleLignesCache::cleLecture(self::LECTURE_REMBOURSEMENTS_DC, $debut, $fin),
+            fn (): array => $this->extraireRemboursementsDcDepuisOracle($dateDebut, $dateFin),
+            $relireOracle,
+            SofOracleLignesCache::tagsLecture(self::LECTURE_REMBOURSEMENTS_DC, $debut, $fin),
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function extraireRemboursementsDcDepuisOracle(string $dateDebut, string $dateFin): array
     {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $dateDeb = $debut->format('d/m/Y');
@@ -74,7 +99,7 @@ class TvaOracleService
         try {
             $lignesBrutes = $this->scriptPoolSof->extraireDepensesRemboursementsTvaExercice($dateDeb, $dateFinFmt);
         } catch (\Throwable $e) {
-            throw new DonneesInvalidesException(
+            throw new LectureOracleException(
                 'Impossible d\'extraire les remboursements TVA (DC) : '.$e->getMessage(),
             );
         }
@@ -106,7 +131,24 @@ class TvaOracleService
      *
      * @return array<string, mixed>
      */
-    public function extraireRemboursementsIg(string $dateDebut, string $dateFin): array
+    public function extraireRemboursementsIg(string $dateDebut, string $dateFin, bool $relireOracle = false): array
+    {
+        // Via sof.oracle.cache : une lecture de moins de SOF_SYNC_FRESHNESS minutes (préchargement)
+        // est réutilisée ; $relireOracle (?relire_oracle=1) relit Oracle.
+        [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
+
+        return $this->oracleCache->obtenir(
+            SofOracleLignesCache::cleLecture(self::LECTURE_REMBOURSEMENTS_IG, $debut, $fin),
+            fn (): array => $this->extraireRemboursementsIgDepuisOracle($dateDebut, $dateFin),
+            $relireOracle,
+            SofOracleLignesCache::tagsLecture(self::LECTURE_REMBOURSEMENTS_IG, $debut, $fin),
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function extraireRemboursementsIgDepuisOracle(string $dateDebut, string $dateFin): array
     {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $dateDeb = $debut->format('d/m/Y');
@@ -115,7 +157,7 @@ class TvaOracleService
         try {
             $lignesBrutes = $this->scriptPoolSof->extraireDepensesReglementsTvaIg($dateDeb, $dateFinFmt);
         } catch (\Throwable $e) {
-            throw new DonneesInvalidesException(
+            throw new LectureOracleException(
                 'Impossible d\'extraire les remboursements TVA (IG) : '.$e->getMessage(),
             );
         }

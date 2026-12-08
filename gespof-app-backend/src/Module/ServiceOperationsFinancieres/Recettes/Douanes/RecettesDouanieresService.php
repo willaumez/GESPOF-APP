@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Recettes\Douanes;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\LectureOracleException;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeCompteDouane;
@@ -11,6 +12,11 @@ use App\Shared\Exception\DonneesInvalidesException;
 
 class RecettesDouanieresService
 {
+    /** Cible de préchargement (SofOracleLignesCache::cleLecture). */
+    public const LECTURE_LOT = 'douanes-lot';
+    /** Cible de préchargement (SofOracleLignesCache::cleLecture). */
+    public const LECTURE_RUSID = 'douanes-rusid';
+
     public function __construct(
         private readonly CompteDouaneRepository $compteDouaneRepository,
         private readonly ScriptPoolSof $scriptPoolSof,
@@ -92,7 +98,7 @@ class RecettesDouanieresService
                     );
                 }
             } catch (\Throwable $e) {
-                throw new DonneesInvalidesException(
+                throw new LectureOracleException(
                     sprintf(
                         'Impossible d\'extraire le compte %s : %s',
                         $numero,
@@ -164,7 +170,26 @@ class RecettesDouanieresService
      *
      * @return array<string, mixed>
      */
-    public function extraireLot(string $dateDebut, string $dateFin): array
+    public function extraireLot(string $dateDebut, string $dateFin, bool $relireOracle = false): array
+    {
+        // Via sof.oracle.cache : une lecture de moins de SOF_SYNC_FRESHNESS minutes (préchargement)
+        // est réutilisée ; $relireOracle (?relire_oracle=1) relit Oracle.
+        [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
+
+        return $this->oracleCache->obtenir(
+            SofOracleLignesCache::cleLecture(self::LECTURE_LOT, $debut, $fin),
+            fn (): array => $this->extraireLotDepuisOracle($dateDebut, $dateFin),
+            $relireOracle,
+            SofOracleLignesCache::tagsLecture(self::LECTURE_LOT, $debut, $fin),
+            // Un compte en erreur : extraction partielle, renvoyée mais pas conservée.
+            static fn (array $r): bool => (int) ($r['echecs'] ?? 0) === 0,
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function extraireLotDepuisOracle(string $dateDebut, string $dateFin): array
     {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $dateDeb = $debut->format('d/m/Y');
@@ -357,7 +382,24 @@ class RecettesDouanieresService
      *
      * @return array<string, mixed>
      */
-    public function extraireRusid(string $dateDebut, string $dateFin): array
+    public function extraireRusid(string $dateDebut, string $dateFin, bool $relireOracle = false): array
+    {
+        // Via sof.oracle.cache : une lecture de moins de SOF_SYNC_FRESHNESS minutes (préchargement)
+        // est réutilisée ; $relireOracle (?relire_oracle=1) relit Oracle.
+        [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
+
+        return $this->oracleCache->obtenir(
+            SofOracleLignesCache::cleLecture(self::LECTURE_RUSID, $debut, $fin),
+            fn (): array => $this->extraireRusidDepuisOracle($dateDebut, $dateFin),
+            $relireOracle,
+            SofOracleLignesCache::tagsLecture(self::LECTURE_RUSID, $debut, $fin),
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function extraireRusidDepuisOracle(string $dateDebut, string $dateFin): array
     {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $dateDeb = $debut->format('d/m/Y');
@@ -366,7 +408,7 @@ class RecettesDouanieresService
         try {
             $lignes = $this->scriptPoolSof->extraireRecettesDouanieresRusid($dateDeb, $dateFinFmt);
         } catch (\Throwable $e) {
-            throw new DonneesInvalidesException(
+            throw new LectureOracleException(
                 'Impossible d\'extraire le RUSID (4663-218) : '.$e->getMessage(),
             );
         }

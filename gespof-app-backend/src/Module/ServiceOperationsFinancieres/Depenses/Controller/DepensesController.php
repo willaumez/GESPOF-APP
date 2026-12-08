@@ -39,7 +39,7 @@ final class DepensesController extends AbstractController
     #[Route('/etats-liquidation', name: 'sof_depenses_etats_liquidation', methods: ['GET'])]
     public function etatsLiquidation(Request $request): JsonResponse
     {
-        return $this->extraire($request, fn (string $d, string $f): array => $this->depensesOracleService->extraireEtatsLiquidation($d, $f));
+        return $this->extraire($request, fn (string $d, string $f): array => $this->depensesOracleService->extraireEtatsLiquidation($d, $f, $request->query->getBoolean('relire_oracle')));
     }
 
     #[Route('/reglements', name: 'sof_depenses_reglements', methods: ['GET'])]

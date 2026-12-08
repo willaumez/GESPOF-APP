@@ -26,19 +26,19 @@ final class TvaController extends AbstractController
     #[Route('/rap', name: 'sof_tva_rap', methods: ['GET'])]
     public function rap(Request $request): JsonResponse
     {
-        return $this->extraire($request, fn (string $d, string $f): array => $this->tvaOracleService->extraireRap($d, $f));
+        return $this->extraire($request, fn (string $d, string $f): array => $this->tvaOracleService->extraireRap($d, $f, $request->query->getBoolean('relire_oracle')));
     }
 
     #[Route('/remboursements-dc', name: 'sof_tva_remboursements_dc', methods: ['GET'])]
     public function remboursementsDc(Request $request): JsonResponse
     {
-        return $this->extraire($request, fn (string $d, string $f): array => $this->tvaOracleService->extraireRemboursementsDc($d, $f));
+        return $this->extraire($request, fn (string $d, string $f): array => $this->tvaOracleService->extraireRemboursementsDc($d, $f, $request->query->getBoolean('relire_oracle')));
     }
 
     #[Route('/remboursements-ig', name: 'sof_tva_remboursements_ig', methods: ['GET'])]
     public function remboursementsIg(Request $request): JsonResponse
     {
-        return $this->extraire($request, fn (string $d, string $f): array => $this->tvaOracleService->extraireRemboursementsIg($d, $f));
+        return $this->extraire($request, fn (string $d, string $f): array => $this->tvaOracleService->extraireRemboursementsIg($d, $f, $request->query->getBoolean('relire_oracle')));
     }
 
     /**

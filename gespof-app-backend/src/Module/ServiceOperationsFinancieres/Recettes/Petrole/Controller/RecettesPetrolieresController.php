@@ -39,7 +39,7 @@ final class RecettesPetrolieresController extends AbstractController
             }
 
             return new JsonResponse(
-                $this->recettesPetrolieresService->extraireOpBeac($dateDebut, $dateFin),
+                $this->recettesPetrolieresService->extraireOpBeac($dateDebut, $dateFin, $request->query->getBoolean('relire_oracle')),
             );
         });
     }
@@ -59,7 +59,7 @@ final class RecettesPetrolieresController extends AbstractController
             }
 
             return new JsonResponse(
-                $this->recettesPetrolieresService->extraireEtatParCompte($dateDebut, $dateFin),
+                $this->recettesPetrolieresService->extraireEtatParCompte($dateDebut, $dateFin, $request->query->getBoolean('relire_oracle')),
             );
         });
     }
@@ -98,7 +98,7 @@ final class RecettesPetrolieresController extends AbstractController
             }
 
             return new JsonResponse(
-                $this->recettesPetrolieresService->extraireCompte1812201($dateDebut, $dateFin),
+                $this->recettesPetrolieresService->extraireCompte1812201($dateDebut, $dateFin, $request->query->getBoolean('relire_oracle')),
             );
         });
     }
