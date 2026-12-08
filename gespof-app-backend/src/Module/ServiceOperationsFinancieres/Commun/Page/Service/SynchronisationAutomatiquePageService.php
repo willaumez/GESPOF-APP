@@ -30,6 +30,9 @@ final class SynchronisationAutomatiquePageService
 {
     public const AUTEUR = 'SYSTEME (préchargement)';
 
+    /** Message d'un job automatique sans écart (purgé après 24 h par le cycle de préchargement). */
+    public const MESSAGE_SANS_ECART = 'Préchargement : aucun écart avec Oracle.';
+
     public const SAUTE = 'saute';
     public const A_JOUR = 'a_jour';
     public const ENREGISTRE = 'enregistre';
@@ -44,9 +47,12 @@ final class SynchronisationAutomatiquePageService
     }
 
     /**
+     * @param \DateTimeImmutable|null $lectureOracleDepuis début du cycle : seules les lectures Oracle
+     *                                                    faites depuis sont réutilisées (défaut : maintenant)
+     *
      * @return array{statut: string, message: string, ecarts: int|null, job_id: int|null}
      */
-    public function synchroniser(string $pageCode, PlageDates $plage): array
+    public function synchroniser(string $pageCode, PlageDates $plage, ?\DateTimeImmutable $lectureOracleDepuis = null): array
     {
         $motif = SynchronisationAutomatiqueCalcul::motifRefus($plage->periode?->getStatut());
         if ($motif !== null) {
@@ -60,7 +66,7 @@ final class SynchronisationAutomatiquePageService
         $id = (int) $job->getId();
 
         try {
-            $this->actualisations->executer($id);
+            $this->actualisations->executer($id, false, $lectureOracleDepuis ?? new \DateTimeImmutable());
             if ($job->getEtat() !== PageActualisation::ETAT_A_VALIDER) {
                 return $this->resultat(self::ERREUR, (string) $job->getMessage(), null, $id);
             }
@@ -71,7 +77,7 @@ final class SynchronisationAutomatiquePageService
             $action = SynchronisationAutomatiqueCalcul::actionApresComparaison($nbEcarts, $enregistrees);
 
             if ($action === SynchronisationAutomatiqueCalcul::CONFIRMER && $snapshot instanceof PageSnapshot) {
-                $job->terminerOk('Préchargement : aucun écart avec Oracle.');
+                $job->terminerOk(self::MESSAGE_SANS_ECART);
                 $snapshot->marquerVerifie(new \DateTimeImmutable());
                 $job->allegerResultat();
                 $this->em->flush();

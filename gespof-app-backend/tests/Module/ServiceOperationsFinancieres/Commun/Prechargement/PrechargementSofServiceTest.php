@@ -1,0 +1,290 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Module\ServiceOperationsFinancieres\Commun\Prechargement;
+
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
+use App\Module\ServiceOperationsFinancieres\Commun\Page\Repository\PageActualisationRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Page\Service\SynchronisationAutomatiquePageService;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Service\PeriodeService;
+use App\Module\ServiceOperationsFinancieres\Commun\Prechargement\EventListener\PrechargementConnexionListener;
+use App\Module\ServiceOperationsFinancieres\Commun\Prechargement\Service\PrechargementSofService;
+use App\Module\ServiceOperationsFinancieres\Commun\Prechargement\Service\PrechargeurLecturesOracle;
+use App\Module\ServiceOperationsFinancieres\Commun\Prechargement\Support\EtatPrechargement;
+use App\Module\ServiceOperationsFinancieres\Entite\Exercice;
+use App\Module\ServiceOperationsFinancieres\Entite\Periode;
+use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
+use App\Module\ServiceOperationsFinancieres\Message\CyclePrechargementSofMessage;
+use App\Module\ServiceOperationsFinancieres\Message\PrechargerLectureOracleMessage;
+use App\Module\ServiceOperationsFinancieres\Message\SynchroniserPageSofMessage;
+use App\Shared\Config\AppConfig;
+use App\Shared\Entite\Utilisateur;
+use App\Shared\Repository\SessionConnexionRepository;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Adapter\TagAwareAdapter;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\DelayStamp;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
+use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
+use Symfony\Component\Security\Http\Authenticator\AuthenticatorInterface;
+use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
+use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPassport;
+use Symfony\Component\Security\Http\Event\LoginSuccessEvent;
+
+/**
+ * Chaîne de préchargement entretenue par les connexions : arrêt sans utilisateur, envoi en
+ * parallèle (un message par page et par lecture), reprogrammation différée, pas de doublon.
+ */
+final class PrechargementSofServiceTest extends TestCase
+{
+    private const DEBUT = '2022-03-01';
+    private const FIN = '2022-03-31';
+
+    private MockClock $horloge;
+    private InMemoryStore $verrous;
+    private SessionConnexionRepository&MockObject $sessions;
+    private PeriodeRepository&MockObject $periodes;
+    private int $sessionsActives = 1;
+    private StatutPeriode $statut = StatutPeriode::OUVERTE;
+    /** @var list<Envelope> */
+    private array $envois = [];
+    private ArrayAdapter $poolEtat;
+
+    protected function setUp(): void
+    {
+        $this->horloge = new MockClock('2026-12-08 10:00:00');
+        $this->verrous = new InMemoryStore();
+        $this->poolEtat = new ArrayAdapter();
+        $this->sessions = $this->createMock(SessionConnexionRepository::class);
+        $this->sessions->method('compterActivesParRoles')->willReturnCallback(fn (): int => $this->sessionsActives);
+        $this->periodes = $this->createMock(PeriodeRepository::class);
+        $this->periodes->method('trouver')->willReturnCallback(fn (): Periode => $this->periode());
+        $this->periodes->method('find')->willReturnCallback(fn (): Periode => $this->periode());
+    }
+
+    public function testSansUtilisateurConnecteLaChaineSArreteSansRienEnvoyer(): void
+    {
+        $this->sessionsActives = 0;
+        $service = $this->service();
+
+        $resultat = $service->executerCycle(new CyclePrechargementSofMessage(self::DEBUT, self::FIN, CyclePrechargementSofMessage::MANUEL));
+
+        self::assertSame('arrete', $resultat['statut']);
+        self::assertSame([], $this->envois);
+        self::assertSame('arretee', $this->etat()->chaine()['statut']);
+    }
+
+    public function testUnCycleEnvoieChaquePageEtChaqueLectureEtSeReprogramme(): void
+    {
+        $resultat = $this->service()->executerCycle(new CyclePrechargementSofMessage(self::DEBUT, self::FIN, CyclePrechargementSofMessage::CONNEXION));
+
+        $nbPages = \count(SofPageOracleCatalogue::tous());
+        $nbLectures = \count(PrechargeurLecturesOracle::CIBLES);
+        self::assertSame('ok', $resultat['statut']);
+        self::assertSame($nbPages + $nbLectures, $resultat['envoyes']);
+        self::assertCount($nbPages, $this->messages(SynchroniserPageSofMessage::class));
+        self::assertCount($nbLectures, $this->messages(PrechargerLectureOracleMessage::class));
+
+        $differes = $this->cyclesDifferes();
+        self::assertCount(1, $differes);
+        self::assertSame(1_800_000, $differes[0]->last(DelayStamp::class)?->getDelay());
+        $chaine = $this->etat()->chaine();
+        self::assertSame('active', $chaine['statut']);
+        self::assertSame($chaine['id'], $differes[0]->getMessage()->chaineId);
+        self::assertSame($this->horloge->now()->getTimestamp() + 1800, $chaine['prochain']);
+    }
+
+    public function testUnePeriodeValideeNePrechargeQueLesLecturesOracle(): void
+    {
+        $this->statut = StatutPeriode::VALIDEE;
+
+        $this->service()->executerCycle(new CyclePrechargementSofMessage(self::DEBUT, self::FIN, CyclePrechargementSofMessage::CONNEXION));
+
+        self::assertSame([], $this->messages(SynchroniserPageSofMessage::class));
+        self::assertCount(\count(PrechargeurLecturesOracle::CIBLES), $this->messages(PrechargerLectureOracleMessage::class));
+    }
+
+    public function testUneConnexionPendantUneChaineVivanteNEnDemarrePasUneAutre(): void
+    {
+        $service = $this->service();
+        $service->executerCycle(new CyclePrechargementSofMessage(self::DEBUT, self::FIN, CyclePrechargementSofMessage::CONNEXION));
+        $service->executerCycle(new CyclePrechargementSofMessage('2022-02-01', '2022-02-28', CyclePrechargementSofMessage::CONNEXION));
+
+        self::assertCount(1, $this->cyclesDifferes());
+    }
+
+    public function testLeCycleDifferePoursuitLaChaineSansRenvoyerCeQuiEstEnFile(): void
+    {
+        $service = $this->service();
+        $service->surConnexion(7);
+        $service->executerCycle($this->messages(CyclePrechargementSofMessage::class)[0]);
+        $differe = $this->cyclesDifferes()[0]->getMessage();
+        $this->envois = [];
+
+        $this->horloge->sleep(1800);
+        $resultat = $service->executerCycle($differe);
+
+        // Les pages du premier cycle n'ont pas encore été traitées (toujours en file) : rien n'est renvoyé.
+        self::assertSame(0, $resultat['envoyes']);
+        self::assertCount(1, $this->cyclesDifferes(), 'La chaîne doit se reprogrammer.');
+        self::assertSame($differe->chaineId, $this->cyclesDifferes()[0]->getMessage()->chaineId);
+    }
+
+    public function testUnMessageDUneAncienneChaineEstIgnore(): void
+    {
+        $service = $this->service();
+        $service->executerCycle(new CyclePrechargementSofMessage(self::DEBUT, self::FIN, CyclePrechargementSofMessage::CONNEXION));
+        $this->envois = [];
+
+        $resultat = $service->executerCycle(new CyclePrechargementSofMessage(null, null, CyclePrechargementSofMessage::CYCLE, 'ancienne'));
+
+        self::assertSame('ignore', $resultat['statut']);
+        self::assertSame([], $this->envois);
+    }
+
+    public function testUneNouvellePlageEstPrechargeeUneSeuleFois(): void
+    {
+        $service = $this->service();
+
+        $service->noterPlage(7, '2022-02-01', '2022-02-28');
+        $service->noterPlage(7, '2022-02-01', '2022-02-28');
+
+        $cycles = $this->messages(CyclePrechargementSofMessage::class);
+        self::assertCount(1, $cycles);
+        self::assertSame(CyclePrechargementSofMessage::NOUVELLE_PLAGE, $cycles[0]->declencheur);
+        self::assertSame('2022-02-01', $cycles[0]->debut);
+    }
+
+    public function testLaConnexionPrechargeLaDernierePlageDeLUtilisateur(): void
+    {
+        $service = $this->service();
+        $service->noterPlage(7, '2022-02-01', '2022-02-28');
+        $this->envois = [];
+
+        $service->surConnexion(7);
+
+        $cycles = $this->messages(CyclePrechargementSofMessage::class);
+        self::assertCount(1, $cycles);
+        self::assertSame(CyclePrechargementSofMessage::CONNEXION, $cycles[0]->declencheur);
+        self::assertSame(['2022-02-01', '2022-02-28'], [$cycles[0]->debut, $cycles[0]->fin]);
+    }
+
+    public function testSansHistoriqueLaConnexionPrechargeLaPeriodeEnCours(): void
+    {
+        $this->service()->surConnexion(8);
+
+        $cycle = $this->messages(CyclePrechargementSofMessage::class)[0];
+        self::assertSame(['2022-03-01', '2022-03-31'], [$cycle->debut, $cycle->fin]);
+    }
+
+    public function testLeListenerNeReagitQuALaConnexionDUnUtilisateurSof(): void
+    {
+        $autorisations = $this->createMock(AccessDecisionManagerInterface::class);
+        $autorisations->method('decide')->willReturn(true);
+        $listener = new PrechargementConnexionListener($this->service(), $autorisations, new NullLogger());
+
+        // Le pare-feu JWT émet LoginSuccessEvent à chaque requête : ignoré.
+        $listener($this->evenementConnexion('api'));
+        self::assertSame([], $this->envois);
+
+        $listener($this->evenementConnexion('gsr_login'));
+        self::assertCount(1, $this->messages(CyclePrechargementSofMessage::class));
+    }
+
+    private function evenementConnexion(string $pareFeu): LoginSuccessEvent
+    {
+        $utilisateur = (new \ReflectionClass(Utilisateur::class))->newInstanceWithoutConstructor();
+        (new \ReflectionProperty(Utilisateur::class, 'id'))->setValue($utilisateur, 7);
+        $jeton = new UsernamePasswordToken($utilisateur, $pareFeu, ['ROLE_AGENT_SOF']);
+
+        return new LoginSuccessEvent(
+            $this->createStub(AuthenticatorInterface::class),
+            new SelfValidatingPassport(new UserBadge('999072B', static fn () => $utilisateur)),
+            $jeton,
+            new Request(),
+            null,
+            $pareFeu,
+        );
+    }
+
+    private function periode(): Periode
+    {
+        $periode = new Periode(new Exercice(2022), 3, $this->statut);
+        (new \ReflectionProperty(Periode::class, 'id'))->setValue($periode, 4);
+
+        return $periode;
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param class-string<T> $classe
+     *
+     * @return list<T>
+     */
+    private function messages(string $classe): array
+    {
+        return array_values(array_filter(
+            array_map(static fn (Envelope $e): object => $e->getMessage(), $this->envois),
+            static fn (object $m): bool => $m instanceof $classe,
+        ));
+    }
+
+    /**
+     * @return list<Envelope>
+     */
+    private function cyclesDifferes(): array
+    {
+        return array_values(array_filter(
+            $this->envois,
+            static fn (Envelope $e): bool => $e->getMessage() instanceof CyclePrechargementSofMessage && $e->last(DelayStamp::class) !== null,
+        ));
+    }
+
+    private function etat(): EtatPrechargement
+    {
+        return new EtatPrechargement($this->poolEtat, new LockFactory($this->verrous));
+    }
+
+    private function service(): PrechargementSofService
+    {
+        $sansConstructeur = static fn (string $classe): object => (new \ReflectionClass($classe))->newInstanceWithoutConstructor();
+        $config = new AppConfig('/projet', 'test', 'http://localhost', '.*');
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(function (object $message, array $stamps = []): Envelope {
+            $envelope = Envelope::wrap($message, $stamps);
+            $this->envois[] = $envelope;
+
+            return $envelope;
+        });
+        $periodeService = $this->createStub(PeriodeService::class);
+        $periodeService->method('periodeCourante')->willReturn(['periode_id' => 4]);
+
+        return new PrechargementSofService(
+            $config,
+            $this->etat(),
+            $bus,
+            $this->sessions,
+            $this->periodes,
+            $periodeService,
+            $sansConstructeur(SynchronisationAutomatiquePageService::class),
+            $sansConstructeur(PrechargeurLecturesOracle::class),
+            $this->createStub(PageActualisationRepository::class),
+            new SofOracleLignesCache(new TagAwareAdapter(new ArrayAdapter()), new LockFactory($this->verrous), $config, $this->horloge, new NullLogger()),
+            new LockFactory($this->verrous),
+            $this->horloge,
+            new NullLogger(),
+        );
+    }
+}

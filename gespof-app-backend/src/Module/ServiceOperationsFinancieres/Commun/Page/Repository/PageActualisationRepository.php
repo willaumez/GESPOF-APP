@@ -40,4 +40,25 @@ class PageActualisationRepository extends ServiceEntityRepository
 
         return $a;
     }
+
+    /**
+     * Supprime les jobs de préchargement terminés sans écart avant $avant : ils n'ont rien écrit,
+     * ne servent qu'au suivi d'un utilisateur pendant quelques minutes et s'accumuleraient
+     * (une ligne par page et par cycle). Les jobs avec écarts ou en erreur sont gardés.
+     */
+    public function supprimerAutomatiquesSansEcart(string $auteur, string $message, \DateTimeImmutable $avant): int
+    {
+        return (int) $this->createQueryBuilder('a')
+            ->delete()
+            ->andWhere('a.auteur = :auteur')
+            ->andWhere('a.etat = :ok')
+            ->andWhere('a.message = :message')
+            ->andWhere('a.termineLe < :avant')
+            ->setParameter('auteur', $auteur)
+            ->setParameter('ok', PageActualisation::ETAT_OK)
+            ->setParameter('message', $message)
+            ->setParameter('avant', $avant)
+            ->getQuery()
+            ->execute();
+    }
 }

@@ -301,7 +301,13 @@ final class PageActualisationService
         }
     }
 
-    public function executer(int $actualisationId, bool $relireOracle = false): void
+    /**
+     * $relireOracle : relit Oracle pour chaque preset (« Relire Oracle maintenant »).
+     * $lectureOracleDepuis (cycle de préchargement) : seules les lectures faites depuis cette date
+     * sont réutilisées (un preset partagé par plusieurs pages n'est lu qu'une fois par cycle) ;
+     * sinon, une lecture de moins de SOF_SYNC_FRESHNESS minutes est réutilisée.
+     */
+    public function executer(int $actualisationId, bool $relireOracle = false, ?\DateTimeImmutable $lectureOracleDepuis = null): void
     {
         if (\function_exists('ini_set')) {
             @ini_set('memory_limit', '2048M');
@@ -365,7 +371,10 @@ final class PageActualisationService
 
                     // Lecture Oracle récente (préchargement, autre page) : pas de nouvelle extraction,
                     // sauf « Relire Oracle maintenant ».
-                    if (!$relireOracle && $existant instanceof OracleSnapshot && $this->lectureOracleFraiche($existant->getExtraitLe())) {
+                    $reutilisable = $existant instanceof OracleSnapshot && ($lectureOracleDepuis instanceof \DateTimeImmutable
+                        ? $existant->getExtraitLe() >= $lectureOracleDepuis
+                        : $this->lectureOracleFraiche($existant->getExtraitLe()));
+                    if (!$relireOracle && $reutilisable) {
                         $job->progresser(
                             $codeEtape,
                             $pctFin,
@@ -426,7 +435,8 @@ final class PageActualisationService
                     }
 
                     try {
-                        $data = $this->oracleLecture->lireToutes($preset, $plage, true, $relireOracle);
+                        // Cycle : relecture (le cache sert si un autre worker vient de lire ce preset).
+                        $data = $this->oracleLecture->lireToutes($preset, $plage, true, $relireOracle || $lectureOracleDepuis !== null);
                         $lignes = $data['lignes'] ?? [];
                         $extraitLe = \DateTimeImmutable::createFromFormat(\DateTimeInterface::ATOM, (string) $data['extrait_le']);
                         $depuisCache = $data['source'] === 'cache_oracle' && $extraitLe instanceof \DateTimeImmutable;

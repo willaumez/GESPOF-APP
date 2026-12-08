@@ -33,6 +33,20 @@ framework:
                     redeliver_timeout: 7200
                 retry_strategy:
                     max_retries: 0
+            # Préchargement SOF en arrière-plan (docs/architecture/cache-prechargement.md) : cycles
+            # différés (DelayStamp) et synchronisations Oracle → PostgreSQL page par page. File à
+            # part pour ne pas retarder les Actualiser et productions de sof_long ; plusieurs
+            # workers la lisent en parallèle (scripts/dev.ps1 -WorkersPrechargement).
+            #  - pas de retry : le cycle suivant reprend ce qui a échoué ;
+            #  - redeliver_timeout 2 h, comme sof_long (synchronisations de plusieurs minutes).
+            sof_prechargement:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options:
+                    auto_setup: true
+                    queue_name: sof_prechargement
+                    redeliver_timeout: 7200
+                retry_strategy:
+                    max_retries: 0
             failed: 'doctrine://default?queue_name=failed'
             sync: 'sync://'
 
@@ -40,6 +54,9 @@ framework:
         routing:
             'App\Module\ServiceOperationsFinancieres\Message\ActualiserPageMessage': sof_long
             'App\Module\ServiceOperationsFinancieres\Message\RelireOraclePageMessage': sof_long
+            'App\Module\ServiceOperationsFinancieres\Message\CyclePrechargementSofMessage': sof_prechargement
+            'App\Module\ServiceOperationsFinancieres\Message\SynchroniserPageSofMessage': sof_prechargement
+            'App\Module\ServiceOperationsFinancieres\Message\PrechargerLectureOracleMessage': sof_prechargement
             'App\Module\ServiceOperationsFinancieres\Message\ExecuterTraitementDiffereMessage': sof_long
             'App\Module\ServiceOperationsFinancieres\Message\ProduireEtatBrutRapMessage': sof_long
             'App\Module\ServiceOperationsFinancieres\Message\ProduireEtatFinalRapMessage': sof_long
@@ -52,3 +69,4 @@ when@test:
             transports:
                 async: 'in-memory://'
                 sof_long: 'in-memory://'
+                sof_prechargement: 'in-memory://'
