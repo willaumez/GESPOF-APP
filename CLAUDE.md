@@ -44,6 +44,10 @@ ServiceOperationsFinancieres/
   - Lecture ou import qui doit renvoyer le JSON de l'endpoint : ajouter le nom de route à `TraitementDiffereService::ROUTES_AUTORISEES`, puis faire l'appel côté front avec `requeteApiDifferee`. L'URL et le JSON restent inchangés.
   - Pas de `set_time_limit` dans un contrôleur nouveau.
 - **Verrous** (anti-doublon) : `sof.lock.factory`, avec des verrous advisory PostgreSQL et aucune table.
+- **Cache et préchargement** ([docs/architecture/cache-prechargement.md](docs/architecture/cache-prechargement.md)) :
+  - une lecture Oracle passe par `Commun/Oracle/SofOracleLignesCache` (pool `sof.oracle.cache`, jetable) ; ce qui est traité ou validé s'écrit dans PostgreSQL ;
+  - une panne Oracle lève `LectureOracleException` (le cache sert alors la dernière lecture réussie) ; une erreur de paramètres lève `DonneesInvalidesException` ;
+  - le préchargement (`Commun/Prechargement/`, transport `sof_prechargement`) ne tourne que tant qu'un utilisateur SOF est connecté : pas de cron ni de Scheduler.
 - Un déplacement de classe doit mettre à jour le namespace, tous les `use` (tests compris), le `repositoryClass` de l'entité, `config/services.yaml` et les `dirname(__DIR__, N)`. Le fichier doit ensuite passer `php scripts/verifier-references.php`.
 
 ## Front : où mettre quoi

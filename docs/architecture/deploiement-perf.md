@@ -145,6 +145,7 @@ Tant qu'elles ne sont pas passées en traitement différé, les délais côté s
 |---|---|---|
 | `async` | messages courts | 2 nouvelles tentatives (2 s, puis 4 s) |
 | `sof_long` | actualisation des pages, productions RAP brut et final, exécution des dépenses, résumé, traitements différés (imports et lectures Oracle) | aucune nouvelle tentative ; relivré seulement après 2 h sans accusé (`redeliver_timeout`) |
+| `sof_prechargement` | préchargement SOF : cycles différés (toutes les `SOF_SYNC_INTERVAL` minutes, tant qu'un utilisateur SOF est connecté), synchronisations Oracle → PostgreSQL par page, lectures Oracle des pages à lecture directe ([cache-prechargement.md](cache-prechargement.md)) | aucune nouvelle tentative (le cycle suivant reprend) ; `redeliver_timeout` 2 h |
 | `failed` | messages en échec | à consulter (`messenger:failed:show`) |
 
 ### 4.2 Processus
@@ -154,7 +155,10 @@ Au moins **deux processus** sur `sof_long`, pour qu'un traitement de plusieurs m
 ```text
 php bin/console messenger:consume async sof_long --time-limit=3600 --memory-limit=256M
 php bin/console messenger:consume sof_long       --time-limit=3600 --memory-limit=256M
+php bin/console messenger:consume sof_prechargement --time-limit=3600 --memory-limit=256M   # ×2
 ```
+
+Au moins **deux processus** sur `sof_prechargement` : ils synchronisent les pages en parallèle, et leur nombre règle la charge envoyée à Oracle (§ 7 de [cache-prechargement.md](cache-prechargement.md)). Sans eux, les cycles attendent dans la file ; rien n'est perdu.
 
 `--time-limit` et `--memory-limit` arrêtent le worker **entre deux messages**. Le superviseur le relance aussitôt, ce qui renouvelle régulièrement la mémoire et les connexions.
 
@@ -284,6 +288,7 @@ La table des messages (transport Doctrine) est écrite et vidée en continu : la
 1. `GET /api/v1/auth/me` sans jeton renvoie un **401 JSON**. Cela prouve que l'API répond.
 2. Connexion, puis ouverture d'une page SOF (tableau de bord) : pas d'erreur dans la console du navigateur, et les réponses sont compressées (en-tête `Content-Encoding`).
 3. Bouton « Actualiser » d'une page SOF : la progression avance. Cela prouve que les workers consomment `sof_long`.
+   Après une connexion SOF, `php bin/console sof:prechargement:etat` montre une chaîne « active » et des synchronisations terminées : les workers consomment `sof_prechargement`.
 4. `php bin/console messenger:stats` : les files se vident ; `messenger:failed:show` est vide.
 5. Un asset `/assets/…` renvoie `Cache-Control: public, max-age=31536000, immutable`, et `index.html` renvoie `no-cache`.
 6. Journal d'audit : une connexion enregistre l'IP du poste, pas celle du proxy (`SYMFONY_TRUSTED_PROXIES`).

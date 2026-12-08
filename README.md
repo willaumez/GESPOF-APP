@@ -111,7 +111,7 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 -SymfonyCli      # anci
 1. arrête ce qui tourne déjà pour le projet (Caddy, php-cgi, workers, ou serveur Symfony CLI et ses processus survivants) ;
 2. vérifie le port 8000 et PostgreSQL ;
 3. démarre l'API sur http://127.0.0.1:8000 : [Caddy](gespof-app-backend/Caddyfile.dev) répartit les requêtes sur 4 `php-cgi` (127.0.0.1:9101 à 9104) et compresse les réponses (gzip) ;
-4. démarre 2 workers Messenger, relancés automatiquement s'ils s'arrêtent (`scripts\dev-worker.ps1`, journaux `gespof-app-backend\var\log\worker-N.log`) ;
+4. démarre 2 workers Messenger `sof_long` et 2 workers `sof_prechargement`, relancés automatiquement s'ils s'arrêtent (`scripts\dev-worker.ps1`, journaux `gespof-app-backend\var\log\worker-N.log` et `worker-prechargement-N.log`) ;
 5. vérifie les comptes par défaut ;
 6. démarre Vite sur http://localhost:8082.
 
@@ -122,13 +122,15 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 -SymfonyCli      # anci
 - productions RAP brut et final, exécution des dépenses, résumé ;
 - imports Oracle, extractions Oracle de recettes et lectures de page qui relisent Oracle (grille IG douanes, opérations IG pétrole, qualification des transferts) : requêtes différées.
 
+**Préchargement en arrière-plan** (file `sof_prechargement`) : à la connexion d'un utilisateur SOF, puis toutes les 30 min tant qu'il en reste un de connecté, les pages SOF sont synchronisées d'Oracle vers PostgreSQL et les lectures Oracle des pages à lecture directe sont mises en cache. État : `php bin/console sof:prechargement:etat`. Fonctionnement et réglages : [docs/architecture/cache-prechargement.md](docs/architecture/cache-prechargement.md).
+
 Le front suit leur progression. Sans worker, un traitement reste « en file d'attente » et finit en échec avec un message explicite. Pour vérifier : `php bin/console messenger:stats`. Les messages en échec se consultent avec `php bin/console messenger:failed:show`. Après une modification d'un handler Messenger : `php bin/console messenger:stop-workers` (les workers repartent avec le nouveau code). Le code servi par `php-cgi` est relu tout seul.
 
 Outils de diagnostic en dev :
 - **Web Profiler** : http://127.0.0.1:8000/_profiler (requêtes SQL, temps et mémoire de chaque appel API) ;
 - journaux : `gespof-app-backend\var\log\dev.log`, `caddy-dev.log`, `worker-N.log`.
 
-En mode `-SymfonyCli`, la configuration du serveur vient de [gespof-app-backend/.symfony.local.yaml](gespof-app-backend/.symfony.local.yaml) (port 8000, HTTP, gzip, 2 workers).
+En mode `-SymfonyCli`, la configuration du serveur vient de [gespof-app-backend/.symfony.local.yaml](gespof-app-backend/.symfony.local.yaml) (port 8000, HTTP, gzip, 2 workers `sof_long` et 1 worker `sof_prechargement`).
 
 ### HTTPS en local (facultatif, mode `-SymfonyCli`)
 
