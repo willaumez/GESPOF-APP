@@ -1,5 +1,5 @@
 import { API_CONFIG } from "@/shared/config/app";
-import { requeteApi } from "@/shared/lib/api";
+import { requeteApi, type OptionsLecture } from "@/shared/lib/api";
 import { INTERVALLE_SUIVI_JOB_MS } from "@/portails/Sof/lib/suivi-job";
 import { ENDPOINTS_COMMUN } from "./endpoints";
 
@@ -71,17 +71,27 @@ export type ActualisationStatut = {
   resultat?: ActualisationResultat | null;
 };
 
-export function lirePageDonnees(pageCode: string): Promise<PageDonneesReponse> {
+export function lirePageDonnees(
+  pageCode: string,
+  options?: OptionsLecture,
+): Promise<PageDonneesReponse> {
   return requeteApi(
     `${ENDPOINTS_COMMUN.PAGES}/${encodeURIComponent(pageCode)}/donnees`,
+    options,
   );
 }
 
+/**
+ * Lance Actualiser. Par défaut, une lecture Oracle de moins de 30 min (préchargement en
+ * arrière-plan, autre page) est réutilisée ; `relireOracle` relit Oracle pour chaque source.
+ */
 export function lancerActualisationPage(
   pageCode: string,
+  opts?: { relireOracle?: boolean },
 ): Promise<ActualisationStatut> {
+  const q = opts?.relireOracle ? "?relire_oracle=1" : "";
   return requeteApi(
-    `${ENDPOINTS_COMMUN.PAGES}/${encodeURIComponent(pageCode)}/actualiser`,
+    `${ENDPOINTS_COMMUN.PAGES}/${encodeURIComponent(pageCode)}/actualiser${q}`,
     { method: "POST", timeoutMs: API_CONFIG.TIMEOUT_ORACLE },
   );
 }

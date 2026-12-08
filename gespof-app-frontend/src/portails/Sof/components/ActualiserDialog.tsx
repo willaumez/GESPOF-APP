@@ -63,6 +63,8 @@ interface ActualiserDialogProps {
   onValider?: (opts?: { force?: boolean }) => void;
   /** Relance Actualiser depuis le pied du dialog (même bouton que l’en-tête page). */
   onActualiser?: () => void;
+  /** Relance Actualiser en relisant Oracle (sans réutiliser la lecture de moins de 30 min). */
+  onRelireOracle?: () => void;
   extraitLe?: string | null;
   actualiserEnCours?: boolean;
   /** Escape / clic overlay — abandonne l’attente UI (job peut continuer côté serveur). */
@@ -143,11 +145,16 @@ export function ActualiserDialog({
   validationEnCours = false,
   onValider,
   onActualiser,
+  onRelireOracle,
   extraitLe = null,
   actualiserEnCours = false,
   onDismiss,
 }: ActualiserDialogProps) {
   const aValider = etat === "A_VALIDER";
+  // Lectures Oracle récentes (préchargement, autre page) réutilisées au lieu d’être relues.
+  const lecturesReutilisees = (resultat?.imports ?? []).filter(
+    (i) => i.source === "oracle_recent" || i.source === "cache_oracle",
+  );
   const libelleEtape =
     etapes.find((e) => e.code === etape)?.libelle ??
     (etape === "synthese"
@@ -513,6 +520,14 @@ export function ActualiserDialog({
           </div>
         ) : null}
 
+        {aValider && lecturesReutilisees.length > 0 ? (
+          <p className="m-0 rounded-md bg-[#f1f5f9] px-3 py-2 text-[12px] text-[#475569]">
+            Comparaison faite avec {lecturesReutilisees.length > 1 ? "des lectures" : "une lecture"} Oracle
+            de moins de 30 minutes ({lecturesReutilisees.map((i) => i.libelle).join(", ")}).
+            {onRelireOracle ? " « Relire Oracle maintenant » relit chaque source (quelques minutes)." : null}
+          </p>
+        ) : null}
+
         {aValider ? (
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <p className="m-0 min-w-0 flex-1 text-[12.5px] font-medium text-[#64748b]">
@@ -523,6 +538,17 @@ export function ActualiserDialog({
                 : null}
             </p>
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            {onRelireOracle ? (
+              <button
+                type="button"
+                onClick={onRelireOracle}
+                disabled={validationEnCours || actualiserEnCours}
+                title="Relit Oracle pour chaque source de la page, au lieu de réutiliser une lecture de moins de 30 minutes."
+                className="inline-flex h-9 items-center rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13px] font-medium text-[#0f172a] disabled:cursor-wait disabled:opacity-60"
+              >
+                Relire Oracle maintenant
+              </button>
+            ) : null}
             {onActualiser ? (
               <BandeauRechargerDonnees
                 compact

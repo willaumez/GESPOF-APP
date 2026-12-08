@@ -6,7 +6,8 @@ import {
 } from "@/portails/Sof/api/commun/periode-en-cours";
 import { enTetesSof, type ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
-import { clesPeriodeEnCours } from "./keys";
+import { clesPagesDonnees, clesPeriodeEnCours } from "./keys";
+import { lirePageDonnees } from "./page-donnees";
 
 /** Options réutilisées par le hook et par le préchargement au survol du menu. */
 export function optionsPeriodeEnCours(contexte: ContexteRequetesSof) {
@@ -19,6 +20,21 @@ export function optionsPeriodeEnCours(contexte: ContexteRequetesSof) {
       }),
     // Sans période SROT résolue, l'API choisirait l'exercice courant : on attend la période.
     enabled: contexte.periodeId != null,
+  });
+}
+
+/**
+ * Données enregistrées d'une page Oracle (instantané PostgreSQL, rafraîchi en arrière-plan
+ * toutes les 30 min tant qu'un utilisateur est connecté). Réutilisées par useDonneesOracle
+ * et par le préchargement au survol du menu.
+ */
+export function optionsPageDonnees(contexte: ContexteRequetesSof, pageCode: string) {
+  return queryOptions({
+    queryKey: clesPagesDonnees.page(contexte, pageCode),
+    queryFn: ({ signal }) =>
+      lirePageDonnees(pageCode, { signal, contexteSof: enTetesSof(contexte) }),
+    // La plage de la topbar doit être connue (en-têtes X-SOF-Date-*).
+    enabled: Boolean(contexte.debut && contexte.fin),
   });
 }
 

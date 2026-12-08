@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { optionsOngletExecution } from "@/portails/Sof/api/execution/queries";
-import { optionsPeriodeEnCours } from "@/portails/Sof/api/commun/queries";
+import { optionsPageDonnees, optionsPeriodeEnCours } from "@/portails/Sof/api/commun/queries";
 import { optionsSituationSrot } from "@/portails/Sof/api/srot/queries";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
+import { PAGES_ORACLE_PAR_CHEMIN } from "@/portails/Sof/lib/pages-oracle";
 import { enregistrerPrechargement } from "@/shared/lib/prechargement";
 
 /**
@@ -11,7 +12,8 @@ import { enregistrerPrechargement } from "@/shared/lib/prechargement";
  * courante (le code de la page est préchargé par le routeur). Sans effet si les données sont
  * déjà fraîches (staleTime 30 s) ou en cours de chargement.
  *
- * Pages couvertes : les pages migrées vers TanStack Query (ajouter ici chaque page migrée).
+ * Pages couvertes : les pages migrées vers TanStack Query (ajouter ici chaque page migrée), et
+ * les données enregistrées des pages Oracle (lib/pages-oracle.ts).
  */
 export function usePrechargementDonneesSof(): void {
   const contexte = useContexteRequetesSof();
@@ -31,6 +33,11 @@ export function usePrechargementDonneesSof(): void {
       // Onglet ouvert par défaut.
       enregistrerPrechargement("/sof/execution/depenses", () =>
         queryClient.prefetchQuery(optionsOngletExecution(contexte, { onglet: "titres-natures" })),
+      ),
+      ...Object.entries(PAGES_ORACLE_PAR_CHEMIN).map(([chemin, pageCode]) =>
+        enregistrerPrechargement(chemin, () =>
+          queryClient.prefetchQuery(optionsPageDonnees(contexte, pageCode)),
+        ),
       ),
     ];
     return () => desinscriptions.forEach((desinscrire) => desinscrire());

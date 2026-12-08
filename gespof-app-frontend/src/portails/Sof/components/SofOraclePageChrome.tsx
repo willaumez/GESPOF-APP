@@ -1,6 +1,13 @@
-import type { ReactNode } from "react";
-import { ActualiserDialog } from "@/portails/Sof/components/ActualiserDialog";
+import { lazy, Suspense, type ReactNode } from "react";
 import type { DonneesOracleEtat } from "@/portails/Sof/hooks/useDonneesOracle";
+
+/**
+ * Chargé au premier clic sur Actualiser (lazy loading) : le tableau de comparaison et ses
+ * onglets ne pèsent pas sur l'ouverture des pages.
+ */
+const ActualiserDialog = lazy(() =>
+  import("@/portails/Sof/components/ActualiserDialog").then((m) => ({ default: m.ActualiserDialog })),
+);
 
 /**
  * Dialog Actualiser + bandeau état vide (snapshot PG absent).
@@ -16,22 +23,27 @@ export function SofOraclePageChrome({
 }) {
   return (
     <>
-      <ActualiserDialog
-        open={oracle.dialogActualiser}
-        onDismiss={oracle.fermerDialogActualiser}
-        pourcentage={oracle.progression?.pourcentage ?? oracle.progression?.actuel ?? 0}
-        etape={oracle.etapeCourante}
-        message={oracle.message}
-        etapes={oracle.etapes}
-        etat={oracle.etatActualisation}
-        resultat={oracle.resultatActualisation}
-        pageCode={oracle.pageCode}
-        validationEnCours={oracle.validationEnCours}
-        onValider={oracle.validerEnregistrement}
-        onActualiser={() => oracle.recharger()}
-        extraitLe={oracle.extraitLe}
-        actualiserEnCours={oracle.enChargement}
-      />
+      {oracle.dialogActualiser ? (
+        <Suspense fallback={null}>
+          <ActualiserDialog
+            open={oracle.dialogActualiser}
+            onDismiss={oracle.fermerDialogActualiser}
+            pourcentage={oracle.progression?.pourcentage ?? oracle.progression?.actuel ?? 0}
+            etape={oracle.etapeCourante}
+            message={oracle.message}
+            etapes={oracle.etapes}
+            etat={oracle.etatActualisation}
+            resultat={oracle.resultatActualisation}
+            pageCode={oracle.pageCode}
+            validationEnCours={oracle.validationEnCours}
+            onValider={oracle.validerEnregistrement}
+            onActualiser={() => oracle.recharger()}
+            onRelireOracle={() => oracle.relireOracle()}
+            extraitLe={oracle.extraitLe}
+            actualiserEnCours={oracle.enChargement}
+          />
+        </Suspense>
+      ) : null}
       {oracle.etat === "vide" && (
         <div className="rounded-[10px] border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-5 py-8 text-center">
           <p className="text-[14px] font-medium text-[#0f172a]">
