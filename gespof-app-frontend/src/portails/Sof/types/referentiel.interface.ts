@@ -77,64 +77,6 @@ export interface CodeTofeSof {
   libelle: string;
 }
 
-export type DomaineFlechage =
-  | "corresp_recette"
-  | "corresp_depense"
-  | "avance"
-  | "reglement"
-  | "credit_delegue";
-
-export type OngletFlechage = "corr" | "av" | "ord" | "cd";
-
-/** Règle de fléchage (table regle_flechage). */
-export interface RegleFlechageSof {
-  id: number;
-  domaine: DomaineFlechage;
-  domaine_libelle: string;
-  onglet: OngletFlechage;
-  categorie: string | null;
-  compte: string | null;
-  nature: string | null;
-  type_exercice: string | null;
-  titre: string | null;
-  mdr: string | null;
-  rubrique_code: string;
-  titre_resultat: string | null;
-  priorite: number;
-  valide_du: string | null;
-  valide_au: string | null;
-  sens: "Recette" | "Dépense" | null;
-}
-
-export interface RegleFlechageSaisie {
-  domaine: DomaineFlechage;
-  categorie?: string | null;
-  compte?: string | null;
-  nature?: string | null;
-  type_exercice?: string | null;
-  titre?: string | null;
-  mdr?: string | null;
-  rubrique_code: string;
-  titre_resultat?: string | null;
-  priorite: number;
-  valide_du?: string | null;
-  valide_au?: string | null;
-}
-
-export interface TestFlechageResultat {
-  trouve: boolean;
-  code: string | null;
-  motif?: string | null;
-  titre?: number | null;
-  meta?: Record<string, unknown>;
-  priorite?: number;
-  rang?: number;
-  regle_id?: number;
-  domaine?: string;
-  compat_excel?: boolean;
-  message: string;
-}
-
 export type FamilleCompteSuivi = "DOUANE" | "PETROLE";
 
 /** Compte de suivi douanes / pétrole (table compte_suivi). */
@@ -267,15 +209,6 @@ export interface RegleFixeRap {
   numero: number;
   libelle: string;
   source: string;
-}
-
-export interface CouvertureFlechage {
-  lot_id: number | null;
-  lot_importe_le: string | null;
-  recettes: { categorie: string; trouve: boolean; code?: string | null }[];
-  depenses: { categorie: string; trouve: boolean; code?: string | null }[];
-  sans_regle: { sens: string; categorie: string }[];
-  message?: string | null;
 }
 
 export interface ExclusionRapSaisie {

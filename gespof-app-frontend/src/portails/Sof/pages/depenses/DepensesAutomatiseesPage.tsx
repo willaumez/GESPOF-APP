@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
 import {
@@ -102,13 +102,20 @@ export function DepensesAutomatiseesPage({
   config: DepensesAutomatiseesPageConfig;
 }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // Lien « Voir les lignes non fléchées » (Règles de fléchage › Couverture) : ?lignes=non-flechees.
+  const lignesDemandees = searchParams.get("lignes");
+  const filtreInitial: FiltreLignesDepenses =
+    lignesDemandees === "non-flechees" || lignesDemandees === "doublons" ? lignesDemandees : "toutes";
   const { periodes, periodeId, periode } = usePeriodesSof();
-  const [vue, setVue] = useState<"agregee" | "detail">("agregee");
+  const [vue, setVue] = useState<"agregee" | "detail">(
+    filtreInitial === "toutes" ? "agregee" : "detail",
+  );
   const [affichage, setAffichage] =
     useState<AffichageDepensesAutomatisees>("mois");
   const [unite, setUnite] = useState<UniteMontant>("M");
   const [lignesFilter, setLignesFilter] =
-    useState<FiltreLignesDepenses>("toutes");
+    useState<FiltreLignesDepenses>(filtreInitial);
   const [search, setSearch] = useState("");
   const [searchAppliquee, setSearchAppliquee] = useState("");
   const [code, setCode] = useState("");

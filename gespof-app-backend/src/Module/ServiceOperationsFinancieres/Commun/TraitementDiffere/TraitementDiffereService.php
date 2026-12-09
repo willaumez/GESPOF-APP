@@ -66,6 +66,8 @@ final class TraitementDiffereService
         'sof_pages_pet_transferts',
         // Couverture des règles de fléchage : fléchage de toutes les lignes de la période.
         'sof_regles_flechage_couverture',
+        // « Recalculer » après publication de règles : relecture Oracle de la page.
+        'sof_depenses_automatisees_recalculer',
     ];
 
     /** En-têtes de la requête d'origine rejoués dans le worker (période et plage SOF). */

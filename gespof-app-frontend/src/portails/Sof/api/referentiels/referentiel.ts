@@ -8,10 +8,7 @@ import type {
   ExclusionRapSof,
   ExerciceSof,
   ExerciceSofSaisie,
-  OngletFlechage,
   PeriodeSof,
-  RegleFlechageSaisie,
-  RegleFlechageSof,
   RubriqueDepenseNoeud,
   RubriqueDestination,
   RubriqueRecetteNoeud,
@@ -22,7 +19,6 @@ import type {
   SocietePetroliereSaisie,
   SocietePetroliereSof,
   StatutPeriodeSof,
-  TestFlechageResultat,
   TypeExclusionRap,
 } from "@/portails/Sof/types/referentiel.interface";
 
@@ -146,56 +142,6 @@ export function supprimerCodeTofe(code: string): Promise<void> {
     `${ENDPOINTS_REFERENTIELS.CODES_TOFE}/${encodeURIComponent(code)}`,
     { method: "DELETE" },
   );
-}
-
-export function listerReglesFlechage(
-  onglet?: OngletFlechage,
-): Promise<{ regles: RegleFlechageSof[] }> {
-  const q = onglet ? `?onglet=${encodeURIComponent(onglet)}` : "";
-  return requeteApi(`${ENDPOINTS_REFERENTIELS.REGLES_FLECHAGE}${q}`);
-}
-
-export function creerRegleFlechage(
-  donnees: RegleFlechageSaisie,
-): Promise<{ regle: RegleFlechageSof }> {
-  return requeteApi(ENDPOINTS_REFERENTIELS.REGLES_FLECHAGE, {
-    method: "POST",
-    body: JSON.stringify(donnees),
-  });
-}
-
-export function enregistrerRegleFlechage(
-  id: number,
-  donnees: Partial<RegleFlechageSaisie>,
-): Promise<{ regle: RegleFlechageSof }> {
-  return requeteApi(`${ENDPOINTS_REFERENTIELS.REGLES_FLECHAGE}/${id}`, {
-    method: "PUT",
-    body: JSON.stringify(donnees),
-  });
-}
-
-export function testerRegleFlechage(donnees: {
-  compte?: string;
-  categorie?: string;
-  nature?: string;
-  sens?: string;
-}): Promise<{ resultat: TestFlechageResultat }> {
-  return requeteApi(`${ENDPOINTS_REFERENTIELS.REGLES_FLECHAGE}/tester`, {
-    method: "POST",
-    body: JSON.stringify(donnees),
-  });
-}
-
-export function couvertureReglesFlechage(): Promise<{
-  couverture: import("@/portails/Sof/types/referentiel.interface").CouvertureFlechage;
-}> {
-  return requeteApi(`${ENDPOINTS_REFERENTIELS.REGLES_FLECHAGE}/couverture`);
-}
-
-export function listerTablesDecisionFlechage(): Promise<{
-  tables: Record<string, Array<Record<string, string>>>;
-}> {
-  return requeteApi(`${ENDPOINTS_REFERENTIELS.REGLES_FLECHAGE}/tables-decision`);
 }
 
 export function listerComptesSuivi(): Promise<{ comptes: CompteSuiviSof[] }> {

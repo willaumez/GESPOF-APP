@@ -1,5 +1,6 @@
 import { API_CONFIG } from "@/shared/config/app";
 import { requeteApi } from "@/shared/lib/api";
+import { requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
 import { ENDPOINTS_DEPENSES } from "./endpoints";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 
@@ -111,5 +112,19 @@ export function obtenirDepensesAutomatisees(params: {
   return requeteApi(
     `${ENDPOINTS_DEPENSES.DEPENSES_AUTOMATISEES}/${params.page}${qs ? `?${qs}` : ""}`,
     { timeoutMs: API_CONFIG.TIMEOUT_ORACLE },
+  );
+}
+
+/**
+ * Recalcule une page (relecture Oracle, ligne_flechee, montants AUTO) pour une période : bouton
+ * « Recalculer » de la page Règles de fléchage. Long : en traitement différé. Chef SOF.
+ */
+export function recalculerDepensesAutomatisees(
+  page: DepenseAutomatiseeSlug,
+  periodeId: number,
+): Promise<unknown> {
+  return requeteApiDifferee(
+    `${ENDPOINTS_DEPENSES.DEPENSES_AUTOMATISEES}/${page}/recalculer?periode_id=${periodeId}`,
+    { method: "POST", body: "{}" },
   );
 }
