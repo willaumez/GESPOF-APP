@@ -23,6 +23,14 @@ class FlechageParametrableService implements ResetInterface
      */
     private array $cacheChainesCompilees = [];
 
+    /**
+     * Tables appliquées à la place des versions en vigueur, le temps d'un avecTables()
+     * (testeur et simulation sur un brouillon).
+     *
+     * @var array<string, TableDecision>
+     */
+    private array $surcharges = [];
+
     public function __construct(
         private readonly ReferentielLecteur $lecteur,
         private readonly ExerciceRepository $exerciceRepository,
@@ -49,8 +57,31 @@ class FlechageParametrableService implements ResetInterface
     ): ResultatApplication {
         $variante ??= $this->variantes->variante($date);
         $params = $parametres !== [] ? $parametres : $this->parametresPourDate($date);
+        $compilee = $this->surcharges[$table] ?? $this->lecteur->compilerPourDate($table, $date);
 
-        return $this->lecteur->compilerPourDate($table, $date)->appliquer($entrees, $variante, $params);
+        return $compilee->appliquer($entrees, $variante, $params);
+    }
+
+    /**
+     * Exécute $traitement en appliquant ces tables à la place des versions en vigueur
+     * (brouillon, table modifiée en mémoire). Le moteur et les versions publiées ne changent pas.
+     *
+     * @template T
+     *
+     * @param array<string, TableDecision> $tables code de table → table à appliquer
+     * @param callable(): T                $traitement
+     *
+     * @return T
+     */
+    public function avecTables(array $tables, callable $traitement): mixed
+    {
+        $avant = $this->surcharges;
+        $this->surcharges = $tables + $avant;
+        try {
+            return $traitement();
+        } finally {
+            $this->surcharges = $avant;
+        }
     }
 
     /**
@@ -79,6 +110,13 @@ class FlechageParametrableService implements ResetInterface
             ];
         }
         [$etapes, $tables] = $this->cacheChainesCompilees[$cle];
+        if ($this->surcharges !== []) {
+            foreach (array_keys($tables) as $code) {
+                if (isset($this->surcharges[$code])) {
+                    $tables[$code] = $this->surcharges[$code];
+                }
+            }
+        }
 
         return ChaineFlechageMoteur::executer($etapes, $tables, $entrees, $variante, $params);
     }

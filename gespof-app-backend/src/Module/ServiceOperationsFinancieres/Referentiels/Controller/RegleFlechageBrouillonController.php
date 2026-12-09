@@ -80,6 +80,21 @@ final class RegleFlechageBrouillonController extends AbstractController
         ));
     }
 
+    /**
+     * Corps : {saisie?, modification?: {table, cle, code?, titre?}, effet?: bool}. N'écrit rien.
+     * effet false : seulement la phrase et la règle avant laquelle la saisie se place.
+     * Ni saisie ni changement : effet de tout le brouillon (écran « Vérifier et publier »).
+     */
+    #[Route('/simuler', name: 'sof_regles_flechage_brouillon_simuler', methods: ['POST'])]
+    public function simuler(Request $request): JsonResponse
+    {
+        return $this->run(function () use ($request): JsonResponse {
+            $p = $this->payload($request);
+
+            return new JsonResponse($this->editeur->simuler($p, $this->date($request, $p)));
+        });
+    }
+
     /** Corps : {date_effet: AAAA-MM-JJ, motif}. Toutes les tables ensemble, ou aucune. */
     #[Route('/publier', name: 'sof_regles_flechage_brouillon_publier', methods: ['POST'])]
     public function publier(Request $request): JsonResponse

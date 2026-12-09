@@ -10,6 +10,7 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Exception\AucuneVersion
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\FlechageParametrableService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReferentielLecteur;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\VarianteFlechageService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\TableDecision;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\Valeur;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\DepensesManuelles;
 use Symfony\Contracts\Service\ResetInterface;
@@ -49,6 +50,13 @@ class FlechageDeterministeService implements ResetInterface
     /** Étape appliquée avant la chaîne (CDEL_EXERCICE), pour la trace. */
     private ?array $etapePrealable = null;
 
+    /**
+     * Numéros des versions appliquées à la place de celles en vigueur (flecherAvec).
+     *
+     * @var array<string, int>
+     */
+    private array $numerosSurcharges = [];
+
     public function __construct(
         private readonly FlechageParametrableService $flechageParametrable,
         private readonly ReferentielLecteur $lecteur,
@@ -79,6 +87,33 @@ class FlechageDeterministeService implements ResetInterface
     public function derniereTrace(): array
     {
         return $this->derniereTrace;
+    }
+
+    /**
+     * flecher() avec ces tables à la place des versions en vigueur (testeur sur le brouillon,
+     * simulation d'une modification). $numeros : numéro de version à montrer dans la trace.
+     *
+     * @param array<string, TableDecision> $tables
+     * @param array<string, int>           $numeros
+     * @param array<string, mixed>         $ligne
+     *
+     * @return array{code: string, motif: ?string, titre: ?int, meta: array<string, mixed>}
+     */
+    public function flecherAvec(array $tables, array $numeros, DomaineFlechage $domaine, array $ligne, ?\DateTimeImmutable $date = null): array
+    {
+        if ($tables === []) {
+            return $this->flecher($domaine, $ligne, $date);
+        }
+        $avant = $this->numerosSurcharges;
+        $this->numerosSurcharges = $numeros + $avant;
+        try {
+            return $this->flechageParametrable->avecTables(
+                $tables,
+                fn (): array => $this->flecher($domaine, $ligne, $date),
+            );
+        } finally {
+            $this->numerosSurcharges = $avant;
+        }
     }
 
     /**
@@ -409,6 +444,8 @@ class FlechageDeterministeService implements ResetInterface
         $priorite = isset($etape['priorite']) ? (int) $etape['priorite'] : null;
         $motifRegle = isset($etape['motif']) && is_string($etape['motif']) ? $etape['motif'] : null;
         $version = $this->numeroVersionTable($table, $date);
+        // Étape qui a donné le code SROT (ABCD ou REGLEMENTS pour une avance, CDEL_CODE…).
+        $etapeCode = $this->derniereEtapeUtile($res['trace'], 'CODE');
 
         return [
             'code' => $code,
@@ -419,6 +456,8 @@ class FlechageDeterministeService implements ResetInterface
                 'version' => $version,
                 'regle' => $priorite,
                 'motif_regle' => $motifRegle,
+                'table_code' => isset($etapeCode['table']) ? (string) $etapeCode['table'] : null,
+                'regle_code' => isset($etapeCode['priorite']) ? (int) $etapeCode['priorite'] : null,
             ],
         ];
     }
@@ -428,11 +467,14 @@ class FlechageDeterministeService implements ResetInterface
      *
      * @return array<string, mixed>
      */
-    private function derniereEtapeUtile(array $trace): array
+    private function derniereEtapeUtile(array $trace, ?string $sortie = null): array
     {
         $utile = [];
         foreach ($trace as $etape) {
             if (!empty($etape['ignoree'])) {
+                continue;
+            }
+            if ($sortie !== null && !\array_key_exists($sortie, (array) ($etape['sorties'] ?? []))) {
                 continue;
             }
             $utile = $etape;
@@ -443,6 +485,9 @@ class FlechageDeterministeService implements ResetInterface
 
     private function numeroVersionTable(string $table, \DateTimeImmutable $date): ?int
     {
+        if (isset($this->numerosSurcharges[$table])) {
+            return $this->numerosSurcharges[$table];
+        }
         $cle = $table.'|'.$date->format('Y-m-d');
         if (\array_key_exists($cle, $this->cacheVersionParTableDate)) {
             return $this->cacheVersionParTableDate[$cle];

@@ -104,6 +104,63 @@ class NonRegressionService
     }
 
     /**
+     * Rejoue les cas de test d'une table avec deux versions (« avant », « après ») : nombre de
+     * cas dont une sortie change, et les premiers exemples.
+     *
+     * @return array{total: int, changent: int, exemples: list<array{entrees: array<string, mixed>, avant: array<string, string>, apres: array<string, string>}>}
+     */
+    public function comparer(Referentiel $referentiel, TableDecision $avant, TableDecision $apres, int $maxExemples = 6): array
+    {
+        $sql = <<<'SQL'
+            SELECT entrees, parametres, variante
+            FROM sof_referentiel_cas_test
+            WHERE referentiel_id = :ref
+            ORDER BY id
+        SQL;
+        $stmt = $this->connection->executeQuery($sql, ['ref' => $referentiel->getId()]);
+
+        $total = 0;
+        $changent = 0;
+        $exemples = [];
+        while ($row = $stmt->fetchAssociative()) {
+            ++$total;
+            $entrees = json_decode((string) $row['entrees'], true, 512, JSON_THROW_ON_ERROR);
+            $params = $row['parametres'] !== null
+                ? json_decode((string) $row['parametres'], true, 512, JSON_THROW_ON_ERROR)
+                : [];
+            $variante = VarianteRegle::from((string) $row['variante']);
+            $params = is_array($params) ? $params : [];
+
+            $a = $avant->appliquer($entrees, $variante, $params)->sorties;
+            $b = $apres->appliquer($entrees, $variante, $params)->sorties;
+            if (self::memesSorties($a, $b)) {
+                continue;
+            }
+            ++$changent;
+            if (\count($exemples) < $maxExemples) {
+                $exemples[] = ['entrees' => $entrees, 'avant' => $a, 'apres' => $b];
+            }
+        }
+
+        return ['total' => $total, 'changent' => $changent, 'exemples' => $exemples];
+    }
+
+    /**
+     * @param array<string, mixed> $a
+     * @param array<string, mixed> $b
+     */
+    private static function memesSorties(array $a, array $b): bool
+    {
+        foreach ($a + $b as $col => $_) {
+            if (Valeur::normaliser($a[$col] ?? '') !== Valeur::normaliser($b[$col] ?? '')) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * @param array<int, true> $couvertes
      *
      * @return list<int>

@@ -39,7 +39,68 @@ final class RegleFlechageEditeurService
         private readonly ReferentielVersionRepository $versionRepository,
         private readonly ReferentielLigneRepository $ligneRepository,
         private readonly ReferentielColonneRepository $colonneRepository,
+        private readonly SimulationFlechageService $simulation,
     ) {
+    }
+
+    /**
+     * Applique une saisie (ou un changement de ligne) sans l'enregistrer : sa phrase, la règle
+     * avant laquelle elle se place et, si demandé, son effet sur les cas de test et les
+     * opérations réelles. Sans saisie ni changement : effet de tout le brouillon.
+     *
+     * @param array<string, mixed> $donnees {saisie?, modification?: {table, cle, code?, titre?}, effet?}
+     *
+     * @return array<string, mixed>
+     */
+    public function simuler(array $donnees, \DateTimeImmutable $date): array
+    {
+        $avecEffet = (bool) ($donnees['effet'] ?? true);
+        $saisie = \is_array($donnees['saisie'] ?? null) ? $donnees['saisie'] : null;
+        $modification = \is_array($donnees['modification'] ?? null) ? $donnees['modification'] : null;
+
+        $out = $saisie !== null ? $this->apercu($saisie, $date) : [];
+        if (!$avecEffet) {
+            return $out;
+        }
+
+        $brouillons = [];
+        foreach ($this->tables->brouillons() as $code => $b) {
+            $brouillons[$code] = $this->tables->compilerBrouillon($b);
+        }
+
+        if ($saisie !== null) {
+            $t = SaisieRegleTraduction::traduire($saisie);
+            $this->nomenclature->validerDestination(VocabulaireFlechage::TYPES[$t['table']]['sens'], $t['code']);
+            $base = $brouillons[$t['table']] ?? $this->tables->vue($t['table'], $date, false)['table'];
+            if (!$base instanceof TableDecision) {
+                throw new DonneesInvalidesException('Aucune règle en vigueur pour ce type d\'opération.');
+            }
+            $modifiees = [$t['table'] => self::avecRegle($base, $t['cellules'], $t['note'])];
+            $avant = $brouillons;
+        } elseif ($modification !== null) {
+            $code = $this->tableModifiable((string) ($modification['table'] ?? ''));
+            $base = $brouillons[$code] ?? $this->tables->vue($code, $date, false)['table'];
+            if (!$base instanceof TableDecision) {
+                throw new DonneesInvalidesException('Aucune règle en vigueur pour ce type d\'opération.');
+            }
+            $sortie = $code === 'TITRE_AB'
+                ? (string) (int) ($modification['titre'] ?? 0)
+                : trim((string) ($modification['code'] ?? ''));
+            if ($code !== 'TITRE_AB') {
+                $this->nomenclature->validerDestination(VocabulaireFlechage::TYPES[$code]['sens'] ?? 'D', $sortie);
+            }
+            $modifiees = [$code => self::avecSortie($base, (string) ($modification['cle'] ?? ''), $sortie)];
+            $avant = $brouillons;
+        } else {
+            $modifiees = $brouillons;
+            $avant = [];
+        }
+
+        $out['effet'] = $modifiees === []
+            ? ['par_type' => [], 'operations' => null, 'sans_effet' => true]
+            : $this->simulation->effet($avant, $modifiees, $date);
+
+        return $out;
     }
 
     /**
@@ -52,7 +113,12 @@ final class RegleFlechageEditeurService
      */
     public function apercu(array $saisie, \DateTimeImmutable $date): array
     {
-        $t = SaisieRegleTraduction::traduire($saisie);
+        // Aperçu possible avant le choix de la ligne SROT.
+        $sansLigne = trim((string) ($saisie['code'] ?? '')) === '';
+        $t = SaisieRegleTraduction::traduire($sansLigne ? ['code' => '?'] + $saisie : $saisie);
+        if ($sansLigne) {
+            $t['code'] = '';
+        }
         $sens = VocabulaireFlechage::TYPES[$t['table']]['sens'];
         $table = $this->tableDeTravail($t['table'], $date);
         $place = $table instanceof TableDecision
@@ -63,9 +129,69 @@ final class RegleFlechageEditeurService
             'table' => $t['table'],
             'phrase' => $this->phraseSaisie($t['table'], $t['cellules'], $table),
             'code' => $t['code'],
-            'libelle_code' => $this->nomenclature->libelle($sens, $t['code']),
+            'libelle_code' => $t['code'] !== '' ? $this->nomenclature->libelle($sens, $t['code']) : null,
             'placee_avant' => $this->placeeAvant($table, $place),
         ];
+    }
+
+    /**
+     * Table « après » : la règle saisie ajoutée à sa place (en mémoire).
+     *
+     * @param array<string, string> $cellules
+     */
+    public static function avecRegle(TableDecision $table, array $cellules, ?string $note): TableDecision
+    {
+        $conditions = self::sansSortie($cellules);
+        $place = OrdreReglesCalcul::placer($table, $conditions);
+        if ($place['priorite'] === null) {
+            $nouvelles = OrdreReglesCalcul::renumeroter($table->regles);
+            $regles = array_map(
+                static fn (RegleDecision $r): RegleDecision => isset($nouvelles[(string) $r->cle])
+                    ? new RegleDecision($nouvelles[(string) $r->cle], $r->variante, $r->cellules, $r->motif, sprintf('%05d', $nouvelles[(string) $r->cle]))
+                    : $r,
+                $table->regles,
+            );
+            $table = new TableDecision($table->code, $table->colonnes, $regles, $table->versionId);
+            $place = OrdreReglesCalcul::placer($table, $conditions);
+        }
+        $priorite = (int) $place['priorite'];
+
+        return new TableDecision(
+            $table->code,
+            $table->colonnes,
+            [...$table->regles, new RegleDecision($priorite, VarianteRegle::TOUTES, $cellules, $note, sprintf('%05d', $priorite))],
+            $table->versionId,
+        );
+    }
+
+    /**
+     * Table « après » : la sortie d'une règle (et de sa sœur de variante) remplacée (en mémoire).
+     */
+    public static function avecSortie(TableDecision $table, string $cle, string $sortie): TableDecision
+    {
+        $colonne = SegmentsFlechage::colonneSortie($table);
+        $cible = null;
+        foreach ($table->regles as $r) {
+            if ((string) $r->cle === $cle) {
+                $cible = $r;
+            }
+        }
+        if (!$cible instanceof RegleDecision) {
+            throw new DonneesInvalidesException('Cette règle n\'existe plus : rechargez la page.');
+        }
+        $regles = [];
+        foreach ($table->regles as $r) {
+            $soeur = $r !== $cible && $cible->variante !== VarianteRegle::TOUTES && $r->variante !== VarianteRegle::TOUTES
+                && $r->variante !== $cible->variante && abs($r->priorite - $cible->priorite) < 10;
+            if ($r === $cible || $soeur) {
+                $cellules = $r->cellules;
+                $cellules[$colonne] = $sortie;
+                $r = new RegleDecision($r->priorite, $r->variante, $cellules, $r->motif, $r->cle);
+            }
+            $regles[] = $r;
+        }
+
+        return new TableDecision($table->code, $table->colonnes, $regles, $table->versionId);
     }
 
     /**

@@ -14,9 +14,11 @@ use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Recettes\Correspondants\CorrespondantMouvementRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReferentielLecteur;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\VarianteFlechageService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\DateFlechage;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\OngletsFlechage;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\SegmentsFlechage;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**
@@ -35,6 +37,9 @@ class RegleFlechageService
         private readonly PeriodeRepository $periodeRepository,
         private readonly DepensesAutomatiseesService $depensesAutomatisees,
         private readonly RegleFlechageVueLecteur $vue,
+        private readonly TablesFlechageLecteur $tables,
+        private readonly ReferentielLecteur $referentielLecteur,
+        private readonly NomenclatureFlechageLecteur $nomenclature,
     ) {
     }
 
@@ -87,7 +92,8 @@ class RegleFlechageService
     }
 
     /**
-     * Teste une chaîne : {domaine, entrees, date?, periode_id?}. Domaine obligatoire.
+     * Teste une chaîne : {domaine, entrees, date?, periode_id?, brouillon?}. Domaine obligatoire ;
+     * brouillon vrai : les brouillons en cours remplacent les versions en vigueur.
      *
      * @param array<string, mixed> $donnees
      *
@@ -109,7 +115,15 @@ class RegleFlechageService
             isset($donnees['periode_id']) && is_numeric($donnees['periode_id']) ? (int) $donnees['periode_id'] : null,
         );
 
-        $res = $this->flechageDeterministe->flecher($domaine, $entrees, $date);
+        $surcharges = [];
+        $numeros = [];
+        if (!empty($donnees['brouillon'])) {
+            foreach ($this->tables->brouillons() as $code => $b) {
+                $surcharges[$code] = $this->tables->compilerBrouillon($b);
+                $numeros[$code] = $b->getNumero();
+            }
+        }
+        $res = $this->flechageDeterministe->flecherAvec($surcharges, $numeros, $domaine, $entrees, $date);
         $trace = $this->flechageDeterministe->derniereTrace();
         $code = $res['code'];
         $trouve = $code !== '' && $code !== 'NONE';
@@ -152,16 +166,162 @@ class RegleFlechageService
             return $out;
         }
 
-        foreach ([DomaineFlechage::REGLEMENT, DomaineFlechage::AVANCE, DomaineFlechage::CREDIT_DELEGUE] as $domaine) {
-            $page = OngletsFlechage::pageDepenses($domaine);
+        $date = $this->dateReference(null, $periodeId);
+        foreach ([DomaineFlechage::REGLEMENT, DomaineFlechage::AVANCE, DomaineFlechage::CREDIT_DELEGUE, DomaineFlechage::CORRESP_DEPENSE] as $domaine) {
+            // Correspondants (dépenses) : page « Dépenses › Correspondants » (lignes du lot).
+            $page = $domaine === DomaineFlechage::CORRESP_DEPENSE ? 'correspondants' : OngletsFlechage::pageDepenses($domaine);
             if ($page === null) {
                 continue;
             }
-            $out['domaines'][] = ['domaine' => $domaine->value, 'onglet' => $domaine->onglet(), 'libelle' => $domaine->libelle()]
+            $domaineVue = ['domaine' => $domaine->value, 'onglet' => $domaine->onglet(), 'libelle' => $domaine->libelle()]
                 + $this->depensesAutomatisees->nonFlechees($page, $periodeId);
+            $domaineVue['par_valeur'] = $this->classerParValeur($domaineVue['par_valeur'] ?? [], $page, $date);
+            $out['domaines'][] = $domaineVue;
+        }
+        $recettes = $this->couvertureCorrespondantsRecettes($periodeId, $date);
+        if ($recettes !== null) {
+            $out['domaines'][] = $recettes;
         }
 
         return $out;
+    }
+
+    /**
+     * Groupes de lignes non fléchées : « à traiter » quand aucune règle ne les range (règle par
+     * défaut, sortie NONE, pas de version) ; les exclusions volontaires (opération d'ordre,
+     * mode de règlement 700 ou plus…) ne le sont pas. Avec un libellé en clair.
+     *
+     * @param list<array<string, mixed>> $groupes
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function classerParValeur(array $groupes, string $page, \DateTimeImmutable $date): array
+    {
+        $segments = [];
+        $out = [];
+        foreach ($groupes as $g) {
+            $table = isset($g['table']) && is_string($g['table']) ? $g['table'] : null;
+            $regle = isset($g['regle']) && is_numeric($g['regle']) ? (int) $g['regle'] : null;
+            $aTraiter = ($g['motif'] ?? null) === FlechageDeterministeService::MOTIF_AUCUNE_VERSION;
+            if ($table !== null && $regle !== null) {
+                $segments[$table] ??= $this->segmentsParPriorite($table, $date);
+                $infos = $segments[$table][$regle] ?? null;
+                $aTraiter = $infos === null || $infos['defaut'] || $infos['sortie'] === 'NONE';
+            }
+            $g['a_traiter'] = $aTraiter;
+            $g['libelle'] = self::libelleValeurs($page, (array) ($g['valeurs'] ?? []));
+            $out[] = $g;
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return array<int, array{defaut: bool, sortie: string}>
+     */
+    private function segmentsParPriorite(string $table, \DateTimeImmutable $date): array
+    {
+        $version = $this->referentielLecteur->versionEnVigueur($table, $date);
+        if ($version === null) {
+            return [];
+        }
+        $compilee = $this->referentielLecteur->compiler($version);
+        $segments = SegmentsFlechage::segments($compilee);
+        $out = [];
+        foreach ($compilee->regles as $i => $r) {
+            $out[$r->priorite] = [
+                'defaut' => $segments[$i] === SegmentsFlechage::DEFAUT,
+                'sortie' => strtoupper(SegmentsFlechage::sortie($compilee, $r)),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $v
+     */
+    private static function libelleValeurs(string $page, array $v): string
+    {
+        $exercice = ($v['exercice'] ?? '') === 'anterieur' ? "d'un exercice antérieur" : "de l'exercice";
+
+        return match ($page) {
+            'ordonnances' => trim(sprintf(
+                'Titre %s, nature %s (%s)',
+                ($v['titre'] ?? '') !== '' ? $v['titre'] : '—',
+                ($v['nature'] ?? '') !== '' ? $v['nature'] : '—',
+                $exercice,
+            )),
+            'avances' => sprintf('Nature IG %s (%s)', ($v['nature_ig'] ?? '') !== '' ? $v['nature_ig'] : '—', $exercice),
+            'credits-delegues' => sprintf("Nature d'opération %s", ($v['nature_operation'] ?? '') !== '' ? $v['nature_operation'] : '—'),
+            default => ($v['categorie'] ?? '') !== '' ? (string) $v['categorie'] : 'Sans catégorie',
+        };
+    }
+
+    /**
+     * Correspondants (recettes) : lignes de la période non fléchées, par catégorie.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function couvertureCorrespondantsRecettes(?int $periodeId, \DateTimeImmutable $date): ?array
+    {
+        $periode = $periodeId !== null ? $this->periodeRepository->find($periodeId) : null;
+        if (!$periode instanceof Periode) {
+            return null;
+        }
+        $nb = 0;
+        $total = '0.00';
+        $nbNone = 0;
+        $montantNone = '0.00';
+        $parValeur = [];
+        foreach ($this->depensesAutomatisees->lignesLocales('correspondants', $periode, SensMontantCompte::RECETTE) as $ligne) {
+            $montant = (string) ($ligne['montant'] ?? '0.00');
+            ++$nb;
+            $total = bcadd($total, $montant, 2);
+            $res = $this->flechageDeterministe->flecher(
+                DomaineFlechage::CORRESP_RECETTE,
+                $ligne,
+                DateFlechage::pourLigne($ligne, $periode->getExercice()->getAnnee(), (int) ($ligne['mois'] ?? $periode->getMois())),
+            );
+            if ($res['code'] !== 'NONE' && $res['code'] !== '') {
+                continue;
+            }
+            ++$nbNone;
+            $montantNone = bcadd($montantNone, $montant, 2);
+            $categorie = trim((string) ($ligne['categorie'] ?? ''));
+            $cle = $categorie.'|'.($res['meta']['regle_code'] ?? '');
+            $parValeur[$cle] ??= [
+                'valeurs' => ['categorie' => $categorie],
+                'table' => $res['meta']['table_code'] ?? null,
+                'regle' => $res['meta']['regle_code'] ?? null,
+                'motif' => (string) ($res['motif'] ?? 'SANS_CODE'),
+                'nombre' => 0,
+                'montant' => '0.00',
+            ];
+            ++$parValeur[$cle]['nombre'];
+            $parValeur[$cle]['montant'] = bcadd($parValeur[$cle]['montant'], $montant, 2);
+        }
+        $groupes = array_values($parValeur);
+        usort($groupes, static fn (array $a, array $b): int => bccomp($b['montant'], $a['montant'], 2));
+
+        return [
+            'domaine' => DomaineFlechage::CORRESP_RECETTE->value,
+            'onglet' => DomaineFlechage::CORRESP_RECETTE->onglet(),
+            'libelle' => DomaineFlechage::CORRESP_RECETTE->libelle(),
+            'page' => 'correspondants-recettes',
+            'periode' => [
+                'id' => $periode->getId(),
+                'exercice_annee' => $periode->getExercice()->getAnnee(),
+                'mois' => $periode->getMois(),
+                'mois_libelle' => null,
+            ],
+            'nombre_lignes' => $nb,
+            'montant_total' => $total,
+            'nombre_non_flechees' => $nbNone,
+            'montant_non_flechees' => $montantNone,
+            'par_motif' => [],
+            'par_valeur' => $this->classerParValeur($groupes, 'correspondants', $date),
+        ];
     }
 
     /**

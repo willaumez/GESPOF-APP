@@ -193,6 +193,7 @@ class DepensesAutomatiseesService
                 'nombre_non_flechees' => 0,
                 'montant_non_flechees' => '0.00',
                 'par_motif' => [],
+                'par_valeur' => [],
             ];
         }
 
@@ -202,6 +203,8 @@ class DepensesAutomatiseesService
         $montantNone = '0.00';
         /** @var array<string, array{motif: string, nombre: int, montant: string}> $parMotif */
         $parMotif = [];
+        /** @var array<string, array<string, mixed>> $parValeur */
+        $parValeur = [];
         foreach ($this->chargerLignes($page, $periode) as $ligne) {
             if (!empty($ligne['doublon'])) {
                 continue;
@@ -220,9 +223,26 @@ class DepensesAutomatiseesService
             $parMotif[$motif] ??= ['motif' => $motif, 'nombre' => 0, 'montant' => '0.00'];
             ++$parMotif[$motif]['nombre'];
             $parMotif[$motif]['montant'] = bcadd($parMotif[$motif]['montant'], $montant, 2);
+
+            // Par valeur (page « Règles de fléchage », onglet « À traiter ») : la règle qui a
+            // donné le code et les valeurs qui permettent d'en écrire une.
+            $meta = \is_array($ligne['flechage_meta'] ?? null) ? $ligne['flechage_meta'] : [];
+            $valeurs = $this->valeursFlechage($page, $ligne, $meta);
+            $groupe = [
+                'valeurs' => $valeurs,
+                'table' => $meta['table_code'] ?? null,
+                'regle' => $meta['regle_code'] ?? null,
+                'motif' => $motif,
+            ];
+            $cle = json_encode($groupe, JSON_UNESCAPED_UNICODE);
+            $parValeur[$cle] ??= $groupe + ['nombre' => 0, 'montant' => '0.00'];
+            ++$parValeur[$cle]['nombre'];
+            $parValeur[$cle]['montant'] = bcadd($parValeur[$cle]['montant'], $montant, 2);
         }
         $motifs = array_values($parMotif);
         usort($motifs, static fn (array $a, array $b): int => bccomp($b['montant'], $a['montant'], 2));
+        $valeurs = array_values($parValeur);
+        usort($valeurs, static fn (array $a, array $b): int => bccomp($b['montant'], $a['montant'], 2));
 
         return [
             'page' => $page,
@@ -232,7 +252,80 @@ class DepensesAutomatiseesService
             'nombre_non_flechees' => $nbNone,
             'montant_non_flechees' => $montantNone,
             'par_motif' => $motifs,
+            'par_valeur' => $valeurs,
         ];
+    }
+
+    /**
+     * Lignes d'une page avant fléchage, lues en local seulement (snapshots PostgreSQL, lots
+     * importés ; jamais Oracle), avec l'exercice et le préfixe d'AD posés : pour rejouer le
+     * fléchage avec d'autres règles (simulation de la page « Règles de fléchage »).
+     * Correspondants : $sens choisit les dépenses (défaut) ou les recettes.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function lignesLocales(string $page, Periode $periode, ?SensMontantCompte $sens = null): array
+    {
+        $this->config($page);
+        $annee = $periode->getExercice()->getAnnee();
+        $prefixeAd = $periode->getExercice()->getPrefixeAd();
+        $raw = match ($page) {
+            'ordonnances' => $this->chargerOrdonnances($periode, false),
+            'credits-delegues' => $this->chargerCreditsDelegues($periode, false),
+            'avances' => $this->chargerAvances($periode, false),
+            'correspondants' => $this->chargerCorrespondants($periode, $sens ?? SensMontantCompte::DEPENSE),
+            default => throw new DonneesInvalidesException('Page de dépenses automatisées inconnue.'),
+        };
+
+        return array_map(static function (array $ligne) use ($annee, $prefixeAd): array {
+            $ligne['annee'] = $annee;
+            $ligne['exercice_annee'] = $annee;
+            $ligne['prefixe_ad'] = $prefixeAd;
+
+            return $ligne;
+        }, $raw);
+    }
+
+    /** Domaine de fléchage d'une page. */
+    public function domainePage(string $page): DomaineFlechage
+    {
+        return $this->config($page)['domaine'];
+    }
+
+    /**
+     * Valeurs d'une ligne non fléchée, en clés métier (exercice, titre, nature…).
+     *
+     * @param array<string, mixed> $ligne
+     * @param array<string, mixed> $meta
+     *
+     * @return array<string, string>
+     */
+    private function valeursFlechage(string $page, array $ligne, array $meta): array
+    {
+        $exercice = static function (mixed $type): string {
+            $t = strtoupper(trim((string) $type));
+
+            return str_contains($t, 'ANT') || str_contains($t, 'ARRI') ? 'anterieur' : 'exercice';
+        };
+
+        return match ($page) {
+            'ordonnances' => [
+                'exercice' => $exercice($ligne['detail']['type'] ?? $ligne['type'] ?? ''),
+                'titre' => trim((string) ($ligne['detail']['titre'] ?? $ligne['titre'] ?? '')),
+                'nature' => trim((string) ($ligne['detail']['nature'] ?? $ligne['nature'] ?? '')),
+            ],
+            'avances' => [
+                'exercice' => $exercice($meta['exercice'] ?? ''),
+                'nature_ig' => trim((string) ($ligne['nature'] ?? '')),
+                'titre' => isset($meta['titre_ab']) ? (string) $meta['titre_ab'] : '',
+            ],
+            'credits-delegues' => [
+                'nature_operation' => trim((string) ($ligne['c_nop'] ?? '')),
+            ],
+            default => [
+                'categorie' => trim((string) ($ligne['categorie'] ?? '')),
+            ],
+        };
     }
 
     /**
@@ -625,7 +718,7 @@ class DepensesAutomatiseesService
     /**
      * @return list<array<string, mixed>>
      */
-    private function chargerCorrespondants(Periode $periodeSelectionnee): array
+    private function chargerCorrespondants(Periode $periodeSelectionnee, SensMontantCompte $sens = SensMontantCompte::DEPENSE): array
     {
         $lignes = [];
         $periodeId = $periodeSelectionnee->getId() ?? 0;
@@ -633,7 +726,7 @@ class DepensesAutomatiseesService
             $periodeSelectionnee,
             ['srv-correspondants'],
             [FormatImport::F10],
-            ['sens' => SensMontantCompte::DEPENSE->value],
+            ['sens' => $sens->value],
         );
         $lot = $lotsCorr[0] ?? null;
         if (!$lot instanceof LotImport || $lot->getId() === null) {
@@ -645,7 +738,7 @@ class DepensesAutomatiseesService
             $periodesParMois[$periode->getMois()] = $periode;
         }
 
-        foreach ($this->correspondantMouvementRepository->listerParLots([$lot->getId()], SensMontantCompte::DEPENSE) as $mouvement) {
+        foreach ($this->correspondantMouvementRepository->listerParLots([$lot->getId()], $sens) as $mouvement) {
             if (!$mouvement instanceof CorrespondantMouvement) {
                 continue;
             }
