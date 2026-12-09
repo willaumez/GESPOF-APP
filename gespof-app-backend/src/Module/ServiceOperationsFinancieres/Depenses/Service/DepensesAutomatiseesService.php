@@ -175,6 +175,67 @@ class DepensesAutomatiseesService
     }
 
     /**
+     * Couverture des règles de fléchage sur une période : lignes restées NONE (hors doublons),
+     * nombre et montant, ventilées par motif. Lit les instantanés PostgreSQL comme obtenir().
+     *
+     * @return array<string, mixed>
+     */
+    public function nonFlechees(string $page, ?int $periodeId): array
+    {
+        $this->config($page);
+        $periode = $this->resoudrePeriode($periodeId);
+        if (!$periode instanceof Periode || $periode->getId() === null) {
+            return [
+                'page' => $page,
+                'periode' => null,
+                'nombre_lignes' => 0,
+                'montant_total' => '0.00',
+                'nombre_non_flechees' => 0,
+                'montant_non_flechees' => '0.00',
+                'par_motif' => [],
+            ];
+        }
+
+        $nb = 0;
+        $total = '0.00';
+        $nbNone = 0;
+        $montantNone = '0.00';
+        /** @var array<string, array{motif: string, nombre: int, montant: string}> $parMotif */
+        $parMotif = [];
+        foreach ($this->chargerLignes($page, $periode) as $ligne) {
+            if (!empty($ligne['doublon'])) {
+                continue;
+            }
+            $montant = (string) ($ligne['montant'] ?? '0.00');
+            ++$nb;
+            $total = bcadd($total, $montant, 2);
+            if (($ligne['rubrique_code'] ?? self::NONE) !== self::NONE) {
+                continue;
+            }
+            ++$nbNone;
+            $montantNone = bcadd($montantNone, $montant, 2);
+            $motif = is_string($ligne['flechage_motif'] ?? null) && $ligne['flechage_motif'] !== ''
+                ? $ligne['flechage_motif']
+                : 'SANS_CODE';
+            $parMotif[$motif] ??= ['motif' => $motif, 'nombre' => 0, 'montant' => '0.00'];
+            ++$parMotif[$motif]['nombre'];
+            $parMotif[$motif]['montant'] = bcadd($parMotif[$motif]['montant'], $montant, 2);
+        }
+        $motifs = array_values($parMotif);
+        usort($motifs, static fn (array $a, array $b): int => bccomp($b['montant'], $a['montant'], 2));
+
+        return [
+            'page' => $page,
+            'periode' => $this->serialiserPeriode($periode),
+            'nombre_lignes' => $nb,
+            'montant_total' => $total,
+            'nombre_non_flechees' => $nbNone,
+            'montant_non_flechees' => $montantNone,
+            'par_motif' => $motifs,
+        ];
+    }
+
+    /**
      * Agrège toutes les lignes (sans pagination détail) pour l'exécution budgétaire.
      * Évite de matérialiser la réponse paginée (50 lignes) tout en fléchant chaque opération.
      *

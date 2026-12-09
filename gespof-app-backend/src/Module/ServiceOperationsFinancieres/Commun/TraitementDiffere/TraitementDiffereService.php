@@ -64,6 +64,8 @@ final class TraitementDiffereService
         'sof_ig_douanes_grille',
         'sof_ig_op_petrole_lister',
         'sof_pages_pet_transferts',
+        // Couverture des règles de fléchage : fléchage de toutes les lignes de la période.
+        'sof_regles_flechage_couverture',
     ];
 
     /** En-têtes de la requête d'origine rejoués dans le worker (période et plage SOF). */

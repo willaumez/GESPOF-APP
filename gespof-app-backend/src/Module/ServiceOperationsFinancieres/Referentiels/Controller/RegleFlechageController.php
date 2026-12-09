@@ -13,7 +13,9 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Lecture seule des tables de décision publiées (remplace le CRUD sof_regle_flechage).
+ * Page « Règles de fléchage » : lecture des tables de décision en base (versionnées), testeur,
+ * couverture. La modification passe par les brouillons des référentiels paramétrables
+ * (ReferentielParametrableController, Chef SOF).
  */
 #[Route('/api/v1/sof/referentiel/regles-flechage')]
 #[IsGranted('ROLE_AGENT_SOF')]
@@ -26,6 +28,22 @@ final class RegleFlechageController extends AbstractController
     ) {
     }
 
+    /**
+     * Par onglet : chaînes, étapes, tables (colonnes, version en vigueur à la date, brouillon,
+     * règles). ?date=AAAA-MM-JJ ou ?periode_id= (fin du mois), sinon aujourd'hui.
+     */
+    #[Route('/domaines', name: 'sof_regles_flechage_domaines', methods: ['GET'])]
+    public function domaines(Request $request): JsonResponse
+    {
+        return $this->run(fn () => new JsonResponse($this->regleFlechageService->domaines(
+            $this->texte($request->query->get('date')),
+            $this->entier($request->query->get('periode_id')),
+        )));
+    }
+
+    /**
+     * Déprécié : remplacé par /domaines (gardé tel quel pour les appels existants).
+     */
     #[Route('/tables-decision', name: 'sof_regles_flechage_tables', methods: ['GET'])]
     public function tablesDecision(): JsonResponse
     {
@@ -34,6 +52,7 @@ final class RegleFlechageController extends AbstractController
         ]));
     }
 
+    /** Corps : {domaine, entrees, date?, periode_id?}. */
     #[Route('/tester', name: 'sof_regles_flechage_tester', methods: ['POST'])]
     public function tester(Request $request): JsonResponse
     {
@@ -42,12 +61,26 @@ final class RegleFlechageController extends AbstractController
         ]));
     }
 
+    /** ?periode_id= : ajoute les lignes NONE de la période (règlements, avances, crédits délégués). */
     #[Route('/couverture', name: 'sof_regles_flechage_couverture', methods: ['GET'])]
-    public function couverture(): JsonResponse
+    public function couverture(Request $request): JsonResponse
     {
         return $this->run(fn () => new JsonResponse([
-            'couverture' => $this->regleFlechageService->couvertureCorrespondants(),
+            'couverture' => $this->regleFlechageService->couverture(
+                $this->entier($request->query->get('periode_id')),
+            ),
         ]));
+    }
+
+    /** ?colonne=CATEGORIE&domaine=corresp_depense[&date=] : valeurs connues pour le testeur. */
+    #[Route('/valeurs', name: 'sof_regles_flechage_valeurs', methods: ['GET'])]
+    public function valeurs(Request $request): JsonResponse
+    {
+        return $this->run(fn () => new JsonResponse($this->regleFlechageService->valeurs(
+            (string) $request->query->get('colonne', ''),
+            (string) $request->query->get('domaine', ''),
+            $this->texte($request->query->get('date')),
+        )));
     }
 
     /**
@@ -61,5 +94,15 @@ final class RegleFlechageController extends AbstractController
         }
 
         return $donnees;
+    }
+
+    private function texte(mixed $valeur): ?string
+    {
+        return is_string($valeur) && trim($valeur) !== '' ? trim($valeur) : null;
+    }
+
+    private function entier(mixed $valeur): ?int
+    {
+        return is_numeric($valeur) ? (int) $valeur : null;
     }
 }

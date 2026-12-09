@@ -38,6 +38,17 @@ class FlechageDeterministeService implements ResetInterface
     /** @var array<string, ?int> */
     private array $cacheVersionParTableDate = [];
 
+    /**
+     * Étapes du dernier fléchage (testeur de la page « Règles de fléchage ») : gardées pour le
+     * dernier appel seulement, pas sur chaque ligne d'un traitement.
+     *
+     * @var list<array<string, mixed>>
+     */
+    private array $derniereTrace = [];
+
+    /** Étape appliquée avant la chaîne (CDEL_EXERCICE), pour la trace. */
+    private ?array $etapePrealable = null;
+
     public function __construct(
         private readonly FlechageParametrableService $flechageParametrable,
         private readonly ReferentielLecteur $lecteur,
@@ -55,6 +66,19 @@ class FlechageDeterministeService implements ResetInterface
     {
         $this->cacheNumeroVersion = [];
         $this->cacheVersionParTableDate = [];
+        $this->derniereTrace = [];
+        $this->etapePrealable = null;
+    }
+
+    /**
+     * Trace du dernier appel à flecher() : par étape, table, version appliquée, priorité et motif
+     * de la règle retenue, sorties ; étapes ignorées avec leur condition.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function derniereTrace(): array
+    {
+        return $this->derniereTrace;
     }
 
     /**
@@ -65,6 +89,8 @@ class FlechageDeterministeService implements ResetInterface
     public function flecher(DomaineFlechage $domaine, array $ligne, ?\DateTimeImmutable $date = null): array
     {
         $date ??= $this->dateOperation($ligne);
+        $this->derniereTrace = [];
+        $this->etapePrealable = null;
 
         try {
             $res = match ($domaine) {
@@ -88,6 +114,7 @@ class FlechageDeterministeService implements ResetInterface
                     'motif_regle' => null,
                 ],
             ];
+            $this->derniereTrace = [['table' => $e->table, 'version' => null, 'erreur' => $e->getMessage()]];
         }
 
         $res['meta']['variante'] = $this->variante($date)->value;
@@ -232,6 +259,13 @@ class FlechageDeterministeService implements ResetInterface
                     $params,
                 );
                 $exercice = (string) ($ex->sorties['EXERCICE'] ?? 'Arriéré');
+                $this->etapePrealable = [
+                    'etape' => 0,
+                    'table' => 'CDEL_EXERCICE',
+                    'priorite' => $ex->priorite,
+                    'motif' => $ex->motif,
+                    'sorties' => $ex->sorties,
+                ];
             }
         }
 
@@ -358,6 +392,17 @@ class FlechageDeterministeService implements ResetInterface
         if ($code === '' || $code === '(vide)') {
             $code = 'NONE';
         }
+
+        $trace = $res['trace'];
+        if ($this->etapePrealable !== null) {
+            array_unshift($trace, $this->etapePrealable);
+        }
+        $this->derniereTrace = array_map(
+            fn (array $e): array => $e + [
+                'version' => empty($e['ignoree']) ? $this->numeroVersionTable((string) $e['table'], $date) : null,
+            ],
+            $trace,
+        );
 
         $etape = $this->derniereEtapeUtile($res['trace']);
         $table = (string) ($etape['table'] ?? $tableDefaut);

@@ -4,17 +4,25 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Referentiels\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
+use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesAutomatiseesService;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
+use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Recettes\Correspondants\CorrespondantMouvementRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\VarianteFlechageService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\DateFlechage;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\OngletsFlechage;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**
- * Lecture / test des tables de décision de fléchage (CRUD sof_regle_flechage retiré — lot 2).
+ * Page « Règles de fléchage » : testeur, couverture et valeurs connues. Les tables elles-mêmes
+ * sont lues par RegleFlechageLecteur ; leur modification passe par les brouillons des
+ * référentiels paramétrables.
  */
 class RegleFlechageService
 {
@@ -22,10 +30,16 @@ class RegleFlechageService
         private readonly LotImportRepository $lotImportRepository,
         private readonly CorrespondantMouvementRepository $correspondantMouvementRepository,
         private readonly FlechageDeterministeService $flechageDeterministe,
+        private readonly RegleFlechageLecteur $lecteur,
+        private readonly VarianteFlechageService $variantes,
+        private readonly PeriodeRepository $periodeRepository,
+        private readonly DepensesAutomatiseesService $depensesAutomatisees,
     ) {
     }
 
     /**
+     * Ancienne lecture (tables-decision), gardée pour compatibilité ; la page lit /domaines.
+     *
      * @return array<string, list<array<string, mixed>>>
      */
     public function tablesDecision(): array
@@ -34,39 +48,128 @@ class RegleFlechageService
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    public function domaines(?string $date, ?int $periodeId): array
+    {
+        return $this->lecteur->domaines($this->dateReference($date, $periodeId));
+    }
+
+    /**
+     * Teste une chaîne : {domaine, entrees, date?, periode_id?}. Domaine obligatoire.
+     *
      * @param array<string, mixed> $donnees
      *
      * @return array<string, mixed>
      */
     public function tester(array $donnees): array
     {
-        $domaineBrut = strtolower(trim((string) ($donnees['domaine'] ?? '')));
-        $sens = strtolower(trim((string) ($donnees['sens'] ?? 'depense')));
+        $domaineBrut = trim((string) ($donnees['domaine'] ?? ''));
+        if ($domaineBrut === '') {
+            throw new DonneesInvalidesException(
+                'Le domaine est obligatoire (corresp_recette, corresp_depense, avance, reglement, credit_delegue).',
+            );
+        }
+        $domaine = $this->parserDomaine($domaineBrut);
+        // Entrées dans « entrees » ; à défaut, à la racine du corps (ancien format).
+        $entrees = is_array($donnees['entrees'] ?? null) ? $donnees['entrees'] : $donnees;
+        $date = $this->dateReference(
+            isset($donnees['date']) ? (string) $donnees['date'] : null,
+            isset($donnees['periode_id']) && is_numeric($donnees['periode_id']) ? (int) $donnees['periode_id'] : null,
+        );
 
-        $domaine = match (true) {
-            $domaineBrut !== '' => $this->parserDomaine($domaineBrut),
-            str_starts_with($sens, 'rec') => DomaineFlechage::CORRESP_RECETTE,
-            default => DomaineFlechage::CORRESP_DEPENSE,
-        };
-
-        // Testeur : date saisie (AAAA-MM-JJ), sinon aujourd'hui.
-        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) ($donnees['date'] ?? ''))
-            ?: new \DateTimeImmutable('today');
-        $res = $this->flechageDeterministe->flecher($domaine, $donnees, $date);
+        $res = $this->flechageDeterministe->flecher($domaine, $entrees, $date);
+        $trace = $this->flechageDeterministe->derniereTrace();
         $code = $res['code'];
         $trouve = $code !== '' && $code !== 'NONE';
+        $meta = $res['meta'];
 
         return [
             'trouve' => $trouve,
             'code' => $trouve ? $code : null,
+            'libelle' => $trouve ? $this->lecteur->libelleCode($code, $domaine) : null,
             'motif' => $res['motif'],
             'titre' => $res['titre'],
-            'meta' => $res['meta'],
+            'titre_bud' => $meta['titre_bud'] ?? null,
+            'titre_ab' => $meta['titre_ab'] ?? null,
+            'type_exercice' => $meta['type_exercice'] ?? $meta['exercice'] ?? null,
+            'nature' => $meta['nature'] ?? null,
+            'anomalies' => $meta['anomalies'] ?? [],
+            'meta' => $meta,
             'domaine' => $domaine->value,
-            'compat_excel' => $this->flechageDeterministe->compatExcel(),
+            'date' => $date->format('Y-m-d'),
+            'compat_excel' => $this->variantes->compatExcel($date),
+            'variante' => $this->variantes->description($date),
+            'trace' => $trace,
             'message' => $trouve
-                ? sprintf('Code obtenu : %s (%s).', $code, $res['meta']['table'] ?? 'table')
+                ? sprintf('Code obtenu : %s (%s).', $code, $meta['table'] ?? 'table')
                 : sprintf('Aucune règle déterministe (%s).', $res['motif'] ?? 'NONE'),
+        ];
+    }
+
+    /**
+     * Couverture : catégories de correspondants sans règle (dernier lot actif) et, pour une
+     * période, lignes restées NONE en règlements, avances et crédits délégués.
+     *
+     * @return array<string, mixed>
+     */
+    public function couverture(?int $periodeId): array
+    {
+        $out = $this->couvertureCorrespondants();
+        $out['domaines'] = [];
+        if ($periodeId === null) {
+            return $out;
+        }
+
+        foreach ([DomaineFlechage::REGLEMENT, DomaineFlechage::AVANCE, DomaineFlechage::CREDIT_DELEGUE] as $domaine) {
+            $page = OngletsFlechage::pageDepenses($domaine);
+            if ($page === null) {
+                continue;
+            }
+            $out['domaines'][] = ['domaine' => $domaine->value, 'onglet' => $domaine->onglet(), 'libelle' => $domaine->libelle()]
+                + $this->depensesAutomatisees->nonFlechees($page, $periodeId);
+        }
+
+        return $out;
+    }
+
+    /**
+     * Valeurs connues d'une colonne (listes du testeur) : valeurs citées dans les règles en
+     * vigueur, plus, pour la catégorie des correspondants, celles du dernier lot importé.
+     *
+     * @return array<string, mixed>
+     */
+    public function valeurs(string $colonne, string $domaineBrut, ?string $date): array
+    {
+        $colonne = strtoupper(trim($colonne));
+        if ($colonne === '') {
+            throw new DonneesInvalidesException('La colonne est obligatoire.');
+        }
+        $domaine = $this->parserDomaine($domaineBrut);
+        $dateRef = $this->dateReference($date, null);
+
+        $dansRegles = array_fill_keys($this->lecteur->valeursCitees($domaine, $colonne, $dateRef), true);
+        $dansLot = [];
+        if ($colonne === 'CATEGORIE'
+            && \in_array($domaine, [DomaineFlechage::CORRESP_RECETTE, DomaineFlechage::CORRESP_DEPENSE], true)) {
+            $sens = $domaine === DomaineFlechage::CORRESP_RECETTE ? SensMontantCompte::RECETTE : SensMontantCompte::DEPENSE;
+            $dansLot = array_fill_keys($this->categoriesDuDernierLot($sens), true);
+        }
+
+        $valeurs = array_map('strval', array_keys($dansRegles + $dansLot));
+        sort($valeurs, SORT_NATURAL | SORT_FLAG_CASE);
+
+        return [
+            'colonne' => $colonne,
+            'domaine' => $domaine->value,
+            'valeurs' => array_map(
+                static fn (string $v): array => [
+                    'valeur' => $v,
+                    'dans_regles' => isset($dansRegles[$v]),
+                    'dans_lot' => isset($dansLot[$v]),
+                ],
+                $valeurs,
+            ),
         ];
     }
 
@@ -94,23 +197,8 @@ class RegleFlechageService
             ];
         }
 
-        $mouvements = $this->correspondantMouvementRepository->listerParLot($lot->getId());
-        $catsRec = [];
-        $catsDep = [];
-        foreach ($mouvements as $m) {
-            $cat = trim((string) $m->getCategorie());
-            if ($cat === '') {
-                continue;
-            }
-            if ($m->getSens() === SensMontantCompte::RECETTE) {
-                $catsRec[$cat] = true;
-            } else {
-                $catsDep[$cat] = true;
-            }
-        }
-
-        $recettes = $this->evaluerCategories(array_keys($catsRec), 'recette');
-        $depenses = $this->evaluerCategories(array_keys($catsDep), 'depense');
+        $recettes = $this->evaluerCategories($this->categoriesDuLot($lot, SensMontantCompte::RECETTE), DomaineFlechage::CORRESP_RECETTE);
+        $depenses = $this->evaluerCategories($this->categoriesDuLot($lot, SensMontantCompte::DEPENSE), DomaineFlechage::CORRESP_DEPENSE);
         $sans = [];
         foreach ($recettes as $r) {
             if (!$r['trouve']) {
@@ -138,20 +226,51 @@ class RegleFlechageService
      *
      * @return list<array{categorie: string, trouve: bool, code: ?string}>
      */
-    private function evaluerCategories(array $categories, string $sens): array
+    private function evaluerCategories(array $categories, DomaineFlechage $domaine): array
     {
         sort($categories);
+        $aujourdhui = new \DateTimeImmutable('today');
         $out = [];
         foreach ($categories as $cat) {
-            $res = $this->tester(['sens' => $sens, 'categorie' => $cat, 'compte' => '', 'nature' => '']);
+            $res = $this->flechageDeterministe->flecher($domaine, ['categorie' => $cat, 'compte' => ''], $aujourdhui);
+            $trouve = $res['code'] !== '' && $res['code'] !== 'NONE';
             $out[] = [
                 'categorie' => $cat,
-                'trouve' => (bool) ($res['trouve'] ?? false),
-                'code' => isset($res['code']) ? (string) $res['code'] : null,
+                'trouve' => $trouve,
+                'code' => $trouve ? $res['code'] : null,
             ];
         }
 
         return $out;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function categoriesDuDernierLot(SensMontantCompte $sens): array
+    {
+        $lot = $this->dernierLotCorrespondants();
+
+        return $lot instanceof LotImport ? $this->categoriesDuLot($lot, $sens) : [];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function categoriesDuLot(LotImport $lot, SensMontantCompte $sens): array
+    {
+        if ($lot->getId() === null) {
+            return [];
+        }
+        $cats = [];
+        foreach ($this->correspondantMouvementRepository->listerParLot($lot->getId()) as $m) {
+            $cat = trim((string) $m->getCategorie());
+            if ($cat !== '' && $m->getSens() === $sens) {
+                $cats[$cat] = true;
+            }
+        }
+
+        return array_map('strval', array_keys($cats));
     }
 
     private function dernierLotCorrespondants(): ?LotImport
@@ -175,6 +294,26 @@ class RegleFlechageService
         }
 
         return null;
+    }
+
+    /**
+     * Date de référence : date saisie (AAAA-MM-JJ), sinon fin du mois de la période, sinon
+     * aujourd'hui.
+     */
+    private function dateReference(?string $date, ?int $periodeId): \DateTimeImmutable
+    {
+        $saisie = $date !== null ? \DateTimeImmutable::createFromFormat('!Y-m-d', trim($date)) : false;
+        if ($saisie instanceof \DateTimeImmutable) {
+            return $saisie;
+        }
+        if ($periodeId !== null) {
+            $periode = $this->periodeRepository->find($periodeId);
+            if ($periode instanceof Periode) {
+                return DateFlechage::finDeMois($periode->getExercice()->getAnnee(), $periode->getMois());
+            }
+        }
+
+        return new \DateTimeImmutable('today');
     }
 
     private function parserDomaine(string $valeur): DomaineFlechage
