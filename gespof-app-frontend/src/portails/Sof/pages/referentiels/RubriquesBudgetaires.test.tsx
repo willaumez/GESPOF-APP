@@ -1,12 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
+  creerRubriqueDepense,
+  creerRubriqueRecette,
   deplacerRubriqueRecette,
   enregistrerRubriqueRecette,
   listerRubriquesDepenses,
   listerRubriquesRecettes,
 } from "@/portails/Sof/api/referentiels/referentiel";
-import type { RubriqueRecetteNoeud } from "@/portails/Sof/types/referentiel.interface";
+import type {
+  RubriqueDepenseNoeud,
+  RubriqueRecetteNoeud,
+} from "@/portails/Sof/types/referentiel.interface";
 import RubriquesBudgetaires from "./RubriquesBudgetaires";
 
 const auth = vi.hoisted(() => ({ roles: ["CHEF_SOF"] as string[] }));
@@ -72,12 +77,45 @@ function ligne(code: string): HTMLElement {
   return l;
 }
 
+const depenses: RubriqueDepenseNoeud[] = [
+  {
+    code: "DEP-G06",
+    libelle: "Depenses Sur Exercice",
+    niveau: 1,
+    niveau_libelle: "",
+    ordre: 1,
+    code_tofe: null,
+    actif: true,
+    nature: "exercice_courant",
+    nature_libelle: "Exercice courant",
+    code_synthetique: true,
+    est_racine: true,
+    parent_code: null,
+    parent_libelle: null,
+    enfants: [],
+  },
+];
+
+/** Ouvre « Ajouter » et rend le dialog et ses listes Nomenclature et Parent. */
+async function ouvrirAjout() {
+  fireEvent.click(screen.getByRole("button", { name: /Ajouter/ }));
+  const dialog = await screen.findByRole("dialog");
+  const famille = within(dialog).getByRole("combobox", { name: "Nomenclature" }) as HTMLSelectElement;
+  const parents = () =>
+    Array.from(
+      (within(dialog).getByRole("combobox", { name: "Parent" }) as HTMLSelectElement).options,
+    ).map((o) => o.value);
+  return { dialog, famille, parents };
+}
+
 const transfert = () => ({ setData: vi.fn(), effectAllowed: "", dropEffect: "" });
 
 describe("Nomenclature SROT", () => {
   beforeEach(() => {
     vi.mocked(listerRubriquesRecettes).mockResolvedValue({ rubriques: arbre });
-    vi.mocked(listerRubriquesDepenses).mockResolvedValue({ rubriques: [] });
+    vi.mocked(listerRubriquesDepenses).mockResolvedValue({ rubriques: depenses });
+    vi.mocked(creerRubriqueRecette).mockClear();
+    vi.mocked(creerRubriqueDepense).mockClear();
     vi.mocked(deplacerRubriqueRecette).mockClear();
     vi.mocked(enregistrerRubriqueRecette).mockClear();
     auth.roles = ["CHEF_SOF"];
@@ -153,5 +191,48 @@ describe("Nomenclature SROT", () => {
     const fiche = await screen.findByRole("dialog");
     expect(within(fiche).getByText(/^REC-G03 ·/)).toBeTruthy(); // parent affiché, non modifiable
     expect(within(fiche).queryByRole("combobox", { name: "Parent" })).toBeNull();
+  });
+
+  it("Ajouter : la nomenclature affichée est présélectionnée, et le parent se choisit dans celle-ci", async () => {
+    render(<RubriquesBudgetaires />);
+    await screen.findByText("A. DOUANES");
+    fireEvent.click(screen.getByRole("button", { name: "Dépenses" }));
+
+    const { famille, parents } = await ouvrirAjout();
+    expect(famille.value).toBe("Dépenses");
+    expect(parents()).toEqual(["", "DEP-G06"]);
+  });
+
+  it("Ajouter : changer de nomenclature change les parents proposés et l'API appelée", async () => {
+    render(<RubriquesBudgetaires />);
+    await screen.findByText("A. DOUANES");
+    fireEvent.click(screen.getByRole("button", { name: "Dépenses" }));
+
+    const { dialog, famille, parents } = await ouvrirAjout();
+    fireEvent.change(famille, { target: { value: "Recettes" } });
+    expect(parents()).toEqual(["", "REC-G03", "300", "REC-G04", "187"]);
+    expect(within(dialog).getByRole("combobox", { name: "Section" })).toBeTruthy();
+
+    fireEvent.change(within(dialog).getByPlaceholderText("ex. R15"), { target: { value: "r99" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("Libellé de la rubrique"), {
+      target: { value: "Nouvelle recette" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Ajouter$/ }));
+
+    await waitFor(() =>
+      expect(creerRubriqueRecette).toHaveBeenCalledWith(
+        expect.objectContaining({ code: "R99", libelle: "Nouvelle recette", parent_code: null }),
+      ),
+    );
+    expect(creerRubriqueDepense).not.toHaveBeenCalled();
+  });
+
+  it("Ajouter depuis la vue SROT : Recettes par défaut", async () => {
+    render(<RubriquesBudgetaires />);
+    await screen.findByText("A. DOUANES");
+    fireEvent.click(screen.getByRole("button", { name: "SROT" }));
+
+    const { famille } = await ouvrirAjout();
+    expect(famille.value).toBe("Recettes");
   });
 });

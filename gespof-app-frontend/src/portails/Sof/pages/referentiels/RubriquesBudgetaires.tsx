@@ -241,6 +241,7 @@ export default function RubriquesBudgetaires() {
 
   const [nouvCode, setNouvCode] = useState("");
   const [nouvLibelle, setNouvLibelle] = useState("");
+  const [nouvFamille, setNouvFamille] = useState<FamilleNomenclature>("Recettes");
   const [nouvParent, setNouvParent] = useState("");
   const [nouvTofe, setNouvTofe] = useState("");
   const [nouvActif, setNouvActif] = useState(true);
@@ -328,10 +329,6 @@ export default function RubriquesBudgetaires() {
     [source, selection],
   );
 
-  /** Famille pour écriture API (ajout). */
-  const familleMutation: FamilleNomenclature | null =
-    feuille === "SROT" ? (courante?.famille ?? null) : feuille;
-
   const ligneGlissee = useMemo(
     () => (dragCle ? (source.find((l) => cleLigne(l.famille, l.code) === dragCle) ?? null) : null),
     [source, dragCle],
@@ -374,13 +371,13 @@ export default function RubriquesBudgetaires() {
   }
 
   function ouvrirAjout() {
-    if (vueSrot) {
-      toast.info("Choisissez Recettes ou Dépenses pour ajouter une rubrique.");
-      return;
-    }
+    // Nomenclature affichée ; en vue SROT, celle de la rubrique ouverte, sinon Recettes.
+    const famille: FamilleNomenclature =
+      feuille === "SROT" ? (courante?.famille ?? "Recettes") : feuille;
+    setNouvFamille(famille);
     setNouvCode("");
     setNouvLibelle("");
-    setNouvParent(courante?.code ?? "");
+    setNouvParent(courante?.famille === famille ? courante.code : "");
     setNouvTofe("");
     setNouvActif(true);
     setNouvSection(courante?.section ?? "petrole");
@@ -388,8 +385,15 @@ export default function RubriquesBudgetaires() {
     setDialogAjout(true);
   }
 
+  function changerFamilleAjout(famille: FamilleNomenclature) {
+    setNouvFamille(famille);
+    // Les parents proposés sont ceux de l'autre nomenclature.
+    setNouvParent("");
+  }
+
   async function confirmerAjout() {
-    if (!estChef || vueSrot || !familleMutation) return;
+    if (!estChef) return;
+    const famille = nouvFamille;
     const code = nouvCode.trim().toUpperCase();
     const lib = nouvLibelle.trim();
     if (!code || !lib) {
@@ -399,7 +403,7 @@ export default function RubriquesBudgetaires() {
     setAjoutEnCours(true);
     try {
       const parent = nouvParent || null;
-      if (familleMutation === "Recettes") {
+      if (famille === "Recettes") {
         await creerRubriqueRecette({
           code,
           libelle: lib,
@@ -420,9 +424,9 @@ export default function RubriquesBudgetaires() {
       }
       setDialogAjout(false);
       if (parent) {
-        setReplies((s) => ({ ...s, [cleLigne(familleMutation, parent)]: false }));
+        setReplies((s) => ({ ...s, [cleLigne(famille, parent)]: false }));
       }
-      await recharger(cleLigne(familleMutation, code));
+      await recharger(cleLigne(famille, code));
       toast.success("Rubrique ajoutée.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Ajout impossible.");
@@ -640,14 +644,8 @@ export default function RubriquesBudgetaires() {
             <BoutonHeader
               label="Ajouter"
               icon={Plus}
-              disabled={!estChef || vueSrot}
-              title={
-                !estChef
-                  ? "Réservé au Chef SOF"
-                  : vueSrot
-                    ? "Choisissez Recettes ou Dépenses pour ajouter"
-                    : undefined
-              }
+              disabled={!estChef}
+              title={!estChef ? "Réservé au Chef SOF" : undefined}
               onClick={ouvrirAjout}
             />
             <BoutonHeader
@@ -1167,12 +1165,24 @@ export default function RubriquesBudgetaires() {
               Ajouter une rubrique
             </DialogTitle>
             <DialogDescription className="text-[13.5px] leading-relaxed text-[#64748b]">
-              Nouvelle entrée dans la nomenclature{" "}
-              {(familleMutation ?? "recettes").toLowerCase()}.
+              Nouvelle entrée dans la nomenclature {nouvFamille.toLowerCase()}.
             </DialogDescription>
           </DialogHeader>
 
           <div className="flex flex-col gap-3.5 px-6 py-[18px]">
+            <Champ label="Nomenclature">
+              <select
+                value={nouvFamille}
+                onChange={(e) =>
+                  changerFamilleAjout(e.target.value as FamilleNomenclature)
+                }
+                aria-label="Nomenclature"
+                className={champCls}
+              >
+                <option value="Recettes">Recettes</option>
+                <option value="Dépenses">Dépenses</option>
+              </select>
+            </Champ>
             <Champ label="Code">
               <input
                 value={nouvCode}
@@ -1197,10 +1207,11 @@ export default function RubriquesBudgetaires() {
               <select
                 value={nouvParent}
                 onChange={(e) => setNouvParent(e.target.value)}
+                aria-label="Parent"
                 className={champCls}
               >
                 <option value="">— Racine —</option>
-                {source.map((l) => (
+                {lignesDe(nouvFamille).map((l) => (
                   <option key={l.code} value={l.code}>
                     {"\u00A0".repeat(l.chemin_parents.length * 3)}
                     {l.code} · {l.libelle}
@@ -1208,13 +1219,14 @@ export default function RubriquesBudgetaires() {
                 ))}
               </select>
             </Champ>
-            {parentRacine && familleMutation === "Recettes" ? (
+            {parentRacine && nouvFamille === "Recettes" ? (
               <Champ label="Section">
                 <select
                   value={nouvSection}
                   onChange={(e) =>
                     setNouvSection(e.target.value as SectionRecette)
                   }
+                  aria-label="Section"
                   className={champCls}
                 >
                   {SECTIONS.map((s) => (
@@ -1225,13 +1237,14 @@ export default function RubriquesBudgetaires() {
                 </select>
               </Champ>
             ) : null}
-            {parentRacine && familleMutation === "Dépenses" ? (
+            {parentRacine && nouvFamille === "Dépenses" ? (
               <Champ label="Nature">
                 <select
                   value={nouvNature}
                   onChange={(e) =>
                     setNouvNature(e.target.value as NatureDepense)
                   }
+                  aria-label="Nature"
                   className={champCls}
                 >
                   {NATURES.map((n) => (
