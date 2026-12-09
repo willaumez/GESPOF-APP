@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Command;
 
-use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
-use App\Module\ServiceOperationsFinancieres\Service\OracleLectureDirecteService;
-use App\Module\ServiceOperationsFinancieres\Service\RapExtractionsApercuService;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
-use App\Module\ServiceOperationsFinancieres\Support\SofOracleLignesCache;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Execution\Service\RapExtractionsApercuService;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -85,7 +85,11 @@ final class LirePresetOracleCommand extends Command
                 return Command::SUCCESS;
             }
             if ($preset === 'rap-cdel') {
-                $n = \count($this->rapApercu->toutesLignesCdel((int) $fin->format('Y'), $force));
+                $n = \count($this->rapApercu->toutesLignesCdel(
+                    (int) $fin->format('Y'),
+                    $force,
+                    new PlageDates($debut, $fin),
+                ));
                 $output->writeln(sprintf('OK rap-cdel · %d lignes', $n));
 
                 return Command::SUCCESS;

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Entite\Referentiel;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
-use App\Module\ServiceOperationsFinancieres\Repository\SrotPublicationRepository;
+use App\Module\ServiceOperationsFinancieres\Srot\Repository\SrotPublicationRepository;
 use App\Shared\Entite\Utilisateur;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;

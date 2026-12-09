@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Import;
 
-use App\Module\ServiceOperationsFinancieres\Import\ControleEnTetesImport;
-use App\Module\ServiceOperationsFinancieres\Import\Formats\FormatDgiMode;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\ControleEnTetesImport;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\Formats\FormatDgiMode;
 use PHPUnit\Framework\TestCase;
 
 final class ControleEnTetesImportTest extends TestCase

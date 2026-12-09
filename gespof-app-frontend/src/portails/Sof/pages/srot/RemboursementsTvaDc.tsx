@@ -1,5 +1,5 @@
 import { ExtractionOraclePage } from "@/portails/Sof/components/extraction-oracle/ExtractionOraclePage";
-import { extraireRemboursementsTvaDc } from "@/portails/Sof/api/tva";
+import { extraireRemboursementsTvaDc } from "@/portails/Sof/api/recettes/tva";
 import { formatMontant } from "@/shared/lib/format";
 import type { LigneRemboursementTvaDc } from "@/portails/Sof/types/tva.interface";
 

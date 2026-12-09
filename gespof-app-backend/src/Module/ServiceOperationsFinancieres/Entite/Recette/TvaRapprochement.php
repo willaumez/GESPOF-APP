@@ -8,7 +8,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Import\DcMandat;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\IgOperation;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutTvaRapprochement;
-use App\Module\ServiceOperationsFinancieres\Repository\TvaRapprochementRepository;
+use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TvaRapprochementRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

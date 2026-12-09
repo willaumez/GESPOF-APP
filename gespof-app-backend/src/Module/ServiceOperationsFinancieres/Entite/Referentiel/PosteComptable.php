@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Entite\Referentiel;
 
 use App\Module\ServiceOperationsFinancieres\Enum\CategoriePosteComptable;
-use App\Module\ServiceOperationsFinancieres\Repository\PosteComptableRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\PosteComptableRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

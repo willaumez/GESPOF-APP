@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, FileDown, Lock, Unlock } from "lucide-react";
+import { Check, FileDown, Loader2, Lock, Unlock } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { CardShell, SOF_VERT } from "@/portails/Sof/components/SofCards";
@@ -11,7 +11,7 @@ import {
   telechargerExportPeriode,
   validerPeriode,
   type ControlesPeriode,
-} from "@/portails/Sof/api/validation";
+} from "@/portails/Sof/api/commun/validation";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { useAuth } from "@/shared/hooks/use-auth";
 

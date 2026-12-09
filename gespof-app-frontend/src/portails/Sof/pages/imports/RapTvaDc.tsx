@@ -7,7 +7,7 @@ import {
   importerOracleDcRapTva,
   obtenirEtatDcRapTva,
   type LigneDcRapTva,
-} from "@/portails/Sof/api/dc-rap-tva";
+} from "@/portails/Sof/api/imports/dc-rap-tva";
 import { dateFr } from "@/portails/Sof/components/SofCards";
 import { formatMontant } from "@/shared/lib/format";
 

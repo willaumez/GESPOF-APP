@@ -7,7 +7,7 @@ import {
   type RapClasseurApercu,
   type RapClasseurFeuille,
   type RapProduction,
-} from "@/portails/Sof/api/rapProduction";
+} from "@/portails/Sof/api/execution/rapProduction";
 import {
   SofPageSizeSelect,
   SofTablePager,

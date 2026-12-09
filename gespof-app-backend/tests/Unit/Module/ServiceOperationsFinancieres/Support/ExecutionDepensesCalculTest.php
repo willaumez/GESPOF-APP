@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Module\ServiceOperationsFinancieres\Support;
 
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesCalcul;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesParametres;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesCalcul;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesParametres;
 use PHPUnit\Framework\TestCase;
 
 final class ExecutionDepensesCalculTest extends TestCase

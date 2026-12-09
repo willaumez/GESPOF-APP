@@ -25,6 +25,7 @@
         "symfony/mailer": "7.4.*",
         "symfony/messenger": "7.4.*",
         "symfony/monolog-bundle": "^4.1",
+        "symfony/process": "7.4.*",
         "symfony/property-access": "7.4.*",
         "symfony/property-info": "7.4.*",
         "symfony/runtime": "7.4.*",
@@ -37,7 +38,8 @@
         "phpunit/phpunit": "^11.5.56",
         "symfony/debug-bundle": "7.4.*",
         "symfony/maker-bundle": "^1.61",
-        "symfony/phpunit-bridge": "^7.4.16"
+        "symfony/phpunit-bridge": "^7.4.16",
+        "symfony/web-profiler-bundle": "7.4.*"
     },
     "config": {
         "allow-plugins": {

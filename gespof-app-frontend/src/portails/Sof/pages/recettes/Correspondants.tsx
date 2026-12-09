@@ -19,7 +19,7 @@ import {
   obtenirRecettesCorrespondants,
   recalculerRecettesCorrespondants,
   type RecettesCorrespondantsPage,
-} from "@/portails/Sof/api/correspondants";
+} from "@/portails/Sof/api/recettes/correspondants";
 import {
   formaterSelonUnite,
   type UniteMontant,

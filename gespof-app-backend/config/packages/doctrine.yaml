@@ -5,9 +5,9 @@ doctrine:
             default:
                 url: '%env(resolve:DATABASE_URL)%'
 
-                # IMPORTANT: You MUST configure your server version,
-                # either here or in the DATABASE_URL env var (see .env file)
-                #server_version: '16'
+                # Version figée : évite que DBAL ouvre une connexion pour détecter la plateforme
+                # (même si DATABASE_URL n'a pas ?serverVersion=). PostgreSQL 16 (compose.yaml).
+                server_version: '16'
 
                 profiling_collect_backtrace: '%kernel.debug%'
 

@@ -16,7 +16,10 @@ when@dev:
                 type: stream
                 path: "%kernel.logs_dir%/%kernel.environment%.log"
                 level: debug
-                channels: ["!event", "!sof_sync"]
+                # "!doctrine" : chaque requête SQL n'est plus écrite dans dev.log (gros volumes
+                # SOF = fichier énorme et I/O à chaque appel). Pour les voir : Web Profiler
+                # (onglet Doctrine), ou retirer temporairement "!doctrine" de cette liste.
+                channels: ["!event", "!sof_sync", "!doctrine"]
             console:
                 type: console
                 process_psr_3_messages: false

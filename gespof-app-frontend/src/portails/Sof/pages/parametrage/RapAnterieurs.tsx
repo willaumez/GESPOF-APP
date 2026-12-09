@@ -8,7 +8,7 @@ import { SOF_VERT } from "@/portails/Sof/components/SofCards";
 import {
   importerRapAnterieurs,
   obtenirRapAnterieurs,
-} from "@/portails/Sof/api/parametrage";
+} from "@/portails/Sof/api/parametrage/parametrage";
 import type {
   RapAnterieurLigneSof,
   RapAnterieurLotSof,

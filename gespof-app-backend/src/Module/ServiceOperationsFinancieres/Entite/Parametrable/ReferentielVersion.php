@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Entite\Parametrable;
 
 use App\Module\ServiceOperationsFinancieres\Enum\StatutVersionReferentiel;
-use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ReferentielVersionRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Repository\ReferentielVersionRepository;
 use App\Shared\Entite\Utilisateur;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;

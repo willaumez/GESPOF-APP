@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
-use App\Module\ServiceOperationsFinancieres\Support\RecettesFiscalesDgiVersement;
+use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Support\RecettesFiscalesDgiVersement;
 use PHPUnit\Framework\TestCase;
 
 final class RecettesFiscalesDgiVersementTest extends TestCase

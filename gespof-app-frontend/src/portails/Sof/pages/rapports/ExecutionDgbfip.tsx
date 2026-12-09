@@ -10,7 +10,7 @@ import {
   thCls,
 } from "@/portails/Sof/components/SofCards";
 import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
-import { obtenirDgbfip, telechargerDgbfip } from "@/portails/Sof/api/rapports";
+import { obtenirDgbfip, telechargerDgbfip } from "@/portails/Sof/api/rapports/rapports";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { formatMontant } from "@/shared/lib/format";
 

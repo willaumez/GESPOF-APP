@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite\Import;
 
-use App\Module\ServiceOperationsFinancieres\Repository\DcReglementRepository;
+use App\Module\ServiceOperationsFinancieres\Imports\Repository\DcReglementRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

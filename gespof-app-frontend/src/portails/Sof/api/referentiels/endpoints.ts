@@ -1,0 +1,17 @@
+/** URL de l'API SOF du domaine « referentiels » (back : Module/ServiceOperationsFinancieres). */
+export const ENDPOINTS_REFERENTIELS = {
+  RUBRIQUES_RECETTES: "/api/v1/sof/referentiel/rubriques-recettes",
+  RUBRIQUES_DEPENSES: "/api/v1/sof/referentiel/rubriques-depenses",
+  EXERCICES: "/api/v1/sof/referentiel/exercices",
+  PERIODES: "/api/v1/sof/referentiel/periodes",
+  CODES_TOFE: "/api/v1/sof/referentiel/codes-tofe",
+  REGLES_FLECHAGE: "/api/v1/sof/referentiel/regles-flechage",
+  COMPTES_SUIVI: "/api/v1/sof/referentiel/comptes-suivi",
+  COMPTES_EXTRACTION: "/api/v1/sof/referentiel/comptes-extraction",
+  CODES_BEAC: "/api/v1/sof/referentiel/codes-beac",
+  SOCIETES_PETROLIERES: "/api/v1/sof/referentiel/societes-petrolieres",
+  POSTES_COMPTABLES: "/api/v1/sof/referentiel/postes-comptables",
+  TABLES_FISCALES: "/api/v1/sof/referentiel/tables-fiscales",
+  EXCLUSIONS_RAP: "/api/v1/sof/referentiel/exclusions-rap",
+  REFERENTIELS_PARAMETRABLES: "/api/v1/sof/referentiels-parametrables",
+} as const;

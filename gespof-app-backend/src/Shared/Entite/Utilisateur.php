@@ -340,6 +340,11 @@ class Utilisateur implements UserInterface, PasswordAuthenticatedUserInterface, 
         return $this->motDePasseHash;
     }
 
+    /**
+     * Aucune donnée sensible en clair n'est stockée sur l'entité : rien à effacer.
+     * Conservée uniquement pour UserInterface < Symfony 8 (dépréciée depuis Symfony 7.3).
+     */
+    #[\Deprecated]
     public function eraseCredentials(): void
     {
     }

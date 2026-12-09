@@ -216,7 +216,7 @@ export default function Historique() {
         return;
       }
 
-      exporterTableau({
+      await exporterTableau({
         format,
         titre: "Historique — fiches de dépôt",
         sousTitre: `Pool SR · ${entrees.length} événement${entrees.length > 1 ? "s" : ""}`,

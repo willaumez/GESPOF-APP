@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
-use App\Module\ServiceOperationsFinancieres\Support\ImpotsNomenclature;
+use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Support\ImpotsNomenclature;
 use PHPUnit\Framework\TestCase;
 
 final class ImpotsNomenclatureTest extends TestCase

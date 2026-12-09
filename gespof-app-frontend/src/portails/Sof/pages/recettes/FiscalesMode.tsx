@@ -29,7 +29,7 @@ import {
   type LigneFiscaleMode,
   type ModeRecouvrement,
   type SerieMois,
-} from "@/portails/Sof/api/recettes-fiscales";
+} from "@/portails/Sof/api/recettes/recettes-fiscales";
 import {
   formaterSelonUnite,
   parseMontant,

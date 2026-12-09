@@ -13,7 +13,7 @@ import {
   importerExcelIgCreditsDelegues,
   importerOracleIgCreditsDelegues,
   obtenirEtatIgCreditsDelegues,
-} from "@/portails/Sof/api/ig-credits-delegues";
+} from "@/portails/Sof/api/imports/ig-credits-delegues";
 
 const CONFIG: ConfigImportExtraction<LigneIgOperationVidr> = {
   titre: "Crédits délégués",

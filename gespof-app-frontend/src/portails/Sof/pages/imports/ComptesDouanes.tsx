@@ -21,7 +21,7 @@ import {
   listerGrilleDouanes,
   type LigneGrilleDouane,
   type RusidSynthese,
-} from "@/portails/Sof/api/ig-operations-douanes";
+} from "@/portails/Sof/api/imports/ig-operations-douanes";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
 import { ModalModeleFichierImport } from "@/portails/Sof/components/imports/ModalModeleFichierImport";

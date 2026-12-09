@@ -14,7 +14,7 @@ import {
   enregistrerCommentairesFiche,
   obtenirFicheSrot,
   telechargerFicheSrot,
-} from "@/portails/Sof/api/rapports";
+} from "@/portails/Sof/api/rapports/rapports";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { formatMontant } from "@/shared/lib/format";
 

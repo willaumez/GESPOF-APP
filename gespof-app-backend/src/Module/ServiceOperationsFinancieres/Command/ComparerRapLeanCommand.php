@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Command;
 
-use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
-use App\Module\ServiceOperationsFinancieres\Support\LigneImportUtilitaire;
-use App\Module\ServiceOperationsFinancieres\Support\Montant;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;

@@ -7,7 +7,7 @@ import {
   creerPosteComptable,
   enregistrerPosteComptable,
   listerPostesComptables,
-} from "@/portails/Sof/api/referentiel";
+} from "@/portails/Sof/api/referentiels/referentiel";
 import type {
   CategoriePosteComptable,
   PosteComptableSof,

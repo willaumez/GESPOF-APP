@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Entite\Referentiel;
 
 use App\Module\ServiceOperationsFinancieres\Enum\TypeGrille;
-use App\Module\ServiceOperationsFinancieres\Repository\GrilleRepository;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\GrilleRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;

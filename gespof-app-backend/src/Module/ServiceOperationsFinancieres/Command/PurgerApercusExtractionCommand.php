@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Command;
 
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
-use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
+use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;

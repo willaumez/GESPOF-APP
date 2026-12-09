@@ -6,7 +6,7 @@ namespace App\Module\ServiceOperationsFinancieres\Entite\Referentiel;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\NatureAjustement;
-use App\Module\ServiceOperationsFinancieres\Repository\OperationAjustementRepository;
+use App\Module\ServiceOperationsFinancieres\Srot\Repository\OperationAjustementRepository;
 use App\Shared\Entite\Utilisateur;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;

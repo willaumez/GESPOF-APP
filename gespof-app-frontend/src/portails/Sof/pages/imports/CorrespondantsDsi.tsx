@@ -21,7 +21,7 @@ import {
   obtenirEtatCorrespondants,
   type EtatCorrespondantsImport,
   type SensCorrespondant,
-} from "@/portails/Sof/api/correspondants";
+} from "@/portails/Sof/api/recettes/correspondants";
 import {
   formaterSelonUnite,
   type UniteMontant,

@@ -49,19 +49,19 @@ import {
   type ResumeCategorie,
   type StatutPreset,
   type SurchargePreset,
-} from "@/portails/Sof/api/extractions";
+} from "@/portails/Sof/api/imports/extractions";
 import {
   obtenirLignesLot,
   type ApercuLignesLot,
   type SyntheseCompteLot,
-} from "@/portails/Sof/api/imports";
+} from "@/portails/Sof/api/imports/imports";
 import {
   listerGrilleDouanes,
   obtenirCompteDouane,
   type LigneGrilleDouane,
   type RusidSynthese,
-} from "@/portails/Sof/api/ig-operations-douanes";
-import { listerComptesDouane } from "@/portails/Sof/api/recettes-douanieres";
+} from "@/portails/Sof/api/imports/ig-operations-douanes";
+import { listerComptesDouane } from "@/portails/Sof/api/recettes/recettes-douanieres";
 import type { GroupeCompteDouane } from "@/portails/Sof/types/recettes-douanieres.interface";
 import {
   COLS_VIDR,

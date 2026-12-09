@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Command;
 
-use App\Module\ServiceOperationsFinancieres\Service\ReprendreReferentielService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ReprendreReferentielService;
 use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
-use App\Module\ServiceOperationsFinancieres\Extraction\PeriodeParDefaut;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\PeriodeParDefaut;
 use PHPUnit\Framework\TestCase;
 
 /**

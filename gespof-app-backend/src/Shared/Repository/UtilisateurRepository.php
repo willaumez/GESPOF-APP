@@ -96,6 +96,28 @@ class UtilisateurRepository extends ServiceEntityRepository implements PasswordU
         ];
     }
 
+    /**
+     * Utilisateurs (actifs ou non) dont le matricule OU l'email figure dans les listes : une seule requête.
+     *
+     * @param list<string> $matricules
+     * @param list<string> $emails
+     *
+     * @return list<Utilisateur>
+     */
+    public function trouverParMatriculesOuEmails(array $matricules, array $emails): array
+    {
+        if ($matricules === [] && $emails === []) {
+            return [];
+        }
+
+        return $this->createQueryBuilder('u')
+            ->where('u.matricule IN (:matricules) OR u.email IN (:emails)')
+            ->setParameter('matricules', $matricules === [] ? [''] : $matricules)
+            ->setParameter('emails', $emails === [] ? [''] : $emails)
+            ->getQuery()
+            ->getResult();
+    }
+
     public function upgradePassword(PasswordAuthenticatedUserInterface $user, string $newHashedPassword): void
     {
         if (!$user instanceof Utilisateur) {

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Module\ServiceOperationsFinancieres;
 
-use App\Module\ServiceOperationsFinancieres\Support\PlageCle;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageCle;
 use PHPUnit\Framework\TestCase;
 
 final class PlageCleTest extends TestCase

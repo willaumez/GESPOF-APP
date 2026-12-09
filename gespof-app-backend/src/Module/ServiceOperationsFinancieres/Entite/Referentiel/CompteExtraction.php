@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Entite\Referentiel;
 
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
-use App\Module\ServiceOperationsFinancieres\Repository\CompteExtractionRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\CompteExtractionRepository;
 use App\Shared\Entite\Utilisateur;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;

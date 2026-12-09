@@ -1,7 +1,7 @@
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { obtenirStatutsExtractions } from "@/portails/Sof/api/extractions";
+import { obtenirStatutsExtractions } from "@/portails/Sof/api/imports/extractions";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { ErreurApi } from "@/shared/lib/api";
 import { cn } from "@/shared/lib/utils";

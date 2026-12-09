@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isCancelledError, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   attendreActualisationPage,
   lancerActualisationPage,
-  lirePageDonnees,
   validerActualisationPage,
   type ActualisationResultat,
   type EtapeActualisation,
   type PageDonneesReponse,
-} from "@/portails/Sof/api/page-donnees";
+} from "@/portails/Sof/api/commun/page-donnees";
+import { clesPagesDonnees } from "@/portails/Sof/api/commun/keys";
+import { optionsPageDonnees } from "@/portails/Sof/api/commun/queries";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
+import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
 import type { ProgressionExtraction } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
-import type { PresetSync, StatutSync } from "@/portails/Sof/api/extractions-sync";
+import type { PresetSync, StatutSync } from "@/portails/Sof/api/imports/extractions-sync";
 
 export type EtatOracle = "idle" | "chargement" | "pret" | "vide" | "erreur";
 
@@ -68,12 +71,17 @@ export interface DonneesOracleEtat {
   validerEnregistrement: (opts?: { force?: boolean }) => void;
   rafraichir: () => void;
   recharger: () => void;
+  /** Actualiser en relisant Oracle (sans réutiliser une lecture de moins de 30 min). */
+  relireOracle: () => void;
   remplacerParOracle: () => void;
 }
 
 /**
- * PG-first : ouverture = lecture snapshot Postgres.
- * Actualiser = job Oracle + métier + sauvegarde (dialog %).
+ * PG-first : ouverture = lecture de l'instantané PostgreSQL, via le cache TanStack (clé par
+ * page et par contexte : revenir sur la page ne relit pas l'API pendant 30 s). Les données
+ * sont rafraîchies en arrière-plan côté serveur toutes les 30 min.
+ * Actualiser = job Oracle + métier + sauvegarde (dialog %) ; une lecture Oracle de moins de
+ * 30 min est réutilisée, sauf « Relire Oracle ». Ensuite, seule cette page est relue.
  */
 export function useDonneesOracle(
   presets: string[],
@@ -81,6 +89,8 @@ export function useDonneesOracle(
   options?: DonneesOracleOptions,
 ): DonneesOracleEtat {
   const { dateDebutIso, dateFinIso, periodeSof } = usePeriode();
+  const contexte = useContexteRequetesSof();
+  const queryClient = useQueryClient();
   const [etat, setEtat] = useState<EtatOracle>("idle");
   const [enChargement, setEnChargement] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -115,6 +125,15 @@ export function useDonneesOracle(
     dateDebutIso && dateFinIso ? `${dateDebutIso}|${dateFinIso}` : null;
   const periodeId = periodeSof?.id ?? null;
   const cles = `${pageCode ?? ""}|${presets.join(",")}`;
+
+  /** Relit les données de CETTE page seulement (après Actualiser / Valider). */
+  const relirePage = useCallback(async (code: string): Promise<PageDonneesReponse> => {
+    await queryClient.invalidateQueries({
+      queryKey: clesPagesDonnees.page(contexte, code),
+      refetchType: "none",
+    });
+    return queryClient.fetchQuery(optionsPageDonnees(contexte, code));
+  }, [queryClient, contexte]);
 
   const appliquerReponse = useCallback(async (res: PageDonneesReponse) => {
     setExtraitLe(res.extrait_le);
@@ -162,11 +181,12 @@ export function useDonneesOracle(
     }
 
     try {
-      const res = await lirePageDonnees(pageCode);
+      const res = await queryClient.fetchQuery(optionsPageDonnees(contexte, pageCode));
       if (gen !== generatrice.current) return;
       await appliquerReponse(res);
     } catch (e) {
-      if (gen !== generatrice.current) return;
+      // Changement de période : la requête de l'ancien contexte est annulée, sans message.
+      if (gen !== generatrice.current || isCancelledError(e)) return;
       const msg = e instanceof Error ? e.message : "Chargement impossible.";
       setMessage(msg);
       setEtat("erreur");
@@ -176,9 +196,9 @@ export function useDonneesOracle(
         setEnChargement(false);
       }
     }
-  }, [plageCle, pageCode, periodeId, appliquerReponse, cles]);
+  }, [plageCle, pageCode, periodeId, appliquerReponse, cles, queryClient, contexte]);
 
-  const executerActualiser = useCallback(async () => {
+  const executerActualiser = useCallback(async (opts?: { relireOracle?: boolean }) => {
     if (!plageCle || !pageCode) {
       // Legacy force reload
       setEnChargement(true);
@@ -216,7 +236,7 @@ export function useDonneesOracle(
     setEtapes([]);
 
     try {
-      const lance = await lancerActualisationPage(pageCode);
+      const lance = await lancerActualisationPage(pageCode, opts);
       setJobActualisationId(lance.id);
       setEtapes(lance.etapes?.length ? lance.etapes : lance.detail_etapes ?? []);
       setEtatActualisation(lance.etat);
@@ -289,7 +309,7 @@ export function useDonneesOracle(
         return;
       }
 
-      const res = await lirePageDonnees(pageCode);
+      const res = await relirePage(pageCode);
       if (gen !== generatrice.current) return;
       await appliquerReponse(res);
       toast.success("Données actualisées et enregistrées.");
@@ -308,7 +328,7 @@ export function useDonneesOracle(
         setProgression(null);
       }
     }
-  }, [plageCle, pageCode, appliquerReponse]);
+  }, [plageCle, pageCode, appliquerReponse, relirePage]);
 
   const validerEnregistrement = useCallback(
     async (opts?: { force?: boolean }) => {
@@ -345,7 +365,7 @@ export function useDonneesOracle(
           toast.error(final.message ?? "Enregistrement en échec.");
           return;
         }
-        const res = await lirePageDonnees(pageCode);
+        const res = await relirePage(pageCode);
         if (gen !== generatrice.current) return;
         await appliquerReponse(res);
         toast.success(final.message ?? "Données enregistrées.");
@@ -368,6 +388,7 @@ export function useDonneesOracle(
       jobActualisationId,
       pageCode,
       appliquerReponse,
+      relirePage,
       validationEnCours,
       resultatActualisation,
     ],
@@ -469,6 +490,7 @@ export function useDonneesOracle(
       void validerEnregistrement(opts),
     rafraichir: () => void executerActualiser(),
     recharger: () => void executerActualiser(),
+    relireOracle: () => void executerActualiser({ relireOracle: true }),
     remplacerParOracle: () => void executerActualiser(),
   };
 }

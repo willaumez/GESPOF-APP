@@ -1,6 +1,7 @@
-import * as XLSX from "xlsx";
-import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
+import type { RowInfo } from "xlsx";
+
+// xlsx (~480 Ko) et jsPDF + autotable (~425 Ko) sont chargés au moment de l'export
+// (import dynamique), et non à l'ouverture des pages qui proposent un export.
 
 export type FormatExportSr = "xlsx" | "pdf";
 
@@ -46,13 +47,14 @@ function largeurColonne(
   return Math.min(48, Math.max(col.largeur ?? 16, contenuMax + 2));
 }
 
-export function exporterTableauXlsx(options: {
+export async function exporterTableauXlsx(options: {
   titre: string;
   sousTitre?: string;
   colonnes: ColonneExport[];
   lignes: Record<string, string>[];
   nomFichier: string;
-}): void {
+}): Promise<void> {
+  const XLSX = await import("xlsx");
   const entetes = options.colonnes.map((c) => c.libelle);
   const corps = options.lignes.map((ligne) =>
     options.colonnes.map((c) => ligne[c.cle] ?? ""),
@@ -78,7 +80,7 @@ export function exporterTableauXlsx(options: {
   }));
 
   // Hauteur des lignes pour une lecture confortable
-  const rows: XLSX.RowInfo[] = [];
+  const rows: RowInfo[] = [];
   rows[0] = { hpt: 24 };
   rows[1] = { hpt: 18 };
   rows[3] = { hpt: 20 };
@@ -100,13 +102,17 @@ export function exporterTableauXlsx(options: {
   );
 }
 
-export function exporterTableauPdf(options: {
+export async function exporterTableauPdf(options: {
   titre: string;
   sousTitre?: string;
   colonnes: ColonneExport[];
   lignes: Record<string, string>[];
   nomFichier: string;
-}): void {
+}): Promise<void> {
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+    import("jspdf"),
+    import("jspdf-autotable"),
+  ]);
   const paysage =
     options.colonnes.length > 5 ||
     options.colonnes.some((c) => c.cle === "montant");
@@ -184,20 +190,20 @@ export function exporterTableauPdf(options: {
   doc.save(nom);
 }
 
-export function exporterTableau(options: {
+export async function exporterTableau(options: {
   format: FormatExportSr;
   titre: string;
   sousTitre?: string;
   colonnes: ColonneExport[];
   lignes: Record<string, string>[];
   nomBase: string;
-}): void {
+}): Promise<void> {
   const nom = `${options.nomBase}-${dateFichier()}`;
   if (options.format === "pdf") {
-    exporterTableauPdf({ ...options, nomFichier: nom });
+    await exporterTableauPdf({ ...options, nomFichier: nom });
     return;
   }
-  exporterTableauXlsx({ ...options, nomFichier: nom });
+  await exporterTableauXlsx({ ...options, nomFichier: nom });
 }
 
 /** Colonnes alignées sur Model-Liste-fiches-depot.* */

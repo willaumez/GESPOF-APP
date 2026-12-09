@@ -9,8 +9,8 @@ import {
 import {
   enregistrerExecutionN1,
   obtenirExecutionN1,
-} from "@/portails/Sof/api/parametrage";
-import { listerRubriquesRecettes } from "@/portails/Sof/api/referentiel";
+} from "@/portails/Sof/api/parametrage/parametrage";
+import { listerRubriquesRecettes } from "@/portails/Sof/api/referentiels/referentiel";
 import type { RubriqueRecetteNoeud } from "@/portails/Sof/types/referentiel.interface";
 import { useExerciceAnneeCourante } from "@/portails/Sof/hooks/useExerciceAnneeCourante";
 import { moisVersNombres } from "@/portails/Sof/lib/grille-mensuelle";

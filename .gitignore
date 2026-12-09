@@ -17,6 +17,7 @@ coverage/
 .vite/
 .turbo/
 .phpunit.result.cache
+.phpunit.cache/
 
 # IDE / OS
 .idea/

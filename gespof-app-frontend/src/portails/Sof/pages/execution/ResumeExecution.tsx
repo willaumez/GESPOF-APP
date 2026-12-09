@@ -1,18 +1,26 @@
-﻿import { useCallback, useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   historiqueProductionExecutionDepenses,
   historiqueResumeExecution,
   lancerResumeExecution,
+  obtenirProductionResumeExecution,
   telechargerResumeExecutionPdf,
   type ExecDepensesProduction,
   type ResumeExecutionProduction,
-} from "@/portails/Sof/api/execution";
-import { historiqueRapProductions, type RapProduction } from "@/portails/Sof/api/rapProduction";
+} from "@/portails/Sof/api/execution/execution";
+import { historiqueRapProductions, type RapProduction } from "@/portails/Sof/api/execution/rapProduction";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
+import { useRechargementPendantJobs } from "@/portails/Sof/hooks/useRechargementPendantJobs";
+import {
+  estAnnulation,
+  estProductionTerminee,
+  libelleProgression,
+  suivreJob,
+} from "@/portails/Sof/lib/suivi-job";
 import { useAuth } from "@/shared/hooks/use-auth";
 
 /**
@@ -69,6 +77,67 @@ export default function Page() {
     void recharger();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exercice]);
+
+  // Rafraîchissement léger (historique des résumés seul, sans indicateur de chargement).
+  const rafraichirHisto = useCallback(async () => {
+    try {
+      const h = await historiqueResumeExecution(exercice);
+      setHisto(h.productions ?? []);
+    } catch {
+      // le prochain rechargement complet affichera l'erreur
+    }
+  }, [exercice]);
+
+  // Production lancée puis page quittée : au retour, l'historique se met à jour tout seul.
+  useRechargementPendantJobs(histo, rafraichirHisto, !busy);
+
+  // Le suivi s'arrête si on quitte la page ; la production continue côté serveur (worker).
+  const suiviRef = useRef<AbortController | null>(null);
+  useEffect(() => () => suiviRef.current?.abort(), []);
+
+  const produireDocument = async () => {
+    if (!execId || !rapId) return;
+    setBusy(true);
+    suiviRef.current?.abort();
+    const controleur = new AbortController();
+    suiviRef.current = controleur;
+    let toastId: string | number | undefined;
+    try {
+      const cree = await lancerResumeExecution({
+        exercice,
+        date_valeur: dateFinIso ?? `${exercice}-12-31`,
+        exec_production_id: Number(execId),
+        rap_production_id: Number(rapId),
+        options: {
+          inclure_recettes: inclureRecettes,
+          variante,
+          loi,
+        },
+      });
+      void rafraichirHisto();
+      toastId = toast.loading(`Résumé : ${libelleProgression(cree)}`);
+      const fin = await suivreJob({
+        lire: () => obtenirProductionResumeExecution(cree.id),
+        estTermine: estProductionTerminee,
+        surProgression: (p) =>
+          toast.loading(`Résumé : ${libelleProgression(p)}`, { id: toastId }),
+        signal: controleur.signal,
+      });
+      toast.dismiss(toastId);
+      if (fin.etat_job === "OK") {
+        toast.success("Document produit.");
+      } else {
+        toast.error(fin.message_job || "Production en échec.");
+      }
+      void recharger();
+    } catch (e) {
+      if (toastId !== undefined) toast.dismiss(toastId);
+      if (estAnnulation(e)) return; // page quittée : la production continue côté serveur
+      toast.error(e instanceof Error ? e.message : "Production impossible.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     setVariante(inclureRecettes ? "standard" : "titrisation");
@@ -185,35 +254,7 @@ export default function Page() {
             style={{
               background: "linear-gradient(180deg, #2a7f62 0%, #1e6650 100%)",
             }}
-            onClick={() => {
-              if (!execId || !rapId) return;
-              setBusy(true);
-              lancerResumeExecution({
-                exercice,
-                date_valeur: dateFinIso ?? `${exercice}-12-31`,
-                exec_production_id: Number(execId),
-                rap_production_id: Number(rapId),
-                options: {
-                  inclure_recettes: inclureRecettes,
-                  variante,
-                  loi,
-                },
-              })
-                .then((p) => {
-                  toast.success(
-                    p.etat_job === "OK"
-                      ? "Document produit."
-                      : p.message_job || "Production lancée.",
-                  );
-                  void recharger();
-                })
-                .catch((e) =>
-                  toast.error(
-                    e instanceof Error ? e.message : "Production impossible.",
-                  ),
-                )
-                .finally(() => setBusy(false));
-            }}
+            onClick={() => void produireDocument()}
           >
             {busy ? <Loader2 className="size-4 animate-spin" /> : null}
             Produire le document

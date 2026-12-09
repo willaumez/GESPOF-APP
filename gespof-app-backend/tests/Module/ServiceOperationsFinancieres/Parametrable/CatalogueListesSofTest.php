@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Module\ServiceOperationsFinancieres\Parametrable;
 
 use App\Module\ServiceOperationsFinancieres\Enum\NatureReferentiel;
-use App\Module\ServiceOperationsFinancieres\Support\Parametrable\CatalogueListesSof;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\CatalogueListesSof;
 use PHPUnit\Framework\TestCase;
 
 final class CatalogueListesSofTest extends TestCase

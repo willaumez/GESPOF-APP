@@ -7,8 +7,15 @@ import {
   type ReactNode,
 } from "react";
 import type { DateRange } from "react-day-picker";
+import { useQueryClient } from "@tanstack/react-query";
 import { isoLocal } from "@/shared/components/date/PeriodDatePicker";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
+import { listerPeriodes } from "@/portails/Sof/api/referentiels/referentiel";
+import {
+  construireContexteRequetesSof,
+  contexteDeCle,
+  memeContexte,
+  type ContexteRequetesSof,
+} from "@/portails/Sof/api/commun/contexte-requetes";
 import {
   ecrirePeriodeActiveHeader,
   ecrirePlageActiveHeaders,
@@ -37,6 +44,8 @@ interface PeriodeContextValue {
   setExerciceSof: (e: ExerciceSof | null) => void;
   dateDebutIso: string | null;
   dateFinIso: string | null;
+  /** Contexte à placer dans les clés de requête TanStack (voir api/contexte-requetes). */
+  contexteRequetes: ContexteRequetesSof;
 }
 
 const PeriodeContext = createContext<PeriodeContextValue | null>(null);
@@ -60,6 +69,22 @@ export function PeriodeProvider({ children }: { children: ReactNode }) {
   );
   const dateDebutIso = periode?.from ? isoLocal(periode.from) : null;
   const dateFinIso = periode?.to ? isoLocal(periode.to) : null;
+  const queryClient = useQueryClient();
+  const contexteRequetes = useMemo(
+    () => construireContexteRequetesSof(periodeSof, dateDebutIso, dateFinIso),
+    [periodeSof, dateDebutIso, dateFinIso],
+  );
+
+  // Changement de période : annule les requêtes encore en cours pour un AUTRE contexte (elles
+  // n'intéressent plus l'écran et occupent le serveur). Celles du nouveau contexte continuent.
+  useEffect(() => {
+    void queryClient.cancelQueries({
+      predicate: (requete) => {
+        const contexte = contexteDeCle(requete.queryKey);
+        return contexte !== null && !memeContexte(contexte, contexteRequetes);
+      },
+    });
+  }, [contexteRequetes, queryClient]);
 
   // Lot 5 : mémorise AAAA-MM pour que chaque appel API SOF envoie X-SOF-Periode.
   useEffect(() => {
@@ -130,8 +155,9 @@ export function PeriodeProvider({ children }: { children: ReactNode }) {
       setExerciceSof,
       dateDebutIso,
       dateFinIso,
+      contexteRequetes,
     }),
-    [periode, periodeSof, exerciceSof, dateDebutIso, dateFinIso],
+    [periode, periodeSof, exerciceSof, dateDebutIso, dateFinIso, contexteRequetes],
   );
 
   return (

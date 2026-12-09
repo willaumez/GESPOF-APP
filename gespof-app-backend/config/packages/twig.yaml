@@ -1,0 +1,10 @@
+# Twig n'est installé que comme dépendance du Web Profiler (require-dev) : il n'est
+# chargé qu'en dev et en test (voir config/bundles.php). L'API n'utilise pas Twig.
+when@dev:
+    twig:
+        file_name_pattern: '*.twig'
+
+when@test:
+    twig:
+        file_name_pattern: '*.twig'
+        strict_variables: true

@@ -6,15 +6,27 @@ import {
 } from "@/portails/Sof/lib/periode-active";
 import { lireJeton } from "./auth-stockage";
 
+/**
+ * En-têtes SOF explicites (période AAAA-MM, plage AAAA-MM-JJ). Les hooks TanStack Query les
+ * passent depuis leur clé de requête : la requête porte ainsi exactement la période de sa clé
+ * (sinon : valeurs mémorisées dans le localStorage par PeriodeContext).
+ */
+export type ContexteSof = {
+  periode?: string | null;
+  debut?: string | null;
+  fin?: string | null;
+};
+
 function appliquerEnTetesSof(
   headers: Record<string, string>,
   chemin: string,
+  contexte?: ContexteSof,
 ): void {
   if (!chemin.startsWith("/api/v1/sof/")) return;
-  const periodeSof = lirePeriodeActiveHeader();
+  const periodeSof = contexte ? contexte.periode : lirePeriodeActiveHeader();
+  const debut = contexte ? contexte.debut : lireDateDebutHeader();
+  const fin = contexte ? contexte.fin : lireDateFinHeader();
   if (periodeSof) headers["X-SOF-Periode"] = periodeSof;
-  const debut = lireDateDebutHeader();
-  const fin = lireDateFinHeader();
   if (debut) headers["X-SOF-Date-Debut"] = debut;
   if (fin) headers["X-SOF-Date-Fin"] = fin;
 }
@@ -23,8 +35,19 @@ export type OptionsRequete = {
   method?: string;
   body?: string;
   jeton?: string | null;
+  /** Délai max ; par défaut TIMEOUT_LECTURE (30 s) pour un GET, TIMEOUT (120 s) sinon. */
   timeoutMs?: number;
+  /**
+   * Annulation externe (TanStack Query, démontage de page, changement de période). Une
+   * annulation volontaire rejette avec l'AbortError d'origine : à ignorer, pas de message.
+   */
+  signal?: AbortSignal;
+  /** En-têtes SOF à envoyer à la place de ceux du localStorage (voir ContexteSof). */
+  contexteSof?: ContexteSof;
 };
+
+/** Options passées par les hooks TanStack Query aux fonctions de lecture des fichiers api/. */
+export type OptionsLecture = Pick<OptionsRequete, "signal" | "contexteSof">;
 
 export class ErreurApi extends Error {
   status: number;
@@ -92,77 +115,151 @@ export function messageErreurHttp(
   return apiUtilisable ?? MESSAGE_SERVEUR_INACCESSIBLE;
 }
 
+/** Vrai pour une annulation volontaire (signal externe) : ne rien afficher à l'utilisateur. */
+export function estAnnulation(erreur: unknown): boolean {
+  return erreur instanceof DOMException && erreur.name === "AbortError";
+}
+
 function lireMessageCorps(corps: Record<string, unknown>): string | null {
   const m = corps.message ?? corps.error ?? corps.detail;
   return typeof m === "string" ? m : null;
 }
 
-export async function requeteApi<T>(chemin: string, options: OptionsRequete = {}): Promise<T> {
-  const { method = "GET", body, timeoutMs } = options;
-  const token = "jeton" in options ? options.jeton : lireJeton();
+/**
+ * Signal combiné « annulation externe OU délai dépassé » — équivalent de
+ * AbortSignal.any([externe, AbortSignal.timeout(delai)]), écrit à la main pour fonctionner sur
+ * tous les navigateurs, et pour savoir lequel des deux a déclenché l'arrêt.
+ */
+function signalCombine(externe: AbortSignal | undefined, delaiMs: number) {
+  const controleur = new AbortController();
+  let delaiDepasse = false;
+  const minuterie = setTimeout(() => {
+    delaiDepasse = true;
+    controleur.abort();
+  }, delaiMs);
+  const surAnnulationExterne = () => controleur.abort();
+  if (externe?.aborted) {
+    controleur.abort();
+  } else {
+    externe?.addEventListener("abort", surAnnulationExterne, { once: true });
+  }
 
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  appliquerEnTetesSof(headers, chemin);
+  return {
+    signal: controleur.signal,
+    delaiDepasse: () => delaiDepasse,
+    liberer: () => {
+      clearTimeout(minuterie);
+      externe?.removeEventListener("abort", surAnnulationExterne);
+    },
+  };
+}
 
-  const controller = new AbortController();
-  const delai = timeoutMs ?? API_CONFIG.TIMEOUT;
-  const minuterie = setTimeout(() => controller.abort(), delai);
+type Lecteur<T> = (reponse: Response) => Promise<T>;
+
+/**
+ * Socle commun : en-têtes (jeton, SOF), délai + annulation, erreurs HTTP → ErreurApi,
+ * session expirée (401 avec le jeton de session) → événement global.
+ */
+async function executer<T>(
+  chemin: string,
+  init: RequestInit & { headers: Record<string, string> },
+  options: {
+    jeton: string | null | undefined;
+    jetonExplicite: boolean;
+    delaiMs: number;
+    signal?: AbortSignal;
+    contexteSof?: ContexteSof;
+    messageDelai: string;
+    message404?: string;
+  },
+  lire: Lecteur<T>,
+): Promise<T> {
+  if (options.jeton) init.headers["Authorization"] = `Bearer ${options.jeton}`;
+  appliquerEnTetesSof(init.headers, chemin, options.contexteSof);
+
+  if (options.signal?.aborted) {
+    throw new DOMException("Requête annulée.", "AbortError");
+  }
+  const combine = signalCombine(options.signal, options.delaiMs);
 
   try {
     const reponse = await fetch(`${API_CONFIG.BASE_URL}${chemin}`, {
-      method,
-      headers,
-      body,
-      signal: controller.signal,
+      ...init,
+      signal: combine.signal,
     });
 
     if (!reponse.ok) {
       // 401 avec le jeton de session (et non un jeton explicite comme au
       // login) : le backend ne reconnaît plus la session, on la ferme.
-      const sessionExpiree = reponse.status === 401 && !!token && !("jeton" in options);
-      if (sessionExpiree) {
+      if (reponse.status === 401 && !!options.jeton && !options.jetonExplicite) {
         window.dispatchEvent(new Event(EVENEMENT_SESSION_EXPIREE));
         throw new ErreurApi(reponse.status, MESSAGE_SESSION_EXPIREE);
       }
 
-      const corps = await reponse.json().catch(() => ({})) as Record<string, unknown>;
+      const corps = (await reponse.json().catch(() => ({}))) as Record<string, unknown>;
+      const messageApi = lireMessageCorps(corps);
       throw new ErreurApi(
         reponse.status,
-        messageErreurHttp(reponse.status, lireMessageCorps(corps)),
+        reponse.status === 404 && options.message404
+          ? (messageApi ?? options.message404)
+          : messageErreurHttp(reponse.status, messageApi),
       );
     }
 
-    if (reponse.status === 204) return undefined as T;
-    return reponse.json() as Promise<T>;
+    return await lire(reponse);
   } catch (erreur) {
     if (erreur instanceof ErreurApi) {
       throw erreur;
     }
-    if (erreur instanceof DOMException && erreur.name === "AbortError") {
-      throw new ErreurApi(
-        408,
-        "La requête a expiré (délai dépassé). Réessayez, réduisez la plage de dates, ou rechargez plus tard.",
-      );
+    if (combine.signal.aborted) {
+      if (combine.delaiDepasse()) {
+        throw new ErreurApi(408, options.messageDelai);
+      }
+      // Annulation volontaire : on rejette avec une AbortError, sans message utilisateur.
+      throw new DOMException("Requête annulée.", "AbortError");
     }
     // fetch échoué (réseau coupé, CORS, serveur down…)
     throw new ErreurApi(0, MESSAGE_SERVEUR_INACCESSIBLE);
   } finally {
-    clearTimeout(minuterie);
+    combine.liberer();
   }
+}
+
+export async function requeteApi<T>(chemin: string, options: OptionsRequete = {}): Promise<T> {
+  const { method = "GET", body, timeoutMs, signal, contexteSof } = options;
+  const jetonExplicite = "jeton" in options;
+
+  return executer<T>(
+    chemin,
+    { method, body, headers: { "Content-Type": "application/json" } },
+    {
+      jeton: jetonExplicite ? options.jeton : lireJeton(),
+      jetonExplicite,
+      delaiMs:
+        timeoutMs ??
+        (method.toUpperCase() === "GET" ? API_CONFIG.TIMEOUT_LECTURE : API_CONFIG.TIMEOUT),
+      signal,
+      contexteSof,
+      messageDelai:
+        "La requête a expiré (délai dépassé). Réessayez, réduisez la plage de dates, ou rechargez plus tard.",
+    },
+    async (reponse) => {
+      if (reponse.status === 204) return undefined as T;
+      return (await reponse.json()) as T;
+    },
+  );
 }
 
 /** Envoi multipart (ex. photo de profil, champ `fichier` + fichiers annexes). */
 export async function envoyerFichier<T>(
   chemin: string,
   fichier: File,
-  options: Pick<OptionsRequete, "jeton" | "timeoutMs"> & {
+  options: Pick<OptionsRequete, "jeton" | "timeoutMs" | "signal"> & {
     nomChamp?: string;
     /** Fichiers supplémentaires (ex. `bandeau` pour le cover profil). */
     annexes?: Record<string, File>;
   } = {},
 ): Promise<T> {
-  const token = "jeton" in options ? options.jeton : lireJeton();
   const formData = new FormData();
   formData.append(options.nomChamp ?? "fichier", fichier);
   if (options.annexes) {
@@ -170,99 +267,41 @@ export async function envoyerFichier<T>(
       formData.append(nom, annexe);
     }
   }
+  const jetonExplicite = "jeton" in options;
 
-  const headers: Record<string, string> = {};
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  appliquerEnTetesSof(headers, chemin);
-
-  const controller = new AbortController();
-  const delai = options.timeoutMs ?? API_CONFIG.TIMEOUT;
-  const minuterie = setTimeout(() => controller.abort(), delai);
-
-  try {
-    const reponse = await fetch(`${API_CONFIG.BASE_URL}${chemin}`, {
-      method: "POST",
-      headers,
-      body: formData,
-      signal: controller.signal,
-    });
-
-    if (!reponse.ok) {
-      const sessionExpiree = reponse.status === 401 && !!token && !("jeton" in options);
-      if (sessionExpiree) {
-        window.dispatchEvent(new Event(EVENEMENT_SESSION_EXPIREE));
-        throw new ErreurApi(reponse.status, MESSAGE_SESSION_EXPIREE);
-      }
-      const corps = (await reponse.json().catch(() => ({}))) as Record<
-        string,
-        unknown
-      >;
-      throw new ErreurApi(
-        reponse.status,
-        messageErreurHttp(reponse.status, lireMessageCorps(corps)),
-      );
-    }
-
-    if (reponse.status === 204) return undefined as T;
-    return reponse.json() as Promise<T>;
-  } catch (erreur) {
-    if (erreur instanceof ErreurApi) throw erreur;
-    if (erreur instanceof DOMException && erreur.name === "AbortError") {
-      throw new ErreurApi(408, "La requête a expiré. Réessayez dans un instant.");
-    }
-    throw new ErreurApi(0, MESSAGE_SERVEUR_INACCESSIBLE);
-  } finally {
-    clearTimeout(minuterie);
-  }
+  return executer<T>(
+    chemin,
+    { method: "POST", body: formData, headers: {} },
+    {
+      jeton: jetonExplicite ? options.jeton : lireJeton(),
+      jetonExplicite,
+      delaiMs: options.timeoutMs ?? API_CONFIG.TIMEOUT,
+      signal: options.signal,
+      messageDelai: "La requête a expiré. Réessayez dans un instant.",
+    },
+    async (reponse) => {
+      if (reponse.status === 204) return undefined as T;
+      return (await reponse.json()) as T;
+    },
+  );
 }
 
 export async function requeteApiBlob(
   chemin: string,
-  options: Pick<OptionsRequete, "timeoutMs"> = {},
+  options: Pick<OptionsRequete, "timeoutMs" | "signal"> = {},
 ): Promise<Blob> {
-  const token = lireJeton();
-  const headers: Record<string, string> = {};
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  appliquerEnTetesSof(headers, chemin);
-
-  const controller = new AbortController();
-  const delai = options.timeoutMs ?? API_CONFIG.TIMEOUT;
-  const minuterie = setTimeout(() => controller.abort(), delai);
-
-  try {
-    const reponse = await fetch(`${API_CONFIG.BASE_URL}${chemin}`, {
-      headers,
-      signal: controller.signal,
-    });
-
-    if (!reponse.ok) {
-      if (reponse.status === 401 && token) {
-        window.dispatchEvent(new Event(EVENEMENT_SESSION_EXPIREE));
-        throw new ErreurApi(reponse.status, MESSAGE_SESSION_EXPIREE);
-      }
-
-      const corps = await reponse.json().catch(() => ({})) as Record<string, unknown>;
-      const messageApi = lireMessageCorps(corps);
-      const message =
-        reponse.status === 404
-          ? messageApi ?? "Le fichier Excel est introuvable sur le serveur."
-          : messageErreurHttp(reponse.status, messageApi);
-      throw new ErreurApi(reponse.status, message);
-    }
-
-    return reponse.blob();
-  } catch (erreur) {
-    if (erreur instanceof ErreurApi) {
-      throw erreur;
-    }
-    if (erreur instanceof DOMException && erreur.name === "AbortError") {
-      throw new ErreurApi(
-        408,
-        "La génération Excel a expiré. Réessayez dans un instant.",
-      );
-    }
-    throw new ErreurApi(0, MESSAGE_SERVEUR_INACCESSIBLE);
-  } finally {
-    clearTimeout(minuterie);
-  }
+  return executer<Blob>(
+    chemin,
+    { headers: {} },
+    {
+      jeton: lireJeton(),
+      // Comportement historique : tout 401 avec un jeton ferme la session.
+      jetonExplicite: false,
+      delaiMs: options.timeoutMs ?? API_CONFIG.TIMEOUT,
+      signal: options.signal,
+      messageDelai: "La génération Excel a expiré. Réessayez dans un instant.",
+      message404: "Le fichier Excel est introuvable sur le serveur.",
+    },
+    (reponse) => reponse.blob(),
+  );
 }

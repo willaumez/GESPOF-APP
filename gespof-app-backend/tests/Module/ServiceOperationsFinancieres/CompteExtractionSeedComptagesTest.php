@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
 use App\Module\ServiceOperationsFinancieres\DataFixtures\CompteDouaneFixtures;
-use App\Module\ServiceOperationsFinancieres\Support\ComptesExtractionSeed;
-use App\Module\ServiceOperationsFinancieres\Support\ComptesPetroleReferentiel;
-use App\Module\ServiceOperationsFinancieres\Support\SrotAgregats;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesExtractionSeed;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesPetroleReferentiel;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\SrotAgregats;
 use PHPUnit\Framework\TestCase;
 
 /** Comptages seed référentiel comptes d'extraction (SPEC §6). */

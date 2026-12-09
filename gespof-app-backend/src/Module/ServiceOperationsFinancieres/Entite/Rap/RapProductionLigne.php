@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite\Rap;
 
-use App\Module\ServiceOperationsFinancieres\Repository\RapProductionLigneRepository;
+use App\Module\ServiceOperationsFinancieres\Execution\Repository\RapProductionLigneRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

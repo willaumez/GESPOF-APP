@@ -5,8 +5,8 @@ import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofOraclePageChrome } from "@/portails/Sof/components/SofOraclePageChrome";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
-import { obtenirRecapBeacPage } from "@/portails/Sof/api/recettes-petrolieres-pages";
-import type { LigneRecapBeac, RecapBeacSof } from "@/portails/Sof/api/recap-beac";
+import { obtenirRecapBeacPage } from "@/portails/Sof/api/recettes/recettes-petrolieres-pages";
+import type { LigneRecapBeac, RecapBeacSof } from "@/portails/Sof/api/recettes/recap-beac";
 import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {

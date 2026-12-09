@@ -37,6 +37,8 @@ export type ConfigEtatTable = {
   sousTitre?: string;
   /** Contrôles à droite de l’en-tête CardShell (pager, taille de page…). */
   headRight?: ReactNode;
+  /** Place « Exporter .xlsx » dans l’en-tête de la carte (à droite), pas dans SofPageHeader. */
+  exporterDansCarte?: boolean;
   /** Zone sous le tableau (2ᵉ pager). */
   pied?: ReactNode;
   tabs?: Array<{ id: string; label: string }>;
@@ -85,6 +87,33 @@ export function SofEtatTablePage({ config }: { config: ConfigEtatTable }) {
     return out;
   }, [lignes, config.totalKeys]);
 
+  const boutonExporter = (
+    <button
+      type="button"
+      onClick={() => toast.info("Export Excel à venir.", { duration: 3000 })}
+      className="inline-flex h-[38px] items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95"
+    >
+      <Download className="size-4" />
+      Exporter .xlsx
+    </button>
+  );
+
+  const actionsEntete =
+    config.exporterDansCarte && !config.actionsExtra ? undefined : (
+      <div className="flex flex-wrap gap-2">
+        {config.actionsExtra}
+        {config.exporterDansCarte ? null : boutonExporter}
+      </div>
+    );
+
+  const headRightCarte =
+    config.exporterDansCarte || config.headRight ? (
+      <>
+        {config.headRight}
+        {config.exporterDansCarte ? boutonExporter : null}
+      </>
+    ) : undefined;
+
   return (
     <div className="flex flex-col gap-6">
       {config.masquerEntete ? null : (
@@ -99,21 +128,7 @@ export function SofEtatTablePage({ config }: { config: ConfigEtatTable }) {
           synchroEnCours={config.synchroEnCours}
           extraitLe={config.extraitLe}
           messageSync={config.messageSync}
-          actions={
-            <div className="flex flex-wrap gap-2">
-              {config.actionsExtra}
-              <button
-                type="button"
-                onClick={() =>
-                  toast.info("Export Excel à venir.", { duration: 3000 })
-                }
-                className="inline-flex h-[38px] items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95"
-              >
-                <Download className="size-4" />
-                Exporter .xlsx
-              </button>
-            </div>
-          }
+          actions={actionsEntete}
         />
       )}
 
@@ -148,7 +163,7 @@ export function SofEtatTablePage({ config }: { config: ConfigEtatTable }) {
         title={config.titreCarte ?? config.titre}
         sub={config.sousTitre ?? `${lignes.length} lignes`}
         subInline={config.sousTitreInline}
-        headRight={config.headRight}
+        headRight={headRightCarte}
       >
         <div className="overflow-auto min-h-[160px]">
           <table className="w-full min-w-[1200px] border-collapse">

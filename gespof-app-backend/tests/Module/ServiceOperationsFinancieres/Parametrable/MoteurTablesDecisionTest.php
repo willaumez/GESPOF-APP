@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Module\ServiceOperationsFinancieres\Parametrable;
 
 use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
-use App\Module\ServiceOperationsFinancieres\Support\Parametrable\ChaineFlechageMoteur;
-use App\Module\ServiceOperationsFinancieres\Support\Parametrable\LecteurCsvParametrable;
-use App\Module\ServiceOperationsFinancieres\Support\Parametrable\Valeur;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\ChaineFlechageMoteur;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\LecteurCsvParametrable;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\Valeur;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -152,7 +152,7 @@ final class MoteurTablesDecisionTest extends TestCase
     /**
      * @param list<string> $codes
      *
-     * @return array<string, \App\Module\ServiceOperationsFinancieres\Support\Parametrable\TableDecision>
+     * @return array<string, \App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\TableDecision>
      */
     private function tablesPour(array $codes): array
     {

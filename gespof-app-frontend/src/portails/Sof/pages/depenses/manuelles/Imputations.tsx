@@ -4,7 +4,7 @@ import { SofGrilleMensuellePage } from "@/portails/Sof/components/SofGrilleMensu
 import {
   controleDepensesManuelles,
   initialiserMoisDepensesManuelles,
-} from "@/portails/Sof/api/depenses-manuelles";
+} from "@/portails/Sof/api/depenses/depenses-manuelles";
 import { useDepensesManuellesPage } from "./useDepensesManuellesPage";
 
 export default function Page() {

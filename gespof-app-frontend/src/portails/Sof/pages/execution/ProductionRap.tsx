@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -24,7 +24,7 @@ import {
 } from "@/portails/Sof/components/execution/ApercuClasseurRapDialog";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
-import type { RapParametreItem } from "@/portails/Sof/api/parametrage";
+import type { RapParametreItem } from "@/portails/Sof/api/parametrage/parametrage";
 import {
   apercuMiseEnPageRap,
   historiqueRapProductions,
@@ -35,8 +35,15 @@ import {
   supprimerRapProduction,
   telechargerRapProduction,
   type RapProduction,
-} from "@/portails/Sof/api/rapProduction";
+} from "@/portails/Sof/api/execution/rapProduction";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
+import { useRechargementPendantJobs } from "@/portails/Sof/hooks/useRechargementPendantJobs";
+import {
+  estAnnulation,
+  estProductionTerminee,
+  libelleProgression,
+  suivreJob,
+} from "@/portails/Sof/lib/suivi-job";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
@@ -108,32 +115,56 @@ export default function ProductionRap() {
     }
   }, []);
 
-  const chargerHisto = useCallback(async () => {
-    setChargementHisto(true);
-    try {
-      const res = await historiqueRapProductions(exerciceAnnee);
-      setHisto(res.productions ?? []);
-    } catch {
-      setHisto([]);
-    } finally {
-      setChargementHisto(false);
-    }
-  }, [exerciceAnnee]);
+  const chargerHisto = useCallback(
+    async (silencieux = false) => {
+      if (!silencieux) setChargementHisto(true);
+      try {
+        const res = await historiqueRapProductions(exerciceAnnee);
+        setHisto(res.productions ?? []);
+      } catch {
+        if (!silencieux) setHisto([]);
+      } finally {
+        if (!silencieux) setChargementHisto(false);
+      }
+    },
+    [exerciceAnnee],
+  );
+  const rafraichirHistoSilencieux = useCallback(
+    () => chargerHisto(true),
+    [chargerHisto],
+  );
 
   useEffect(() => {
     void chargerEtape1();
     void chargerHisto();
   }, [chargerEtape1, chargerHisto, dateDebutIso, dateFinIso]);
 
-  const poll = async (id: number): Promise<RapProduction> => {
-    let prod = await obtenirRapProduction(id);
-    let n = 0;
-    while (prod.etat_job === "EN_COURS" && n < 120) {
-      await new Promise((r) => setTimeout(r, 500));
-      prod = await obtenirRapProduction(id);
-      ++n;
+  // Production lancée puis page quittée : au retour, l'historique se met à jour tout seul.
+  useRechargementPendantJobs(histo, rafraichirHistoSilencieux, !busy);
+
+  // Le suivi s'arrête si on quitte la page ; la production continue côté serveur (worker).
+  const suiviRef = useRef<AbortController | null>(null);
+  useEffect(() => () => suiviRef.current?.abort(), []);
+
+  const suivreProduction = async (
+    id: number,
+    libelle: string,
+  ): Promise<RapProduction> => {
+    suiviRef.current?.abort();
+    const controleur = new AbortController();
+    suiviRef.current = controleur;
+    const toastId = toast.loading(`${libelle} : en file d’attente…`);
+    try {
+      return await suivreJob({
+        lire: () => obtenirRapProduction(id),
+        estTermine: estProductionTerminee,
+        surProgression: (p) =>
+          toast.loading(`${libelle} : ${libelleProgression(p)}`, { id: toastId }),
+        signal: controleur.signal,
+      });
+    } finally {
+      toast.dismiss(toastId);
     }
-    return prod;
   };
 
   const onProduireBrut = async () => {
@@ -141,7 +172,7 @@ export default function ProductionRap() {
     setBusy(true);
     try {
       const cree = await lancerEtatBrutRap();
-      const done = await poll(cree.id);
+      const done = await suivreProduction(cree.id, "État brut");
       setBrut(done);
       if (done.etat_job === "OK") {
         toast.success(done.message_job ?? "État brut produit");
@@ -158,6 +189,7 @@ export default function ProductionRap() {
       }
       void chargerHisto();
     } catch (e) {
+      if (estAnnulation(e)) return; // page quittée : la production continue côté serveur
       toast.error(e instanceof Error ? e.message : "Échec production brut");
     } finally {
       setBusy(false);
@@ -201,7 +233,7 @@ export default function ProductionRap() {
     setBusy(true);
     try {
       const cree = await lancerEtatFinalRap(brut.id, { P16: p16 });
-      const done = await poll(cree.id);
+      const done = await suivreProduction(cree.id, "État final");
       setFinalProd(done);
       if (done.etat_job === "OK") {
         toast.success(done.message_job ?? "État final produit");
@@ -211,6 +243,7 @@ export default function ProductionRap() {
       }
       void chargerHisto();
     } catch (e) {
+      if (estAnnulation(e)) return; // page quittée : la production continue côté serveur
       toast.error(e instanceof Error ? e.message : "Échec état final");
     } finally {
       setBusy(false);
@@ -817,6 +850,7 @@ export default function ProductionRap() {
 
         {chargementHisto ? (
           <SofChargement
+            compact
             minHeight={100}
             message="Chargement de l'historique…"
           />

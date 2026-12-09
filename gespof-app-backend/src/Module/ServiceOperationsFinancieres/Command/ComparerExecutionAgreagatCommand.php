@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Command;
 
-use App\Module\ServiceOperationsFinancieres\Repository\ScriptPoolSof;
-use App\Module\ServiceOperationsFinancieres\Service\OracleLectureDirecteService;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionAgreagatsComparateur;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesCalcul;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionDepensesOracleMapper;
-use App\Module\ServiceOperationsFinancieres\Support\ExecutionDotations;
-use App\Module\ServiceOperationsFinancieres\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionAgreagatsComparateur;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesCalcul;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesOracleMapper;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDotations;
 use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;

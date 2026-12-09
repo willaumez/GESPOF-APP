@@ -5,6 +5,7 @@ import { Mail, MailCheck } from "lucide-react";
 import { AuthCard } from "@/shared/components/auth/AuthCard";
 import { AuthBrandPanel } from "@/shared/components/auth/AuthBrandPanel";
 import { BoutonSoumission } from "@/shared/components/auth/SubmitButton";
+import { GespofLoaderOverlay } from "@/shared/components/GespofLoader";
 
 type Etape = "saisie" | "envoye";
 
@@ -24,6 +25,15 @@ export default function MotDePasseOublie() {
   };
 
   return (
+    <>
+    {submitting ? (
+      <GespofLoaderOverlay
+        mode="fixe"
+        fond="sombre"
+        taille="md"
+        message="Envoi en cours…"
+      />
+    ) : null}
     <AuthCard>
       <div className="grid w-full grid-cols-1 items-center gap-5 sm:gap-7 lg:min-h-[28rem] lg:grid-cols-2 lg:gap-0 lg:divide-x lg:divide-[#e2e8f0]">
         <AuthBrandPanel />
@@ -149,5 +159,6 @@ export default function MotDePasseOublie() {
         </div>
       </div>
     </AuthCard>
+    </>
   );
 }

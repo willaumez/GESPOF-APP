@@ -34,7 +34,7 @@ import {
   terminerColonneReferentiel,
   testerChaineReferentiel,
   testerTableReferentiel,
-} from "@/portails/Sof/api/referentiels-parametrables";
+} from "@/portails/Sof/api/referentiels/referentiels-parametrables";
 import {
   colonnesVisibles,
   messageErreurApi,

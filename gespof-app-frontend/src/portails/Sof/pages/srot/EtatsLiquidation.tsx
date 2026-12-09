@@ -1,5 +1,5 @@
 import { ExtractionOraclePage } from "@/portails/Sof/components/extraction-oracle/ExtractionOraclePage";
-import { extraireEtatsLiquidation } from "@/portails/Sof/api/depenses";
+import { extraireEtatsLiquidation } from "@/portails/Sof/api/depenses/depenses";
 import { formatMontant } from "@/shared/lib/format";
 import type { LigneEtatLiquidation } from "@/portails/Sof/types/depenses.interface";
 

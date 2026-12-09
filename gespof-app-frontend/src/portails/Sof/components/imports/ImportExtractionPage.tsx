@@ -26,7 +26,7 @@ import type {
   ClientImportExtraction,
   EtatImportExtraction,
   ResultatImportExtraction,
-} from "@/portails/Sof/api/import-extraction";
+} from "@/portails/Sof/api/imports/import-extraction";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
 import { ModalModeleFichierImport } from "@/portails/Sof/components/imports/ModalModeleFichierImport";

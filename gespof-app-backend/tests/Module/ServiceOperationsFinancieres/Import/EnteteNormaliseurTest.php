@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Import;
 
-use App\Module\ServiceOperationsFinancieres\Import\EnteteNormaliseur;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\EnteteNormaliseur;
 use PHPUnit\Framework\TestCase;
 
 final class EnteteNormaliseurTest extends TestCase

@@ -274,6 +274,22 @@
   opacity: 1 !important;
 }
 
+/* Loader GESPOF — anneau tricolore (sens horaire) */
+@keyframes gespofLoaderSpin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+.gespof-loader-ring {
+  animation: gespofLoaderSpin 1.35s linear infinite;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gespof-loader-ring {
+    animation-duration: 2.8s;
+  }
+}
+
 @keyframes fadeUp {
   from { opacity: 0; transform: translateY(16px); }
   to   { opacity: 1; transform: none; }

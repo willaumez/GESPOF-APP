@@ -50,7 +50,7 @@ function messageDepuisProgression(
  */
 export function OracleChargement({
   progression,
-  minHeight = 200,
+  minHeight,
   libelleFallback = SOF_CHARGEMENT_DONNEES,
 }: OracleChargementProps) {
   const { message, pourcentage } = messageDepuisProgression(

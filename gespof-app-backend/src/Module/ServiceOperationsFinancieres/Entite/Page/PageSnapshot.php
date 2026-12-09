@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite\Page;
 
-use App\Module\ServiceOperationsFinancieres\Repository\PageSnapshotRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Page\Repository\PageSnapshotRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -137,6 +137,17 @@ class PageSnapshot
         $this->extraitLe = new \DateTimeImmutable();
         $this->statut = self::STATUT_OK;
         $this->message = null;
+    }
+
+    /**
+     * Synchronisation automatique sans écart : les données enregistrées sont confirmées par
+     * Oracle à cette date (affichée « Actualisé HH:MM » sur la page), sans changer le payload.
+     */
+    public function marquerVerifie(\DateTimeImmutable $verifieLe): void
+    {
+        if ($this->statut === self::STATUT_OK) {
+            $this->extraitLe = $verifieLe;
+        }
     }
 
     public function marquerErreur(string $message): void

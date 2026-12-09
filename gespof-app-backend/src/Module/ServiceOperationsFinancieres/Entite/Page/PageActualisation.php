@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite\Page;
 
-use App\Module\ServiceOperationsFinancieres\Repository\PageActualisationRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Page\Repository\PageActualisationRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -54,7 +54,7 @@ class PageActualisation
     private ?string $message = null;
 
     /**
-     * @var list<array{code: string, libelle: string, pourcentage: int, statut: string}>
+     * @var list<array{code: string, libelle: string, pourcentage: int, statut: string, debut_le?: string}>
      */
     #[ORM\Column(name: 'detail_etapes', type: Types::JSON)]
     private array $detailEtapes = [];
@@ -178,6 +178,14 @@ class PageActualisation
         // Jamais redescendre (évite 60 → 5 si flush/race).
         $this->progression = max($this->progression, max(0, min(99, $progression)));
         $this->message = $message;
+        if ($this->etat !== self::ETAT_EN_COURS) {
+            // Reprise après « À valider » : l'attente utilisateur ne compte pas dans la durée de l'étape.
+            foreach ($this->detailEtapes as $i => $e) {
+                if ($e['code'] === $etape) {
+                    unset($this->detailEtapes[$i]['debut_le']);
+                }
+            }
+        }
         $this->etat = self::ETAT_EN_COURS;
         $this->majDetail($etape, $statutEtape ?? 'en_cours');
     }
@@ -197,6 +205,37 @@ class PageActualisation
         $this->majDetail(self::ETAPE_VALIDATION, 'en_cours');
     }
 
+    /**
+     * Job automatique (préchargement) : ne garder que les comptes d'écarts, pas les tableaux
+     * de comparaison ligne à ligne, pour ne pas alourdir sof_page_actualisation.
+     */
+    public function allegerResultat(): void
+    {
+        if ($this->resultat === null) {
+            return;
+        }
+        $resume = static fn (mixed $t): array => \is_array($t) && \is_array($t['resume'] ?? null) ? ['resume' => $t['resume']] : [];
+        $leger = [
+            'page_code' => $this->resultat['page_code'] ?? $this->pageCode,
+            'automatique' => true,
+            'tableau' => $resume($this->resultat['tableau'] ?? null),
+        ];
+        if (\is_array($this->resultat['tableaux'] ?? null)) {
+            $leger['tableaux'] = array_values(array_map(
+                static fn (mixed $o): array => \is_array($o) ? [
+                    'cle' => $o['cle'] ?? null,
+                    'libelle' => $o['libelle'] ?? null,
+                    'tableau' => $resume($o['tableau'] ?? null),
+                ] : [],
+                $this->resultat['tableaux'],
+            ));
+        }
+        if (\is_array($this->resultat['imports'] ?? null)) {
+            $leger['imports'] = $this->resultat['imports'];
+        }
+        $this->resultat = $leger;
+    }
+
     public function terminerOk(string $message = 'Actualisation terminée.'): void
     {
         $this->etat = self::ETAT_OK;
@@ -208,6 +247,21 @@ class PageActualisation
             $this->detailEtapes[$i]['pourcentage'] = 100;
             $this->detailEtapes[$i]['statut'] = 'ok';
         }
+    }
+
+    /** Début de l'étape courante (premier passage « en_cours »), ou null si inconnu. */
+    public function getDebutEtapeCourante(): ?\DateTimeImmutable
+    {
+        foreach ($this->detailEtapes as $e) {
+            if ($e['code'] !== $this->etape || !isset($e['debut_le'])) {
+                continue;
+            }
+            $d = \DateTimeImmutable::createFromFormat(\DateTimeInterface::ATOM, (string) $e['debut_le']);
+
+            return $d instanceof \DateTimeImmutable ? $d : null;
+        }
+
+        return null;
     }
 
     public function echouer(string $message): void
@@ -236,6 +290,9 @@ class PageActualisation
                 'en_cours' => max(15, min(85, $this->detailEtapes[$i]['pourcentage'] ?: 15)),
                 default => 0,
             };
+            if ($statut === 'en_cours' && !isset($this->detailEtapes[$i]['debut_le'])) {
+                $this->detailEtapes[$i]['debut_le'] = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+            }
             if ($statut === 'en_cours' || $statut === 'ok' || $statut === 'erreur') {
                 for ($j = 0; $j < $i; ++$j) {
                     if (\in_array($this->detailEtapes[$j]['statut'], ['attente', 'en_cours'], true)) {

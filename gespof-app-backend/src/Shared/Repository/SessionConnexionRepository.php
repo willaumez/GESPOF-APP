@@ -598,6 +598,29 @@ class SessionConnexionRepository extends ServiceEntityRepository
      * @param \Doctrine\ORM\QueryBuilder $qb
      * @param string[]|null             $portailValues
      */
+    /**
+     * Sessions vraiment actives : ouvertes et dont le jeton n'a pas expiré (une session
+     * abandonnée en fermant le navigateur reste « ouverte » jusqu'à cloturerExpirees()).
+     *
+     * @param list<string> $roles valeurs RoleAcces (colonne role de la session)
+     */
+    public function compterActivesParRoles(array $roles, \DateTimeImmutable $maintenant): int
+    {
+        if ($roles === []) {
+            return 0;
+        }
+
+        return (int) $this->createQueryBuilder('s')
+            ->select('COUNT(s.id)')
+            ->andWhere('s.dateDeconnexion IS NULL')
+            ->andWhere('s.dateExpirationJeton > :maintenant')
+            ->andWhere('s.role IN (:roles)')
+            ->setParameter('maintenant', $maintenant)
+            ->setParameter('roles', $roles)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
     private function appliquerFiltrePortails($qb, ?array $portailValues): void
     {
         if ($portailValues !== null) {

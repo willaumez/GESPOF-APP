@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
-use App\Module\ServiceOperationsFinancieres\Support\Rapports\DgbfipCsvLoader;
-use App\Module\ServiceOperationsFinancieres\Support\Rapports\Resume0Grille;
-use App\Module\ServiceOperationsFinancieres\Support\Rapports\TableRapportFiche;
-use App\Module\ServiceOperationsFinancieres\Support\Rapports\TdbReferenceLoader;
+use App\Module\ServiceOperationsFinancieres\Rapports\Support\DgbfipCsvLoader;
+use App\Module\ServiceOperationsFinancieres\Rapports\Support\Resume0Grille;
+use App\Module\ServiceOperationsFinancieres\Rapports\Support\TableRapportFiche;
+use App\Module\ServiceOperationsFinancieres\Rapports\Support\TdbReferenceLoader;
 use PHPUnit\Framework\TestCase;
 
 /**

@@ -3,7 +3,7 @@ import { Loader2, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
-import { SERVICE_OPERATIONS_ENDPOINTS } from "@/portails/Sof/api/endpoints";
+import { ENDPOINTS_REFERENTIELS } from "@/portails/Sof/api/referentiels/endpoints";
 import { requeteApi } from "@/shared/lib/api";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
@@ -280,7 +280,7 @@ export default function ComptesExtraction() {
     try {
       if (onglet === "CODES_BEAC") {
         const data = await requeteApi<{ codes: CodeBeac[] }>(
-          SERVICE_OPERATIONS_ENDPOINTS.CODES_BEAC,
+          ENDPOINTS_REFERENTIELS.CODES_BEAC,
         );
         setCodesBeac(data.codes ?? []);
       } else {
@@ -290,7 +290,7 @@ export default function ComptesExtraction() {
         });
         if (q.trim()) params.set("q", q.trim());
         const data = await requeteApi<{ comptes: CompteExtraction[] }>(
-          `${SERVICE_OPERATIONS_ENDPOINTS.COMPTES_EXTRACTION}?${params}`,
+          `${ENDPOINTS_REFERENTIELS.COMPTES_EXTRACTION}?${params}`,
         );
         setComptes(data.comptes ?? []);
       }
@@ -368,7 +368,7 @@ export default function ComptesExtraction() {
 
       if (modeCreation) {
         const res = await requeteApi<{ compte: CompteExtraction }>(
-          SERVICE_OPERATIONS_ENDPOINTS.COMPTES_EXTRACTION,
+          ENDPOINTS_REFERENTIELS.COMPTES_EXTRACTION,
           { method: "POST", body: JSON.stringify(payload) },
         );
         toast.success("Compte créé.");
@@ -378,7 +378,7 @@ export default function ComptesExtraction() {
       } else if (detail) {
         try {
           const res = await requeteApi<{ compte: CompteExtraction }>(
-            `${SERVICE_OPERATIONS_ENDPOINTS.COMPTES_EXTRACTION}/${detail.id}`,
+            `${ENDPOINTS_REFERENTIELS.COMPTES_EXTRACTION}/${detail.id}`,
             { method: "PUT", body: JSON.stringify(payload) },
           );
           toast.success("Compte enregistré.");
@@ -418,7 +418,7 @@ export default function ComptesExtraction() {
     setEnCours(true);
     try {
       const res = await requeteApi<{ message?: string }>(
-        `${SERVICE_OPERATIONS_ENDPOINTS.COMPTES_EXTRACTION}/${detail.id}`,
+        `${ENDPOINTS_REFERENTIELS.COMPTES_EXTRACTION}/${detail.id}`,
         { method: "DELETE" },
       );
       toast.success(res.message ?? "Compte retiré.");

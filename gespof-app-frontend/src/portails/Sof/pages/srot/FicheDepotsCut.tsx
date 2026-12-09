@@ -19,7 +19,7 @@ import {
   enregistrerFicheDepots,
   listerFicheDepots,
   type LigneFicheDepot,
-} from "@/portails/Sof/api/srot";
+} from "@/portails/Sof/api/srot/srot";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";

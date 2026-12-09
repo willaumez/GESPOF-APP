@@ -8,7 +8,7 @@ import {
   enregistrerCompteSuivi,
   listerComptesSuivi,
   supprimerCompteSuivi,
-} from "@/portails/Sof/api/referentiel";
+} from "@/portails/Sof/api/referentiels/referentiel";
 import type {
   CompteSuiviSof,
   FamilleCompteSuivi,

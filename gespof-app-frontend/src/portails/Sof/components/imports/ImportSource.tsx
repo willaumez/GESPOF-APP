@@ -5,7 +5,7 @@ import {
   apercuImportSource,
   validerImportSource,
   type ApercuImportApi,
-} from "@/portails/Sof/api/imports-formats";
+} from "@/portails/Sof/api/imports/imports-formats";
 import { ModalModeleFichierImport } from "@/portails/Sof/components/imports/ModalModeleFichierImport";
 import type { ColonneModeleImport } from "@/portails/Sof/components/imports/modele-fichier-import";
 import { champCls } from "@/portails/Sof/components/SofCards";

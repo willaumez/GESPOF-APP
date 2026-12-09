@@ -27,7 +27,7 @@ import {
   type DepensesAutomatiseesDetailPage,
   type FiltreLignesDepenses,
   type LigneDetailDepenseAutomatisee,
-} from "@/portails/Sof/api/depenses-automatisees";
+} from "@/portails/Sof/api/depenses/depenses-automatisees";
 import {
   CardShell,
   MONO,
@@ -210,7 +210,9 @@ export function DepensesAutomatiseesPage({
       }
       if (payload) {
         setData(
-          payload as DepensesAutomatiseesAgregeesPage | DepensesAutomatiseesDetailPage,
+          payload as unknown as
+            | DepensesAutomatiseesAgregeesPage
+            | DepensesAutomatiseesDetailPage,
         );
         return;
       }

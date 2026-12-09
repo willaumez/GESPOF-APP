@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, CheckCircle2, ChevronDown, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
+import { listerPeriodes } from "@/portails/Sof/api/referentiels/referentiel";
 import type {
   PeriodeSof,
   StatutPeriodeSof,

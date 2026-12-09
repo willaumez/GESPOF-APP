@@ -9,14 +9,14 @@ import {
   obtenirRecapBeac,
   type LigneRecapBeac,
   type RecapBeacSof,
-} from "@/portails/Sof/api/recap-beac";
+} from "@/portails/Sof/api/recettes/recap-beac";
 import {
   importerOperationsIgPetrole,
   listerFeuillesIgPetrole,
   obtenirFeuilleIgPetrole,
   type FeuilleIgPetrole,
   type LigneIgOperation,
-} from "@/portails/Sof/api/ig-operations-petrole";
+} from "@/portails/Sof/api/imports/ig-operations-petrole";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";

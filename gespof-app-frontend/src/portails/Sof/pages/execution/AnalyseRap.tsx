@@ -1,7 +1,7 @@
 ﻿import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { SofEtatTablePage } from "@/portails/Sof/components/SofEtatTablePage";
-import { obtenirRapSynthese } from "@/portails/Sof/api/execution";
+import { obtenirRapSynthese } from "@/portails/Sof/api/execution/execution";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 
 export default function Page() {
@@ -61,7 +61,7 @@ export default function Page() {
         titre: "Analyse des RAP",
         description:
           "RAP Synthèse : ENT / AGC / TPG / CDEL × FCT / INV (CSV 60).",
-        remplace: "RAP Synthèse · SPEC §10.1 / §10.2.7",
+        exporterDansCarte: true,
         colonnes: [
           { key: "bloc", label: "Bloc", width: "100px" },
           { key: "c_categ", label: "Catég.", mono: true, width: "70px" },
