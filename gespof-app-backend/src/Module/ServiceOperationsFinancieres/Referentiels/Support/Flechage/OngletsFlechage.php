@@ -13,6 +13,12 @@ use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
  */
 final class OngletsFlechage
 {
+    /** Les tables de décision du fléchage. */
+    public const TABLES = [
+        'REGLEMENTS', 'ABCD', 'TITRE_AB', 'TITRE_AVANCES',
+        'CORR_RECETTES', 'CORR_DEPENSES', 'CDEL_EXERCICE', 'CDEL_CODE',
+    ];
+
     /**
      * Étape appliquée avant la chaîne CREDITS_DELEGUES par FlechageDeterministeService :
      * l'exercice (courant / arriéré) d'après le n° d'AD.

@@ -29,4 +29,25 @@ class PageSnapshotRepository extends ServiceEntityRepository
 
         return $s;
     }
+
+    /**
+     * Retire les instantanés de ces pages dont la plage finit le $depuis ou après.
+     *
+     * @param list<string> $pageCodes
+     */
+    public function supprimerPagesDepuis(array $pageCodes, \DateTimeImmutable $depuis): int
+    {
+        if ($pageCodes === []) {
+            return 0;
+        }
+
+        return (int) $this->createQueryBuilder('s')
+            ->delete()
+            ->where('s.pageCode IN (:pages)')
+            ->andWhere('s.dateFin >= :depuis')
+            ->setParameter('pages', $pageCodes)
+            ->setParameter('depuis', $depuis->format('Y-m-d'))
+            ->getQuery()
+            ->execute();
+    }
 }

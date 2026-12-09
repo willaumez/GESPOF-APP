@@ -14,9 +14,11 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Repository
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Repository\ReferentielLigneRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Repository\ReferentielVersionRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Event\TableFlechagePubliee;
 use App\Shared\Exception\DonneesInvalidesException;
 use App\Shared\Entite\Utilisateur;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 class ReferentielVersionService
 {
@@ -29,6 +31,7 @@ class ReferentielVersionService
         private readonly NonRegressionService $nonRegressionService,
         private readonly ReferentielLecteur $lecteur,
         private readonly JournalAuditService $journalAuditService,
+        private readonly EventDispatcherInterface $evenements,
     ) {
     }
 
@@ -233,6 +236,15 @@ class ReferentielVersionService
                 'empreinte' => $version->getEmpreinte(),
             ],
         );
+
+        if ($version->getReferentiel()->getNature() === NatureReferentiel::TABLE_DECISION) {
+            // Résultats calculés avec l'ancienne version : à invalider (InvalidationFlechageListener).
+            $this->evenements->dispatch(new TableFlechagePubliee(
+                $version->getReferentiel()->getCode(),
+                $version->getNumero(),
+                $version->getDateEffet(),
+            ));
+        }
 
         return $version;
     }

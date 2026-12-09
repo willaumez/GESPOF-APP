@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Referentiels\Controller;
 
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ImpactFlechageLecteur;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\RegleFlechageService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -25,6 +26,7 @@ final class RegleFlechageController extends AbstractController
 
     public function __construct(
         private readonly RegleFlechageService $regleFlechageService,
+        private readonly ImpactFlechageLecteur $impact,
     ) {
     }
 
@@ -81,6 +83,18 @@ final class RegleFlechageController extends AbstractController
             (string) $request->query->get('domaine', ''),
             $this->texte($request->query->get('date')),
         )));
+    }
+
+    /**
+     * ?table=REGLEMENTS (sinon toutes) : périodes non clôturées fléchées avec une version
+     * antérieure à celle en vigueur ; « Recalculer » réutilise …/depenses/automatisees/{page}/recalculer.
+     */
+    #[Route('/impact', name: 'sof_regles_flechage_impact', methods: ['GET'])]
+    public function impact(Request $request): JsonResponse
+    {
+        return $this->run(fn () => new JsonResponse(
+            $this->impact->impact($this->texte($request->query->get('table'))),
+        ));
     }
 
     /**

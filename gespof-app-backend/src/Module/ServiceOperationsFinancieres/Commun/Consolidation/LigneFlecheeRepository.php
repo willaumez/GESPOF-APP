@@ -77,4 +77,57 @@ class LigneFlecheeRepository extends ServiceEntityRepository
             $rows,
         );
     }
+
+    /**
+     * Versions de règles portées par les lignes fléchées, par période, source, table et version.
+     *
+     * @param list<string> $tables
+     * @param list<string> $statuts valeurs de StatutPeriode
+     *
+     * @return list<array{periode_id: int, annee: int, mois: int, statut: string, source_table: string, flechage_table: string, version: ?int, lignes: int}>
+     */
+    public function versionsParPeriode(array $tables, array $statuts): array
+    {
+        if ($tables === [] || $statuts === []) {
+            return [];
+        }
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->createQueryBuilder('l')
+            ->select(
+                'p.id AS periode_id',
+                'e.annee AS annee',
+                'p.mois AS mois',
+                'p.statut AS statut',
+                'l.sourceTable AS source_table',
+                'l.flechageTable AS flechage_table',
+                'l.flechageVersion AS version',
+                'COUNT(l.id) AS lignes',
+            )
+            ->innerJoin('l.periode', 'p')
+            ->innerJoin('p.exercice', 'e')
+            ->andWhere('l.flechageTable IN (:tables)')
+            ->andWhere('p.statut IN (:statuts)')
+            ->setParameter('tables', $tables)
+            ->setParameter('statuts', $statuts)
+            ->groupBy('p.id', 'e.annee', 'p.mois', 'p.statut', 'l.sourceTable', 'l.flechageTable', 'l.flechageVersion')
+            ->orderBy('e.annee', 'ASC')
+            ->addOrderBy('p.mois', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_map(
+            static fn (array $r): array => [
+                'periode_id' => (int) $r['periode_id'],
+                'annee' => (int) $r['annee'],
+                'mois' => (int) $r['mois'],
+                'statut' => $r['statut'] instanceof \BackedEnum ? (string) $r['statut']->value : (string) $r['statut'],
+                'source_table' => (string) $r['source_table'],
+                'flechage_table' => (string) $r['flechage_table'],
+                'version' => $r['version'] !== null ? (int) $r['version'] : null,
+                'lignes' => (int) $r['lignes'],
+            ],
+            $rows,
+        );
+    }
 }
