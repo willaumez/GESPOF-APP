@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { GripVertical, Loader2, Move, Plus, Search } from "lucide-react";
+import { GripVertical, Loader2, Move, Plus, Search, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
+import { DialogImportReferentiel } from "@/portails/Sof/components/DialogImportReferentiel";
 import {
   creerCompteSuivi,
   enregistrerCompteSuivi,
   listerComptesSuivi,
   supprimerCompteSuivi,
 } from "@/portails/Sof/api/referentiels/referentiel";
+import { valeurLigne } from "@/portails/Sof/lib/import-referentiel-fichier";
 import type {
   CompteSuiviSof,
   FamilleCompteSuivi,
@@ -150,6 +152,7 @@ export default function ComptesSuivi() {
   const [onglet, setOnglet] = useState<OngletComptes>("DOUANE");
   const [recherche, setRecherche] = useState("");
   const [mode, setMode] = useState<ModeDialog>(null);
+  const [dialogImport, setDialogImport] = useState(false);
   const [editionCle, setEditionCle] = useState<CleCompte | null>(null);
   const [form, setForm] = useState<Formulaire>(() => formulaireVide(1));
   const [enCours, setEnCours] = useState(false);
@@ -397,21 +400,38 @@ export default function ComptesSuivi() {
         }
         remplace="Manuel SROT p. 24 (douanes) et p. 27 (pétrole)"
         actions={
-          <button
-            type="button"
-            onClick={ouvrirAjout}
-            disabled={!estChef}
-            title={estChef ? undefined : "Réservé au Chef SOF"}
-            className={cn(
-              "inline-flex h-[38px] items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold",
-              estChef
-                ? "cursor-pointer border-[#cbd5e1] bg-white text-[#0f172a] hover:brightness-95"
-                : "cursor-not-allowed border-[#cbd5e1] bg-white text-[#0f172a] opacity-50",
-            )}
-          >
-            <Plus size={16} strokeWidth={2.2} />
-            Ajouter {ONGLET_LIBELLES[onglet]}
-          </button>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDialogImport(true)}
+              disabled={!estChef}
+              title={estChef ? "Importer Excel / CSV" : "Réservé au Chef SOF"}
+              className={cn(
+                "inline-flex h-[38px] items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold",
+                estChef
+                  ? "cursor-pointer border-[#cbd5e1] bg-white text-[#0f172a] hover:brightness-95"
+                  : "cursor-not-allowed border-[#cbd5e1] bg-white text-[#0f172a] opacity-50",
+              )}
+            >
+              <Upload size={16} strokeWidth={2.2} />
+              Importer
+            </button>
+            <button
+              type="button"
+              onClick={ouvrirAjout}
+              disabled={!estChef}
+              title={estChef ? undefined : "Réservé au Chef SOF"}
+              className={cn(
+                "inline-flex h-[38px] items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold",
+                estChef
+                  ? "cursor-pointer border-[#cbd5e1] bg-white text-[#0f172a] hover:brightness-95"
+                  : "cursor-not-allowed border-[#cbd5e1] bg-white text-[#0f172a] opacity-50",
+              )}
+            >
+              <Plus size={16} strokeWidth={2.2} />
+              Ajouter {ONGLET_LIBELLES[onglet]}
+            </button>
+          </div>
         }
       />
 
@@ -940,6 +960,87 @@ export default function ComptesSuivi() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <DialogImportReferentiel
+        ouvert={dialogImport}
+        onFermer={() => setDialogImport(false)}
+        titre={`Importer · Comptes ${ONGLET_LIBELLES[onglet]}`}
+        description="Fichier Excel ou CSV. La famille absente du fichier prend l'onglet courant."
+        exempleNomFichier="comptes-suivi.xlsx"
+        colonnes={[
+          {
+            cle: "compte",
+            libelle: "Numéro de compte",
+            obligatoire: true,
+            exemple: "4784-101",
+          },
+          {
+            cle: "libelle",
+            libelle: "Libellé",
+            obligatoire: true,
+            exemple: "REC DOUANE A CRD OWENDO",
+          },
+          { cle: "nature", libelle: "Nature (pétrole)", exemple: "" },
+          { cle: "famille", libelle: "DOUANE ou PETROLE", exemple: "DOUANE" },
+          { cle: "type", libelle: "Type", exemple: "DOUANE_A_CREDIT" },
+          { cle: "bancaire_seulement", libelle: "oui / non", exemple: "oui" },
+          { cle: "ordre", libelle: "Ordre", exemple: "10" },
+        ]}
+        onValider={async (lignes) => {
+          let ok = 0;
+          let ko = 0;
+          const existants = new Set(
+            comptes.map((c) => `${c.compte}|${c.nature}`),
+          );
+          for (const l of lignes) {
+            const compte = valeurLigne(l, "compte");
+            const libelle = valeurLigne(l, "libelle");
+            if (!compte || !libelle) {
+              ko += 1;
+              continue;
+            }
+            const nature = valeurLigne(l, "nature");
+            const famBrut = valeurLigne(l, "famille").toUpperCase();
+            const famille = (
+              famBrut === "PETROLE" || famBrut === "DOUANE" ? famBrut : onglet
+            ) as FamilleCompteSuivi;
+            const type = valeurLigne(l, "type") || "";
+            const bancaire = ["oui", "1", "true", "yes"].includes(
+              valeurLigne(l, "bancaire_seulement").toLowerCase(),
+            );
+            const ordre = Number(valeurLigne(l, "ordre") || "0") || 0;
+            const cle = `${compte}|${nature}`;
+            try {
+              if (existants.has(cle)) {
+                await enregistrerCompteSuivi(compte, nature, {
+                  libelle,
+                  famille,
+                  type,
+                  bancaire_seulement: bancaire,
+                  ordre,
+                });
+              } else {
+                await creerCompteSuivi({
+                  compte,
+                  nature,
+                  libelle,
+                  famille,
+                  type,
+                  bancaire_seulement: bancaire,
+                  ordre,
+                });
+                existants.add(cle);
+              }
+              ok += 1;
+            } catch {
+              ko += 1;
+            }
+          }
+          await recharger();
+          if (ok > 0) toast.success(`${ok} compte(s) importé(s).`);
+          if (ko > 0) toast.error(`${ko} ligne(s) en échec.`);
+        }}
+      />
     </div>
   );
 }

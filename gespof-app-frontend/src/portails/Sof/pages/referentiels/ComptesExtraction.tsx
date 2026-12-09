@@ -1,12 +1,39 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, Plus, Search, X } from "lucide-react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Plus, Search, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
+import { DialogImportReferentiel } from "@/portails/Sof/components/DialogImportReferentiel";
 import { ENDPOINTS_REFERENTIELS } from "@/portails/Sof/api/referentiels/endpoints";
+import {
+  apercuImportComptesExtraction,
+  validerImportComptesExtraction,
+} from "@/portails/Sof/api/referentiels/referentiel";
+import {
+  lignesVersCsv,
+  type LigneImport,
+} from "@/portails/Sof/lib/import-referentiel-fichier";
 import { requeteApi } from "@/shared/lib/api";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
+
+const COLS_IMPORT_COMPTES = [
+  "id",
+  "famille",
+  "compte",
+  "nature",
+  "libelle",
+  "type",
+  "code_srot",
+  "bancaire_seulement",
+  "regroupement",
+  "actif",
+  "ordre",
+  "valide_du",
+  "valide_au",
+  "fichier",
+  "feuille",
+] as const;
 
 type Famille =
   | "DOUANE"
@@ -296,6 +323,8 @@ export default function ComptesExtraction() {
   const [typesAjoutes, setTypesAjoutes] = useState<Record<string, string[]>>({});
   const [enCours, setEnCours] = useState(false);
   const [codeBeacDetail, setCodeBeacDetail] = useState<CodeBeac | null>(null);
+  const [dialogImport, setDialogImport] = useState(false);
+  const csvImportRef = useRef<File | null>(null);
 
   const charger = useCallback(async () => {
     setChargement(true);
@@ -557,18 +586,28 @@ export default function ComptesExtraction() {
         description="Référentiel unique lu par les extractions Oracle et les imports Excel (Douanes, Pétrole, TVA…)."
         actions={
           estChef && onglet !== "CODES_BEAC" ? (
-            <button
-              type="button"
-              onClick={ouvrirCreation}
-              className="inline-flex h-[38px] items-center gap-2 rounded-md px-3.5 text-[13.5px] font-semibold text-white hover:brightness-95"
-              style={{
-                background: SOF_VERT,
-                border: `1px solid ${SOF_VERT}`,
-              }}
-            >
-              <Plus size={16} />
-              Ajouter
-            </button>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setDialogImport(true)}
+                className="inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95"
+              >
+                <Upload size={16} strokeWidth={2.2} />
+                Importer
+              </button>
+              <button
+                type="button"
+                onClick={ouvrirCreation}
+                className="inline-flex h-[38px] items-center gap-2 rounded-md px-3.5 text-[13.5px] font-semibold text-white hover:brightness-95"
+                style={{
+                  background: SOF_VERT,
+                  border: `1px solid ${SOF_VERT}`,
+                }}
+              >
+                <Plus size={16} />
+                Ajouter
+              </button>
+            </div>
           ) : null
         }
       />
@@ -1395,6 +1434,66 @@ export default function ComptesExtraction() {
           </div>
         </div>
       ) : null}
+
+      <DialogImportReferentiel
+        ouvert={dialogImport}
+        onFermer={() => {
+          setDialogImport(false);
+          csvImportRef.current = null;
+        }}
+        titre="Importer · Comptes d'extraction"
+        description="Même format que l'export CSV. Les lignes existantes (id) sont mises à jour."
+        exempleNomFichier="comptes-extraction.xlsx"
+        colonnes={[
+          {
+            cle: "famille",
+            libelle: "DOUANE, PETROLE, TVA…",
+            obligatoire: true,
+            exemple: "DOUANE",
+          },
+          {
+            cle: "compte",
+            libelle: "Numéro de compte",
+            obligatoire: true,
+            exemple: "4784-101",
+          },
+          { cle: "nature", libelle: "Nature (pétrole)", exemple: "" },
+          {
+            cle: "libelle",
+            libelle: "Libellé",
+            obligatoire: true,
+            exemple: "REC DOUANE A CRD OWENDO",
+          },
+          { cle: "type", libelle: "Type métier", exemple: "DOUANE_A_CREDIT" },
+          { cle: "code_srot", libelle: "Code SROT", exemple: "300" },
+          { cle: "bancaire_seulement", libelle: "oui / non", exemple: "oui" },
+          { cle: "actif", libelle: "oui / non", exemple: "oui" },
+          { cle: "ordre", libelle: "Ordre d'affichage", exemple: "1" },
+        ]}
+        preparerApercu={async (lignes: LigneImport[]) => {
+          const csv = lignesVersCsv(lignes, [...COLS_IMPORT_COMPTES]);
+          const fichier = new File([csv], "import-comptes.csv", {
+            type: "text/csv",
+          });
+          csvImportRef.current = fichier;
+          const rapport = await apercuImportComptesExtraction(fichier);
+          return {
+            lignes,
+            resume: `${rapport.crees} à créer · ${rapport.modifies} à modifier · ${rapport.ignores} ignoré(s)`,
+            apercuServeur: rapport,
+          };
+        }}
+        onValider={async () => {
+          const fichier = csvImportRef.current;
+          if (!fichier) throw new Error("Fichier d'import manquant.");
+          const rapport = await validerImportComptesExtraction(fichier);
+          await charger();
+          toast.success(
+            `Import terminé · ${rapport.crees} créé(s), ${rapport.modifies} modifié(s).`,
+          );
+          csvImportRef.current = null;
+        }}
+      />
     </div>
   );
 }

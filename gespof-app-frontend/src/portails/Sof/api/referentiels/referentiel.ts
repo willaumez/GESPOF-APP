@@ -1,4 +1,4 @@
-import { requeteApi, type OptionsLecture } from "@/shared/lib/api";
+import { envoyerFichier, requeteApi, type OptionsLecture } from "@/shared/lib/api";
 import { ENDPOINTS_REFERENTIELS } from "./endpoints";
 import type {
   CodeTofeSof,
@@ -399,4 +399,29 @@ export function supprimerExclusionRap(
     method: "DELETE",
     body: JSON.stringify(motif ? { motif } : {}),
   });
+}
+
+export type RapportImportComptesExtraction = {
+  crees: number;
+  modifies: number;
+  ignores: number;
+  apercu: Array<Record<string, unknown>>;
+};
+
+export function apercuImportComptesExtraction(
+  fichier: File,
+): Promise<RapportImportComptesExtraction> {
+  return envoyerFichier(
+    `${ENDPOINTS_REFERENTIELS.COMPTES_EXTRACTION}/import/apercu`,
+    fichier,
+  );
+}
+
+export function validerImportComptesExtraction(
+  fichier: File,
+): Promise<RapportImportComptesExtraction> {
+  return envoyerFichier(
+    `${ENDPOINTS_REFERENTIELS.COMPTES_EXTRACTION}/import`,
+    fichier,
+  );
 }

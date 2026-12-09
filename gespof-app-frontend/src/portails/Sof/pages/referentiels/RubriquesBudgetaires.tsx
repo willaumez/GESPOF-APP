@@ -14,11 +14,13 @@ import {
   Plus,
   RotateCcw,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
+import { DialogImportReferentiel } from "@/portails/Sof/components/DialogImportReferentiel";
 import {
   creerRubriqueDepense,
   creerRubriqueRecette,
@@ -31,6 +33,7 @@ import {
   supprimerRubriqueDepense,
   supprimerRubriqueRecette,
 } from "@/portails/Sof/api/referentiels/referentiel";
+import { valeurLigne } from "@/portails/Sof/lib/import-referentiel-fichier";
 import type {
   NatureDepense,
   RubriqueDestination,
@@ -262,6 +265,7 @@ export default function RubriquesBudgetaires() {
   const [dragCle, setDragCle] = useState<string | null>(null);
   const [depot, setDepot] = useState<DepotSurvole | null>(null);
   const [dialogAjout, setDialogAjout] = useState(false);
+  const [dialogImport, setDialogImport] = useState(false);
   const [dialogEdition, setDialogEdition] = useState(false);
   const [ajoutEnCours, setAjoutEnCours] = useState(false);
   const [confirmation, setConfirmation] = useState<ConfirmationLigne | null>(null);
@@ -731,6 +735,17 @@ export default function RubriquesBudgetaires() {
               disabled={!estChef}
               title={!estChef ? "Réservé au Chef SOF" : undefined}
               onClick={ouvrirAjout}
+            />
+            <BoutonHeader
+              label="Importer"
+              icon={Upload}
+              disabled={!estChef}
+              title={
+                !estChef
+                  ? "Réservé au Chef SOF"
+                  : "Importer un fichier Excel ou CSV"
+              }
+              onClick={() => setDialogImport(true)}
             />
             <BoutonHeader
               label="Déplacer"
@@ -1517,6 +1532,110 @@ export default function RubriquesBudgetaires() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <DialogImportReferentiel
+        ouvert={dialogImport}
+        onFermer={() => setDialogImport(false)}
+        titre="Importer · Nomenclature SROT"
+        description="Importez des rubriques recettes ou dépenses depuis un fichier Excel ou CSV."
+        exempleNomFichier="nomenclature-srot.xlsx"
+        colonnes={[
+          {
+            cle: "nomenclature",
+            libelle: "Recettes ou Dépenses",
+            obligatoire: true,
+            exemple: "Recettes",
+          },
+          { cle: "code", libelle: "Code rubrique", obligatoire: true, exemple: "300" },
+          {
+            cle: "libelle",
+            libelle: "Libellé",
+            obligatoire: true,
+            exemple: "A. DOUANES",
+          },
+          {
+            cle: "parent_code",
+            libelle: "Code parent (optionnel)",
+            exemple: "R015",
+          },
+          { cle: "code_tofe", libelle: "Code TOFE (recettes)", exemple: "4" },
+          { cle: "actif", libelle: "oui / non (défaut oui)", exemple: "oui" },
+        ]}
+        onValider={async (lignes) => {
+          let ok = 0;
+          let ko = 0;
+          const existantsR = new Set(recettes.map((r) => r.code));
+          const existantsD = new Set(depenses.map((d) => d.code));
+          for (const l of lignes) {
+            const code = valeurLigne(l, "code");
+            const libelleL = valeurLigne(l, "libelle");
+            const nomenclature = valeurLigne(
+              l,
+              "nomenclature",
+              "famille",
+              "feuille",
+            ).toLowerCase();
+            if (!code || !libelleL) {
+              ko += 1;
+              continue;
+            }
+            const estDepense =
+              nomenclature.includes("depense") ||
+              nomenclature.includes("dépense") ||
+              nomenclature === "d";
+            const parent = valeurLigne(l, "parent_code", "parent") || null;
+            const tofe = valeurLigne(l, "code_tofe", "tofe") || null;
+            const actifL =
+              !["non", "0", "false", "inactif"].includes(
+                valeurLigne(l, "actif", "active").toLowerCase(),
+              );
+            try {
+              if (estDepense) {
+                if (existantsD.has(code)) {
+                  await enregistrerRubriqueDepense(code, {
+                    libelle: libelleL,
+                    code_tofe: tofe,
+                    actif: actifL,
+                  });
+                } else {
+                  await creerRubriqueDepense({
+                    code,
+                    libelle: libelleL,
+                    parent_code: parent,
+                    code_tofe: tofe,
+                    actif: actifL,
+                  });
+                  existantsD.add(code);
+                }
+              } else {
+                if (existantsR.has(code)) {
+                  await enregistrerRubriqueRecette(code, {
+                    libelle: libelleL,
+                    code_tofe: tofe,
+                    actif: actifL,
+                  });
+                } else {
+                  await creerRubriqueRecette({
+                    code,
+                    libelle: libelleL,
+                    parent_code: parent,
+                    code_tofe: tofe,
+                    actif: actifL,
+                  });
+                  existantsR.add(code);
+                }
+              }
+              ok += 1;
+            } catch {
+              ko += 1;
+            }
+          }
+          await recharger();
+          if (ok > 0) toast.success(`${ok} rubrique(s) importée(s).`);
+          if (ko > 0) toast.error(`${ko} ligne(s) en échec.`);
+          if (ok === 0 && ko === 0) toast.message("Aucune ligne à importer.");
+        }}
+      />
     </div>
   );
 }

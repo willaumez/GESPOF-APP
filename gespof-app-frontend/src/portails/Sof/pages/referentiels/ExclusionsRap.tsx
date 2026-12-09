@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Loader2, Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
@@ -10,11 +10,13 @@ import {
   thCls,
 } from "@/portails/Sof/components/SofCards";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
+import { DialogImportReferentiel } from "@/portails/Sof/components/DialogImportReferentiel";
 import {
   creerExclusionRap,
   listerExclusionsRap,
   supprimerExclusionRap,
 } from "@/portails/Sof/api/referentiels/referentiel";
+import { valeurLigne } from "@/portails/Sof/lib/import-referentiel-fichier";
 import type {
   ExclusionRapSof,
   RegleFixeRap,
@@ -52,28 +54,6 @@ function formatDateFr(iso: string | null): string {
   return `${d}/${m}/${y}`;
 }
 
-function extraireCodesOrdos(texte: string): string[] {
-  const lignes = texte.replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim());
-  if (lignes.length === 0) return [];
-
-  const separateur = lignes[0].includes(";") ? ";" : ",";
-  const entetes = lignes[0].split(separateur).map((h) => h.trim().replace(/^"|"$/g, ""));
-  const idx =
-    entetes.findIndex((h) => /^ordos?$/i.test(h)) >= 0
-      ? entetes.findIndex((h) => /^ordos?$/i.test(h))
-      : entetes.findIndex((h) => /ordonnance/i.test(h));
-
-  const codes: string[] = [];
-  const debut = idx >= 0 ? 1 : 0;
-  for (let i = debut; i < lignes.length; i++) {
-    const cols = lignes[i].split(separateur).map((c) => c.trim().replace(/^"|"$/g, ""));
-    const brut = (idx >= 0 ? cols[idx] : cols[0])?.trim() ?? "";
-    if (!brut || /^ordos?$/i.test(brut)) continue;
-    codes.push(brut);
-  }
-  return [...new Set(codes)];
-}
-
 /**
  * Référentiel Exclusions RAP — ORDONNANCE + MDR (API).
  * Sans natures ; règles fixes affichées en lecture seule.
@@ -81,7 +61,6 @@ function extraireCodesOrdos(texte: string): string[] {
 export default function ExclusionsRap() {
   const { hasAnyRole, user } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
-  const fichierRef = useRef<HTMLInputElement>(null);
 
   const [tab, setTab] = useState<Tab>("ord");
   const [exclusions, setExclusions] = useState<ExclusionRapSof[]>([]);
@@ -90,6 +69,7 @@ export default function ExclusionsRap() {
   const [enCours, setEnCours] = useState(false);
 
   const [dialogAjout, setDialogAjout] = useState(false);
+  const [dialogImport, setDialogImport] = useState(false);
   const [codeAjout, setCodeAjout] = useState("");
   const [libelleAjout, setLibelleAjout] = useState("");
   const [motifAjout, setMotifAjout] = useState("");
@@ -203,49 +183,6 @@ export default function ExclusionsRap() {
     }
   }
 
-  async function importerCsv(fichier: File) {
-    if (!estChef) return;
-    const texte = await fichier.text();
-    const codes = extraireCodesOrdos(texte);
-    if (codes.length === 0) {
-      toast.error("Aucune colonne ORDOS / ordonnance trouvée dans le fichier.");
-      return;
-    }
-
-    const deja = new Set(ordos.map((o) => o.code));
-    const aCreer = codes.filter((c) => !deja.has(c));
-    if (aCreer.length === 0) {
-      toast.message("Toutes les ordonnances du fichier sont déjà exclues.");
-      return;
-    }
-
-    setEnCours(true);
-    let ok = 0;
-    let ko = 0;
-    try {
-      for (const code of aCreer) {
-        try {
-          await creerExclusionRap({
-            type: "ORDONNANCE",
-            code,
-            motif: `Import ${fichier.name}`,
-            auteur: auteurCourant,
-          });
-          ok += 1;
-        } catch {
-          ko += 1;
-        }
-      }
-      await recharger();
-      setTab("ord");
-      if (ok > 0) toast.success(`${ok} ordonnance(s) importée(s).`);
-      if (ko > 0) toast.error(`${ko} ligne(s) non importée(s).`);
-    } finally {
-      setEnCours(false);
-      if (fichierRef.current) fichierRef.current.value = "";
-    }
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <SofPageHeader
@@ -255,24 +192,14 @@ export default function ExclusionsRap() {
         actions={
           estChef && tab !== "nat" ? (
             <div className="flex flex-wrap gap-2">
-              <input
-                ref={fichierRef}
-                type="file"
-                accept=".csv,text/csv"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void importerCsv(f);
-                }}
-              />
               {tab === "ord" ? (
                 <button
                   type="button"
                   disabled={enCours}
-                  onClick={() => fichierRef.current?.click()}
+                  onClick={() => setDialogImport(true)}
                   className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#e2e8f0] bg-white px-3.5 text-sm font-medium disabled:opacity-50"
                 >
-                  <Upload className="size-4" /> Importer OP hors RAP
+                  <Upload className="size-4" /> Importer
                 </button>
               ) : null}
               <button
@@ -623,6 +550,59 @@ export default function ExclusionsRap() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <DialogImportReferentiel
+        ouvert={dialogImport}
+        onFermer={() => setDialogImport(false)}
+        titre="Importer · OP hors RAP"
+        description="Fichier Excel ou CSV listant les ordonnances à exclure (colonne ORDOS / ordonnance / code)."
+        exempleNomFichier="exclusions-rap-ordos.xlsx"
+        colonnes={[
+          {
+            cle: "ordos",
+            libelle: "Code ordonnance (ORDOS)",
+            obligatoire: true,
+            exemple: "2025-12345",
+          },
+          { cle: "motif", libelle: "Motif (optionnel)", exemple: "Import classeur" },
+        ]}
+        onValider={async (lignes) => {
+          const deja = new Set(ordos.map((o) => o.code));
+          let ok = 0;
+          let ko = 0;
+          let ignores = 0;
+          for (const l of lignes) {
+            const code = valeurLigne(l, "ordos", "ordonnance", "code");
+            if (!code || /^ordos?$/i.test(code)) continue;
+            if (deja.has(code)) {
+              ignores += 1;
+              continue;
+            }
+            try {
+              await creerExclusionRap({
+                type: "ORDONNANCE",
+                code,
+                motif:
+                  valeurLigne(l, "motif") ||
+                  `Import OP hors RAP`,
+                auteur: auteurCourant,
+              });
+              deja.add(code);
+              ok += 1;
+            } catch {
+              ko += 1;
+            }
+          }
+          await recharger();
+          setTab("ord");
+          if (ok > 0) toast.success(`${ok} ordonnance(s) importée(s).`);
+          if (ignores > 0) toast.message(`${ignores} déjà présentes.`);
+          if (ko > 0) toast.error(`${ko} ligne(s) en échec.`);
+          if (ok === 0 && ko === 0 && ignores === 0) {
+            toast.error("Aucune ordonnance trouvée dans le fichier.");
+          }
+        }}
+      />
     </div>
   );
 }
