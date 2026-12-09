@@ -331,7 +331,7 @@ class RegleFlechageService
      * Date de référence : date saisie (AAAA-MM-JJ), sinon fin du mois de la période, sinon
      * aujourd'hui.
      */
-    private function dateReference(?string $date, ?int $periodeId): \DateTimeImmutable
+    public function dateReference(?string $date, ?int $periodeId): \DateTimeImmutable
     {
         $saisie = $date !== null ? \DateTimeImmutable::createFromFormat('!Y-m-d', trim($date)) : false;
         if ($saisie instanceof \DateTimeImmutable) {

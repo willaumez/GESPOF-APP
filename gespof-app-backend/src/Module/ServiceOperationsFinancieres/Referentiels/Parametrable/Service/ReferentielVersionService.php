@@ -152,6 +152,10 @@ class ReferentielVersionService
         if (isset($donnees['actif'])) {
             $ligne->setActif((bool) $donnees['actif']);
         }
+        if (\array_key_exists('motif', $donnees)) {
+            $motif = \is_scalar($donnees['motif']) ? trim((string) $donnees['motif']) : '';
+            $ligne->setMotif($motif !== '' ? $motif : null);
+        }
 
         $this->em->flush();
 
@@ -166,6 +170,68 @@ class ReferentielVersionService
         $version->removeLigne($ligne);
         $this->em->remove($ligne);
         $this->em->flush();
+    }
+
+    /**
+     * Abandonne un brouillon : la version et ses lignes sont supprimées.
+     */
+    public function supprimerBrouillon(ReferentielVersion $version, ?Utilisateur $auteur = null): void
+    {
+        $this->assertBrouillon($version);
+        $code = $version->getReferentiel()->getCode();
+        $numero = $version->getNumero();
+        $this->em->remove($version);
+        $this->em->flush();
+        $this->lecteur->viderCache();
+
+        $this->journalAuditService->enregistrer(
+            'supprimer_brouillon',
+            'sof_referentiel',
+            $code,
+            $auteur,
+            null,
+            ['numero' => $numero],
+        );
+    }
+
+    /**
+     * Publie plusieurs brouillons ensemble : même date d'effet, une seule transaction. Si l'un
+     * échoue, aucun n'est publié.
+     *
+     * @param list<ReferentielVersion> $versions
+     *
+     * @return list<ReferentielVersion>
+     */
+    public function publierEnsemble(
+        array $versions,
+        \DateTimeImmutable $dateEffet,
+        ?Utilisateur $auteur,
+        string $motif,
+        ?callable $avantPublication = null,
+    ): array {
+        $connexion = $this->em->getConnection();
+        $connexion->beginTransaction();
+        try {
+            if ($avantPublication !== null) {
+                $avantPublication();
+            }
+            $publiees = [];
+            foreach ($versions as $version) {
+                $this->assertBrouillon($version);
+                $version->setDateEffet($dateEffet);
+                $publiees[] = $this->publier($version, $auteur, $motif);
+            }
+            $this->em->flush();
+            $connexion->commit();
+        } catch (\Throwable $e) {
+            $connexion->rollBack();
+            $this->em->clear();
+            $this->lecteur->viderCache();
+
+            throw $e;
+        }
+
+        return $publiees;
     }
 
     public function publier(
