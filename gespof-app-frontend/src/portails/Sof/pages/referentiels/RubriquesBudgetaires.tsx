@@ -1169,7 +1169,10 @@ export default function RubriquesBudgetaires() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex flex-col gap-3.5 px-6 py-[18px]">
+          <div
+            className="grid gap-x-4 gap-y-3.5 px-6 py-[18px]"
+            style={{ gridTemplateColumns: "1fr 1fr" }}
+          >
             <Champ label="Nomenclature">
               <select
                 value={nouvFamille}
@@ -1195,7 +1198,7 @@ export default function RubriquesBudgetaires() {
                 style={{ fontFamily: '"IBM Plex Mono", ui-monospace, monospace' }}
               />
             </Champ>
-            <Champ label="Libellé">
+            <Champ label="Libellé" wide>
               <input
                 value={nouvLibelle}
                 onChange={(e) => setNouvLibelle(e.target.value)}
@@ -1203,7 +1206,7 @@ export default function RubriquesBudgetaires() {
                 className={champCls}
               />
             </Champ>
-            <Champ label="Parent">
+            <Champ label="Parent" wide={!parentRacine}>
               <select
                 value={nouvParent}
                 onChange={(e) => setNouvParent(e.target.value)}
