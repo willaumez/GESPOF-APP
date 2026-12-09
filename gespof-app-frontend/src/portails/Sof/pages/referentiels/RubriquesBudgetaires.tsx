@@ -39,7 +39,8 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 
-type Feuille = "Recettes" | "Dépenses";
+type Feuille = "Recettes" | "Dépenses" | "SROT";
+type FamilleNomenclature = "Recettes" | "Dépenses";
 /** Liste = colonnes Code / Libellé sans décalage · Arbre = Code+Libellé indentés, parents repliables */
 type ModeVue = "liste" | "arbre";
 
@@ -57,6 +58,8 @@ interface LigneRubrique {
   a_enfants: boolean;
   /** Codes des ancêtres (racine → parent), pour le repli en vue arbre. */
   chemin_parents: string[];
+  /** Famille métier (utile en vue SROT combinée). */
+  famille: FamilleNomenclature;
 }
 
 /** Liste : Code | Libellé | Niveau | TOFE | Actif */
@@ -90,6 +93,7 @@ const champRoCls =
 
 function aplatir(
   noeuds: Array<RubriqueRecetteNoeud | RubriqueDepenseNoeud>,
+  famille: FamilleNomenclature,
   cheminParents: string[] = [],
 ): LigneRubrique[] {
   const lignes: LigneRubrique[] = [];
@@ -106,12 +110,13 @@ function aplatir(
       parent_libelle: n.parent_libelle ?? null,
       a_enfants: enfants.length > 0,
       chemin_parents: cheminParents,
+      famille,
     };
     if ("section" in n) ligne.section = n.section;
     if ("nature" in n) ligne.nature = n.nature;
     lignes.push(ligne);
     if (enfants.length) {
-      lignes.push(...aplatir(enfants, [...cheminParents, n.code]));
+      lignes.push(...aplatir(enfants, famille, [...cheminParents, n.code]));
     }
   }
   return lignes;
@@ -244,11 +249,12 @@ export default function RubriquesBudgetaires() {
       listerRubriquesRecettes(),
       listerRubriquesDepenses(),
     ]);
-    const lr = aplatir(r.rubriques ?? []);
-    const ld = aplatir(d.rubriques ?? []);
+    const lr = aplatir(r.rubriques ?? [], "Recettes");
+    const ld = aplatir(d.rubriques ?? [], "Dépenses");
     setRecettes(lr);
     setDepenses(ld);
-    const src = feuille === "Recettes" ? lr : ld;
+    const src =
+      feuille === "Recettes" ? lr : feuille === "Dépenses" ? ld : [...lr, ...ld];
     if (garderCode && src.some((x) => x.code === garderCode)) {
       setSelection(garderCode);
     }
@@ -276,22 +282,55 @@ export default function RubriquesBudgetaires() {
   useEffect(() => {
     setDialogEdition(false);
     setSelection(null);
+    setModeDeplacement(false);
+    setDragCode(null);
+    setSurvolCode(null);
   }, [feuille]);
 
-  const source = feuille === "Recettes" ? recettes : depenses;
-  const grille = modeVue === "liste" ? GRILLE_LISTE : GRILLE_ARBRE;
+  const source = useMemo(() => {
+    if (feuille === "Recettes") return recettes;
+    if (feuille === "Dépenses") return depenses;
+    return [...recettes, ...depenses];
+  }, [feuille, recettes, depenses]);
 
-  const lignesVisibles = useMemo(() => {
-    if (modeVue === "liste") return source;
-    return source.filter(
+  const grille = modeVue === "liste" ? GRILLE_LISTE : GRILLE_ARBRE;
+  const vueSrot = feuille === "SROT";
+
+  const filtrerVisibles = (lignes: LigneRubrique[]) => {
+    if (modeVue === "liste") return lignes;
+    return lignes.filter(
       (l) => !l.chemin_parents.some((ancetre) => replies[ancetre]),
     );
-  }, [source, replies, modeVue]);
+  };
+
+  const lignesVisibles = useMemo(
+    () => filtrerVisibles(source),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [source, replies, modeVue],
+  );
+
+  const blocsSrot = useMemo(
+    () =>
+      [
+        { id: "Recettes" as const, lignes: filtrerVisibles(recettes) },
+        { id: "Dépenses" as const, lignes: filtrerVisibles(depenses) },
+      ] as const,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [recettes, depenses, replies, modeVue],
+  );
 
   const courante = useMemo(
     () => source.find((l) => l.code === selection) ?? null,
     [source, selection],
   );
+
+  /** Famille pour écriture API (édition / déplacement). */
+  const familleMutation: FamilleNomenclature | null =
+    feuille === "SROT"
+      ? (courante?.famille ?? null)
+      : feuille === "Recettes" || feuille === "Dépenses"
+        ? feuille
+        : null;
 
   useEffect(() => {
     if (!courante) {
@@ -313,6 +352,10 @@ export default function RubriquesBudgetaires() {
   }
 
   function ouvrirAjout() {
+    if (vueSrot) {
+      toast.info("Choisissez Recettes ou Dépenses pour ajouter une rubrique.");
+      return;
+    }
     setNouvCode("");
     setNouvLibelle("");
     setNouvParent(selection ?? "");
@@ -325,7 +368,7 @@ export default function RubriquesBudgetaires() {
   }
 
   async function confirmerAjout() {
-    if (!estChef) return;
+    if (!estChef || vueSrot || !familleMutation) return;
     const code = nouvCode.trim().toUpperCase();
     const lib = nouvLibelle.trim();
     if (!code || !lib) {
@@ -335,7 +378,7 @@ export default function RubriquesBudgetaires() {
     setAjoutEnCours(true);
     try {
       const parent = nouvParent || null;
-      if (feuille === "Recettes") {
+      if (familleMutation === "Recettes") {
         await creerRubriqueRecette({
           code,
           libelle: lib,
@@ -379,7 +422,7 @@ export default function RubriquesBudgetaires() {
         code_tofe: codeTofe.trim() || null,
         actif,
       };
-      if (feuille === "Recettes") {
+      if (courante.famille === "Recettes") {
         await enregistrerRubriqueRecette(courante.code, payload);
       } else {
         await enregistrerRubriqueDepense(courante.code, payload);
@@ -404,7 +447,7 @@ export default function RubriquesBudgetaires() {
         code_tofe: courante.code_tofe,
         actif: suivant,
       };
-      if (feuille === "Recettes") {
+      if (courante.famille === "Recettes") {
         await enregistrerRubriqueRecette(courante.code, payload);
       } else {
         await enregistrerRubriqueDepense(courante.code, payload);
@@ -420,7 +463,7 @@ export default function RubriquesBudgetaires() {
   }
 
   async function deposerSur(cible: LigneRubrique) {
-    if (!estChef || !dragCode || dragCode === cible.code) {
+    if (!estChef || vueSrot || !dragCode || dragCode === cible.code) {
       setDragCode(null);
       setSurvolCode(null);
       return;
@@ -454,7 +497,7 @@ export default function RubriquesBudgetaires() {
 
     setEnregistrement(true);
     try {
-      if (feuille === "Recettes") {
+      if (sourceLigne.famille === "Recettes") {
         await reordonnerRubriquesRecettes(parent, suivant);
       } else {
         await reordonnerRubriquesDepenses(parent, suivant);
@@ -470,12 +513,37 @@ export default function RubriquesBudgetaires() {
     }
   }
 
-  const titreTableau = `Nomenclature ${feuille.toLowerCase()}`;
+  const titreTableau =
+    feuille === "SROT"
+      ? "Nomenclature SROT (recettes & dépenses)"
+      : `Nomenclature ${feuille.toLowerCase()}`;
   const parentAffiche = courante?.parent_code
     ? `${courante.parent_code} · ${courante.parent_libelle ?? ""}`.trim()
     : "—";
   const lectureSeule = !estChef;
   const parentRacine = !nouvParent;
+
+  type ItemAffiche =
+    | { type: "entete"; id: FamilleNomenclature }
+    | { type: "ligne"; ligne: LigneRubrique };
+
+  const itemsAffiches = useMemo((): ItemAffiche[] => {
+    if (!vueSrot) {
+      return lignesVisibles.map((ligne) => ({ type: "ligne" as const, ligne }));
+    }
+    const out: ItemAffiche[] = [];
+    for (const bloc of blocsSrot) {
+      out.push({ type: "entete", id: bloc.id });
+      for (const ligne of bloc.lignes) {
+        out.push({ type: "ligne", ligne });
+      }
+    }
+    return out;
+  }, [vueSrot, lignesVisibles, blocsSrot]);
+
+  const aucuneLigne = vueSrot
+    ? blocsSrot.every((b) => b.lignes.length === 0)
+    : lignesVisibles.length === 0;
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -487,23 +555,32 @@ export default function RubriquesBudgetaires() {
             <BoutonHeader
               label="Ajouter"
               icon={Plus}
-              disabled={!estChef}
-              title={estChef ? undefined : "Réservé au Chef SOF"}
+              disabled={!estChef || vueSrot}
+              title={
+                !estChef
+                  ? "Réservé au Chef SOF"
+                  : vueSrot
+                    ? "Choisissez Recettes ou Dépenses pour ajouter"
+                    : undefined
+              }
               onClick={ouvrirAjout}
             />
             <BoutonHeader
               label="Déplacer"
               icon={Move}
-              disabled={!estChef}
+              disabled={!estChef || vueSrot}
               actif={modeDeplacement}
               title={
-                estChef
-                  ? modeDeplacement
-                    ? "Quitter le mode déplacement"
-                    : "Glisser-déposer les rubriques du même niveau"
-                  : "Réservé au Chef SOF"
+                !estChef
+                  ? "Réservé au Chef SOF"
+                  : vueSrot
+                    ? "Choisissez Recettes ou Dépenses pour déplacer"
+                    : modeDeplacement
+                      ? "Quitter le mode déplacement"
+                      : "Glisser-déposer les rubriques du même niveau"
               }
               onClick={() => {
+                if (vueSrot) return;
                 setModeDeplacement((v) => !v);
                 setDragCode(null);
                 setSurvolCode(null);
@@ -563,13 +640,18 @@ export default function RubriquesBudgetaires() {
                 })}
               </div>
               <div className="flex rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-0.5">
-                {(["Recettes", "Dépenses"] as const).map((opt) => {
+                {(["Recettes", "Dépenses", "SROT"] as const).map((opt) => {
                   const on = feuille === opt;
                   return (
                     <button
                       key={opt}
                       type="button"
                       onClick={() => setFeuille(opt)}
+                      title={
+                        opt === "SROT"
+                          ? "Présentation combinée recettes et dépenses"
+                          : undefined
+                      }
                       className="h-7 rounded px-2.5 text-[12.5px] font-semibold"
                       style={{
                         background: on ? "#fff" : "transparent",
@@ -623,17 +705,45 @@ export default function RubriquesBudgetaires() {
                   ))}
                 </div>
 
-                {lignesVisibles.length === 0 ? (
+                {aucuneLigne ? (
                   <div className="px-4 py-6 text-center text-[13.5px] text-[#64748b]">
                     Aucune ligne.
                   </div>
                 ) : (
-                  lignesVisibles.map((ligne) => {
+                  itemsAffiches.map((item) => {
+                    if (item.type === "entete") {
+                      const nb =
+                        item.id === "Recettes"
+                          ? blocsSrot[0].lignes.length
+                          : blocsSrot[1].lignes.length;
+                      return (
+                        <div
+                          key={`entete-${item.id}`}
+                          className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] bg-[#f0f7f4] px-3 py-2"
+                        >
+                          <span className="text-[12.5px] font-semibold tracking-[0.04em] text-[#1e6650] uppercase">
+                            {item.id}
+                          </span>
+                          <span
+                            className="text-[11.5px] tabular-nums text-[#64748b]"
+                            style={{
+                              fontFamily:
+                                '"IBM Plex Mono", ui-monospace, monospace',
+                            }}
+                          >
+                            {nb} ligne{nb > 1 ? "s" : ""}
+                          </span>
+                        </div>
+                      );
+                    }
+
+                    const ligne = item.ligne;
                     const sel = ligne.code === selection;
                     const profondeur = Math.max(0, ligne.niveau - 1);
                     const padArbre = 10 + profondeur * 18;
                     const fw = profondeur === 0 ? 600 : 400;
                     const deposable =
+                      !vueSrot &&
                       modeDeplacement &&
                       dragCode !== null &&
                       dragCode !== ligne.code;
@@ -641,10 +751,10 @@ export default function RubriquesBudgetaires() {
                     const replie = !!replies[ligne.code];
                     return (
                       <div
-                        key={ligne.code}
+                        key={`${ligne.famille}-${ligne.code}`}
                         role="button"
                         tabIndex={0}
-                        draggable={modeDeplacement && estChef}
+                        draggable={modeDeplacement && estChef && !vueSrot}
                         onDragStart={(e) => {
                           if (!modeDeplacement || !estChef) return;
                           e.dataTransfer.effectAllowed = "move";
@@ -837,6 +947,7 @@ export default function RubriquesBudgetaires() {
               Rubrique {courante?.code ?? "—"}
             </DialogTitle>
             <DialogDescription className="text-[13.5px] leading-relaxed text-[#64748b]">
+              {courante?.famille ? `${courante.famille} · ` : null}
               Modifier le libellé, l&apos;ordre, le code TOFE ou l&apos;état
               d&apos;activité.
             </DialogDescription>
@@ -953,7 +1064,8 @@ export default function RubriquesBudgetaires() {
               Ajouter une rubrique
             </DialogTitle>
             <DialogDescription className="text-[13.5px] leading-relaxed text-[#64748b]">
-              Nouvelle entrée dans la nomenclature {feuille.toLowerCase()}.
+              Nouvelle entrée dans la nomenclature{" "}
+              {(familleMutation ?? "recettes").toLowerCase()}.
             </DialogDescription>
           </DialogHeader>
 
@@ -993,7 +1105,7 @@ export default function RubriquesBudgetaires() {
                 ))}
               </select>
             </Champ>
-            {parentRacine && feuille === "Recettes" ? (
+            {parentRacine && familleMutation === "Recettes" ? (
               <Champ label="Section">
                 <select
                   value={nouvSection}
@@ -1010,7 +1122,7 @@ export default function RubriquesBudgetaires() {
                 </select>
               </Champ>
             ) : null}
-            {parentRacine && feuille === "Dépenses" ? (
+            {parentRacine && familleMutation === "Dépenses" ? (
               <Champ label="Nature">
                 <select
                   value={nouvNature}
