@@ -34,6 +34,7 @@ class RegleFlechageService
         private readonly VarianteFlechageService $variantes,
         private readonly PeriodeRepository $periodeRepository,
         private readonly DepensesAutomatiseesService $depensesAutomatisees,
+        private readonly RegleFlechageVueLecteur $vue,
     ) {
     }
 
@@ -53,6 +54,36 @@ class RegleFlechageService
     public function domaines(?string $date, ?int $periodeId): array
     {
         return $this->lecteur->domaines($this->dateReference($date, $periodeId));
+    }
+
+    /**
+     * Page simple : Nomenclature SROT du sens et règles qui mènent à chaque ligne.
+     *
+     * @return array<string, mixed>
+     */
+    public function arbre(string $sens, ?string $date, ?int $periodeId, bool $avecBrouillon): array
+    {
+        return $this->vue->arbre($this->sens($sens), $this->dateReference($date, $periodeId), $avecBrouillon);
+    }
+
+    /**
+     * Page simple : règles par type d'opération et réglages avancés.
+     *
+     * @return array<string, mixed>
+     */
+    public function parType(string $sens, ?string $date, ?int $periodeId, bool $avecBrouillon): array
+    {
+        return $this->vue->parType($this->sens($sens), $this->dateReference($date, $periodeId), $avecBrouillon);
+    }
+
+    /**
+     * Phrases d'une version d'une table de fléchage.
+     *
+     * @return array<string, mixed>
+     */
+    public function phrases(string $table, ?int $numero, ?string $date, ?int $periodeId): array
+    {
+        return $this->vue->phrases($table, $numero, $this->dateReference($date, $periodeId));
     }
 
     /**
@@ -314,6 +345,16 @@ class RegleFlechageService
         }
 
         return new \DateTimeImmutable('today');
+    }
+
+    private function sens(string $sens): string
+    {
+        $s = strtoupper(trim($sens));
+        if ($s !== 'D' && $s !== 'R') {
+            throw new DonneesInvalidesException('Le sens est D (dépenses) ou R (recettes).');
+        }
+
+        return $s;
     }
 
     private function parserDomaine(string $valeur): DomaineFlechage

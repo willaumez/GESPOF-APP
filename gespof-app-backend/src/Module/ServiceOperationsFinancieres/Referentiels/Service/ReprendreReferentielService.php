@@ -24,6 +24,7 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\RubriqueDepe
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\RubriqueRecetteRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\SocietePetroliereRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesPetroleReferentiel;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\CodesSrotProvisoires;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -48,24 +49,6 @@ class ReprendreReferentielService
 
     /** NIF attendus dans RD Model › Pétrole (24/25). */
     private const NIF_ABSENT_PETROLE = '739969U';
-
-    /**
-     * Codes SROT proposés pour les 9 lignes de dépenses sans code (SPEC §4.3).
-     * À valider par le SOF.
-     *
-     * @var array<int, string>
-     */
-    private const CODES_DEPENSE_PROPOSES = [
-        21 => 'G1',
-        30 => 'L1',
-        48 => 'U1',
-        63 => 'AE1',
-        64 => 'AE2',
-        65 => 'AE3',
-        67 => 'AF1',
-        72 => 'AH1',
-        97 => 'AR1',
-    ];
 
     /** Postes du dépôt absents du référentiel Oracle — à conserver. */
     private const POSTES_HORS_ORACLE = ['0', '4207', '4221', '4229', '4230', '4369', '4610', '4667', '4669', '4847', '4867', '4872'];
@@ -315,8 +298,8 @@ class ReprendreReferentielService
             $synthetique = false;
             if ($codeBrut !== '') {
                 $code = $codeBrut;
-            } elseif (isset(self::CODES_DEPENSE_PROPOSES[$ligneRd])) {
-                $code = self::CODES_DEPENSE_PROPOSES[$ligneRd];
+            } elseif (isset(CodesSrotProvisoires::CODES_DEPENSE_PROPOSES[$ligneRd])) {
+                $code = CodesSrotProvisoires::CODES_DEPENSE_PROPOSES[$ligneRd];
                 $rapport['warnings'][] = sprintf(
                     'L%d « %s » : code proposé %s (à valider SOF)',
                     $ligneRd,

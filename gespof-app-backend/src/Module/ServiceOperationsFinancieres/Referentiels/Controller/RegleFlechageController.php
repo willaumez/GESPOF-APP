@@ -44,6 +44,48 @@ final class RegleFlechageController extends AbstractController
     }
 
     /**
+     * Page simple, onglet « Par ligne SROT » : ?sens=D|R, ?date= ou ?periode_id=, ?brouillon=1
+     * pour lire les brouillons à la place des versions en vigueur.
+     */
+    #[Route('/arbre', name: 'sof_regles_flechage_arbre', methods: ['GET'])]
+    public function arbre(Request $request): JsonResponse
+    {
+        return $this->run(fn () => new JsonResponse($this->regleFlechageService->arbre(
+            (string) $request->query->get('sens', 'D'),
+            $this->texte($request->query->get('date')),
+            $this->entier($request->query->get('periode_id')),
+            $request->query->getBoolean('brouillon'),
+        )));
+    }
+
+    /** Page simple, onglet « Par type d'opération » : mêmes paramètres que /arbre. */
+    #[Route('/par-type', name: 'sof_regles_flechage_par_type', methods: ['GET'])]
+    public function parType(Request $request): JsonResponse
+    {
+        return $this->run(fn () => new JsonResponse($this->regleFlechageService->parType(
+            (string) $request->query->get('sens', 'D'),
+            $this->texte($request->query->get('date')),
+            $this->entier($request->query->get('periode_id')),
+            $request->query->getBoolean('brouillon'),
+        )));
+    }
+
+    /**
+     * Référentiels paramétrables, onglet « En clair » : ?table=REGLEMENTS[&version=3] ; sans
+     * version, celle en vigueur à ?date= / ?periode_id=, sinon le brouillon.
+     */
+    #[Route('/phrases', name: 'sof_regles_flechage_phrases', methods: ['GET'])]
+    public function phrases(Request $request): JsonResponse
+    {
+        return $this->run(fn () => new JsonResponse($this->regleFlechageService->phrases(
+            (string) $request->query->get('table', ''),
+            $this->entier($request->query->get('version')),
+            $this->texte($request->query->get('date')),
+            $this->entier($request->query->get('periode_id')),
+        )));
+    }
+
+    /**
      * Déprécié : remplacé par /domaines (gardé tel quel pour les appels existants).
      */
     #[Route('/tables-decision', name: 'sof_regles_flechage_tables', methods: ['GET'])]
