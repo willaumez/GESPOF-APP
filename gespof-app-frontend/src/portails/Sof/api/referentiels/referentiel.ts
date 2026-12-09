@@ -13,6 +13,7 @@ import type {
   RegleFlechageSaisie,
   RegleFlechageSof,
   RubriqueDepenseNoeud,
+  RubriqueDestination,
   RubriqueRecetteNoeud,
   RubriqueSofCreation,
   RubriqueSofSaisie,
@@ -89,6 +90,31 @@ export function reordonnerRubriquesDepenses(
     method: "PUT",
     body: JSON.stringify({ parent_code: parentCode, codes }),
   });
+}
+
+/**
+ * Déplace une rubrique (avec ses sous-rubriques) sous `parent_code` (null = racine), au rang
+ * `position` parmi ses nouveaux frères (0 = en premier). Sert au glisser-déposer de la
+ * nomenclature et au changement de parent dans la fiche.
+ */
+export function deplacerRubriqueRecette(
+  code: string,
+  destination: RubriqueDestination,
+): Promise<{ rubrique: RubriqueRecetteNoeud }> {
+  return requeteApi(
+    `${ENDPOINTS_REFERENTIELS.RUBRIQUES_RECETTES}/${encodeURIComponent(code)}/deplacer`,
+    { method: "PUT", body: JSON.stringify(destination) },
+  );
+}
+
+export function deplacerRubriqueDepense(
+  code: string,
+  destination: RubriqueDestination,
+): Promise<{ rubrique: RubriqueDepenseNoeud }> {
+  return requeteApi(
+    `${ENDPOINTS_REFERENTIELS.RUBRIQUES_DEPENSES}/${encodeURIComponent(code)}/deplacer`,
+    { method: "PUT", body: JSON.stringify(destination) },
+  );
 }
 
 export function listerCodesTofe(): Promise<{ codes: CodeTofeSof[] }> {

@@ -47,9 +47,17 @@ export interface RubriqueDepenseNoeud {
 
 export interface RubriqueSofSaisie {
   libelle: string;
-  ordre: number;
+  /** Rang parmi les frères ; omis, il ne change pas (le rang se règle par glisser-déposer). */
+  ordre?: number;
   code_tofe: string | null;
   actif: boolean;
+}
+
+/** Corps de PUT …/rubriques-{recettes,depenses}/{code}/deplacer. */
+export interface RubriqueDestination {
+  parent_code: string | null;
+  /** Rang parmi les nouveaux frères (0 = en premier). */
+  position: number;
 }
 
 export interface RubriqueSofCreation {

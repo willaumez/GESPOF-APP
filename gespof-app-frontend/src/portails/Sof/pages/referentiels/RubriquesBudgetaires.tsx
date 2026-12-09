@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import {
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   GripVertical,
   Loader2,
   Move,
@@ -15,17 +17,16 @@ import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   creerRubriqueDepense,
   creerRubriqueRecette,
+  deplacerRubriqueDepense,
+  deplacerRubriqueRecette,
   enregistrerRubriqueDepense,
   enregistrerRubriqueRecette,
   listerRubriquesDepenses,
   listerRubriquesRecettes,
-  reordonnerRubriquesDepenses,
-  reordonnerRubriquesRecettes,
 } from "@/portails/Sof/api/referentiels/referentiel";
 import type {
   NatureDepense,
-  RubriqueDepenseNoeud,
-  RubriqueRecetteNoeud,
+  RubriqueDestination,
   SectionRecette,
 } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
@@ -38,36 +39,30 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
+import {
+  aplatir,
+  cleLigne,
+  destinationDepot,
+  sousArbre,
+  zoneDepot,
+  type FamilleNomenclature,
+  type LigneRubrique,
+  type ZoneDepot,
+} from "./arbre-nomenclature";
 
 type Feuille = "Recettes" | "Dépenses" | "SROT";
-type FamilleNomenclature = "Recettes" | "Dépenses";
-/** Liste = colonnes Code / Libellé sans décalage · Arbre = Code+Libellé indentés, parents repliables */
+/** Liste = toutes les lignes, sans retrait · Arbre = libellés en retrait, parents repliables */
 type ModeVue = "liste" | "arbre";
 
-interface LigneRubrique {
-  code: string;
-  libelle: string;
-  niveau: number;
-  ordre: number;
-  code_tofe: string | null;
-  actif: boolean;
-  parent_code: string | null;
-  parent_libelle: string | null;
-  section?: SectionRecette;
-  nature?: NatureDepense;
-  a_enfants: boolean;
-  /** Codes des ancêtres (racine → parent), pour le repli en vue arbre. */
-  chemin_parents: string[];
-  /** Famille métier (utile en vue SROT combinée). */
-  famille: FamilleNomenclature;
-}
-
-/** Liste : Code | Libellé | Niveau | TOFE | Actif */
-const GRILLE_LISTE =
-  "minmax(140px, max-content) minmax(280px, 2fr) 70px minmax(100px, max-content) 88px";
-/** Arbre : Code · Libellé (indenté) | Niveau | TOFE | Actif */
-const GRILLE_ARBRE =
-  "minmax(360px, 2.4fr) 70px minmax(100px, max-content) 88px";
+/**
+ * Code | Libellé | Niveau | TOFE | Actif. Le code a sa propre colonne : les libellés d'un même
+ * niveau s'alignent quelle que soit la longueur du code (REC-G04 / 300).
+ */
+const GRILLE =
+  "minmax(112px, max-content) minmax(320px, 1fr) 70px minmax(100px, max-content) 88px";
+/** Retrait par niveau de l'arbre (px). */
+const RETRAIT = 20;
+const POLICE_MONO = '"IBM Plex Mono", ui-monospace, monospace';
 const TAG_OK = { bg: "#e3f1ea", fg: "#1e6650" };
 const TAG_NEU = { bg: "#f1f5f9", fg: "#475569" };
 
@@ -91,35 +86,17 @@ const champCls =
 const champRoCls =
   "flex min-h-[38px] items-center rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-2.5 text-sm text-[#0f172a]";
 
-function aplatir(
-  noeuds: Array<RubriqueRecetteNoeud | RubriqueDepenseNoeud>,
-  famille: FamilleNomenclature,
-  cheminParents: string[] = [],
-): LigneRubrique[] {
-  const lignes: LigneRubrique[] = [];
-  for (const n of noeuds) {
-    const enfants = n.enfants ?? [];
-    const ligne: LigneRubrique = {
-      code: n.code,
-      libelle: n.libelle,
-      niveau: n.niveau,
-      ordre: n.ordre,
-      code_tofe: n.code_tofe,
-      actif: n.actif,
-      parent_code: n.parent_code,
-      parent_libelle: n.parent_libelle ?? null,
-      a_enfants: enfants.length > 0,
-      chemin_parents: cheminParents,
-      famille,
-    };
-    if ("section" in n) ligne.section = n.section;
-    if ("nature" in n) ligne.nature = n.nature;
-    lignes.push(ligne);
-    if (enfants.length) {
-      lignes.push(...aplatir(enfants, famille, [...cheminParents, n.code]));
-    }
-  }
-  return lignes;
+/** Survol en cours pendant un glisser-déposer : ligne visée, zone, texte de l'indicateur. */
+interface DepotSurvole {
+  cle: string;
+  zone: ZoneDepot;
+  texte: string;
+}
+
+function texteDepot(cible: LigneRubrique, zone: ZoneDepot, deplie: boolean): string {
+  if (zone === "dans") return `Dans ${cible.code}`;
+  if (zone === "apres" && cible.nb_enfants > 0 && deplie) return `En tête de ${cible.code}`;
+  return zone === "avant" ? `Avant ${cible.code}` : `Après ${cible.code}`;
 }
 
 function BoutonHeader({
@@ -192,6 +169,30 @@ function BoutonCarte({
   );
 }
 
+function BoutonOutil({
+  label,
+  icon: Icon,
+  onClick,
+  title,
+}: {
+  label: string;
+  icon: typeof Plus;
+  onClick: () => void;
+  title: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-[12.5px] font-semibold text-[#475569] hover:bg-[#f1f5f9]"
+    >
+      <Icon size={14} />
+      {label}
+    </button>
+  );
+}
+
 function Champ({
   label,
   wide,
@@ -221,18 +222,20 @@ export default function RubriquesBudgetaires() {
   const [recettes, setRecettes] = useState<LigneRubrique[]>([]);
   const [depenses, setDepenses] = useState<LigneRubrique[]>([]);
   const [chargement, setChargement] = useState(true);
+  /** Clé famille:code de la rubrique ouverte (un code peut exister dans les deux familles). */
   const [selection, setSelection] = useState<string | null>(null);
+  /** Parents repliés, par clé famille:code. */
   const [replies, setReplies] = useState<Record<string, boolean>>({});
   const [enregistrement, setEnregistrement] = useState(false);
   const [modeDeplacement, setModeDeplacement] = useState(false);
-  const [dragCode, setDragCode] = useState<string | null>(null);
-  const [survolCode, setSurvolCode] = useState<string | null>(null);
+  const [dragCle, setDragCle] = useState<string | null>(null);
+  const [depot, setDepot] = useState<DepotSurvole | null>(null);
   const [dialogAjout, setDialogAjout] = useState(false);
   const [dialogEdition, setDialogEdition] = useState(false);
   const [ajoutEnCours, setAjoutEnCours] = useState(false);
 
   const [libelle, setLibelle] = useState("");
-  const [ordre, setOrdre] = useState("");
+  const [parentEdition, setParentEdition] = useState("");
   const [codeTofe, setCodeTofe] = useState("");
   const [actif, setActif] = useState(true);
 
@@ -244,7 +247,7 @@ export default function RubriquesBudgetaires() {
   const [nouvSection, setNouvSection] = useState<SectionRecette>("petrole");
   const [nouvNature, setNouvNature] = useState<NatureDepense>("exercice_courant");
 
-  async function recharger(garderCode?: string | null) {
+  async function recharger(garderCle?: string | null) {
     const [r, d] = await Promise.all([
       listerRubriquesRecettes(),
       listerRubriquesDepenses(),
@@ -253,10 +256,8 @@ export default function RubriquesBudgetaires() {
     const ld = aplatir(d.rubriques ?? [], "Dépenses");
     setRecettes(lr);
     setDepenses(ld);
-    const src =
-      feuille === "Recettes" ? lr : feuille === "Dépenses" ? ld : [...lr, ...ld];
-    if (garderCode && src.some((x) => x.code === garderCode)) {
-      setSelection(garderCode);
+    if (garderCle && [...lr, ...ld].some((x) => cleLigne(x.famille, x.code) === garderCle)) {
+      setSelection(garderCle);
     }
     return { lr, ld };
   }
@@ -276,16 +277,17 @@ export default function RubriquesBudgetaires() {
     return () => {
       actifReq = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     setDialogEdition(false);
     setSelection(null);
-    setModeDeplacement(false);
-    setDragCode(null);
-    setSurvolCode(null);
+    setDragCle(null);
+    setDepot(null);
   }, [feuille]);
+
+  const lignesDe = (famille: FamilleNomenclature) =>
+    famille === "Recettes" ? recettes : depenses;
 
   const source = useMemo(() => {
     if (feuille === "Recettes") return recettes;
@@ -293,13 +295,15 @@ export default function RubriquesBudgetaires() {
     return [...recettes, ...depenses];
   }, [feuille, recettes, depenses]);
 
-  const grille = modeVue === "liste" ? GRILLE_LISTE : GRILLE_ARBRE;
   const vueSrot = feuille === "SROT";
+
+  const estDeplie = (famille: FamilleNomenclature) => (code: string) =>
+    modeVue === "liste" || !replies[cleLigne(famille, code)];
 
   const filtrerVisibles = (lignes: LigneRubrique[]) => {
     if (modeVue === "liste") return lignes;
     return lignes.filter(
-      (l) => !l.chemin_parents.some((ancetre) => replies[ancetre]),
+      (l) => !l.chemin_parents.some((ancetre) => replies[cleLigne(l.famille, ancetre)]),
     );
   };
 
@@ -320,34 +324,52 @@ export default function RubriquesBudgetaires() {
   );
 
   const courante = useMemo(
-    () => source.find((l) => l.code === selection) ?? null,
+    () => source.find((l) => cleLigne(l.famille, l.code) === selection) ?? null,
     [source, selection],
   );
 
-  /** Famille pour écriture API (édition / déplacement). */
+  /** Famille pour écriture API (ajout). */
   const familleMutation: FamilleNomenclature | null =
-    feuille === "SROT"
-      ? (courante?.famille ?? null)
-      : feuille === "Recettes" || feuille === "Dépenses"
-        ? feuille
-        : null;
+    feuille === "SROT" ? (courante?.famille ?? null) : feuille;
+
+  const ligneGlissee = useMemo(
+    () => (dragCle ? (source.find((l) => cleLigne(l.famille, l.code) === dragCle) ?? null) : null),
+    [source, dragCle],
+  );
+
+  /** La rubrique glissée et ses sous-rubriques (elles bougent avec elle). */
+  const clesGlissees = useMemo(() => {
+    if (!ligneGlissee) return new Set<string>();
+    const codes = sousArbre(lignesDe(ligneGlissee.famille), ligneGlissee.code);
+    return new Set([...codes].map((c) => cleLigne(ligneGlissee.famille, c)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ligneGlissee, recettes, depenses]);
+
+  /** Parents possibles dans la fiche : même famille, hors la rubrique et ses sous-rubriques. */
+  const parentsPossibles = useMemo(() => {
+    if (!courante) return [];
+    const lignes = lignesDe(courante.famille);
+    const exclus = sousArbre(lignes, courante.code);
+    return lignes.filter((l) => !exclus.has(l.code));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courante, recettes, depenses]);
 
   useEffect(() => {
     if (!courante) {
       setLibelle("");
-      setOrdre("");
+      setParentEdition("");
       setCodeTofe("");
       setActif(true);
       return;
     }
     setLibelle(courante.libelle);
-    setOrdre(String(courante.ordre));
+    setParentEdition(courante.parent_code ?? "");
     setCodeTofe(courante.code_tofe ?? "");
     setActif(courante.actif);
   }, [courante]);
 
-  function ouvrirEdition(code: string) {
-    setSelection(code);
+  function ouvrirEdition(cle: string) {
+    setSelection(cle);
     setDialogEdition(true);
   }
 
@@ -358,12 +380,11 @@ export default function RubriquesBudgetaires() {
     }
     setNouvCode("");
     setNouvLibelle("");
-    setNouvParent(selection ?? "");
+    setNouvParent(courante?.code ?? "");
     setNouvTofe("");
     setNouvActif(true);
-    const ref = source.find((l) => l.code === selection);
-    setNouvSection(ref?.section ?? "petrole");
-    setNouvNature(ref?.nature ?? "exercice_courant");
+    setNouvSection(courante?.section ?? "petrole");
+    setNouvNature(courante?.nature ?? "exercice_courant");
     setDialogAjout(true);
   }
 
@@ -398,13 +419,26 @@ export default function RubriquesBudgetaires() {
         });
       }
       setDialogAjout(false);
-      await recharger(code);
+      if (parent) {
+        setReplies((s) => ({ ...s, [cleLigne(familleMutation, parent)]: false }));
+      }
+      await recharger(cleLigne(familleMutation, code));
       toast.success("Rubrique ajoutée.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Ajout impossible.");
     } finally {
       setAjoutEnCours(false);
     }
+  }
+
+  function deplacerVers(
+    famille: FamilleNomenclature,
+    code: string,
+    destination: RubriqueDestination,
+  ) {
+    return famille === "Recettes"
+      ? deplacerRubriqueRecette(code, destination)
+      : deplacerRubriqueDepense(code, destination);
   }
 
   async function onEnregistrer() {
@@ -414,11 +448,13 @@ export default function RubriquesBudgetaires() {
       toast.error("Le libellé est obligatoire.");
       return;
     }
+    const cle = cleLigne(courante.famille, courante.code);
+    const nouveauParent = parentEdition || null;
     setEnregistrement(true);
     try {
+      // L'ordre n'est pas envoyé : il se règle par glisser-déposer.
       const payload = {
         libelle: lib,
-        ordre: Number(ordre) || 0,
         code_tofe: codeTofe.trim() || null,
         actif,
       };
@@ -427,7 +463,21 @@ export default function RubriquesBudgetaires() {
       } else {
         await enregistrerRubriqueDepense(courante.code, payload);
       }
-      await recharger(courante.code);
+      if (nouveauParent !== (courante.parent_code ?? null)) {
+        // Nouveau parent : la rubrique se range en dernier parmi ses nouveaux frères.
+        const lignes = lignesDe(courante.famille);
+        const position = lignes.filter(
+          (l) => (l.parent_code ?? null) === nouveauParent && l.code !== courante.code,
+        ).length;
+        await deplacerVers(courante.famille, courante.code, {
+          parent_code: nouveauParent,
+          position,
+        });
+        if (nouveauParent) {
+          setReplies((s) => ({ ...s, [cleLigne(courante.famille, nouveauParent)]: false }));
+        }
+      }
+      await recharger(cle);
       toast.success("Rubrique enregistrée.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Enregistrement impossible.");
@@ -443,7 +493,6 @@ export default function RubriquesBudgetaires() {
     try {
       const payload = {
         libelle: courante.libelle,
-        ordre: courante.ordre,
         code_tofe: courante.code_tofe,
         actif: suivant,
       };
@@ -453,7 +502,7 @@ export default function RubriquesBudgetaires() {
         await enregistrerRubriqueDepense(courante.code, payload);
       }
       setActif(suivant);
-      await recharger(courante.code);
+      await recharger(cleLigne(courante.famille, courante.code));
       toast.success(suivant ? "Rubrique réactivée." : "Rubrique désactivée.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Action impossible.");
@@ -462,55 +511,91 @@ export default function RubriquesBudgetaires() {
     }
   }
 
-  async function deposerSur(cible: LigneRubrique) {
-    if (!estChef || vueSrot || !dragCode || dragCode === cible.code) {
-      setDragCode(null);
-      setSurvolCode(null);
-      return;
-    }
-    const sourceLigne = source.find((l) => l.code === dragCode);
-    if (!sourceLigne) {
-      setDragCode(null);
-      setSurvolCode(null);
-      return;
-    }
-    if ((sourceLigne.parent_code ?? null) !== (cible.parent_code ?? null)) {
-      toast.error("Déplacez uniquement entre rubriques du même parent.");
-      setDragCode(null);
-      setSurvolCode(null);
-      return;
-    }
+  function finirGlisser() {
+    setDragCle(null);
+    setDepot(null);
+  }
 
-    const parent = sourceLigne.parent_code;
-    const freres = source.filter((l) => (l.parent_code ?? null) === (parent ?? null));
-    const codes = freres.map((f) => f.code);
-    const from = codes.indexOf(dragCode);
-    const to = codes.indexOf(cible.code);
-    if (from < 0 || to < 0 || from === to) {
-      setDragCode(null);
-      setSurvolCode(null);
-      return;
-    }
-    const suivant = [...codes];
-    suivant.splice(from, 1);
-    suivant.splice(to, 0, dragCode);
+  /** Zone et destination du survol, ou null si la ligne n'accepte pas la rubrique glissée. */
+  function evaluerDepot(e: DragEvent<HTMLDivElement>, cible: LigneRubrique) {
+    if (!ligneGlissee || ligneGlissee.famille !== cible.famille) return null;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const zone = zoneDepot(e.clientY - rect.top, rect.height);
+    const deplie = estDeplie(cible.famille);
+    const resultat = destinationDepot(
+      lignesDe(cible.famille),
+      ligneGlissee.code,
+      cible.code,
+      zone,
+      deplie,
+    );
+    return resultat.ok
+      ? { zone, resultat, texte: texteDepot(cible, zone, deplie(cible.code)) }
+      : null;
+  }
 
+  async function deposer(e: DragEvent<HTMLDivElement>, cible: LigneRubrique) {
+    const glissee = ligneGlissee;
+    const evalue = evaluerDepot(e, cible);
+    finirGlisser();
+    if (!estChef || !glissee || !evalue || !evalue.resultat.ok) return;
+    const { destination, origine, memePlace } = evalue.resultat;
+    if (memePlace) return;
+
+    const famille = glissee.famille;
     setEnregistrement(true);
     try {
-      if (sourceLigne.famille === "Recettes") {
-        await reordonnerRubriquesRecettes(parent, suivant);
-      } else {
-        await reordonnerRubriquesDepenses(parent, suivant);
+      await deplacerVers(famille, glissee.code, destination);
+      if (destination.parent_code) {
+        setReplies((s) => ({ ...s, [cleLigne(famille, destination.parent_code!)]: false }));
       }
-      await recharger(dragCode);
-      toast.success("Ordre mis à jour.");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Déplacement impossible.");
+      await recharger();
+      const sous = destination.parent_code ? `sous ${destination.parent_code}` : "à la racine";
+      toast.success(
+        destination.parent_code === origine.parent_code
+          ? `« ${glissee.code} » : ordre mis à jour.`
+          : `« ${glissee.code} » rangée ${sous}.`,
+        {
+          action: {
+            label: "Annuler",
+            onClick: () => void annulerDeplacement(famille, glissee.code, origine),
+          },
+        },
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Déplacement impossible.");
     } finally {
       setEnregistrement(false);
-      setDragCode(null);
-      setSurvolCode(null);
     }
+  }
+
+  async function annulerDeplacement(
+    famille: FamilleNomenclature,
+    code: string,
+    origine: RubriqueDestination,
+  ) {
+    setEnregistrement(true);
+    try {
+      await deplacerVers(famille, code, origine);
+      await recharger();
+      toast.success(`« ${code} » est revenue à sa place.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Annulation impossible.");
+    } finally {
+      setEnregistrement(false);
+    }
+  }
+
+  function toutReplier(replier: boolean) {
+    if (!replier) {
+      setReplies({});
+      return;
+    }
+    const tout: Record<string, boolean> = {};
+    for (const l of [...recettes, ...depenses]) {
+      if (l.nb_enfants > 0) tout[cleLigne(l.famille, l.code)] = true;
+    }
+    setReplies(tout);
   }
 
   const titreTableau =
@@ -519,7 +604,7 @@ export default function RubriquesBudgetaires() {
       : `Nomenclature ${feuille.toLowerCase()}`;
   const parentAffiche = courante?.parent_code
     ? `${courante.parent_code} · ${courante.parent_libelle ?? ""}`.trim()
-    : "—";
+    : "— Racine —";
   const lectureSeule = !estChef;
   const parentRacine = !nouvParent;
 
@@ -568,25 +653,18 @@ export default function RubriquesBudgetaires() {
             <BoutonHeader
               label="Déplacer"
               icon={Move}
-              disabled={!estChef || vueSrot}
+              disabled={!estChef}
               actif={modeDeplacement}
               title={
                 !estChef
                   ? "Réservé au Chef SOF"
-                  : vueSrot
-                    ? "Choisissez Recettes ou Dépenses pour déplacer"
-                    : modeDeplacement
-                      ? "Quitter le mode déplacement"
-                      : "Glisser-déposer les rubriques du même niveau"
+                  : modeDeplacement
+                    ? "Quitter le mode déplacement"
+                    : "Glisser-déposer : réordonner ou changer de section"
               }
               onClick={() => {
-                if (vueSrot) return;
                 setModeDeplacement((v) => !v);
-                setDragCode(null);
-                setSurvolCode(null);
-                if (!modeDeplacement) {
-                  toast.info("Glissez une rubrique sur une autre du même parent.");
-                }
+                finirGlisser();
               }}
             />
           </>
@@ -604,11 +682,28 @@ export default function RubriquesBudgetaires() {
               </span>
               {modeDeplacement ? (
                 <span className="text-[12.5px] text-[#1e6650]">
-                  Mode déplacement · glissez une ligne sur une autre du même niveau
+                  Mode déplacement · haut ou bas de la ligne visée : avant ou après
+                  elle · milieu : dedans
                 </span>
               ) : null}
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {modeVue === "arbre" ? (
+                <div className="flex items-center gap-0.5">
+                  <BoutonOutil
+                    label="Déplier"
+                    icon={ChevronsUpDown}
+                    title="Déplier toutes les rubriques"
+                    onClick={() => toutReplier(false)}
+                  />
+                  <BoutonOutil
+                    label="Replier"
+                    icon={ChevronsDownUp}
+                    title="Replier toutes les rubriques"
+                    onClick={() => toutReplier(true)}
+                  />
+                </div>
+              ) : null}
               <div className="flex rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-0.5">
                 {(
                   [
@@ -624,8 +719,8 @@ export default function RubriquesBudgetaires() {
                       onClick={() => setModeVue(opt.id)}
                       title={
                         opt.id === "liste"
-                          ? "Code et libellé séparés, sans décalage"
-                          : "Code et libellé réunis, indentation et repli des parents"
+                          ? "Toutes les rubriques, sans retrait"
+                          : "Libellés en retrait selon le niveau, parents repliables"
                       }
                       className="h-7 rounded px-2.5 text-[12.5px] font-semibold"
                       style={{
@@ -671,25 +766,19 @@ export default function RubriquesBudgetaires() {
             <SofChargement minHeight={240} />
           ) : (
             <div className="overflow-x-auto">
-              <div style={{ minWidth: modeVue === "liste" ? 780 : 720 }}>
+              <div style={{ minWidth: 780 }}>
                 <div
                   className="grid border-b border-[#e2e8f0] bg-[#f8fafc]"
-                  style={{ gridTemplateColumns: grille }}
+                  style={{ gridTemplateColumns: GRILLE }}
                 >
-                  {(modeVue === "liste"
-                    ? ([
-                        ["Code", "flex-start"],
-                        ["Libellé", "flex-start"],
-                        ["Niveau", "center"],
-                        ["Code TOFE", "flex-start"],
-                        ["Actif", "flex-start"],
-                      ] as const)
-                    : ([
-                        ["Code · Libellé", "flex-start"],
-                        ["Niveau", "center"],
-                        ["Code TOFE", "flex-start"],
-                        ["Actif", "flex-start"],
-                      ] as const)
+                  {(
+                    [
+                      ["Code", "flex-start"],
+                      ["Libellé", "flex-start"],
+                      ["Niveau", "center"],
+                      ["Code TOFE", "flex-start"],
+                      ["Actif", "flex-start"],
+                    ] as const
                   ).map(([l, jc]) => (
                     <div
                       key={l}
@@ -726,10 +815,7 @@ export default function RubriquesBudgetaires() {
                           </span>
                           <span
                             className="text-[11.5px] tabular-nums text-[#64748b]"
-                            style={{
-                              fontFamily:
-                                '"IBM Plex Mono", ui-monospace, monospace',
-                            }}
+                            style={{ fontFamily: POLICE_MONO }}
                           >
                             {nb} ligne{nb > 1 ? "s" : ""}
                           </span>
@@ -738,175 +824,184 @@ export default function RubriquesBudgetaires() {
                     }
 
                     const ligne = item.ligne;
-                    const sel = ligne.code === selection;
-                    const profondeur = Math.max(0, ligne.niveau - 1);
-                    const padArbre = 10 + profondeur * 18;
-                    const fw = profondeur === 0 ? 600 : 400;
-                    const deposable =
-                      !vueSrot &&
-                      modeDeplacement &&
-                      dragCode !== null &&
-                      dragCode !== ligne.code;
-                    const survol = deposable && survolCode === ligne.code;
-                    const replie = !!replies[ligne.code];
+                    const cle = cleLigne(ligne.famille, ligne.code);
+                    const sel = cle === selection;
+                    const profondeur = ligne.chemin_parents.length;
+                    const racine = profondeur === 0;
+                    const arbre = modeVue === "arbre";
+                    const retrait = arbre ? profondeur * RETRAIT : 0;
+                    const replie = !!replies[cle];
+                    const glissee = clesGlissees.has(cle);
+                    const zone = depot?.cle === cle ? depot.zone : null;
+                    const deplacable = modeDeplacement && estChef && !enregistrement;
                     return (
                       <div
-                        key={`${ligne.famille}-${ligne.code}`}
+                        key={cle}
                         role="button"
                         tabIndex={0}
-                        draggable={modeDeplacement && estChef && !vueSrot}
+                        draggable={deplacable}
                         onDragStart={(e) => {
-                          if (!modeDeplacement || !estChef) return;
+                          if (!deplacable) return;
                           e.dataTransfer.effectAllowed = "move";
                           e.dataTransfer.setData("text/plain", ligne.code);
-                          setDragCode(ligne.code);
+                          setDragCle(cle);
                         }}
-                        onDragEnd={() => {
-                          setDragCode(null);
-                          setSurvolCode(null);
-                        }}
+                        onDragEnd={finirGlisser}
                         onDragOver={(e) => {
-                          if (!deposable) return;
+                          const evalue = evaluerDepot(e, ligne);
+                          if (!evalue) {
+                            if (depot?.cle === cle) setDepot(null);
+                            return;
+                          }
                           e.preventDefault();
                           e.dataTransfer.dropEffect = "move";
-                          setSurvolCode(ligne.code);
+                          if (depot?.cle !== cle || depot.zone !== evalue.zone) {
+                            setDepot({ cle, zone: evalue.zone, texte: evalue.texte });
+                          }
                         }}
-                        onDragLeave={() => {
-                          if (survolCode === ligne.code) setSurvolCode(null);
+                        onDragLeave={(e) => {
+                          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                          setDepot((d) => (d?.cle === cle ? null : d));
                         }}
                         onDrop={(e) => {
-                          if (!deposable) return;
                           e.preventDefault();
-                          void deposerSur(ligne);
+                          void deposer(e, ligne);
                         }}
                         onClick={() => {
-                          if (!modeDeplacement) ouvrirEdition(ligne.code);
+                          if (!modeDeplacement) ouvrirEdition(cle);
                         }}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
-                            if (!modeDeplacement) ouvrirEdition(ligne.code);
+                            if (!modeDeplacement) ouvrirEdition(cle);
                           }
                         }}
                         className={cn(
-                          "grid min-h-[42px] border-b border-[#eef2f4] text-[13px]",
+                          "relative grid min-h-[40px] border-b text-[13px]",
+                          racine ? "border-[#dfe7e3]" : "border-[#eef2f4]",
                           modeDeplacement
                             ? "cursor-grab active:cursor-grabbing"
-                            : "cursor-pointer hover:bg-[#f4f8f6]",
-                          dragCode === ligne.code && "opacity-50",
-                          survol && "ring-2 ring-inset ring-[#2a7f62]/40",
+                            : "cursor-pointer",
+                          sel || zone === "dans"
+                            ? "bg-[#e3f1ea]"
+                            : racine
+                              ? "bg-[#f3f7f5] hover:bg-[#eaf2ee]"
+                              : ligne.titre
+                                ? "bg-[#fafbfc] hover:bg-[#f4f8f6]"
+                                : "bg-white hover:bg-[#f4f8f6]",
+                          zone === "dans" && "ring-2 ring-inset ring-[#2a7f62]/50",
+                          glissee && "opacity-40",
                         )}
-                        style={{
-                          gridTemplateColumns: grille,
-                          background: survol
-                            ? "#e3f1ea"
-                            : sel
-                              ? "#e3f1ea"
-                              : "#fff",
-                          fontWeight: fw,
-                        }}
+                        style={{ gridTemplateColumns: GRILLE }}
                       >
-                        {modeVue === "liste" ? (
-                          <>
-                            <div
-                              className="flex min-w-0 items-center gap-1.5 px-2.5 py-1.5"
-                              style={{
-                                fontFamily:
-                                  '"IBM Plex Mono", ui-monospace, monospace',
-                                fontWeight: fw,
-                              }}
-                            >
-                              {modeDeplacement ? (
-                                <span
-                                  className="shrink-0 text-[#94a3b8]"
-                                  aria-hidden
-                                >
-                                  <GripVertical size={14} />
-                                </span>
-                              ) : null}
-                              <span className="whitespace-nowrap">
-                                {ligne.code}
-                              </span>
-                            </div>
-                            <div
-                              className="flex min-w-0 items-center px-2.5 py-1.5"
-                              style={{ fontWeight: fw }}
-                            >
-                              <span
-                                className="min-w-0 truncate"
-                                title={ligne.libelle}
-                              >
-                                {ligne.libelle}
-                              </span>
-                            </div>
-                          </>
-                        ) : (
-                          <div
-                            className="flex min-w-0 items-center gap-1.5 py-1.5 pr-2.5"
-                            style={{
-                              paddingLeft: padArbre,
-                              fontWeight: fw,
-                            }}
+                        {zone === "avant" || zone === "apres" ? (
+                          <span
+                            aria-hidden
+                            className="pointer-events-none absolute inset-x-0 z-10 h-[3px] bg-[#2a7f62]"
+                            style={zone === "avant" ? { top: -2 } : { bottom: -2 }}
+                          />
+                        ) : null}
+                        {zone ? (
+                          <span
+                            className="pointer-events-none absolute right-2 z-20 rounded bg-[#2a7f62] px-1.5 py-px text-[11px] font-semibold text-white"
+                            style={
+                              zone === "avant"
+                                ? { top: -9 }
+                                : zone === "apres"
+                                  ? { bottom: -9 }
+                                  : { top: "50%", transform: "translateY(-50%)" }
+                            }
                           >
-                            {modeDeplacement ? (
-                              <span
-                                className="shrink-0 text-[#94a3b8]"
-                                aria-hidden
-                              >
-                                <GripVertical size={14} />
-                              </span>
-                            ) : ligne.a_enfants ? (
-                              <button
-                                type="button"
-                                className="flex shrink-0 text-[#64748b]"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setReplies((s) => ({
-                                    ...s,
-                                    [ligne.code]: !s[ligne.code],
-                                  }));
-                                }}
-                                aria-label={replie ? "Déplier" : "Replier"}
-                              >
-                                {replie ? (
-                                  <ChevronRight size={14} />
-                                ) : (
-                                  <ChevronDown size={14} />
-                                )}
-                              </button>
-                            ) : (
-                              <span
-                                className="inline-block w-[14px] shrink-0"
-                                aria-hidden
-                              />
+                            {depot?.texte}
+                          </span>
+                        ) : null}
+
+                        <div
+                          className="flex min-w-0 items-center gap-1.5 px-2.5 py-1.5"
+                          style={{ fontFamily: POLICE_MONO }}
+                        >
+                          {modeDeplacement ? (
+                            <span className="shrink-0 text-[#94a3b8]" aria-hidden>
+                              <GripVertical size={14} />
+                            </span>
+                          ) : null}
+                          <span
+                            className={cn(
+                              "whitespace-nowrap",
+                              ligne.titre
+                                ? "text-[12px] text-[#94a3b8]"
+                                : racine
+                                  ? "font-semibold text-[#0f172a]"
+                                  : "text-[#0f172a]",
                             )}
-                            <span
-                              className="shrink-0 whitespace-nowrap"
-                              style={{
-                                fontFamily:
-                                  '"IBM Plex Mono", ui-monospace, monospace',
-                                fontWeight: fw,
+                            title={
+                              ligne.titre
+                                ? "Code de regroupement (sans code officiel dans la nomenclature source)"
+                                : undefined
+                            }
+                          >
+                            {ligne.code}
+                          </span>
+                        </div>
+
+                        <div
+                          className="relative flex min-w-0 items-center gap-1.5 py-1.5 pr-2.5"
+                          style={{ paddingLeft: 10 + retrait }}
+                        >
+                          {arbre
+                            ? ligne.chemin_parents.map((ancetre, i) => (
+                                <span
+                                  key={ancetre}
+                                  aria-hidden
+                                  className="pointer-events-none absolute top-0 bottom-0 w-px bg-[#e2e8f0]"
+                                  style={{ left: 10 + i * RETRAIT + 7 }}
+                                />
+                              ))
+                            : null}
+                          {arbre && ligne.nb_enfants > 0 ? (
+                            <button
+                              type="button"
+                              className="flex shrink-0 rounded text-[#64748b] hover:bg-[#e2e8f0]"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setReplies((s) => ({ ...s, [cle]: !s[cle] }));
                               }}
+                              aria-label={replie ? "Déplier" : "Replier"}
+                              aria-expanded={!replie}
                             >
-                              {ligne.code}
-                            </span>
+                              {replie ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                            </button>
+                          ) : arbre ? (
+                            <span className="inline-block w-[14px] shrink-0" aria-hidden />
+                          ) : null}
+                          <span
+                            className={cn(
+                              "min-w-0 truncate",
+                              racine
+                                ? "font-semibold tracking-[0.01em] text-[#0f3d2e]"
+                                : ligne.titre
+                                  ? "font-semibold text-[#1e293b]"
+                                  : "text-[#334155]",
+                            )}
+                            title={ligne.libelle}
+                          >
+                            {ligne.libelle}
+                          </span>
+                          {arbre && replie ? (
                             <span
-                              className="min-w-0 truncate text-[#334155]"
-                              title={ligne.libelle}
+                              className="shrink-0 rounded bg-[#eef2f4] px-1.5 text-[11px] tabular-nums text-[#64748b]"
+                              title={`${ligne.nb_enfants} sous-rubrique${ligne.nb_enfants > 1 ? "s" : ""} repliée${ligne.nb_enfants > 1 ? "s" : ""}`}
                             >
-                              {ligne.libelle}
+                              {ligne.nb_enfants}
                             </span>
-                          </div>
-                        )}
-                        <div className="flex items-center justify-center px-2.5 py-1.5 tabular-nums">
+                          ) : null}
+                        </div>
+                        <div className="flex items-center justify-center px-2.5 py-1.5 tabular-nums text-[#475569]">
                           {ligne.niveau}
                         </div>
                         <div
                           className="flex items-center whitespace-nowrap px-2.5 py-1.5 text-[#475569]"
-                          style={{
-                            fontFamily:
-                              '"IBM Plex Mono", ui-monospace, monospace',
-                          }}
+                          style={{ fontFamily: POLICE_MONO }}
                         >
                           {ligne.code_tofe || "—"}
                         </div>
@@ -948,7 +1043,7 @@ export default function RubriquesBudgetaires() {
             </DialogTitle>
             <DialogDescription className="text-[13.5px] leading-relaxed text-[#64748b]">
               {courante?.famille ? `${courante.famille} · ` : null}
-              Modifier le libellé, l&apos;ordre, le code TOFE ou l&apos;état
+              Modifier le libellé, le parent, le code TOFE ou l&apos;état
               d&apos;activité.
             </DialogDescription>
           </DialogHeader>
@@ -962,12 +1057,7 @@ export default function RubriquesBudgetaires() {
               }}
             >
               <Champ label="Code">
-                <span
-                  className={champRoCls}
-                  style={{
-                    fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
-                  }}
-                >
+                <span className={champRoCls} style={{ fontFamily: POLICE_MONO }}>
                   {courante.code}
                 </span>
               </Champ>
@@ -979,22 +1069,37 @@ export default function RubriquesBudgetaires() {
                   className={champCls}
                 />
               </Champ>
+              <Champ label="Parent" wide>
+                {lectureSeule ? (
+                  <span className={champRoCls}>{parentAffiche}</span>
+                ) : (
+                  <select
+                    value={parentEdition}
+                    onChange={(e) => setParentEdition(e.target.value)}
+                    aria-label="Parent"
+                    className={champCls}
+                    title="La rubrique et ses sous-rubriques se rangent en dernier sous le parent choisi."
+                  >
+                    <option value="">— Racine —</option>
+                    {parentsPossibles.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {"\u00A0".repeat(l.chemin_parents.length * 3)}
+                        {l.code} · {l.libelle}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Champ>
               <Champ label="Niveau">
                 <span className={champRoCls}>{courante.niveau}</span>
               </Champ>
-              <Champ label="Parent">
-                <span className={champRoCls}>{parentAffiche}</span>
-              </Champ>
               <Champ label="Ordre d'affichage">
-                <input
-                  value={ordre}
-                  onChange={(e) =>
-                    setOrdre(e.target.value.replace(/[^\d]/g, ""))
-                  }
-                  disabled={lectureSeule}
-                  inputMode="numeric"
-                  className={champCls}
-                />
+                <span
+                  className={champRoCls}
+                  title="Se règle avec Déplacer (glisser-déposer)."
+                >
+                  {courante.ordre}
+                </span>
               </Champ>
               <Champ label="Code TOFE">
                 <input
@@ -1002,9 +1107,7 @@ export default function RubriquesBudgetaires() {
                   onChange={(e) => setCodeTofe(e.target.value)}
                   disabled={lectureSeule}
                   className={champCls}
-                  style={{
-                    fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
-                  }}
+                  style={{ fontFamily: POLICE_MONO }}
                 />
               </Champ>
               <Champ label="Actif">
@@ -1099,7 +1202,7 @@ export default function RubriquesBudgetaires() {
                 <option value="">— Racine —</option>
                 {source.map((l) => (
                   <option key={l.code} value={l.code}>
-                    {"\u00A0".repeat(Math.max(0, l.niveau - 1) * 2)}
+                    {"\u00A0".repeat(l.chemin_parents.length * 3)}
                     {l.code} · {l.libelle}
                   </option>
                 ))}
