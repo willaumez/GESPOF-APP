@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service;
 
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\RecalageDateEffetFlechage;
 use App\Module\ServiceOperationsFinancieres\Entite\Parametrable\ChaineFlechage;
 use App\Module\ServiceOperationsFinancieres\Entite\Parametrable\Referentiel;
 use App\Module\ServiceOperationsFinancieres\Entite\Parametrable\ReferentielColonne;
@@ -311,8 +312,10 @@ class ReprendreReferentielParametrableService
             return;
         }
 
+        // Première version : 1er janvier du plus ancien exercice, pour couvrir tous les exercices
+        // en base (et non 2025-01-01 seulement).
         $dateEffet = $derniere === null
-            ? new \DateTimeImmutable('2025-01-01')
+            ? RecalageDateEffetFlechage::dateEffetInitiale($this->plusAncienExercice())
             : new \DateTimeImmutable('today');
 
         $brouillon = $this->versionRepository->findBrouillon($ref);
@@ -402,5 +405,12 @@ class ReprendreReferentielParametrableService
                 ++$rapport['crees'];
             }
         }
+    }
+
+    private function plusAncienExercice(): ?int
+    {
+        $annee = $this->connection->fetchOne('SELECT MIN(annee) FROM sof_exercice');
+
+        return is_numeric($annee) ? (int) $annee : null;
     }
 }

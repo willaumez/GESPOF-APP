@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Depenses\Service;
 
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\DateFlechage;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\CorrespondantMouvement;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
@@ -206,7 +207,12 @@ class DepensesAutomatiseesService
             $ligne['annee'] = $annee;
             $ligne['exercice_annee'] = $annee;
             $ligne['prefixe_ad'] = $prefixeAd;
-            $ligne = $this->appliquerFlechageDeterministe($ligne, $config['domaine'], $config['codes']);
+            $ligne = $this->appliquerFlechageDeterministe(
+                $ligne,
+                $config['domaine'],
+                $config['codes'],
+                DateFlechage::pourLigne($ligne, $annee, $periode->getMois()),
+            );
 
             if (!empty($ligne['doublon'])) {
                 continue;
@@ -293,13 +299,20 @@ class DepensesAutomatiseesService
             default => throw new DonneesInvalidesException('Page de dépenses automatisées inconnue.'),
         };
 
+        $moisPeriode = $periode->getMois();
+
         return array_map(
-            function (array $ligne) use ($config, $annee, $prefixeAd): array {
+            function (array $ligne) use ($config, $annee, $prefixeAd, $moisPeriode): array {
                 $ligne['annee'] = $annee;
                 $ligne['exercice_annee'] = $annee;
                 $ligne['prefixe_ad'] = $prefixeAd;
 
-                return $this->appliquerFlechageDeterministe($ligne, $config['domaine'], $config['codes']);
+                return $this->appliquerFlechageDeterministe(
+                    $ligne,
+                    $config['domaine'],
+                    $config['codes'],
+                    DateFlechage::pourLigne($ligne, $annee, $moisPeriode),
+                );
             },
             $raw,
         );
@@ -370,6 +383,7 @@ class DepensesAutomatiseesService
                 'type_exercice' => null,
                 'titre' => $this->texte($row['titr'] ?? null),
                 'mdr' => $this->texte($row['c_mdr'] ?? null),
+                'd_regl' => $this->texte($row['d_regl'] ?? null),
                 'detail' => [
                     'categorie' => $this->texte($row['categ'] ?? null),
                     'type' => null,
@@ -446,6 +460,7 @@ class DepensesAutomatiseesService
                 'c_nop' => $this->texte($op['c_nop'] ?? null),
                 'c_ref1' => $cRef1,
                 'c_ref2' => $this->texte($op['c_ref2'] ?? null),
+                'd_cpta' => $this->texte($op['d_cpta'] ?? null),
                 'detail' => [
                     'exercice' => $cRef1,
                     'type_exercice' => $typeExercice,
@@ -518,6 +533,7 @@ class DepensesAutomatiseesService
                 'titre' => $this->texte($op['c_ref2'] ?? null),
                 'mdr' => $this->texte($op['c_mdr'] ?? null),
                 'c_nop' => $this->texte($op['c_nop'] ?? null),
+                'd_cpta' => $this->texte($op['d_cpta'] ?? null),
                 'detail' => [
                     'compte' => $this->texte($op['c_it'] ?? null),
                     'mode' => $this->texte($op['c_mdr'] ?? null),
@@ -604,16 +620,17 @@ class DepensesAutomatiseesService
     }
 
     /**
-     * Fléchage via tables de décision publiées.
+     * Fléchage via tables de décision publiées : règles en vigueur à $date (date de
+     * l'opération, à défaut fin de son mois ; voir DateFlechage).
      *
      * @param array<string, mixed>  $ligne
      * @param array<string, string> $codes
      *
      * @return array<string, mixed>
      */
-    private function appliquerFlechageDeterministe(array $ligne, DomaineFlechage $domaine, array $codes): array
+    private function appliquerFlechageDeterministe(array $ligne, DomaineFlechage $domaine, array $codes, \DateTimeImmutable $date): array
     {
-        $res = $this->flechageDeterministe->flecher($domaine, $ligne);
+        $res = $this->flechageDeterministe->flecher($domaine, $ligne, $date);
         $code = $res['code'];
         if (!isset($codes[$code])) {
             if ($code !== self::NONE && $code !== '') {

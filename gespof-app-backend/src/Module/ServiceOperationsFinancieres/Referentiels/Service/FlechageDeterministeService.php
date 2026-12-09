@@ -6,19 +6,25 @@ namespace App\Module\ServiceOperationsFinancieres\Referentiels\Service;
 
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
 use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Exception\AucuneVersionEnVigueurException;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\FlechageParametrableService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReferentielLecteur;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\VarianteFlechageService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\Valeur;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\DepensesManuelles;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Fléchage SOF via tables de décision publiées (lot 2).
+ *
+ * Les règles appliquées sont celles en vigueur à la date passée à flecher() : date de
+ * l'opération (règlement, comptabilisation), à défaut fin de la période traitée. Sans date,
+ * la ligne est datée par dateOperation(), puis à défaut aujourd'hui (testeur seulement).
  */
-class FlechageDeterministeService
+class FlechageDeterministeService implements ResetInterface
 {
-    private bool $compatExcel;
-
-    private ?bool $compatExcelResolu = null;
+    /** Motif d'un « NONE » quand aucune version d'une table n'est en vigueur à la date. */
+    public const MOTIF_AUCUNE_VERSION = 'AUCUNE_VERSION';
 
     /** @var array<int, int> */
     private array $cacheNumeroVersion = [];
@@ -29,29 +35,20 @@ class FlechageDeterministeService
     public function __construct(
         private readonly FlechageParametrableService $flechageParametrable,
         private readonly ReferentielLecteur $lecteur,
+        private readonly VarianteFlechageService $variantes,
     ) {
-        $env = $_ENV['SOF_COMPAT_EXCEL'] ?? $_SERVER['SOF_COMPAT_EXCEL'] ?? 'true';
-        $this->compatExcel = filter_var($env, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true;
     }
 
-    public function compatExcel(): bool
+    /** Variante « compatible Excel » en vigueur à la date (aujourd'hui par défaut). */
+    public function compatExcel(?\DateTimeImmutable $date = null): bool
     {
-        if ($this->compatExcelResolu !== null) {
-            return $this->compatExcelResolu;
-        }
+        return $this->variantes->compatExcel($date);
+    }
 
-        try {
-            $raw = $this->lecteur->parametre('compat_excel', new \DateTimeImmutable('today'));
-            if ($raw !== null && $raw !== '') {
-                $parsed = filter_var($raw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-
-                return $this->compatExcelResolu = $parsed ?? $this->compatExcel;
-            }
-        } catch (\Throwable) {
-            // référentiel pas encore publié : repli env
-        }
-
-        return $this->compatExcelResolu = $this->compatExcel;
+    public function reset(): void
+    {
+        $this->cacheNumeroVersion = [];
+        $this->cacheVersionParTableDate = [];
     }
 
     /**
@@ -63,13 +60,34 @@ class FlechageDeterministeService
     {
         $date ??= $this->dateOperation($ligne);
 
-        return match ($domaine) {
-            DomaineFlechage::REGLEMENT => $this->flecherReglement($ligne, $date),
-            DomaineFlechage::AVANCE => $this->flecherAvance($ligne, $date),
-            DomaineFlechage::CREDIT_DELEGUE => $this->flecherCreditDelegue($ligne, $date),
-            DomaineFlechage::CORRESP_DEPENSE => $this->flecherCorrespondantD($ligne, $date),
-            DomaineFlechage::CORRESP_RECETTE => $this->flecherCorrespondantR($ligne, $date),
-        };
+        try {
+            $res = match ($domaine) {
+                DomaineFlechage::REGLEMENT => $this->flecherReglement($ligne, $date),
+                DomaineFlechage::AVANCE => $this->flecherAvance($ligne, $date),
+                DomaineFlechage::CREDIT_DELEGUE => $this->flecherCreditDelegue($ligne, $date),
+                DomaineFlechage::CORRESP_DEPENSE => $this->flecherCorrespondantD($ligne, $date),
+                DomaineFlechage::CORRESP_RECETTE => $this->flecherCorrespondantR($ligne, $date),
+            };
+        } catch (AucuneVersionEnVigueurException $e) {
+            // Opération antérieure à la première date d'effet : non fléchée, motivée, sans
+            // interrompre le reste du traitement.
+            $res = [
+                'code' => 'NONE',
+                'motif' => self::MOTIF_AUCUNE_VERSION,
+                'titre' => null,
+                'meta' => [
+                    'table' => $e->table,
+                    'version' => null,
+                    'regle' => null,
+                    'motif_regle' => null,
+                ],
+            ];
+        }
+
+        $res['meta']['variante'] = $this->variante($date)->value;
+        $res['meta']['date_reference'] = $date->format('Y-m-d');
+
+        return $res;
     }
 
     /**
@@ -101,7 +119,7 @@ class FlechageDeterministeService
                 'MDR' => $mdr,
             ],
             $date,
-            $this->variante(),
+            $this->variante($date),
         );
 
         return $this->resultatDepuisChaine($res, (int) $titre, 'REGLEMENTS', $date);
@@ -137,7 +155,7 @@ class FlechageDeterministeService
                 'EXERCICE' => $exercice,
             ],
             $date,
-            $this->variante(),
+            $this->variante($date),
             $params,
         );
 
@@ -194,7 +212,7 @@ class FlechageDeterministeService
                 'CDEL_EXERCICE',
                 ['C_REF1' => $cRef1],
                 $date,
-                $this->variante(),
+                $this->variante($date),
                 $params,
             );
             $exercice = (string) ($ex->sorties['EXERCICE'] ?? 'Arriéré');
@@ -220,7 +238,7 @@ class FlechageDeterministeService
                 'NATURE' => $nature,
             ],
             $date,
-            $this->variante(),
+            $this->variante($date),
             $params,
         );
 
@@ -255,7 +273,7 @@ class FlechageDeterministeService
                 'C_IT' => $cIt,
             ],
             $date,
-            $this->variante(),
+            $this->variante($date),
         );
 
         $out = $this->resultatDepuisChaine($res, null, 'CORR_DEPENSES', $date);
@@ -282,7 +300,7 @@ class FlechageDeterministeService
                 'CATEGORIE' => $categorie,
             ],
             $date,
-            $this->variante(),
+            $this->variante($date),
         );
 
         $out = $this->resultatDepuisChaine($res, null, 'CORR_RECETTES', $date);
@@ -385,9 +403,9 @@ class FlechageDeterministeService
         return $this->cacheVersionParTableDate[$cle] = $this->cacheNumeroVersion[$id];
     }
 
-    private function variante(): VarianteRegle
+    private function variante(\DateTimeImmutable $date): VarianteRegle
     {
-        return VarianteRegle::depuisCompatExcel($this->compatExcel());
+        return $this->variantes->variante($date);
     }
 
     /**

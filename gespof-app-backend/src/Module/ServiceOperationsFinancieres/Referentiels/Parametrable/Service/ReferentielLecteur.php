@@ -19,7 +19,9 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\De
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\EtapeChaine;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\RegleDecision;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\TableDecision;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Exception\AucuneVersionEnVigueurException;
 use App\Shared\Exception\DonneesInvalidesException;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Lecture des référentiels paramétrables en base (versions publiées).
@@ -27,7 +29,7 @@ use App\Shared\Exception\DonneesInvalidesException;
  * Caches request-scoped : le fléchage ligne à ligne (exéc. dépenses) ne doit
  * pas relancer N× les mêmes SELECT sof_referentiel / version / chaîne.
  */
-class ReferentielLecteur
+class ReferentielLecteur implements ResetInterface
 {
     /** @var array<string, Referentiel> */
     private array $cacheReferentiels = [];
@@ -176,7 +178,7 @@ class ReferentielLecteur
         }
 
         $version = $this->versionEnVigueur($code, $date)
-            ?? throw new DonneesInvalidesException(sprintf('Aucune version en vigueur pour « %s » à cette date.', $code));
+            ?? throw new AucuneVersionEnVigueurException($code, $date);
 
         return $this->cacheTablesParCodeDate[$cle] = $this->compiler($version);
     }
@@ -224,6 +226,15 @@ class ReferentielLecteur
         }
 
         return $out;
+    }
+
+    /**
+     * Workers Messenger : caches vidés entre deux messages (kernel.reset), sinon une version
+     * publiée entre-temps ne serait pas vue par un worker déjà démarré.
+     */
+    public function reset(): void
+    {
+        $this->viderCache();
     }
 
     public function viderCache(): void

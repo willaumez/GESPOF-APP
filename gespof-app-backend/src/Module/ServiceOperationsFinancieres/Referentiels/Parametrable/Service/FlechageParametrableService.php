@@ -11,13 +11,12 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\Ch
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\EtapeChaine;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\ResultatApplication;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\TableDecision;
+use Symfony\Contracts\Service\ResetInterface;
 
-class FlechageParametrableService
+class FlechageParametrableService implements ResetInterface
 {
     /** @var array<int, array{annee: int, annee2: string, prefixe_ad: int}> */
     private array $cacheParametres = [];
-
-    private ?VarianteRegle $varianteCache = null;
 
     /**
      * @var array<string, array{0: list<EtapeChaine>, 1: array<string, TableDecision>}>
@@ -27,7 +26,14 @@ class FlechageParametrableService
     public function __construct(
         private readonly ReferentielLecteur $lecteur,
         private readonly ExerciceRepository $exerciceRepository,
+        private readonly VarianteFlechageService $variantes,
     ) {
+    }
+
+    public function reset(): void
+    {
+        $this->cacheParametres = [];
+        $this->cacheChainesCompilees = [];
     }
 
     /**
@@ -41,7 +47,7 @@ class FlechageParametrableService
         ?VarianteRegle $variante = null,
         array $parametres = [],
     ): ResultatApplication {
-        $variante ??= $this->varianteParDefaut();
+        $variante ??= $this->variantes->variante($date);
         $params = $parametres !== [] ? $parametres : $this->parametresPourDate($date);
 
         return $this->lecteur->compilerPourDate($table, $date)->appliquer($entrees, $variante, $params);
@@ -60,7 +66,7 @@ class FlechageParametrableService
         ?VarianteRegle $variante = null,
         array $parametres = [],
     ): array {
-        $variante ??= $this->varianteParDefaut();
+        $variante ??= $this->variantes->variante($date);
         $params = $parametres !== [] ? $parametres : $this->parametresPourDate($date);
 
         $cle = $chaine.'|'.$date->format('Y-m-d');
@@ -101,17 +107,5 @@ class FlechageParametrableService
             'annee2' => sprintf('%02d', $annee % 100),
             'prefixe_ad' => $annee % 100,
         ];
-    }
-
-    private function varianteParDefaut(): VarianteRegle
-    {
-        if ($this->varianteCache instanceof VarianteRegle) {
-            return $this->varianteCache;
-        }
-
-        $env = $_ENV['SOF_COMPAT_EXCEL'] ?? $_SERVER['SOF_COMPAT_EXCEL'] ?? 'true';
-        $compat = filter_var($env, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true;
-
-        return $this->varianteCache = VarianteRegle::depuisCompatExcel($compat);
     }
 }

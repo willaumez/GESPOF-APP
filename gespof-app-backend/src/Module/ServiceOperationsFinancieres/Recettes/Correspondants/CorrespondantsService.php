@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Recettes\Correspondants;
 
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\DateFlechage;
 use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
@@ -420,14 +421,16 @@ class CorrespondantsService
     }
 
     /**
+     * Règles en vigueur à $date (fin du mois du mouvement, ou de la période affichée).
+     *
      * @return array{code: string, motif: ?string, meta: array<string, mixed>}
      */
-    private function flecherCategorie(DomaineFlechage $domaine, ?string $categorie, ?string $compte = null): array
+    private function flecherCategorie(DomaineFlechage $domaine, ?string $categorie, \DateTimeImmutable $date, ?string $compte = null): array
     {
         $res = $this->flechageDeterministe->flecher($domaine, [
             'categorie' => $categorie,
             'compte' => $compte,
-        ]);
+        ], $date);
 
         return [
             'code' => $res['code'],
@@ -515,6 +518,7 @@ class CorrespondantsService
             $fleche = $this->flecherCategorie(
                 DomaineFlechage::CORRESP_RECETTE,
                 is_string($ligne['categorie']) ? $ligne['categorie'] : null,
+                DateFlechage::finDeMois($periode->getExercice()->getAnnee(), $moisPeriode),
             );
             $ligne['rubrique_code'] = $fleche['code'];
             $ligne['flechage_motif'] = $fleche['motif'];
@@ -594,7 +598,11 @@ class CorrespondantsService
         /** @var array<string, array{code: string, mois: int, montant: string}> $agregats */
         $agregats = [];
         foreach ($this->mouvementRepository->listerParLots([$lot->getId()], SensMontantCompte::RECETTE) as $m) {
-            $fleche = $this->flecherCategorie(DomaineFlechage::CORRESP_RECETTE, $m->getCategorie());
+            $fleche = $this->flecherCategorie(
+                DomaineFlechage::CORRESP_RECETTE,
+                $m->getCategorie(),
+                DateFlechage::finDeMois($annee, $m->getMois()),
+            );
             $code = $fleche['code'];
             if ($code === '' || $code === 'NONE') {
                 continue;

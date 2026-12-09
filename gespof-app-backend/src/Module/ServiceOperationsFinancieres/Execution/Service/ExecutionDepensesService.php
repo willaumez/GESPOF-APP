@@ -1208,7 +1208,10 @@ class ExecutionDepensesService implements ResetInterface
         $avances = $this->agregerDepensesAutomatisees('avances', $periodeId, 'titre_budgetaire');
         $cdel = $this->agregerDepensesAutomatisees('credits-delegues', $periodeId, 'titre');
 
-        $compat = $this->flechageDeterministe->compatExcel();
+        // Variante en vigueur à la fin du mois affiché (même règle que le fléchage des lignes).
+        $compat = $this->flechageDeterministe->compatExcel(
+            (new \DateTimeImmutable(sprintf('%04d-%02d-01', $annee, $mois)))->modify('last day of this month'),
+        );
         $agcEx = $cumul($compat ? ['AJ', 'L'] : ['AJ']);
         $agcAnt = $cumul(['L']);
 

@@ -49,7 +49,10 @@ class RegleFlechageService
             default => DomaineFlechage::CORRESP_DEPENSE,
         };
 
-        $res = $this->flechageDeterministe->flecher($domaine, $donnees);
+        // Testeur : date saisie (AAAA-MM-JJ), sinon aujourd'hui.
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) ($donnees['date'] ?? ''))
+            ?: new \DateTimeImmutable('today');
+        $res = $this->flechageDeterministe->flecher($domaine, $donnees, $date);
         $code = $res['code'];
         $trouve = $code !== '' && $code !== 'NONE';
 

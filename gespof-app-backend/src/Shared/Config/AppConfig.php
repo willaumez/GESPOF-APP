@@ -25,6 +25,7 @@ final class AppConfig
         private readonly int $prechargementPlagesMax = 2,
         private readonly int $prechargementFenetreMinutes = 60,
         private readonly string $oracleDatabaseUrl = '',
+        private readonly bool $compatExcel = true,
     ) {
     }
 
@@ -83,6 +84,15 @@ final class AppConfig
         }
 
         return ['hote' => $m[1], 'port' => (int) $m[2]];
+    }
+
+    /**
+     * Variante des règles de fléchage quand le paramètre « compat_excel » n'est pas publié en base
+     * à la date traitée (SOF_COMPAT_EXCEL, vrai par défaut : reproduire le classeur Excel).
+     */
+    public function compatExcelParDefaut(): bool
+    {
+        return $this->compatExcel;
     }
 
     /** Mot de passe initial des comptes par défaut (GESPOF_COMPTES_DEFAUT_MOT_DE_PASSE) ; vide = non configuré. */
