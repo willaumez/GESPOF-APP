@@ -437,7 +437,6 @@ class DepensesAutomatiseesService
             return [];
         }
 
-        $prefixeAd = $periodeSelectionnee->getExercice()->getPrefixeAd();
         $lignes = [];
         $i = 0;
         foreach ($extrait['lignes'] ?? [] as $op) {
@@ -446,13 +445,10 @@ class DepensesAutomatiseesService
             if (0 === bccomp($montant, '0.00', 2)) {
                 continue;
             }
+            // Exercice (courant / arriéré) et anomalies : posés par le fléchage (table
+            // CDEL_EXERCICE), seule source. Nature : C_REF2 seulement.
             $cRef1 = $this->texte($op['c_ref1'] ?? null);
-            $classement = \App\Module\ServiceOperationsFinancieres\Depenses\Support\ClassementCreditDelegue::classer(
-                $cRef1,
-                $prefixeAd,
-            );
-            $typeExercice = $classement['type_exercice'];
-            $anomalieAd = $classement['anomalie'];
+            $cRef2 = $this->texte($op['c_ref2'] ?? null);
             $mois = $this->moisDepuisDate($op['d_cpta'] ?? null) ?? $periodeSelectionnee->getMois();
 
             $lignes[] = [
@@ -463,21 +459,21 @@ class DepensesAutomatiseesService
                 'categorie' => null,
                 'compte' => $this->texte($op['c_it'] ?? null),
                 'nature' => $this->texte($op['c_nat'] ?? null),
-                'type_exercice' => $typeExercice,
-                'titre' => $this->texte($op['c_ref2'] ?? null) ?? $cRef1,
+                'type_exercice' => null,
+                'titre' => $cRef2,
                 'mdr' => $this->texte($op['c_mdr'] ?? null),
                 'c_nop' => $this->texte($op['c_nop'] ?? null),
                 'c_ref1' => $cRef1,
-                'c_ref2' => $this->texte($op['c_ref2'] ?? null),
+                'c_ref2' => $cRef2,
                 'd_cpta' => $this->texte($op['d_cpta'] ?? null),
                 'detail' => [
                     'exercice' => $cRef1,
-                    'type_exercice' => $typeExercice,
-                    'anomalie' => $anomalieAd,
+                    'type_exercice' => null,
+                    'anomalie' => null,
                     'mode' => $this->texte($op['c_nop'] ?? null),
                     'mdr' => $this->texte($op['c_mdr'] ?? null),
                     'nature' => $this->texte($op['c_nat'] ?? null),
-                    'titre' => $this->texte($op['c_ref2'] ?? null) ?? $cRef1,
+                    'titre' => $cRef2,
                     'libelle' => $this->texte($op['l_np'] ?? null),
                     'numero_reglement' => $this->texte($op['n_regl'] ?? null),
                 ],
@@ -490,8 +486,6 @@ class DepensesAutomatiseesService
                     $op['n_regl'] ?? null,
                     $op['c_it'] ?? null,
                     $op['c_nop'] ?? null,
-                    $typeExercice,
-                    $anomalieAd,
                 ]),
             ];
         }
@@ -665,6 +659,14 @@ class DepensesAutomatiseesService
             $ligne['type_exercice'] = $res['meta']['type_exercice'];
             $ligne['detail'] = is_array($ligne['detail'] ?? null) ? $ligne['detail'] : [];
             $ligne['detail']['type_exercice'] = $res['meta']['type_exercice'];
+        }
+        // Exercice et anomalies ne sont connus qu'après le fléchage : la recherche les inclut.
+        $enPlus = array_filter([
+            $res['meta']['type_exercice'] ?? null,
+            ...((array) ($res['meta']['anomalies'] ?? [])),
+        ], static fn (mixed $v): bool => is_string($v) && $v !== '');
+        if ($enPlus !== []) {
+            $ligne['search'] = trim((string) ($ligne['search'] ?? '').' '.$this->searchable($enPlus));
         }
 
         return $ligne;

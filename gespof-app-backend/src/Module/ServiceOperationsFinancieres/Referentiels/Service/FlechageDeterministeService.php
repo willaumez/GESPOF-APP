@@ -26,6 +26,12 @@ class FlechageDeterministeService implements ResetInterface
     /** Motif d'un « NONE » quand aucune version d'une table n'est en vigueur à la date. */
     public const MOTIF_AUCUNE_VERSION = 'AUCUNE_VERSION';
 
+    /** Crédit délégué : n° d'AD (C_REF1) sans ses 10 chiffres. */
+    public const ANOMALIE_AD_FORMAT = 'AD_FORMAT_ANORMAL';
+
+    /** Crédit délégué : C_REF2 vide, nature 0. */
+    public const ANOMALIE_NATURE_ABSENTE = 'NATURE_ABSENTE';
+
     /** @var array<int, int> */
     private array $cacheNumeroVersion = [];
 
@@ -203,31 +209,43 @@ class FlechageDeterministeService implements ResetInterface
             $params['prefixe_ad'] = (int) $ligne['prefixe_ad'];
         }
 
+        // Exercice (courant / arriéré) : une seule source, la table CDEL_EXERCICE sur le n° d'AD
+        // (C_REF1) avec le préfixe d'AD de l'exercice. Un exercice déjà fourni (chaînes de
+        // référence 2025) est repris tel quel.
         $exercice = (string) ($ligne['Exercice'] ?? $ligne['EXERCICE'] ?? $ligne['exercice'] ?? '');
-        $cRef1 = isset($detail['exercice']) ? (string) $detail['exercice'] : (isset($ligne['c_ref1']) ? (string) $ligne['c_ref1'] : (isset($ligne['C_REF1']) ? (string) $ligne['C_REF1'] : ''));
-        $anomalie = null;
+        $cRef1 = trim((string) ($detail['exercice'] ?? $ligne['c_ref1'] ?? $ligne['C_REF1'] ?? ''));
+        $anomalies = [];
 
-        if ($exercice === '' && $cRef1 !== '') {
-            $ex = $this->flechageParametrable->appliquer(
-                'CDEL_EXERCICE',
-                ['C_REF1' => $cRef1],
-                $date,
-                $this->variante($date),
-                $params,
-            );
-            $exercice = (string) ($ex->sorties['EXERCICE'] ?? 'Arriéré');
-            if ($exercice !== 'Courant') {
-                $brut = preg_replace('/\D+/', '', $cRef1) ?? '';
-                if (strlen($brut) !== 10) {
-                    $anomalie = 'AD_FORMAT_ANORMAL';
-                }
+        if ($exercice === '') {
+            // Contrôle seulement : un n° d'AD qui n'a pas 10 chiffres est signalé (et classé
+            // arriéré par la table, comme dans le Power Query).
+            if (strlen(preg_replace('/\D+/', '', $cRef1) ?? '') !== 10) {
+                $anomalies[] = self::ANOMALIE_AD_FORMAT;
+            }
+            $exercice = 'Arriéré';
+            if ($cRef1 !== '') {
+                $ex = $this->flechageParametrable->appliquer(
+                    'CDEL_EXERCICE',
+                    ['C_REF1' => $cRef1],
+                    $date,
+                    $this->variante($date),
+                    $params,
+                );
+                $exercice = (string) ($ex->sorties['EXERCICE'] ?? 'Arriéré');
             }
         }
 
-        $cRef2 = isset($detail['titre']) ? (string) $detail['titre'] : (isset($ligne['c_ref2']) ? (string) $ligne['c_ref2'] : (isset($ligne['titre']) ? (string) $ligne['titre'] : (isset($ligne['NATURE']) ? (string) $ligne['NATURE'] : '')));
-        $nature = isset($ligne['NATURE']) && is_numeric($ligne['NATURE'])
-            ? (int) $ligne['NATURE']
-            : self::natureDepuisRef2($cRef2);
+        // Nature (et donc titre via TITRE_AB) : uniquement les 6 derniers chiffres de C_REF2.
+        // C_REF2 vide : nature 0 et anomalie, jamais de repli sur le n° d'AD (C_REF1).
+        $cRef2 = trim((string) ($ligne['c_ref2'] ?? $ligne['C_REF2'] ?? ''));
+        if (isset($ligne['NATURE']) && is_numeric($ligne['NATURE'])) {
+            $nature = (int) $ligne['NATURE'];
+        } elseif ($cRef2 !== '') {
+            $nature = self::natureDepuisRef2($cRef2);
+        } else {
+            $nature = 0;
+            $anomalies[] = self::ANOMALIE_NATURE_ABSENTE;
+        }
 
         $res = $this->flechageParametrable->executerChaine(
             'CREDITS_DELEGUES',
@@ -247,7 +265,8 @@ class FlechageDeterministeService implements ResetInterface
         $out = $this->resultatDepuisChaine($res, $titre, 'CREDITS_DELEGUES', $date);
         $out['meta']['type_exercice'] = mb_strtolower($exercice) === 'courant' ? 'courant' : 'arriéré';
         $out['meta']['nature'] = $nature;
-        $out['meta']['anomalie'] = $anomalie;
+        $out['meta']['anomalie'] = $anomalies[0] ?? null;
+        $out['meta']['anomalies'] = $anomalies;
         if (($out['code'] === 'NONE' || $out['code'] === '') && $out['motif'] === null) {
             $out['motif'] = 'C_NOP_HORS_NB';
         }
