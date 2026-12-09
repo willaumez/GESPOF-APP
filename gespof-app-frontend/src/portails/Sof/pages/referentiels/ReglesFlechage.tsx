@@ -1,352 +1,249 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Loader2, RefreshCw, Search, TriangleAlert } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { recalculerDepensesAutomatisees } from "@/portails/Sof/api/depenses/depenses-automatisees";
 import {
-  lireDomainesFlechage,
-  lireImpactFlechage,
-} from "@/portails/Sof/api/referentiels/regles-flechage";
+  optionsArbreFlechage,
+  optionsCouvertureFlechage,
+  optionsParTypeFlechage,
+  useMutationsBrouillonFlechage,
+} from "@/portails/Sof/api/referentiels/queries";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
-import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
-import type {
-  DomainesFlechageVue,
-  ImpactFlechageVue,
-  OngletFlechageCode,
-  ResultatTestFlechage,
-  TableDecisionVue,
-} from "@/portails/Sof/types/regles-flechage.interface";
+import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
+import type { RegleFlechageSimple, SensFlechage } from "@/portails/Sof/types/regles-flechage.interface";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shared/components/ui/alert-dialog";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
-import { cheminEditeurTable, DialogCouverture, DialogModifierRegles } from "./regles-flechage/DialogsFlechage";
-import { formaterDate, libelleEtape, reglesRetenues } from "./regles-flechage/format";
-import { TableRegles } from "./regles-flechage/TableRegles";
-import { TesteurFlechage } from "./regles-flechage/TesteurFlechage";
-
-const MONO = '"IBM Plex Mono", ui-monospace, monospace';
-const BOUTON =
-  "inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a]";
+import { groupesATraiter } from "./regles-flechage/a-traiter";
+import { BandeauEtat } from "./regles-flechage/BandeauEtat";
+import { BandeauImpact } from "./regles-flechage/BandeauImpact";
+import { EditeurRegle, type EditeurOuvert } from "./regles-flechage/EditeurRegle";
+import { ONGLETS, SENS, TEXTES, type OngletSimple } from "./regles-flechage/libelles";
+import { TesteurOperation } from "./regles-flechage/TesteurOperation";
+import { VerifierPublier } from "./regles-flechage/VerifierPublier";
+import { VueATraiter } from "./regles-flechage/VueATraiter";
+import { VueParLigne } from "./regles-flechage/VueParLigne";
+import { VueParType } from "./regles-flechage/VueParType";
 
 /**
- * Règles de fléchage : tables de décision en base (PostgreSQL), versionnées, lues à la fin du
- * mois de la période de la barre du haut. Modification par brouillon, non-régression puis
- * publication (Chef SOF), dans l'éditeur des référentiels paramétrables.
+ * Règles de fléchage, pour les agents du SOF : on part de la Nomenclature SROT et on lit, en
+ * phrases, quelles opérations arrivent dans chaque ligne. Les règles sont celles des tables de
+ * décision en base ; le Chef SOF les modifie par un éditeur guidé qui écrit dans un brouillon,
+ * puis publie. L'éditeur technique reste dans « Référentiels paramétrables » (Vue technique).
  */
 export default function ReglesFlechage() {
-  const { hasAnyRole } = useAuth();
+  const { hasAnyRole, hasRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
-  const { periodeSof } = usePeriode();
-  const periodeId = periodeSof?.id ?? undefined;
+  const estAdministrateur = hasRole("ADMINISTRATEUR");
+  const contexte = useContexteRequetesSof();
 
-  const [onglet, setOnglet] = useState<OngletFlechageCode>("corr");
-  const [sensCorr, setSensCorr] = useState<"recette" | "depense">("depense");
-  const [recherche, setRecherche] = useState("");
-  const [vue, setVue] = useState<DomainesFlechageVue | null>(null);
-  const [chargement, setChargement] = useState(true);
-  const [resultat, setResultat] = useState<ResultatTestFlechage | null>(null);
-  const [couvertureOuverte, setCouvertureOuverte] = useState(false);
-  const [modifierOuvert, setModifierOuvert] = useState(false);
-  const [impact, setImpact] = useState<ImpactFlechageVue | null>(null);
-  const [recalcul, setRecalcul] = useState(false);
+  const [sens, setSens] = useState<SensFlechage>("D");
+  const [onglet, setOnglet] = useState<OngletSimple>("lignes");
+  const [selection, setSelection] = useState<Record<SensFlechage, string | null>>({ D: null, R: null });
+  const [editeur, setEditeur] = useState<EditeurOuvert | null>(null);
+  const [verifier, setVerifier] = useState(false);
+  const [confirmerAnnulation, setConfirmerAnnulation] = useState(false);
 
-  useEffect(() => {
-    const controleur = new AbortController();
-    setChargement(true);
-    lireDomainesFlechage({ periodeId }, { signal: controleur.signal })
-      .then(setVue)
-      .catch((e) => {
-        if (!controleur.signal.aborted) {
-          toast.error(e instanceof Error ? e.message : "Règles de fléchage indisponibles.");
-        }
-      })
-      .finally(() => {
-        if (!controleur.signal.aborted) setChargement(false);
-      });
-    return () => controleur.abort();
-  }, [periodeId]);
+  // Le Chef SOF voit son brouillon (s'il en a un) ; les agents, les règles en vigueur.
+  const arbre = useQuery(optionsArbreFlechage(contexte, sens, estChef));
+  const parType = useQuery(optionsParTypeFlechage(contexte, sens, estChef));
+  const couverture = useQuery(optionsCouvertureFlechage(contexte));
+  const mutations = useMutationsBrouillonFlechage(contexte);
 
-  const chargerImpact = useCallback((signal?: AbortSignal) => {
-    lireImpactFlechage(undefined, { signal })
-      .then(setImpact)
-      .catch(() => setImpact(null));
-  }, []);
+  const etat = arbre.data?.etat ?? parType.data?.etat ?? null;
+  const surBrouillon = estChef && (etat?.brouillon?.modifications ?? 0) > 0;
+  const groupes = groupesATraiter(couverture.data?.couverture, sens);
 
-  useEffect(() => {
-    const controleur = new AbortController();
-    chargerImpact(controleur.signal);
-    return () => controleur.abort();
-  }, [chargerImpact]);
-
-  const ongletVue = vue?.domaines.find((d) => d.onglet === onglet) ?? null;
-  const chaines = useMemo(() => {
-    if (!ongletVue) return [];
-    if (onglet !== "corr") return ongletVue.chaines;
-    const domaine = sensCorr === "recette" ? "corresp_recette" : "corresp_depense";
-    return ongletVue.chaines.filter((c) => c.domaine === domaine);
-  }, [ongletVue, onglet, sensCorr]);
-  const tablesParCode = useMemo(() => {
-    const m = new Map<string, TableDecisionVue>();
-    for (const t of ongletVue?.tables ?? []) m.set(t.code, t);
-    return m;
-  }, [ongletVue]);
-  const tablesAffichees = useMemo(
-    () =>
-      chaines
-        .flatMap((c) => c.etapes.map((e) => tablesParCode.get(e.table)))
-        .filter((t, i, liste): t is TableDecisionVue => !!t && liste.indexOf(t) === i),
-    [chaines, tablesParCode],
-  );
-
-  const nomenclature = chaines[0]?.nomenclature ?? "depenses";
-  const libelleCode = useCallback(
-    (code: string) => vue?.libelles_codes[nomenclature]?.[code],
-    [vue, nomenclature],
-  );
-  const retenues = useMemo(() => reglesRetenues(resultat?.trace ?? []), [resultat]);
-  const dateReference = vue?.date ?? new Date().toISOString().slice(0, 10);
-
-  async function recalculer() {
-    if (!impact) return;
-    const travaux = impact.periodes.flatMap((p) =>
-      p.pages
-        .filter((pg) => pg.page !== null)
-        .map((pg) => ({ periode: p.periode, page: pg.page! })),
-    );
-    const uniques = travaux.filter(
-      (t, i) => travaux.findIndex((u) => u.periode.id === t.periode.id && u.page === t.page) === i,
-    );
-    setRecalcul(true);
+  async function retirer(regle: RegleFlechageSimple) {
     try {
-      for (const t of uniques) {
-        await recalculerDepensesAutomatisees(t.page, t.periode.id);
-      }
-      toast.success(`${uniques.length} page${uniques.length > 1 ? "s" : ""} recalculée${uniques.length > 1 ? "s" : ""}.`);
+      await mutations.retirer.mutateAsync({ table: regle.table, cle: regle.cle });
+      toast.success("Règle retirée du brouillon.");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Recalcul impossible.");
-    } finally {
-      setRecalcul(false);
-      chargerImpact();
+      toast.error(e instanceof Error ? e.message : "Retrait impossible.");
     }
   }
 
-  const brouillons = (ongletVue?.tables ?? []).filter((t) => t.brouillon);
+  async function changerTitre(regle: RegleFlechageSimple, titre: number) {
+    try {
+      await mutations.modifier.mutateAsync({ table: regle.table, cle: regle.cle, titre });
+      toast.success("Titre changé dans le brouillon.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Modification impossible.");
+    }
+  }
+
+  async function changerPrefixeAd(annee: number, prefixe: number) {
+    try {
+      await mutations.prefixeAd.mutateAsync({ annee, prefixe });
+      toast.success(`Année des n° d'AD de l'exercice ${annee} : ${prefixe}.`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Enregistrement impossible.");
+    }
+  }
+
+  async function toutAnnuler() {
+    try {
+      await mutations.annuler.mutateAsync();
+      toast.success("Brouillon abandonné : les règles en vigueur sont inchangées.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Annulation impossible.");
+    } finally {
+      setConfirmerAnnulation(false);
+    }
+  }
+
+  const erreur = arbre.error ?? parType.error;
 
   return (
-    <div className="flex flex-col gap-[18px]">
+    <div className="flex flex-col gap-4">
       <SofPageHeader
         title="Règles de fléchage"
-        description="Tables de décision en base, versionnées. Une modification passe par un brouillon, un contrôle de non-régression puis une publication."
-        remplace="VBA Reglements, ABCD, Titre_AB, TitreAvances, CorrespondantsR/D, formule Crédits délégués"
+        description={TEXTES.description}
         actions={
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setCouvertureOuverte(true)} className={cn(BOUTON, "hover:brightness-95")}>
-              Couverture
-            </button>
-            {estChef ? (
-              <button
-                type="button"
-                onClick={() => setModifierOuvert(true)}
-                disabled={!ongletVue}
-                className={cn(BOUTON, "hover:brightness-95 disabled:opacity-50")}
+          <div className="flex flex-wrap items-center gap-3">
+            <div role="group" aria-label="Sens" className="inline-flex overflow-hidden rounded-[10px] border border-[#e2e8f0]">
+              {(Object.keys(SENS) as SensFlechage[]).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={sens === s}
+                  onClick={() => setSens(s)}
+                  className={cn(
+                    "min-h-[40px] px-3.5 text-[14px] font-semibold",
+                    sens === s ? "bg-[#2a7f62] text-white" : "bg-white text-[#0f172a]",
+                  )}
+                >
+                  {SENS[s]}
+                </button>
+              ))}
+            </div>
+            {estAdministrateur ? (
+              <Link
+                to="/sof/referentiels/parametrables?nature=TABLE_DECISION"
+                className="text-[12.5px] text-[#64748b] underline hover:text-[#1e6650]"
               >
-                Modifier les règles
-              </button>
+                {TEXTES.vueTechnique}
+              </Link>
             ) : null}
           </div>
         }
       />
 
-      {impact && impact.nombre_periodes > 0 ? (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[13.5px]"
-          style={{ background: "#fff7ed", borderColor: "#fed7aa", color: "#9a3412" }}
-        >
-          <span className="flex items-center gap-2">
-            <TriangleAlert size={16} />
-            {impact.nombre_periodes} période{impact.nombre_periodes > 1 ? "s ont" : " a"} été fléchée
-            {impact.nombre_periodes > 1 ? "s" : ""} avec une version antérieure des règles (
-            {impact.periodes
-              .map((p) => `${String(p.periode.mois).padStart(2, "0")}/${p.periode.annee}`)
-              .join(", ")}
-            ).
-          </span>
-          {estChef ? (
-            <button
-              type="button"
-              onClick={() => void recalculer()}
-              disabled={recalcul}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#fdba74] bg-white px-3 text-[12.5px] font-semibold text-[#9a3412] disabled:opacity-50"
-            >
-              {recalcul ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
-              Recalculer
-            </button>
-          ) : null}
-        </div>
+      <BandeauImpact estChef={estChef} />
+
+      {etat ? (
+        <BandeauEtat
+          etat={etat}
+          estChef={estChef}
+          onAnnuler={() => setConfirmerAnnulation(true)}
+          onVerifier={() => setVerifier(true)}
+          occupe={mutations.annuler.isPending}
+        />
       ) : null}
 
-      {vue ? (
-        <div
-          className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-[#e2e8f0] bg-white text-[13px] text-[#334155]"
-          style={{ padding: "10px 14px" }}
-          aria-label="Versions en vigueur"
-        >
-          <span className="font-semibold text-[#0f172a]">Règles en vigueur au {formaterDate(vue.date)} :</span>
-          {(ongletVue?.tables ?? []).map((t) => (
-            <span key={t.code} className="rounded bg-[#f1f5f9] px-2 py-0.5 text-[12px]">
-              <span style={{ fontFamily: MONO }}>{t.code}</span>{" "}
-              {t.version_en_vigueur
-                ? `n° ${t.version_en_vigueur.numero} du ${formaterDate(t.version_en_vigueur.date_effet)}`
-                : "aucune version"}
-            </span>
-          ))}
-          {brouillons.map((t) => (
-            <Link
-              key={`b-${t.code}`}
-              to={cheminEditeurTable(t.code)}
-              className="rounded bg-[#fef3c7] px-2 py-0.5 text-[12px] font-semibold text-[#92400e]"
-            >
-              Brouillon n° {t.brouillon!.numero} · {t.code}
-            </Link>
-          ))}
-          <span className="ml-auto text-[12px]">
-            Variante : <strong>{vue.variante.libelle}</strong>
-            {vue.variante.source === "parametre" ? " (paramètre en base)" : " (configuration)"}
-          </span>
-        </div>
-      ) : null}
+      <div role="tablist" aria-label="Vues des règles" className="flex gap-0.5 overflow-x-auto border-b border-[#e2e8f0] px-2.5">
+        {(Object.keys(ONGLETS) as OngletSimple[]).map((o) => (
+          <button
+            key={o}
+            type="button"
+            role="tab"
+            aria-selected={onglet === o}
+            onClick={() => setOnglet(o)}
+            className={cn(
+              "min-h-[46px] flex-none border-b-[3px] border-transparent px-3 text-[15px] font-medium text-[#64748b]",
+              onglet === o && "border-b-[#2a7f62] font-semibold text-[#1e6650]",
+            )}
+          >
+            {ONGLETS[o]}
+            {o === "traiter" && groupes.length > 0 ? (
+              <span className="ml-1.5 inline-block rounded-full bg-[#b4441f] px-[7px] text-[12px] text-white">{groupes.length}</span>
+            ) : null}
+          </button>
+        ))}
+      </div>
 
-      <div
-        className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
-        style={{ padding: "12px 14px" }}
-      >
-        <label className="flex min-w-0 flex-1 flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-          Recherche
-          <span className="flex h-[34px] w-full max-w-[420px] items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[#64748b]">
-            <Search size={14} aria-hidden />
-            <input
-              value={recherche}
-              onChange={(e) => setRecherche(e.target.value)}
-              placeholder="Condition, code, libellé SROT, motif…"
-              className="min-w-0 flex-1 border-0 bg-transparent text-[13px] font-normal tracking-normal text-[#0f172a] normal-case outline-none placeholder:text-[#94a3b8]"
+      <div role="tabpanel" aria-label={ONGLETS[onglet]}>
+        {erreur ? (
+          <p className="text-[14px] text-[#b4441f]">{erreur instanceof Error ? erreur.message : "Règles indisponibles."}</p>
+        ) : onglet === "lignes" ? (
+          arbre.data ? (
+            <VueParLigne
+              arbre={arbre.data}
+              selection={selection[sens]}
+              onSelection={(code) => setSelection({ ...selection, [sens]: code })}
+              estChef={estChef}
+              onEnvoyerIci={(code) => setEditeur({ mode: "ajout", saisie: { code } })}
+              onChangerLigne={(regle) => setEditeur({ mode: "ligne", regle })}
+              onRetirer={(regle) => void retirer(regle)}
             />
-          </span>
-        </label>
-        {onglet === "corr" ? (
-          <div className="flex rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-0.5" role="group" aria-label="Sens">
-            {(
-              [
-                ["depense", "Dépenses"],
-                ["recette", "Recettes"],
-              ] as const
-            ).map(([sens, libelle]) => (
-              <button
-                key={sens}
-                type="button"
-                onClick={() => setSensCorr(sens)}
-                className="h-7 rounded px-2.5 text-[12.5px] font-semibold"
-                style={{
-                  background: sensCorr === sens ? "#fff" : "transparent",
-                  color: sensCorr === sens ? "#1e6650" : "#475569",
-                  boxShadow: sensCorr === sens ? "0 1px 2px rgba(15,23,42,.15)" : "none",
-                }}
-              >
-                {libelle}
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </div>
-
-      <div className="flex gap-1 overflow-x-auto border-b border-[#e2e8f0] px-3" role="tablist" style={{ scrollbarWidth: "none" }}>
-        {(vue?.domaines ?? []).map((d) => {
-          const on = onglet === d.onglet;
-          return (
-            <button
-              key={d.onglet}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              onClick={() => {
-                setOnglet(d.onglet);
-                setRecherche("");
-              }}
-              className="flex h-[46px] shrink-0 items-center gap-2 border-0 bg-transparent px-3 text-[14px] whitespace-nowrap"
-              style={{
-                fontWeight: on ? 600 : 500,
-                color: on ? "#1e6650" : "#64748b",
-                boxShadow: on ? "inset 0 -2px 0 #2a7f62" : "inset 0 -2px 0 transparent",
-              }}
-            >
-              {d.libelle}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
-        <div className="flex min-w-0 flex-[1.6] flex-col gap-3">
-          {chargement && !vue ? (
-            <SofChargement minHeight={240} />
           ) : (
-            <>
-              {chaines.map((c) => (
-                <div
-                  key={c.code}
-                  className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] text-[12.5px]"
-                  style={{ padding: "10px 12px" }}
-                  aria-label={`Chaîne ${c.code}`}
-                >
-                  <span className="mr-1 font-semibold text-[#334155]">{c.libelle} :</span>
-                  {c.etapes.map((e, i) => (
-                    <span key={`${e.etape}-${e.table}`} className="flex items-center gap-1.5">
-                      {i > 0 ? <ArrowRight size={13} className="text-[#94a3b8]" /> : null}
-                      <span
-                        className="rounded border border-[#dfe7e3] bg-white px-2 py-0.5 text-[#1e293b]"
-                        style={{ fontFamily: MONO }}
-                      >
-                        {libelleEtape(e)}
-                      </span>
-                    </span>
-                  ))}
-                </div>
-              ))}
-              {chaines.flatMap((c) =>
-                c.etapes.map((e) => {
-                  const table = tablesParCode.get(e.table);
-                  return table ? (
-                    <TableRegles
-                      key={`${c.code}-${e.etape}-${e.table}`}
-                      table={table}
-                      etape={e}
-                      recherche={recherche}
-                      dateReference={dateReference}
-                      libelleCode={libelleCode}
-                      retenues={retenues}
-                    />
-                  ) : null;
-                }),
-              )}
-            </>
-          )}
-        </div>
-
-        <div className="w-full xl:w-[320px] xl:shrink-0">
-          <TesteurFlechage
-            onglet={onglet}
-            sensCorr={sensCorr}
-            onSensCorr={setSensCorr}
-            dateDefaut={dateReference}
-            resultat={resultat}
-            onResultat={setResultat}
+            <SofChargement minHeight={200} />
+          )
+        ) : onglet === "types" ? (
+          parType.data ? (
+            <VueParType
+              vue={parType.data}
+              estChef={estChef}
+              onAjouter={(type) => setEditeur({ mode: "ajout", saisie: { type: type === "CDEL_CODE" ? undefined : type } })}
+              onChangerLigne={(regle) => setEditeur({ mode: "ligne", regle })}
+              onRetirer={(regle) => void retirer(regle)}
+              onChangerTitre={(regle, titre) => void changerTitre(regle, titre)}
+              onChangerPrefixeAd={(annee, prefixe) => void changerPrefixeAd(annee, prefixe)}
+              occupe={mutations.modifier.isPending || mutations.prefixeAd.isPending}
+            />
+          ) : (
+            <SofChargement minHeight={200} />
+          )
+        ) : onglet === "tester" ? (
+          <TesteurOperation
+            key={sens}
+            sens={sens}
+            contexte={contexte}
+            types={parType.data?.types ?? []}
+            arbre={arbre.data}
+            surBrouillon={surBrouillon}
           />
-        </div>
+        ) : (
+          <VueATraiter
+            groupes={groupes}
+            chargement={couverture.isPending && contexte.periodeId != null}
+            erreur={couverture.error instanceof Error ? couverture.error.message : null}
+            estChef={estChef}
+            onChoisir={(saisie) => setEditeur({ mode: "ajout", saisie })}
+          />
+        )}
       </div>
 
-      <DialogCouverture open={couvertureOuverte} onOpenChange={setCouvertureOuverte} periodeId={periodeId} />
       {estChef ? (
-        <DialogModifierRegles open={modifierOuvert} onOpenChange={setModifierOuvert} tables={tablesAffichees} />
+        <>
+          <EditeurRegle ouvert={editeur} onFermer={() => setEditeur(null)} sens={sens} arbre={arbre.data} contexte={contexte} />
+          <VerifierPublier ouvert={verifier} onFermer={() => setVerifier(false)} contexte={contexte} />
+          <AlertDialog open={confirmerAnnulation} onOpenChange={setConfirmerAnnulation}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Tout annuler ?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Les {etat?.brouillon?.modifications ?? 0} modifications du brouillon seront perdues. Les règles en vigueur ne
+                  changent pas.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Garder le brouillon</AlertDialogCancel>
+                <AlertDialogAction onClick={() => void toutAnnuler()}>Tout annuler</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </>
       ) : null}
     </div>
   );
