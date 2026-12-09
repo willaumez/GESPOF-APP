@@ -9,6 +9,8 @@ use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Repository\OracleSnapshotRepository;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\OracleSnapshot;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesOracleMapper;
+use App\Module\ServiceOperationsFinancieres\Imports\Support\CleDoublonXrgv;
 use App\Shared\Exception\DonneesInvalidesException;
 
 class DepensesOracleService
@@ -81,7 +83,8 @@ class DepensesOracleService
     }
 
     /**
-     * Règlements de l'exercice (ordonnances, origine B).
+     * Règlements sur ordonnances : export XRGV (depenses-reglements-ordonnances-xrgv.sql,
+     * instantané dc-xrgv). Les doublons sur 20 colonnes sont marqués et sortent du total.
      *
      * @return array<string, mixed>
      */
@@ -101,11 +104,11 @@ class DepensesOracleService
                 'reglements',
                 'Règlements (ordonnances)',
                 'Aucun règlement d\'ordonnance pour cette période.',
-                fn (array $l): array => $this->normaliserReglementExercice($l),
+                fn (array $l): array => $this->normaliserReglementXrgv($l),
                 'montant_regle',
             );
             if ($depuisPg !== null) {
-                return $depuisPg;
+                return $this->avecDoublonsXrgv($depuisPg);
             }
 
             return [
@@ -120,37 +123,29 @@ class DepensesOracleService
             ];
         }
 
-        $cle = 'sof.ora.dc-xrgv.'.$debut->format('Ymd').'.'.$fin->format('Ymd');
+        // Clé « xrgv » : les entrées de l'ancien script (depenses-reglement-exercice.sql) ne
+        // sont jamais relues.
+        $cle = 'sof.ora.dc-xrgv.xrgv.'.$debut->format('Ymd').'.'.$fin->format('Ymd');
 
         return $this->oracleCache->obtenir($cle, function () use ($dateDeb, $dateFinFmt): array {
             try {
-                $lignesBrutes = $this->scriptPoolSof->extraireDepensesReglementExercice($dateDeb, $dateFinFmt);
+                $lignesBrutes = $this->scriptPoolSof->extraireDepensesReglementsOrdonnancesXrgv($dateDeb, $dateFinFmt);
             } catch (\Throwable $e) {
                 throw new LectureOracleException(
-                    'Impossible d\'extraire les règlements de l\'exercice : '.$e->getMessage(),
+                    'Impossible d\'extraire les règlements sur ordonnances : '.$e->getMessage(),
                 );
             }
 
-            $lignes = [];
-            $total = 0.0;
-            foreach ($lignesBrutes as $ligne) {
-                $normalisee = $this->normaliserReglementExercice($ligne);
-                $lignes[] = $normalisee;
-                $total += (float) $normalisee['montant_regle'];
-            }
-
-            return [
+            return $this->avecDoublonsXrgv([
                 'date_debut' => $dateDeb,
                 'date_fin' => $dateFinFmt,
                 'etape' => 'reglements',
                 'etape_libelle' => 'Règlements (ordonnances)',
-                'lignes' => $lignes,
-                'nombre' => \count($lignes),
-                'total' => number_format($total, 2, '.', ''),
-                'message' => $lignes === []
+                'lignes' => array_map(fn (array $l): array => $this->normaliserReglementXrgv($l), $lignesBrutes),
+                'message' => $lignesBrutes === []
                     ? 'Aucun règlement d\'ordonnance pour cette période.'
                     : null,
-            ];
+            ]);
         }, true);
     }
 
@@ -410,26 +405,87 @@ class DepensesOracleService
     }
 
     /**
+     * Marque les doublons XRGV (20 colonnes) ; « total » et « nombre » portent sur les lignes
+     * retenues, les doublons sont comptés à part.
+     *
+     * @param array<string, mixed> $reponse
+     *
+     * @return array<string, mixed>
+     */
+    private function avecDoublonsXrgv(array $reponse): array
+    {
+        /** @var list<array<string, mixed>> $lignes */
+        $lignes = CleDoublonXrgv::marquer($reponse['lignes'] ?? []);
+        $total = '0.00';
+        $totalDoublons = '0.00';
+        $nbDoublons = 0;
+        foreach ($lignes as $ligne) {
+            $montant = (string) ($ligne['montant_regle'] ?? '0.00');
+            if ($ligne['doublon']) {
+                ++$nbDoublons;
+                $totalDoublons = bcadd($totalDoublons, $montant, 2);
+            } else {
+                $total = bcadd($total, $montant, 2);
+            }
+        }
+
+        return array_merge($reponse, [
+            'lignes' => $lignes,
+            'nombre' => \count($lignes) - $nbDoublons,
+            'total' => $total,
+            'nombre_doublons' => $nbDoublons,
+            'total_doublons' => $totalDoublons,
+        ]);
+    }
+
+    /**
+     * Ligne XRGV : colonnes utiles au fléchage (TYPE, CATEG, TITRE, NAT, MDR, DAT_REGL) et à la
+     * clé de doublon, plus les clés historiques de la page Règlements (n_ordo, montant_regle…).
+     *
      * @param array<string, mixed> $ligne
      *
      * @return array<string, mixed>
      */
-    private function normaliserReglementExercice(array $ligne): array
+    private function normaliserReglementXrgv(array $ligne): array
     {
+        $x = ExecutionDepensesOracleMapper::normaliserXrgv($ligne);
+        $vide = static fn (mixed $v): ?string => $v === null || $v === '' ? null : (string) $v;
+
         return [
-            'n_ordo' => $this->texte($this->cellule($ligne, 'N_ORDO')),
-            'n_regl' => $this->texte($this->cellule($ligne, 'N_REGL')),
-            'd_emis' => $this->formaterDate($this->premiereCellule($ligne, ['Dat Emis', 'DAT EMIS', 'D_EMIS'])),
-            'd_regl' => $this->formaterDate($this->premiereCellule($ligne, ['Dat Régl', 'DAT RÉGL', 'DAT REGL', 'D_REGL'])),
-            'matricule' => $this->texte($this->premiereCellule($ligne, ['Matricule', 'MATRICULE', 'N_MATTIR'])),
-            'nom_beneficiaire' => $this->texte($this->premiereCellule($ligne, ['Nom Bénéficiaire', 'NOM BÉNÉFICIAIRE', 'NOM BENEFICIAIRE'])),
-            'c_mdr' => $this->texte($this->premiereCellule($ligne, ['Mdr', 'MDR', 'C_MDR'])),
-            'objet' => $this->texte($this->premiereCellule($ligne, ['Objet de la Dépense', 'OBJET DE LA DÉPENSE', 'OBJET DE LA DEPENSE'])),
-            'titr' => $this->texte($this->premiereCellule($ligne, ['Titr', 'TITR', 'C_TITR'])),
-            'pc' => $this->texte($this->premiereCellule($ligne, ['PC', 'C_PCB'])),
-            'categ' => $this->texte($this->premiereCellule($ligne, ['Categ', 'CATEG'])),
-            'montant_regle' => $this->montant($this->premiereCellule($ligne, ['Montant Réglé', 'MONTANT RÉGLÉ', 'MONTANT REGLE', 'M_REGL'])),
-            'montant_net' => $this->montant($this->premiereCellule($ligne, ['Montant Net', 'MONTANT NET', 'M_NET'])),
+            'type' => $vide($x['type']),
+            'type_1' => $vide($x['type_1']),
+            'categ' => $vide($x['categ']),
+            'ex' => $vide($x['ex']),
+            'dat_regl' => $x['dat_regl'],
+            'ordonnance' => $vide($x['ordonnance']),
+            'n_regl' => $vide($x['n_regl']),
+            'min' => $vide($x['min']),
+            'mission' => $vide($x['mission']),
+            'prog' => $vide($x['prog']),
+            'action' => $vide($x['action']),
+            'titre' => $vide($x['titre']),
+            'bop' => $vide($x['bop']),
+            'uo' => $vide($x['uo']),
+            'nat' => $vide($x['nat']),
+            'nature' => $vide($x['nature']),
+            'matric' => $vide($x['matric']),
+            'nom' => $vide($x['nom']),
+            'm_regl' => $x['m_regl'],
+            'd_eche' => $x['d_eche'],
+            'cle_doublon' => $x['cle_doublon'],
+            'doublon' => false,
+            // Clés historiques de la page Règlements (inchangées).
+            'n_ordo' => $vide($x['ordonnance']),
+            'd_emis' => $this->formaterDate($x['d_emis_obj'] ?? null),
+            'd_regl' => $this->formaterDate($x['dat_regl_obj'] ?? null),
+            'matricule' => $vide($x['matric']),
+            'nom_beneficiaire' => $vide($x['nom']),
+            'c_mdr' => $this->texte($this->cellule($ligne, 'MDR')),
+            'objet' => $this->texte($this->cellule($ligne, 'OBJET')),
+            'titr' => $vide($x['titre']),
+            'pc' => $this->texte($this->cellule($ligne, 'PC')),
+            'montant_regle' => $x['m_regl'],
+            'montant_net' => $this->montant($this->cellule($ligne, 'M_NET')),
         ];
     }
 
@@ -450,22 +506,6 @@ class DepensesOracleService
             'm_net' => $this->montant($this->cellule($ligne, 'M_NET')),
             'd_valid' => $this->formaterDate($this->cellule($ligne, 'D_VALID')),
         ];
-    }
-
-    /**
-     * @param array<string, mixed> $ligne
-     * @param list<string>         $cles
-     */
-    private function premiereCellule(array $ligne, array $cles): mixed
-    {
-        foreach ($cles as $cle) {
-            $valeur = $this->cellule($ligne, $cle);
-            if ($valeur !== null && $valeur !== '') {
-                return $valeur;
-            }
-        }
-
-        return null;
     }
 
     /** @param array<string, mixed> $ligne */

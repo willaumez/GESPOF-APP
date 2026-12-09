@@ -43,4 +43,28 @@ final class CleDoublonXrgv
 
         return $vide ? null : implode('|', $parts);
     }
+
+    /**
+     * Marque les doublons (E-20) : la première occurrence d'une clé reste, les suivantes portent
+     * doublon = true. Elles restent visibles (filtre « doublons ») mais sortent des totaux et
+     * des agrégats.
+     *
+     * @param list<array<string, mixed>> $lignes
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function marquer(array $lignes): array
+    {
+        $vues = [];
+        foreach ($lignes as $i => $ligne) {
+            $cle = $ligne['cle_doublon'] ?? self::calculer($ligne);
+            $doublon = $cle !== null && isset($vues[$cle]);
+            if ($cle !== null) {
+                $vues[$cle] = true;
+            }
+            $lignes[$i]['doublon'] = $doublon;
+        }
+
+        return $lignes;
+    }
 }

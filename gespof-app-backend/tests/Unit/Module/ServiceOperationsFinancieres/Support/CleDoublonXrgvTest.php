@@ -56,4 +56,17 @@ final class CleDoublonXrgvTest extends TestCase
     {
         self::assertNull(CleDoublonXrgv::calculer([]));
     }
+
+    public function testMarquerGardeLaPremiereOccurrenceEtMarqueLesSuivantes(): void
+    {
+        $a = ['type' => 'EX', 'categ' => 'REG', 'ordonnance' => 'X', 'n_regl' => '1', 'm_regl' => '50'];
+        $b = ['type' => 'EX', 'categ' => 'REG', 'ordonnance' => 'Y', 'n_regl' => '2', 'm_regl' => '70'];
+
+        $marquees = CleDoublonXrgv::marquer([$a, $b, $a, $a, [], []]);
+
+        self::assertSame([false, false, true, true, false, false], array_column($marquees, 'doublon'));
+        // La clé précalculée (cle_doublon) est reprise telle quelle.
+        $avecCle = CleDoublonXrgv::marquer([['cle_doublon' => 'K'], ['cle_doublon' => 'K', 'm_regl' => '1']]);
+        self::assertSame([false, true], array_column($avecCle, 'doublon'));
+    }
 }

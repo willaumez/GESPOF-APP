@@ -357,52 +357,61 @@ class DepensesAutomatiseesService
             return [];
         }
 
+        // Lignes XRGV (DepensesOracleService::normaliserReglementXrgv) : TYPE EX/ANT, TITRE,
+        // NAT sur 6 chiffres, MDR et date de règlement vont au moteur ; doublons marqués.
         $lignes = [];
         $i = 0;
         foreach ($extrait['lignes'] ?? [] as $row) {
             ++$i;
-            $montant = $this->decimal($row['montant_regle'] ?? $row['m_regl'] ?? null);
+            $montant = $this->decimal($row['m_regl'] ?? $row['montant_regle'] ?? null);
             if (0 === bccomp($montant, '0.00', 2)) {
                 continue;
             }
-            $mois = $this->moisDepuisDate($row['d_regl'] ?? null)
-                ?? $this->moisDepuisDate($row['d_emis'] ?? null)
-                ?? $periodeSelectionnee->getMois();
-            $beneficiaire = $this->texte($row['nom_beneficiaire'] ?? null);
+            $dateRegl = DateFlechage::depuisValeur($row['dat_regl'] ?? null)
+                ?? DateFlechage::depuisValeur($row['d_regl'] ?? null);
+            $mois = $dateRegl !== null ? (int) $dateRegl->format('n') : $periodeSelectionnee->getMois();
+            $beneficiaire = $this->texte($row['nom'] ?? $row['nom_beneficiaire'] ?? null);
             $objet = $this->texte($row['objet'] ?? null);
-            $nature = null;
+            $type = $this->texte($row['type'] ?? null);
+            $titre = $this->texte($row['titre'] ?? $row['titr'] ?? null);
+            $nature = $this->texte($row['nat'] ?? null);
+            $mdr = $this->texte($row['c_mdr'] ?? null);
+            $doublon = !empty($row['doublon']);
             $lignes[] = [
                 'source_id' => 'live-'.$i,
                 'periode' => $periodeSelectionnee,
                 'mois' => $mois,
                 'montant' => $montant,
-                'doublon' => false,
+                'doublon' => $doublon,
                 'categorie' => $this->texte($row['categ'] ?? null),
                 'compte' => $this->texte($row['pc'] ?? null),
                 'nature' => $nature,
-                'type_exercice' => null,
-                'titre' => $this->texte($row['titr'] ?? null),
-                'mdr' => $this->texte($row['c_mdr'] ?? null),
-                'd_regl' => $this->texte($row['d_regl'] ?? null),
+                'type' => $type,
+                'type_exercice' => $type,
+                'titre' => $titre,
+                'mdr' => $mdr,
+                'dat_regl' => $dateRegl?->format('Y-m-d'),
                 'detail' => [
                     'categorie' => $this->texte($row['categ'] ?? null),
-                    'type' => null,
-                    'titre' => $this->texte($row['titr'] ?? null),
+                    'type' => $type,
+                    'titre' => $titre,
                     'nature' => $nature,
-                    'mode_reglement' => $this->texte($row['c_mdr'] ?? null),
+                    'mode_reglement' => $mdr,
                     'beneficiaire' => $beneficiaire,
                     'objet' => $objet,
-                    'ordonnance' => $this->texte($row['n_ordo'] ?? null),
+                    'ordonnance' => $this->texte($row['ordonnance'] ?? $row['n_ordo'] ?? null),
                     'numero_reglement' => $this->texte($row['n_regl'] ?? null),
-                    'doublon' => false,
+                    'doublon' => $doublon,
                 ],
                 'search' => $this->searchable([
                     $row['categ'] ?? null,
-                    $row['titr'] ?? null,
-                    $row['c_mdr'] ?? null,
+                    $type,
+                    $titre,
+                    $nature,
+                    $mdr,
                     $beneficiaire,
                     $objet,
-                    $row['n_ordo'] ?? null,
+                    $row['ordonnance'] ?? $row['n_ordo'] ?? null,
                     $row['n_regl'] ?? null,
                 ]),
             ];
