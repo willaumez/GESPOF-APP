@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
@@ -65,7 +66,16 @@ export default function ListeReferentielsParametrables() {
   return (
     <div className="flex flex-col gap-6">
       <SofPageHeader
-        eyebrow="Configuration · Référentiels"
+        eyebrow={
+          <Link
+            to="/sof/referentiels/regles-flechage"
+            className="inline-flex w-fit items-center gap-1.5 text-[13px] font-medium text-[#1e6650] hover:underline"
+            style={{ fontFamily: '"IBM Plex Sans", sans-serif' }}
+          >
+            <ArrowLeft size={14} />
+            Règles de fléchage
+          </Link>
+        }
         title="Référentiels paramétrables"
         description="Listes, grilles et tables de décision — structure et données pilotées par l'API."
       />

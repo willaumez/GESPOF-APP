@@ -113,6 +113,20 @@ export function deplacerRubriqueDepense(
   );
 }
 
+export function supprimerRubriqueRecette(code: string): Promise<void> {
+  return requeteApi(
+    `${ENDPOINTS_REFERENTIELS.RUBRIQUES_RECETTES}/${encodeURIComponent(code)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function supprimerRubriqueDepense(code: string): Promise<void> {
+  return requeteApi(
+    `${ENDPOINTS_REFERENTIELS.RUBRIQUES_DEPENSES}/${encodeURIComponent(code)}`,
+    { method: "DELETE" },
+  );
+}
+
 export function listerCodesTofe(): Promise<{ codes: CodeTofeSof[] }> {
   return requeteApi(ENDPOINTS_REFERENTIELS.CODES_TOFE);
 }

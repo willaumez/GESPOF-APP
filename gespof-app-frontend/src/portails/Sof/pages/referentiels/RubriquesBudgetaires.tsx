@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
 import {
+  Ban,
   Check,
   ChevronDown,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
+  EllipsisVertical,
   GripVertical,
   Loader2,
   Move,
+  Pencil,
   Plus,
+  RotateCcw,
+  Trash2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -23,6 +28,8 @@ import {
   enregistrerRubriqueRecette,
   listerRubriquesDepenses,
   listerRubriquesRecettes,
+  supprimerRubriqueDepense,
+  supprimerRubriqueRecette,
 } from "@/portails/Sof/api/referentiels/referentiel";
 import type {
   NatureDepense,
@@ -32,6 +39,16 @@ import type {
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shared/components/ui/alert-dialog";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -39,6 +56,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/shared/components/ui/popover";
 import {
   aplatir,
   cleLigne,
@@ -50,16 +72,25 @@ import {
   type ZoneDepot,
 } from "./arbre-nomenclature";
 
+const menuActionCls =
+  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-[#1e6650] hover:bg-[#e3f1ea] disabled:cursor-not-allowed disabled:opacity-45";
+const menuActionDangerCls =
+  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-[#b91c1c] hover:bg-[#fef2f2] disabled:cursor-not-allowed disabled:opacity-45";
+
 type Feuille = "Recettes" | "Dépenses" | "SROT";
 /** Liste = toutes les lignes, sans retrait · Arbre = libellés en retrait, parents repliables */
 type ModeVue = "liste" | "arbre";
 
 /**
- * Code | Libellé | Niveau | TOFE | Actif. Le code a sa propre colonne : les libellés d'un même
- * niveau s'alignent quelle que soit la longueur du code (REC-G04 / 300).
+ * Code | Libellé | Niveau | TOFE | Actif | Actions. Le code a sa propre colonne : les libellés
+ * d'un même niveau s'alignent quelle que soit la longueur du code (REC-G04 / 300).
  */
 const GRILLE =
-  "minmax(112px, max-content) minmax(320px, 1fr) 70px minmax(100px, max-content) 88px";
+  "minmax(112px, max-content) minmax(320px, 1fr) 70px minmax(100px, max-content) 88px 44px";
+
+type ConfirmationLigne =
+  | { type: "supprimer"; ligne: LigneRubrique }
+  | { type: "desactiver"; ligne: LigneRubrique };
 /** Retrait par niveau de l'arbre (px). */
 const RETRAIT = 20;
 const POLICE_MONO = '"IBM Plex Mono", ui-monospace, monospace';
@@ -217,7 +248,7 @@ export default function RubriquesBudgetaires() {
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
 
-  const [feuille, setFeuille] = useState<Feuille>("Recettes");
+  const [feuille, setFeuille] = useState<Feuille>("SROT");
   const [modeVue, setModeVue] = useState<ModeVue>("arbre");
   const [recettes, setRecettes] = useState<LigneRubrique[]>([]);
   const [depenses, setDepenses] = useState<LigneRubrique[]>([]);
@@ -233,6 +264,9 @@ export default function RubriquesBudgetaires() {
   const [dialogAjout, setDialogAjout] = useState(false);
   const [dialogEdition, setDialogEdition] = useState(false);
   const [ajoutEnCours, setAjoutEnCours] = useState(false);
+  const [confirmation, setConfirmation] = useState<ConfirmationLigne | null>(null);
+  const [confirmationEnCours, setConfirmationEnCours] = useState(false);
+  const [menuActionsCle, setMenuActionsCle] = useState<string | null>(null);
 
   const [libelle, setLibelle] = useState("");
   const [parentEdition, setParentEdition] = useState("");
@@ -490,28 +524,64 @@ export default function RubriquesBudgetaires() {
     }
   }
 
+  async function basculerActifLigne(ligne: LigneRubrique) {
+    if (!estChef) return;
+    const suivant = !ligne.actif;
+    const payload = {
+      libelle: ligne.libelle,
+      code_tofe: ligne.code_tofe,
+      actif: suivant,
+    };
+    if (ligne.famille === "Recettes") {
+      await enregistrerRubriqueRecette(ligne.code, payload);
+    } else {
+      await enregistrerRubriqueDepense(ligne.code, payload);
+    }
+    if (courante && cleLigne(courante.famille, courante.code) === cleLigne(ligne.famille, ligne.code)) {
+      setActif(suivant);
+    }
+    await recharger(cleLigne(ligne.famille, ligne.code));
+    toast.success(suivant ? "Rubrique réactivée." : "Rubrique désactivée.");
+  }
+
   async function onBasculerActif() {
     if (!estChef || !courante) return;
-    const suivant = !courante.actif;
     setEnregistrement(true);
     try {
-      const payload = {
-        libelle: courante.libelle,
-        code_tofe: courante.code_tofe,
-        actif: suivant,
-      };
-      if (courante.famille === "Recettes") {
-        await enregistrerRubriqueRecette(courante.code, payload);
-      } else {
-        await enregistrerRubriqueDepense(courante.code, payload);
-      }
-      setActif(suivant);
-      await recharger(cleLigne(courante.famille, courante.code));
-      toast.success(suivant ? "Rubrique réactivée." : "Rubrique désactivée.");
+      await basculerActifLigne(courante);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Action impossible.");
     } finally {
       setEnregistrement(false);
+    }
+  }
+
+  async function confirmerActionLigne() {
+    if (!estChef || !confirmation) return;
+    setConfirmationEnCours(true);
+    try {
+      if (confirmation.type === "supprimer") {
+        const { ligne } = confirmation;
+        if (ligne.famille === "Recettes") {
+          await supprimerRubriqueRecette(ligne.code);
+        } else {
+          await supprimerRubriqueDepense(ligne.code);
+        }
+        if (selection === cleLigne(ligne.famille, ligne.code)) {
+          setSelection(null);
+          setDialogEdition(false);
+        }
+        setConfirmation(null);
+        await recharger();
+        toast.success("Rubrique supprimée.");
+      } else {
+        await basculerActifLigne(confirmation.ligne);
+        setConfirmation(null);
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Action impossible.");
+    } finally {
+      setConfirmationEnCours(false);
     }
   }
 
@@ -590,14 +660,28 @@ export default function RubriquesBudgetaires() {
     }
   }
 
+  const parentsAvecEnfants = useMemo(() => {
+    const pool =
+      feuille === "Recettes"
+        ? recettes
+        : feuille === "Dépenses"
+          ? depenses
+          : [...recettes, ...depenses];
+    return pool.filter((l) => l.nb_enfants > 0);
+  }, [feuille, recettes, depenses]);
+
+  const arbreToutReplie =
+    parentsAvecEnfants.length > 0 &&
+    parentsAvecEnfants.every((l) => !!replies[cleLigne(l.famille, l.code)]);
+
   function toutReplier(replier: boolean) {
     if (!replier) {
       setReplies({});
       return;
     }
     const tout: Record<string, boolean> = {};
-    for (const l of [...recettes, ...depenses]) {
-      if (l.nb_enfants > 0) tout[cleLigne(l.famille, l.code)] = true;
+    for (const l of parentsAvecEnfants) {
+      tout[cleLigne(l.famille, l.code)] = true;
     }
     setReplies(tout);
   }
@@ -687,20 +771,16 @@ export default function RubriquesBudgetaires() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {modeVue === "arbre" ? (
-                <div className="flex items-center gap-0.5">
-                  <BoutonOutil
-                    label="Déplier"
-                    icon={ChevronsUpDown}
-                    title="Déplier toutes les rubriques"
-                    onClick={() => toutReplier(false)}
-                  />
-                  <BoutonOutil
-                    label="Replier"
-                    icon={ChevronsDownUp}
-                    title="Replier toutes les rubriques"
-                    onClick={() => toutReplier(true)}
-                  />
-                </div>
+                <BoutonOutil
+                  label={arbreToutReplie ? "Déplier" : "Replier"}
+                  icon={arbreToutReplie ? ChevronsUpDown : ChevronsDownUp}
+                  title={
+                    arbreToutReplie
+                      ? "Déplier toutes les rubriques"
+                      : "Replier toutes les rubriques"
+                  }
+                  onClick={() => toutReplier(!arbreToutReplie)}
+                />
               ) : null}
               <div className="flex rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-0.5">
                 {(
@@ -733,7 +813,7 @@ export default function RubriquesBudgetaires() {
                 })}
               </div>
               <div className="flex rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-0.5">
-                {(["Recettes", "Dépenses", "SROT"] as const).map((opt) => {
+                {(["SROT", "Recettes", "Dépenses"] as const).map((opt) => {
                   const on = feuille === opt;
                   return (
                     <button
@@ -764,7 +844,7 @@ export default function RubriquesBudgetaires() {
             <SofChargement minHeight={240} />
           ) : (
             <div className="overflow-x-auto">
-              <div style={{ minWidth: 780 }}>
+              <div style={{ minWidth: 820 }}>
                 <div
                   className="grid border-b border-[#e2e8f0] bg-[#f8fafc]"
                   style={{ gridTemplateColumns: GRILLE }}
@@ -776,10 +856,11 @@ export default function RubriquesBudgetaires() {
                       ["Niveau", "center"],
                       ["Code TOFE", "flex-start"],
                       ["Actif", "flex-start"],
+                      ["", "flex-end"],
                     ] as const
-                  ).map(([l, jc]) => (
+                  ).map(([l, jc], i) => (
                     <div
-                      key={l}
+                      key={l || `col-actions-${i}`}
                       className="whitespace-nowrap px-2.5 py-[9px] text-[11px] font-semibold tracking-[0.05em] text-[#64748b] uppercase"
                       style={{
                         display: "flex",
@@ -1014,6 +1095,82 @@ export default function RubriquesBudgetaires() {
                           >
                             {ligne.actif ? "Actif" : "Inactif"}
                           </span>
+                        </div>
+                        <div
+                          className="flex items-center justify-end px-1.5 py-1.5"
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => e.stopPropagation()}
+                        >
+                          <Popover
+                            open={menuActionsCle === cle}
+                            onOpenChange={(open) => setMenuActionsCle(open ? cle : null)}
+                          >
+                            <PopoverTrigger asChild>
+                              <button
+                                type="button"
+                                title="Actions"
+                                aria-label={`Actions · ${ligne.code}`}
+                                className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-[#1e6650] hover:border-[#bfdccf] hover:bg-[#f0f7f4] data-[state=open]:border-[#bfdccf] data-[state=open]:bg-[#e3f1ea]"
+                              >
+                                <EllipsisVertical size={16} strokeWidth={2.2} color="#1e6650" />
+                              </button>
+                            </PopoverTrigger>
+                            <PopoverContent
+                              align="end"
+                              sideOffset={4}
+                              className="w-[168px] gap-0.5 border border-[#bfdccf] bg-[#f0f7f4] p-1 shadow-md ring-0"
+                            >
+                              <button
+                                type="button"
+                                className={menuActionCls}
+                                onClick={() => {
+                                  setMenuActionsCle(null);
+                                  ouvrirEdition(cle);
+                                }}
+                              >
+                                <Pencil size={14} strokeWidth={2.2} color="#1e6650" />
+                                Modifier
+                              </button>
+                              <button
+                                type="button"
+                                className={menuActionCls}
+                                disabled={!estChef || enregistrement || confirmationEnCours}
+                                onClick={() => {
+                                  setMenuActionsCle(null);
+                                  setConfirmation({ type: "desactiver", ligne });
+                                }}
+                              >
+                                {ligne.actif ? (
+                                  <Ban size={14} strokeWidth={2.2} color="#1e6650" />
+                                ) : (
+                                  <RotateCcw size={14} strokeWidth={2.2} color="#1e6650" />
+                                )}
+                                {ligne.actif ? "Désactiver" : "Réactiver"}
+                              </button>
+                              <button
+                                type="button"
+                                className={menuActionDangerCls}
+                                disabled={
+                                  !estChef ||
+                                  enregistrement ||
+                                  confirmationEnCours ||
+                                  ligne.nb_enfants > 0
+                                }
+                                title={
+                                  ligne.nb_enfants > 0
+                                    ? "Retirez d’abord les sous-rubriques"
+                                    : undefined
+                                }
+                                onClick={() => {
+                                  setMenuActionsCle(null);
+                                  setConfirmation({ type: "supprimer", ligne });
+                                }}
+                              >
+                                <Trash2 size={14} strokeWidth={2.2} color="#b91c1c" />
+                                Supprimer
+                              </button>
+                            </PopoverContent>
+                          </Popover>
                         </div>
                       </div>
                     );
@@ -1305,6 +1462,61 @@ export default function RubriquesBudgetaires() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={confirmation !== null}
+        onOpenChange={(open) => {
+          if (!open && !confirmationEnCours) setConfirmation(null);
+        }}
+      >
+        <AlertDialogContent className="sm:max-w-[480px]">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirmation?.type === "supprimer"
+                ? `Supprimer « ${confirmation.ligne.code} » ?`
+                : confirmation?.ligne.actif
+                  ? `Désactiver « ${confirmation.ligne.code} » ?`
+                  : `Réactiver « ${confirmation?.ligne.code ?? ""} » ?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-sm leading-relaxed text-[#475569]">
+              {confirmation?.type === "supprimer" ? (
+                <>
+                  Vous allez retirer définitivement « {confirmation.ligne.libelle} »
+                  de la nomenclature {confirmation.ligne.famille.toLowerCase()}.
+                </>
+              ) : confirmation?.ligne.actif ? (
+                <>
+                  La rubrique « {confirmation.ligne.libelle} » passera en inactif.
+                  Elle restera visible dans l’arbre.
+                </>
+              ) : (
+                <>
+                  La rubrique « {confirmation?.ligne.libelle} » redeviendra active.
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={confirmationEnCours}>Annuler</AlertDialogCancel>
+            <AlertDialogAction
+              variant={confirmation?.type === "supprimer" ? "destructive" : "default"}
+              disabled={confirmationEnCours}
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmerActionLigne();
+              }}
+            >
+              {confirmationEnCours
+                ? "…"
+                : confirmation?.type === "supprimer"
+                  ? "Supprimer"
+                  : confirmation?.ligne.actif
+                    ? "Désactiver"
+                    : "Réactiver"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

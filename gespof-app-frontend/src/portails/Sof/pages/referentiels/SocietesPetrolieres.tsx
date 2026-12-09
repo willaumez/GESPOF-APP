@@ -216,7 +216,6 @@ export default function SocietesPetrolieres() {
       <SofPageHeader
         title="Sociétés pétrolières"
         description="Sociétés pétrolières et paramètres de qualification."
-        remplace="Feuille « SOCIETES » d'Analyse TVA ; feuille « Pétrole » du RD Model"
         actions={
           <button
             type="button"
@@ -243,24 +242,6 @@ export default function SocietesPetrolieres() {
         </div>
       ) : null}
 
-      <div
-        className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
-        style={{ padding: "12px 14px" }}
-      >
-        <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-          Recherche
-          <span className="flex h-[34px] w-[220px] items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[#64748b]">
-            <Search size={14} aria-hidden />
-            <input
-              value={recherche}
-              onChange={(e) => setRecherche(e.target.value)}
-              placeholder="Libellé, n°…"
-              className="min-w-0 flex-1 border-0 bg-transparent text-[13px] font-normal tracking-normal text-[#0f172a] normal-case outline-none placeholder:text-[#94a3b8]"
-            />
-          </span>
-        </label>
-      </div>
-
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
         <div
           className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#e2e8f0]"
@@ -268,6 +249,19 @@ export default function SocietesPetrolieres() {
         >
           <span className="text-[15px] font-semibold text-[#0f172a]">
             Sociétés pétrolières
+          </span>
+          <label className="sr-only" htmlFor="recherche-societes-petrolieres">
+            Recherche
+          </label>
+          <span className="flex h-[34px] w-[220px] items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[#64748b]">
+            <Search size={14} aria-hidden />
+            <input
+              id="recherche-societes-petrolieres"
+              value={recherche}
+              onChange={(e) => setRecherche(e.target.value)}
+              placeholder="Libellé, n°…"
+              className="min-w-0 flex-1 border-0 bg-transparent text-[13px] font-normal tracking-normal text-[#0f172a] outline-none placeholder:text-[#94a3b8]"
+            />
           </span>
         </div>
 

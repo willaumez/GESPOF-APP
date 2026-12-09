@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
+  ArrowLeft,
   FileSpreadsheet,
   Plus,
   Play,
@@ -348,7 +349,16 @@ export default function DetailReferentielParametrable() {
   return (
     <div className="flex flex-col gap-6">
       <SofPageHeader
-        eyebrow="Configuration · Référentiels"
+        eyebrow={
+          <Link
+            to="/sof/referentiels/parametrables"
+            className="inline-flex w-fit items-center gap-1.5 text-[13px] font-medium text-[#1e6650] hover:underline"
+            style={{ fontFamily: '"IBM Plex Sans", sans-serif' }}
+          >
+            <ArrowLeft size={14} />
+            Référentiels paramétrables
+          </Link>
+        }
         title={ref.libelle}
         description={`${ref.code} · ${ref.nature}${
           versionCourante

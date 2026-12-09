@@ -699,7 +699,7 @@ export const MENU_SOF: MenuPortal = {
       icon: ScrollText,
     },
   ],
-  // Sous-pages de Situation des RAP (hors menu) : garde l'entrée sidebar active.
+  // Sous-pages hors menu : gardent l'entrée sidebar parente active.
   sousPages: [
     {
       prefix: "/sof/execution/rap/production",
@@ -710,6 +710,11 @@ export const MENU_SOF: MenuPortal = {
       prefix: "/sof/parametrage/rap-parametres",
       path: "/sof/execution/rap",
       breadcrumb: "Paramètres",
+    },
+    {
+      prefix: "/sof/referentiels/parametrables",
+      path: "/sof/referentiels/regles-flechage",
+      breadcrumb: "Référentiels paramétrables",
     },
   ],
 };

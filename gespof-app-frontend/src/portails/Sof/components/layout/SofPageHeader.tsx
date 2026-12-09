@@ -24,8 +24,8 @@ export function SofPageHeader({
   extraitLe = null,
   messageSync = null,
 }: {
-  /** Fil mono (optionnel — absent sur certaines pages SOF v2). */
-  eyebrow?: string;
+  /** Fil mono ou lien de retour (optionnel — absent sur certaines pages SOF v2). */
+  eyebrow?: ReactNode;
   title: string;
   description?: ReactNode;
   /** Pastille « Remplace » (maquette SOF v2). */

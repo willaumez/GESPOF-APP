@@ -150,6 +150,28 @@ final class ReferentielController extends AbstractController
         });
     }
 
+    #[Route('/rubriques-recettes/{code}', name: 'sof_referentiel_rubrique_recette_supprimer', methods: ['DELETE'], requirements: ['code' => self::MOTIF_CODE])]
+    #[IsGranted('ROLE_CHEF_SOF')]
+    public function supprimerRubriqueRecette(string $code): JsonResponse
+    {
+        return $this->run(function () use ($code) {
+            $this->referentiel->supprimerRubriqueRecette($code);
+
+            return new JsonResponse(null, Response::HTTP_NO_CONTENT);
+        });
+    }
+
+    #[Route('/rubriques-depenses/{code}', name: 'sof_referentiel_rubrique_depense_supprimer', methods: ['DELETE'], requirements: ['code' => self::MOTIF_CODE])]
+    #[IsGranted('ROLE_CHEF_SOF')]
+    public function supprimerRubriqueDepense(string $code): JsonResponse
+    {
+        return $this->run(function () use ($code) {
+            $this->referentiel->supprimerRubriqueDepense($code);
+
+            return new JsonResponse(null, Response::HTTP_NO_CONTENT);
+        });
+    }
+
     /**
      * @param array<string, mixed> $donnees
      *

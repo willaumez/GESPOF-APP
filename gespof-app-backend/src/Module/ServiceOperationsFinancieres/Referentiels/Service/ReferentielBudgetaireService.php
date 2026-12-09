@@ -303,6 +303,45 @@ class ReferentielBudgetaireService
     }
 
     /**
+     * Supprime une rubrique feuille. Les sous-rubriques doivent être retirées avant.
+     */
+    public function supprimerRubriqueRecette(string $code): void
+    {
+        $this->sousVerrouArbre('recette', function () use ($code): void {
+            $rubrique = $this->rubriqueRecetteRepository->findByCode($code);
+            if (!$rubrique instanceof RubriqueRecette) {
+                throw new RubriqueIntrouvableException(sprintf('Rubrique de recette « %s » introuvable.', $code));
+            }
+            if (!$rubrique->getEnfants()->isEmpty()) {
+                throw new DonneesInvalidesException(
+                    sprintf('Impossible de supprimer « %s » : retirez d’abord ses sous-rubriques.', $code),
+                );
+            }
+            $this->em->remove($rubrique);
+            $this->em->flush();
+            $this->renumeroter($this->rubriqueRecetteRepository->listerAPlat());
+        });
+    }
+
+    public function supprimerRubriqueDepense(string $code): void
+    {
+        $this->sousVerrouArbre('depense', function () use ($code): void {
+            $rubrique = $this->rubriqueDepenseRepository->findByCode($code);
+            if (!$rubrique instanceof RubriqueDepense) {
+                throw new RubriqueIntrouvableException(sprintf('Rubrique de dépense « %s » introuvable.', $code));
+            }
+            if (!$rubrique->getEnfants()->isEmpty()) {
+                throw new DonneesInvalidesException(
+                    sprintf('Impossible de supprimer « %s » : retirez d’abord ses sous-rubriques.', $code),
+                );
+            }
+            $this->em->remove($rubrique);
+            $this->em->flush();
+            $this->renumeroter($this->rubriqueDepenseRepository->listerAPlat());
+        });
+    }
+
+    /**
      * Deux éditions de l'arbre en même temps (deux onglets, deux chefs) ne se mélangent pas :
      * chacune relit l'arbre à jour avant de le renuméroter.
      *
