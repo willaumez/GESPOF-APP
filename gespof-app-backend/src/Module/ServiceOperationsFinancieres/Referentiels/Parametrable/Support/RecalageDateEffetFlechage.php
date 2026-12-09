@@ -7,7 +7,7 @@ namespace App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Supp
 /**
  * Première date d'effet des tables de fléchage : 1er janvier du plus ancien exercice en base
  * (et non plus 2025-01-01), pour que les règles s'appliquent à tous les exercices présents.
- * Utilisé par la reprise des CSV et par la migration Version20261209100000 (données seulement).
+ * Utilisé par la reprise des CSV et par la migration centrale Version20261123100000 (données).
  */
 final class RecalageDateEffetFlechage
 {
