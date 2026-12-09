@@ -227,6 +227,15 @@ class RubriqueDepense
     }
 
     /**
+     * Recalcule la profondeur depuis le parent (à appeler parents d'abord, après le
+     * déplacement d'un ancêtre : setParent ne met pas à jour les descendants).
+     */
+    public function recalculerNiveau(): void
+    {
+        $this->niveau = $this->parent === null ? 1 : $this->parent->niveau + 1;
+    }
+
+    /**
      * @return Collection<int, self>
      */
     public function getEnfants(): Collection

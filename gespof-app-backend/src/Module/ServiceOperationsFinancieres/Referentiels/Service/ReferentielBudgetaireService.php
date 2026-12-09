@@ -11,8 +11,11 @@ use App\Module\ServiceOperationsFinancieres\Enum\SectionRecette;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\RubriqueDepenseRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\RubriqueRecetteRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Exception\RubriqueIntrouvableException;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ArbreRubriquesCalcul;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Lock\LockFactory;
 
 /**
  * Consultation / édition du référentiel budgétaire SOF (nomenclature).
@@ -24,6 +27,8 @@ class ReferentielBudgetaireService
         private readonly RubriqueRecetteRepository $rubriqueRecetteRepository,
         private readonly RubriqueDepenseRepository $rubriqueDepenseRepository,
         private readonly EntityManagerInterface $em,
+        #[Autowire(service: 'sof.lock.factory')]
+        private readonly LockFactory $verrous,
     ) {
     }
 
@@ -56,6 +61,16 @@ class ReferentielBudgetaireService
      */
     public function creerRubriqueRecette(array $donnees): array
     {
+        return $this->sousVerrouArbre('recette', fn (): array => $this->creerRubriqueRecetteSousVerrou($donnees));
+    }
+
+    /**
+     * @param array<string, mixed> $donnees
+     *
+     * @return array<string, mixed>
+     */
+    private function creerRubriqueRecetteSousVerrou(array $donnees): array
+    {
         $code = $this->exigerCode($donnees);
         if ($this->rubriqueRecetteRepository->findByCode($code) instanceof RubriqueRecette) {
             throw new DonneesInvalidesException(sprintf('Le code « %s » existe déjà.', $code));
@@ -87,6 +102,7 @@ class ReferentielBudgetaireService
         );
         $this->em->persist($rubrique);
         $this->em->flush();
+        $this->renumeroter($this->rubriqueRecetteRepository->listerAPlat());
 
         return $this->serialiserRubriqueRecette($rubrique, false);
     }
@@ -97,6 +113,16 @@ class ReferentielBudgetaireService
      * @return array<string, mixed>
      */
     public function creerRubriqueDepense(array $donnees): array
+    {
+        return $this->sousVerrouArbre('depense', fn (): array => $this->creerRubriqueDepenseSousVerrou($donnees));
+    }
+
+    /**
+     * @param array<string, mixed> $donnees
+     *
+     * @return array<string, mixed>
+     */
+    private function creerRubriqueDepenseSousVerrou(array $donnees): array
     {
         $code = $this->exigerCode($donnees);
         if ($this->rubriqueDepenseRepository->findByCode($code) instanceof RubriqueDepense) {
@@ -129,6 +155,7 @@ class ReferentielBudgetaireService
         );
         $this->em->persist($rubrique);
         $this->em->flush();
+        $this->renumeroter($this->rubriqueDepenseRepository->listerAPlat());
 
         return $this->serialiserRubriqueDepense($rubrique, false);
     }
@@ -140,15 +167,21 @@ class ReferentielBudgetaireService
      */
     public function enregistrerRubriqueRecette(string $code, array $donnees): array
     {
-        $rubrique = $this->rubriqueRecetteRepository->findByCode($code);
-        if (!$rubrique instanceof RubriqueRecette) {
-            throw new RubriqueIntrouvableException(sprintf('Rubrique de recette « %s » introuvable.', $code));
-        }
+        return $this->sousVerrouArbre('recette', function () use ($code, $donnees): array {
+            $rubrique = $this->rubriqueRecetteRepository->findByCode($code);
+            if (!$rubrique instanceof RubriqueRecette) {
+                throw new RubriqueIntrouvableException(sprintf('Rubrique de recette « %s » introuvable.', $code));
+            }
 
-        $this->appliquerChampsCommuns($rubrique, $donnees);
-        $this->em->flush();
+            $ordre = $rubrique->getOrdre();
+            $this->appliquerChampsCommuns($rubrique, $donnees);
+            $this->em->flush();
+            if ($rubrique->getOrdre() !== $ordre) {
+                $this->renumeroter($this->rubriqueRecetteRepository->listerAPlat());
+            }
 
-        return $this->serialiserRubriqueRecette($rubrique, false);
+            return $this->serialiserRubriqueRecette($rubrique, false);
+        });
     }
 
     /**
@@ -158,19 +191,26 @@ class ReferentielBudgetaireService
      */
     public function enregistrerRubriqueDepense(string $code, array $donnees): array
     {
-        $rubrique = $this->rubriqueDepenseRepository->findByCode($code);
-        if (!$rubrique instanceof RubriqueDepense) {
-            throw new RubriqueIntrouvableException(sprintf('Rubrique de dépense « %s » introuvable.', $code));
-        }
+        return $this->sousVerrouArbre('depense', function () use ($code, $donnees): array {
+            $rubrique = $this->rubriqueDepenseRepository->findByCode($code);
+            if (!$rubrique instanceof RubriqueDepense) {
+                throw new RubriqueIntrouvableException(sprintf('Rubrique de dépense « %s » introuvable.', $code));
+            }
 
-        $this->appliquerChampsCommuns($rubrique, $donnees);
-        $this->em->flush();
+            $ordre = $rubrique->getOrdre();
+            $this->appliquerChampsCommuns($rubrique, $donnees);
+            $this->em->flush();
+            if ($rubrique->getOrdre() !== $ordre) {
+                $this->renumeroter($this->rubriqueDepenseRepository->listerAPlat());
+            }
 
-        return $this->serialiserRubriqueDepense($rubrique, false);
+            return $this->serialiserRubriqueDepense($rubrique, false);
+        });
     }
 
     /**
-     * Réordonne les frères d'un même parent (codes dans le nouvel ordre).
+     * Réordonne les frères d'un même parent (codes dans le nouvel ordre). Tout l'arbre est
+     * renuméroté (ordre global du parcours en profondeur, voir ArbreRubriquesCalcul).
      *
      * @param list<string> $codes
      *
@@ -178,16 +218,18 @@ class ReferentielBudgetaireService
      */
     public function reordonnerRubriquesRecettes(?string $parentCode, array $codes): array
     {
-        $parent = $this->resoudreParentRecette($parentCode);
-        $freres = $parent instanceof RubriqueRecette
-            ? $parent->getEnfants()->toArray()
-            : $this->rubriqueRecetteRepository->findRacines();
+        return $this->sousVerrouArbre('recette', function () use ($parentCode, $codes): array {
+            $parent = $this->resoudreParentRecette($parentCode)?->getCode();
+            $rubriques = $this->rubriqueRecetteRepository->listerAPlat();
+            $noeuds = $this->noeuds($rubriques);
+            $this->refuserSi(ArbreRubriquesCalcul::motifRefusReordonnancement($noeuds, $parent, $codes));
+            $parCode = $this->appliquerPlan($rubriques, ArbreRubriquesCalcul::reordonner($noeuds, $parent, $codes));
 
-        return $this->appliquerOrdre(
-            $freres,
-            $codes,
-            fn (RubriqueRecette $r): array => $this->serialiserRubriqueRecette($r, false),
-        );
+            return array_map(
+                fn (string $code): array => $this->serialiserRubriqueRecette($parCode[$code], false),
+                $codes,
+            );
+        });
     }
 
     /**
@@ -197,63 +239,153 @@ class ReferentielBudgetaireService
      */
     public function reordonnerRubriquesDepenses(?string $parentCode, array $codes): array
     {
-        $parent = $this->resoudreParentDepense($parentCode);
-        $freres = $parent instanceof RubriqueDepense
-            ? $parent->getEnfants()->toArray()
-            : $this->rubriqueDepenseRepository->findRacines();
+        return $this->sousVerrouArbre('depense', function () use ($parentCode, $codes): array {
+            $parent = $this->resoudreParentDepense($parentCode)?->getCode();
+            $rubriques = $this->rubriqueDepenseRepository->listerAPlat();
+            $noeuds = $this->noeuds($rubriques);
+            $this->refuserSi(ArbreRubriquesCalcul::motifRefusReordonnancement($noeuds, $parent, $codes));
+            $parCode = $this->appliquerPlan($rubriques, ArbreRubriquesCalcul::reordonner($noeuds, $parent, $codes));
 
-        return $this->appliquerOrdre(
-            $freres,
-            $codes,
-            fn (RubriqueDepense $r): array => $this->serialiserRubriqueDepense($r, false),
+            return array_map(
+                fn (string $code): array => $this->serialiserRubriqueDepense($parCode[$code], false),
+                $codes,
+            );
+        });
+    }
+
+    /**
+     * Déplace une rubrique (et ses sous-rubriques) sous un autre parent (null = racine), au
+     * rang $position parmi ses nouveaux frères. La section reste celle de la rubrique.
+     *
+     * @return array<string, mixed>
+     */
+    public function deplacerRubriqueRecette(string $code, ?string $parentCode, int $position): array
+    {
+        return $this->sousVerrouArbre('recette', function () use ($code, $parentCode, $position): array {
+            $rubrique = $this->rubriqueRecetteRepository->findByCode($code);
+            if (!$rubrique instanceof RubriqueRecette) {
+                throw new RubriqueIntrouvableException(sprintf('Rubrique de recette « %s » introuvable.', $code));
+            }
+            $parent = $this->resoudreParentRecette($parentCode);
+            $rubriques = $this->rubriqueRecetteRepository->listerAPlat();
+            $noeuds = $this->noeuds($rubriques);
+            $this->refuserSi(ArbreRubriquesCalcul::motifRefusDeplacement($noeuds, $rubrique->getCode(), $parent?->getCode()));
+
+            $plan = ArbreRubriquesCalcul::deplacer($noeuds, $rubrique->getCode(), $parent?->getCode(), $position);
+            $rubrique->setParent($parent);
+            $this->appliquerPlan($rubriques, $plan);
+
+            return $this->serialiserRubriqueRecette($rubrique, false);
+        });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function deplacerRubriqueDepense(string $code, ?string $parentCode, int $position): array
+    {
+        return $this->sousVerrouArbre('depense', function () use ($code, $parentCode, $position): array {
+            $rubrique = $this->rubriqueDepenseRepository->findByCode($code);
+            if (!$rubrique instanceof RubriqueDepense) {
+                throw new RubriqueIntrouvableException(sprintf('Rubrique de dépense « %s » introuvable.', $code));
+            }
+            $parent = $this->resoudreParentDepense($parentCode);
+            $rubriques = $this->rubriqueDepenseRepository->listerAPlat();
+            $noeuds = $this->noeuds($rubriques);
+            $this->refuserSi(ArbreRubriquesCalcul::motifRefusDeplacement($noeuds, $rubrique->getCode(), $parent?->getCode()));
+
+            $plan = ArbreRubriquesCalcul::deplacer($noeuds, $rubrique->getCode(), $parent?->getCode(), $position);
+            $rubrique->setParent($parent);
+            $this->appliquerPlan($rubriques, $plan);
+
+            return $this->serialiserRubriqueDepense($rubrique, false);
+        });
+    }
+
+    /**
+     * Deux éditions de l'arbre en même temps (deux onglets, deux chefs) ne se mélangent pas :
+     * chacune relit l'arbre à jour avant de le renuméroter.
+     *
+     * @template T
+     *
+     * @param callable(): T $operation
+     *
+     * @return T
+     */
+    private function sousVerrouArbre(string $famille, callable $operation): mixed
+    {
+        $verrou = $this->verrous->createLock('sof_referentiel_arbre:'.$famille, 30.0);
+        $verrou->acquire(true);
+        try {
+            return $operation();
+        } finally {
+            $verrou->release();
+        }
+    }
+
+    private function refuserSi(?string $motif): void
+    {
+        if ($motif !== null) {
+            throw new DonneesInvalidesException($motif);
+        }
+    }
+
+    /**
+     * @param list<RubriqueRecette>|list<RubriqueDepense> $rubriques
+     *
+     * @return list<array{code: string, parent: ?string}>
+     */
+    private function noeuds(array $rubriques): array
+    {
+        return array_map(
+            static fn (RubriqueRecette|RubriqueDepense $r): array => [
+                'code' => $r->getCode(),
+                'parent' => $r->getParent()?->getCode(),
+            ],
+            $rubriques,
         );
     }
 
     /**
-     * @param list<object>                  $freres
-     * @param list<string>                  $codes
-     * @param callable(object): array       $serialiser
+     * Rétablit l'ordre global (parcours en profondeur) après une création ou un ordre saisi à la
+     * main : l'ordre saisi ne sert plus qu'à ranger la rubrique parmi ses frères.
      *
-     * @return list<array<string, mixed>>
+     * @param list<RubriqueRecette>|list<RubriqueDepense> $rubriques
      */
-    private function appliquerOrdre(array $freres, array $codes, callable $serialiser): array
+    private function renumeroter(array $rubriques): void
     {
-        if ($codes === []) {
-            throw new DonneesInvalidesException('La liste des codes est vide.');
-        }
+        $this->appliquerPlan($rubriques, ArbreRubriquesCalcul::numeroter($this->noeuds($rubriques)));
+    }
 
-        /** @var array<string, object> $parCode */
+    /**
+     * Écrit l'ordre et le niveau calculés. Le plan est dans l'ordre du parcours en profondeur :
+     * chaque parent est recalculé avant ses enfants.
+     *
+     * @template R of RubriqueRecette|RubriqueDepense
+     *
+     * @param list<R>                                                         $rubriques
+     * @param array<string, array{parent: ?string, ordre: int, niveau: int}> $plan
+     *
+     * @return array<string, R>
+     */
+    private function appliquerPlan(array $rubriques, array $plan): array
+    {
         $parCode = [];
-        foreach ($freres as $f) {
-            /** @var RubriqueRecette|RubriqueDepense $f */
-            $parCode[$f->getCode()] = $f;
+        foreach ($rubriques as $r) {
+            $parCode[$r->getCode()] = $r;
         }
-
-        if (count($codes) !== count($parCode) || count(array_unique($codes)) !== count($codes)) {
-            throw new DonneesInvalidesException(
-                'La liste doit contenir exactement tous les frères, sans doublon.',
-            );
-        }
-
-        foreach ($codes as $code) {
+        foreach ($plan as $code => $place) {
             if (!isset($parCode[$code])) {
-                throw new DonneesInvalidesException(
-                    sprintf('Le code « %s » n\'appartient pas à ce niveau.', $code),
-                );
+                continue;
             }
-        }
-
-        foreach ($codes as $i => $code) {
-            /** @var RubriqueRecette|RubriqueDepense $rubrique */
-            $rubrique = $parCode[$code];
-            $rubrique->setOrdre($i + 1);
+            if ($parCode[$code]->getOrdre() !== $place['ordre']) {
+                $parCode[$code]->setOrdre($place['ordre']);
+            }
+            $parCode[$code]->recalculerNiveau();
         }
         $this->em->flush();
 
-        return array_map(
-            fn (string $code): array => $serialiser($parCode[$code]),
-            $codes,
-        );
+        return $parCode;
     }
 
     /**

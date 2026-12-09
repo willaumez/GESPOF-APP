@@ -6,6 +6,7 @@ namespace App\Module\ServiceOperationsFinancieres\Referentiels\Controller;
 
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ReferentielBudgetaireService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
+use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -18,6 +19,9 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class ReferentielController extends AbstractController
 {
     use DomainExceptionResponseTrait;
+
+    /** Codes de rubrique, y compris les codes de regroupement générés (REC-G04, DEP-G12). */
+    private const MOTIF_CODE = '[A-Za-z0-9_-]+';
 
     public function __construct(
         private readonly ReferentielBudgetaireService $referentiel,
@@ -98,7 +102,7 @@ final class ReferentielController extends AbstractController
         });
     }
 
-    #[Route('/rubriques-recettes/{code}', name: 'sof_referentiel_rubrique_recette_enregistrer', methods: ['PUT'], requirements: ['code' => '[A-Za-z0-9_]+'])]
+    #[Route('/rubriques-recettes/{code}', name: 'sof_referentiel_rubrique_recette_enregistrer', methods: ['PUT'], requirements: ['code' => self::MOTIF_CODE])]
     #[IsGranted('ROLE_CHEF_SOF')]
     public function enregistrerRubriqueRecette(string $code, Request $request): JsonResponse
     {
@@ -107,13 +111,59 @@ final class ReferentielController extends AbstractController
         ]));
     }
 
-    #[Route('/rubriques-depenses/{code}', name: 'sof_referentiel_rubrique_depense_enregistrer', methods: ['PUT'], requirements: ['code' => '[A-Za-z0-9_]+'])]
+    #[Route('/rubriques-depenses/{code}', name: 'sof_referentiel_rubrique_depense_enregistrer', methods: ['PUT'], requirements: ['code' => self::MOTIF_CODE])]
     #[IsGranted('ROLE_CHEF_SOF')]
     public function enregistrerRubriqueDepense(string $code, Request $request): JsonResponse
     {
         return $this->run(fn () => new JsonResponse([
             'rubrique' => $this->referentiel->enregistrerRubriqueDepense($code, $this->payload($request)),
         ]));
+    }
+
+    /**
+     * Corps : {parent_code: string|null, position: int} ; position = rang parmi les nouveaux
+     * frères (0 = en premier).
+     */
+    #[Route('/rubriques-recettes/{code}/deplacer', name: 'sof_referentiel_rubrique_recette_deplacer', methods: ['PUT'], requirements: ['code' => self::MOTIF_CODE])]
+    #[IsGranted('ROLE_CHEF_SOF')]
+    public function deplacerRubriqueRecette(string $code, Request $request): JsonResponse
+    {
+        return $this->run(function () use ($code, $request) {
+            [$parent, $position] = $this->destination($this->payload($request));
+
+            return new JsonResponse([
+                'rubrique' => $this->referentiel->deplacerRubriqueRecette($code, $parent, $position),
+            ]);
+        });
+    }
+
+    #[Route('/rubriques-depenses/{code}/deplacer', name: 'sof_referentiel_rubrique_depense_deplacer', methods: ['PUT'], requirements: ['code' => self::MOTIF_CODE])]
+    #[IsGranted('ROLE_CHEF_SOF')]
+    public function deplacerRubriqueDepense(string $code, Request $request): JsonResponse
+    {
+        return $this->run(function () use ($code, $request) {
+            [$parent, $position] = $this->destination($this->payload($request));
+
+            return new JsonResponse([
+                'rubrique' => $this->referentiel->deplacerRubriqueDepense($code, $parent, $position),
+            ]);
+        });
+    }
+
+    /**
+     * @param array<string, mixed> $donnees
+     *
+     * @return array{0: ?string, 1: int}
+     */
+    private function destination(array $donnees): array
+    {
+        $parent = $donnees['parent_code'] ?? null;
+        $position = $donnees['position'] ?? null;
+        if (!is_int($position) || $position < 0) {
+            throw new DonneesInvalidesException('La position doit être un entier ≥ 0.');
+        }
+
+        return [$parent !== null && $parent !== '' ? (string) $parent : null, $position];
     }
 
     /**
