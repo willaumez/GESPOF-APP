@@ -1,70 +1,46 @@
-﻿import { useCallback, useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
-import { toast } from "sonner";
+﻿import { useCallback, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { FraicheurSources } from "@/portails/Sof/components/FraicheurSources";
 import { SofEtatTablePage } from "@/portails/Sof/components/SofEtatTablePage";
-import { obtenirSituationSrot } from "@/portails/Sof/api/srot";
-import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
+import { clesSrot } from "@/portails/Sof/api/srot/keys";
+import { useSituationSrotQuery } from "@/portails/Sof/api/srot/queries";
+import { useToastErreurRequete } from "@/shared/hooks/useToastErreurRequete";
 
 export default function Page() {
-  const { periodeSof } = usePeriode();
-  const [lignes, setLignes] = useState<
-    Array<Record<string, string | number | null>>
-  >([]);
-  const [sousTitre, setSousTitre] = useState<string | undefined>();
-  const [chargement, setChargement] = useState(true);
+  const queryClient = useQueryClient();
+  const requete = useSituationSrotQuery();
+  useToastErreurRequete(requete.error, "Chargement impossible.");
 
-  const recharger = useCallback(() => {
-    if (periodeSof?.id == null) {
-      setLignes([]);
-      setSousTitre(undefined);
-      setChargement(false);
-      return;
-    }
-    setChargement(true);
-    obtenirSituationSrot(periodeSof.id)
-      .then((data) => {
-        setLignes(
-          data.lignes.map((l) => ({
-            code: l.id,
-            libelle: l.libelle,
-            cumul_precedent: Number(l.cumul_precedent) || 0,
-            mois: Number(l.mois) || 0,
-            cumul: Number(l.cumul) || 0,
-            _fw: l.niveau === 0 || l.section ? 1 : 0,
-          })),
-        );
-        const p = data.periode;
-        setSousTitre(
-          p
-            ? `Exercice ${p.exercice_annee} · mois ${p.mois} · FCFA · ${data.lignes.length} lignes`
-            : undefined,
-        );
-      })
-      .catch((e) => {
-        toast.error(e instanceof Error ? e.message : "Chargement impossible.");
-        setLignes([]);
-      })
-      .finally(() => setChargement(false));
-  }, [periodeSof?.id]);
+  const lignes = useMemo(
+    () =>
+      (requete.data?.lignes ?? []).map((l) => ({
+        code: l.id,
+        libelle: l.libelle,
+        cumul_precedent: Number(l.cumul_precedent) || 0,
+        mois: Number(l.mois) || 0,
+        cumul: Number(l.cumul) || 0,
+        _fw: l.niveau === 0 || l.section ? 1 : 0,
+      })),
+    [requete.data],
+  );
 
-  useEffect(() => {
-    recharger();
-  }, [recharger]);
+  const p = requete.data?.periode;
+  const sousTitre = p
+    ? `Exercice ${p.exercice_annee} · mois ${p.mois} · FCFA · ${requete.data?.lignes.length ?? 0} lignes`
+    : undefined;
 
-  if (chargement) {
-    return (
-      <div className="flex min-h-[240px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-        <Loader2 size={16} className="animate-spin" /> Chargement…
-      </div>
-    );
-  }
+  // Sources mises à jour (synchronisation Oracle) : toute la situation SROT est à relire.
+  const apresMiseAJour = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: clesSrot.racine });
+  }, [queryClient]);
 
   return (
     <div className="flex flex-col gap-4">
-      <FraicheurSources onApresMiseAJour={recharger} />
+      <FraicheurSources onApresMiseAJour={apresMiseAJour} />
       <SofEtatTablePage
         config={{
+          // Chargement initial seulement : un rafraîchissement garde le tableau affiché.
+          chargement: requete.isLoading,
           titre: "Situation résumée",
           description:
             "De la balance d'entrée à l'équilibre de trésorerie (SPEC §8.2).",
@@ -87,4 +63,4 @@ export default function Page() {
       />
     </div>
   );
-}
+}

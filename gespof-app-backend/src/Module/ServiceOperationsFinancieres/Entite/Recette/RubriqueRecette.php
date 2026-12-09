@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Entite\Recette;
 
 use App\Module\ServiceOperationsFinancieres\Enum\SectionRecette;
-use App\Module\ServiceOperationsFinancieres\Repository\RubriqueRecetteRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\RubriqueRecetteRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
@@ -186,6 +186,15 @@ class RubriqueRecette
         $parent?->enfants->add($this);
 
         return $this;
+    }
+
+    /**
+     * Recalcule la profondeur depuis le parent (à appeler parents d'abord, après le
+     * déplacement d'un ancêtre : setParent ne met pas à jour les descendants).
+     */
+    public function recalculerNiveau(): void
+    {
+        $this->niveau = $this->parent === null ? 1 : $this->parent->niveau + 1;
     }
 
     /**

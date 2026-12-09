@@ -7,6 +7,11 @@
 --   (2) lignes E-TAX de toute la période (préchargement dialogue)
 --   (3) lignes E-TAX d'une référence (repli / API détail)
 --
+-- Optimisation app (sémantique inchangée vs baseline) :
+--   - bornes de dates calculées une fois (FROM dual)
+--   - colonnes explicites (pas de SELECT o.*)
+--   - filtre E-TAX via EXISTS (semi-jointure) plutôt que IN + sous-select
+--
 -- Schémas (dépendances Forms / synonymes) :
 --   GTR : OP_BEAC, REGL, DOPE, VBAL, NATU
 --   SGP : SGP_LIIR, SGP_LIIR_DET
@@ -51,18 +56,46 @@
 --      :date_debut  — date de début (borne inclusive, format DD/MM/YYYY)
 --      :date_fin    — date de fin (borne inclusive, format DD/MM/YYYY)
 -- =====================================================================
-WITH ops AS (
-    SELECT o.*
+WITH bornes AS (
+    SELECT TO_DATE(:date_debut, 'DD/MM/YYYY') AS d0,
+           TO_DATE(:date_fin,   'DD/MM/YYYY') + 1 AS d1
+    FROM   dual
+),
+ops AS (
+    SELECT o.d_oper,
+           o.orig,
+           o.c_typ,
+           o.c_ref,
+           o.l_tiers,
+           o.l_obj,
+           o.l_com,
+           o.l_exp,
+           o.l_dest,
+           o.m_oper,
+           o.c_pc,
+           o.n_regl,
+           o.d_cpta,
+           o.n_mattir,
+           o.n_doc,
+           o.c_fisc
     FROM   gtr.op_beac o
+           CROSS JOIN bornes b
     WHERE  o.c_typ  = 'R'
-    AND    o.d_oper >= TO_DATE(:date_debut, 'DD/MM/YYYY')
-    AND    o.d_oper <  TO_DATE(:date_fin,   'DD/MM/YYYY') + 1
+    AND    o.d_oper >= b.d0
+    AND    o.d_oper <  b.d1
 ),
 etax AS (
-    SELECT n_regl, MAX(c_ref) AS c_ref, MAX(l_motif) AS l_motif
-    FROM   sgp.sgp_liir
-    WHERE  n_regl IN (SELECT n_regl FROM ops WHERE c_fisc = 'O')
-    GROUP  BY n_regl
+    SELECT l.n_regl,
+           MAX(l.c_ref) AS c_ref,
+           MAX(l.l_motif) AS l_motif
+    FROM   sgp.sgp_liir l
+    WHERE  EXISTS (
+               SELECT 1
+               FROM   ops o
+               WHERE  o.n_regl = l.n_regl
+               AND    o.c_fisc = 'O'
+           )
+    GROUP  BY l.n_regl
     HAVING COUNT(*) = 1
 )
 SELECT o.d_oper    AS d_oper,
@@ -105,19 +138,29 @@ ORDER  BY o.d_oper, o.n_doc;
 --      :date_debut  — même borne que la requête 1
 --      :date_fin    — même borne que la requête 1
 -- =====================================================================
-WITH ops AS (
+WITH bornes AS (
+    SELECT TO_DATE(:date_debut, 'DD/MM/YYYY') AS d0,
+           TO_DATE(:date_fin,   'DD/MM/YYYY') + 1 AS d1
+    FROM   dual
+),
+ops AS (
     SELECT o.n_regl
     FROM   gtr.op_beac o
+           CROSS JOIN bornes b
     WHERE  o.c_typ  = 'R'
     AND    o.c_fisc = 'O'
-    AND    o.d_oper >= TO_DATE(:date_debut, 'DD/MM/YYYY')
-    AND    o.d_oper <  TO_DATE(:date_fin,   'DD/MM/YYYY') + 1
+    AND    o.d_oper >= b.d0
+    AND    o.d_oper <  b.d1
 ),
 etax AS (
-    SELECT MAX(c_ref) AS c_ref
-    FROM   sgp.sgp_liir
-    WHERE  n_regl IN (SELECT n_regl FROM ops)
-    GROUP  BY n_regl
+    SELECT MAX(l.c_ref) AS c_ref
+    FROM   sgp.sgp_liir l
+    WHERE  EXISTS (
+               SELECT 1
+               FROM   ops o
+               WHERE  o.n_regl = l.n_regl
+           )
+    GROUP  BY l.n_regl
     HAVING COUNT(*) = 1
 )
 SELECT d.c_ref   AS ref_etax,

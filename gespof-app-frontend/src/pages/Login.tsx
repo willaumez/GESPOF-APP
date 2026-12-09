@@ -14,9 +14,9 @@ import { useAuth } from "@/shared/hooks/use-auth";
 import { serviceAuthentification } from "@/shared/lib/auth.service";
 import type { RoleUtilisateur } from "@/shared/hooks/auth-context";
 import { AuthCard } from "@/shared/components/auth/AuthCard";
-import { AuthBrandPanel } from "@/shared/components/auth/AuthBrandPanel";
 import { BoutonSoumission } from "@/shared/components/auth/SubmitButton";
 import { useAuthEntranceAnimee } from "@/shared/components/auth/AuthEntranceContext";
+import { GespofLoaderOverlay } from "@/shared/components/GespofLoader";
 import {
   Dialog,
   DialogContent,
@@ -271,69 +271,25 @@ export default function Login() {
   const hasLongueur = newPassword.length >= 8;
 
   return (
+    <>
+    {submitting ? (
+      <GespofLoaderOverlay
+        mode="fixe"
+        fond="sombre"
+        taille="md"
+        message="Connexion en cours…"
+      />
+    ) : null}
     <AuthCard>
       <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))",
-          alignItems: "center",
-          gap: "32px 0",
-          minHeight: 440,
-        }}
+        key={etape}
+        className="am-panel-card [animation:stepIn_.45s_cubic-bezier(.16,1,.3,1)_both]"
       >
-        <AuthBrandPanel />
-
-        <div
-          key={etape}
-          className="am-form-col [animation:stepIn_.45s_cubic-bezier(.16,1,.3,1)_both]"
-        >
-          <div
-            style={{
-              width: "100%",
-              maxWidth: 440,
-              display: "flex",
-              flexDirection: "column",
-            }}
-          >
             {etape === "connexion" ? (
               <>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "center",
-                    gap: 6,
-                    marginBottom: 18,
-                  }}
-                >
-                  <span
-                    style={{
-                      width: 64,
-                      height: 3,
-                      borderRadius: 2,
-                      background: "#2a7f62",
-                    }}
-                  />
-                  <span
-                    style={{
-                      width: 64,
-                      height: 3,
-                      borderRadius: 2,
-                      background: "#c9960a",
-                    }}
-                  />
-                  <span
-                    style={{
-                      width: 64,
-                      height: 3,
-                      borderRadius: 2,
-                      background: "#1e4d8c",
-                    }}
-                  />
-                </div>
-
                 <h2 className="am-title-form">Connexion</h2>
                 <p className="am-subtitle-form">
-                  Renseignez vos identifiants professionnels pour continuer.
+                  Entrez votre matricule ou e-mail et votre mot de passe
                 </p>
 
                 <form
@@ -345,6 +301,7 @@ export default function Login() {
                 >
                   <label htmlFor="email" className="am-label">
                     Matricule ou adresse e-mail
+                    <span className="req">*</span>
                   </label>
                   <div
                     className={`am-field${loginErr ? " is-error" : ""}`}
@@ -378,6 +335,7 @@ export default function Login() {
                     className="am-label am-label-spaced"
                   >
                     Mot de passe
+                    <span className="req">*</span>
                   </label>
                   <div className="am-field am-field-pw">
                     <IconLock />
@@ -625,8 +583,6 @@ export default function Login() {
                 </form>
               </>
             )}
-          </div>
-        </div>
       </div>
 
       {AFFICHER_COMPTES_TEST && etape === "connexion" && (
@@ -634,30 +590,30 @@ export default function Login() {
           className={`am-tests ${animerEntree ? "[animation:fadeUp_.5s_ease_.36s_both]" : ""}`}
         >
           <div className="am-tests-label">COMPTES DE TEST</div>
-          <div className="am-tests-row">
-            <button
-              type="button"
-              onClick={() => connecterCompteTest(COMPTE_ADMIN)}
-              className="am-test-admin"
+          <button
+            type="button"
+            onClick={() => connecterCompteTest(COMPTE_ADMIN)}
+            className="am-test-admin"
+          >
+            <span
+              style={{
+                width: 26,
+                height: 26,
+                borderRadius: 6,
+                background: "#eef2ff",
+                color: "#1e4d8c",
+                display: "grid",
+                placeItems: "center",
+              }}
             >
-              <span
-                style={{
-                  width: 26,
-                  height: 26,
-                  borderRadius: 6,
-                  background: "#eef2ff",
-                  color: "#1e4d8c",
-                  display: "grid",
-                  placeItems: "center",
-                }}
-              >
-                <User size={14} strokeWidth={1.8} />
-              </span>
-              <span style={{ display: "flex", flexDirection: "column" }}>
-                <span className="am-test-admin-title">Administrateur</span>
-                <span className="am-test-admin-mat">999070G</span>
-              </span>
-            </button>
+              <User size={14} strokeWidth={1.8} />
+            </span>
+            <span style={{ display: "flex", flexDirection: "column" }}>
+              <span className="am-test-admin-title">Administrateur</span>
+              <span className="am-test-admin-mat">999070G</span>
+            </span>
+          </button>
+          <div className="am-tests-row">
             <button
               type="button"
               onClick={() => setGroupeOuvert("sof")}
@@ -785,5 +741,6 @@ export default function Login() {
         </Dialog>
       )}
     </AuthCard>
+    </>
   );
 }

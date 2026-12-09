@@ -5,7 +5,7 @@ import {
   apercuImportSource,
   validerImportSource,
   type ApercuImportApi,
-} from "@/portails/Sof/api/imports-formats";
+} from "@/portails/Sof/api/imports/imports-formats";
 import { ModalModeleFichierImport } from "@/portails/Sof/components/imports/ModalModeleFichierImport";
 import type { ColonneModeleImport } from "@/portails/Sof/components/imports/modele-fichier-import";
 import { champCls } from "@/portails/Sof/components/SofCards";
@@ -89,7 +89,7 @@ export function ImportSource({
         dateDebut: dateValeur || undefined,
         dateFin: dateExtraction || undefined,
       });
-      toast.success("Import validé : le lot précédent est remplacé.");
+      toast.success("Import validé : les données précédentes sont remplacées.");
       setFichier(null);
       setApercu(null);
       setColonnes([]);

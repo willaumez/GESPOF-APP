@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
-use App\Module\ServiceOperationsFinancieres\Repository\PeriodeRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

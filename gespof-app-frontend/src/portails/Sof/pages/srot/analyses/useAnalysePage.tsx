@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import {
   type AnalyseId,
   obtenirAnalyse,
-} from "@/portails/Sof/api/analyses";
+} from "@/portails/Sof/api/srot/analyses";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 
 export function useAnalysePage(analyse: AnalyseId) {

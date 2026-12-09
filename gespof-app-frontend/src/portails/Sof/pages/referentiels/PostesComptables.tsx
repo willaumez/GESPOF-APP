@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Loader2, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   creerPosteComptable,
   enregistrerPosteComptable,
   listerPostesComptables,
-} from "@/portails/Sof/api/referentiel";
+} from "@/portails/Sof/api/referentiels/referentiel";
 import type {
   CategoriePosteComptable,
   PosteComptableSof,
@@ -156,7 +157,6 @@ export default function PostesComptables() {
       <SofPageHeader
         title="Postes comptables"
         description="Postes comptables du réseau du Trésor."
-        remplace="Colonnes PC et LIB_PC des extractions DC"
         actions={
           <button
             type="button"
@@ -176,24 +176,6 @@ export default function PostesComptables() {
         }
       />
 
-      <div
-        className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
-        style={{ padding: "12px 14px" }}
-      >
-        <label className="flex min-w-0 flex-1 flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-          Recherche
-          <span className="flex h-[34px] w-full max-w-[420px] items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[#64748b]">
-            <Search size={14} aria-hidden />
-            <input
-              value={recherche}
-              onChange={(e) => setRecherche(e.target.value)}
-              placeholder="Libellé, n°…"
-              className="min-w-0 flex-1 border-0 bg-transparent text-[13px] font-normal tracking-normal text-[#0f172a] normal-case outline-none placeholder:text-[#94a3b8]"
-            />
-          </span>
-        </label>
-      </div>
-
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
         <div
           className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#e2e8f0]"
@@ -202,13 +184,23 @@ export default function PostesComptables() {
           <span className="text-[15px] font-semibold text-[#0f172a]">
             Postes comptables
           </span>
+          <label className="sr-only" htmlFor="recherche-postes-comptables">
+            Recherche
+          </label>
+          <span className="flex h-[34px] w-[220px] items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[#64748b]">
+            <Search size={14} aria-hidden />
+            <input
+              id="recherche-postes-comptables"
+              value={recherche}
+              onChange={(e) => setRecherche(e.target.value)}
+              placeholder="Libellé, n°…"
+              className="min-w-0 flex-1 border-0 bg-transparent text-[13px] font-normal tracking-normal text-[#0f172a] outline-none placeholder:text-[#94a3b8]"
+            />
+          </span>
         </div>
 
         {chargement ? (
-          <div className="flex min-h-[240px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" />
-            Chargement…
-          </div>
+          <SofChargement minHeight={240} />
         ) : (
           <div className="overflow-x-auto">
             <div style={{ minWidth: 520 }}>

@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
-use App\Module\ServiceOperationsFinancieres\Repository\CodeBeacRepository;
-use App\Module\ServiceOperationsFinancieres\Repository\CompteExtractionRepository;
-use App\Module\ServiceOperationsFinancieres\Service\ComptesExtractionProvider;
-use App\Module\ServiceOperationsFinancieres\Support\ComptesExtractionSeed;
-use App\Module\ServiceOperationsFinancieres\Support\ComptesPetroleReferentiel;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\CodeBeacRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\CompteExtractionRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionProvider;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesExtractionSeed;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesPetroleReferentiel;
 use PHPUnit\Framework\TestCase;
 
 /**

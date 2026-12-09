@@ -10,10 +10,24 @@ use Psr\Log\LoggerInterface;
 
 class DatabaseReader
 {
+    /** @var (callable(int $lignesLues): void)|null */
+    private $progressCallback = null;
+
+    private int $progressEvery = 250;
+
     public function __construct(
         private readonly LoadBalancer $loadBalancer,
         private readonly ?LoggerInterface $logger = null,
     ) {
+    }
+
+    /**
+     * @param (callable(int $lignesLues): void)|null $callback
+     */
+    public function setProgressCallback(?callable $callback, int $every = 250): void
+    {
+        $this->progressCallback = $callback;
+        $this->progressEvery = max(50, $every);
     }
 
     public function executeQuery(string $sql, array $params = []): array
@@ -25,6 +39,10 @@ class DatabaseReader
             $connection = $this->pickConnection();
 
             try {
+                if ($this->progressCallback !== null) {
+                    return $this->fetchAvecProgression($connection, $sql, $params);
+                }
+
                 return $connection->executeQuery($sql, $params)->fetchAllAssociative();
             } catch (DbalException $e) {
                 $dernier = $e;
@@ -51,6 +69,32 @@ class DatabaseReader
         );
     }
 
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function fetchAvecProgression(Connection $connection, string $sql, array $params): array
+    {
+        $result = $connection->executeQuery($sql, $params);
+        $rows = [];
+        $n = 0;
+        $cb = $this->progressCallback;
+        $every = $this->progressEvery;
+
+        while (($row = $result->fetchAssociative()) !== false) {
+            $rows[] = $row;
+            ++$n;
+            if ($cb !== null && ($n === 1 || $n % $every === 0)) {
+                $cb($n);
+            }
+        }
+
+        if ($cb !== null && $n > 0 && $n % $every !== 0) {
+            $cb($n);
+        }
+
+        return $rows;
+    }
+
     private function estCoupureConnexion(\Throwable $e): bool
     {
         $msg = strtoupper($e->getMessage());
@@ -60,8 +104,12 @@ class DatabaseReader
             || str_contains($msg, 'ORA-03135')
             || str_contains($msg, 'ORA-01012')
             || str_contains($msg, 'ORA-00028')
+            || str_contains($msg, 'ORA-12170') // TCP connect timeout
+            || str_contains($msg, 'ORA-12541')
+            || str_contains($msg, 'ORA-12514')
             || str_contains($msg, 'BROKEN PIPE')
-            || str_contains($msg, 'END-OF-FILE');
+            || str_contains($msg, 'END-OF-FILE')
+            || str_contains($msg, 'TCP CONNECT TIMEOUT');
     }
 
     public function executeSingleRow(string $sql, array $params = []): ?array

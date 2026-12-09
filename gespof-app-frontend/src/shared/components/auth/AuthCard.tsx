@@ -1,87 +1,80 @@
 import type { ReactNode } from "react";
-import { Shield } from "lucide-react";
 import {
   AuthEntranceContext,
   useEstPremierChargementAuth,
 } from "./AuthEntranceContext";
 import "./auth-maquette.css";
 
-/** Coque page auth — styles exacts maquette Prototype v2. */
+const LOGO_GESPOF = "/GESPOF-logo.png";
+const LOGO_TRESOR = "/logo-tresor.webp";
+const HERO = "/tresor-public.jpeg";
+
+/** Coque auth — split DIGICGE-like : héros à gauche, formulaire à droite. */
 export function AuthCard({ children }: { children: ReactNode }) {
   const estPremierChargement = useEstPremierChargementAuth();
 
   return (
-    <div className="auth-maquette relative flex min-h-dvh w-full flex-col overflow-hidden bg-[#0f172a]">
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div
-          className={
-            estPremierChargement
-              ? "absolute -inset-4 [animation:fadeIn_1.4s_ease_both]"
-              : "absolute -inset-4"
-          }
-          style={{
-            backgroundImage: "url(/tresor-public.jpeg)",
-            backgroundRepeat: "no-repeat",
-            backgroundPosition: "center",
-            backgroundSize: "cover",
-            filter: "blur(6px)",
-          }}
-        />
-        <div className="absolute inset-0 bg-[rgba(2,6,23,0.4)]" />
-      </div>
-
-      <header
-        className="relative z-20 flex shrink-0 items-center gap-3"
-        style={{ padding: "20px 24px 8px" }}
-      >
-        <img
-          src="/logo-tresor.webp"
-          alt="Logo Trésor Public"
-          style={{ width: 44, height: 44, objectFit: "contain", flex: "none" }}
-        />
-        <div className="am-header-dgcpt">
-          Direction Générale de la Comptabilité
-          <br />
-          Publique et du Trésor <span className="muted">(DGCPT)</span>
-        </div>
-      </header>
-
+    <div className="auth-maquette am-split">
       <div
+        className="am-split-bg"
+        style={{ backgroundImage: `url(${HERO})` }}
+        aria-hidden
+      />
+      <div className="am-split-veil" aria-hidden />
+
+      <aside
         className={
           estPremierChargement
-            ? "relative z-10 flex flex-1 items-center justify-center [animation:fadeUp_.6s_ease_both]"
-            : "relative z-10 flex flex-1 items-center justify-center"
+            ? "am-hero [animation:fadeIn_1s_ease_both]"
+            : "am-hero"
         }
-        style={{ padding: "16px 20px" }}
       >
-        <div
-          style={{
-            width: "100%",
-            maxWidth: 1088,
-            background: "rgba(255,255,255,.97)",
-            border: "1px solid rgba(255,255,255,.2)",
-            borderRadius: 28,
-            boxShadow: "0 30px 80px rgba(2,10,25,.45)",
-            padding: "40px 48px 32px",
-          }}
-        >
+        <div className="am-hero-content">
+          <div className="am-hero-crest">
+            <img src={LOGO_TRESOR} alt="" width={88} height={88} />
+          </div>
+          <h1 className="am-hero-title">DGCPT</h1>
+          <p className="am-hero-sub">
+            Direction Générale de la Comptabilité Publique et du Trésor
+          </p>
+        </div>
+      </aside>
+
+      <section
+        className={
+          estPremierChargement
+            ? "am-panel [animation:fadeUp_.55s_ease_.08s_both]"
+            : "am-panel"
+        }
+      >
+        <div className="am-panel-brand">
+          <img
+            src={LOGO_GESPOF}
+            alt="GESPOF"
+            className="am-panel-logo"
+            width={72}
+            height={72}
+          />
+          <span className="am-panel-tag">
+            Gestion des Prévisions et des Opérations Financières
+          </span>
+          <div className="am-panel-bars" aria-hidden>
+            <span style={{ background: "#2a7f62" }} />
+            <span style={{ background: "#c9960a" }} />
+            <span style={{ background: "#1e4d8c" }} />
+          </div>
+        </div>
+
+        <div className="am-panel-body">
           <AuthEntranceContext.Provider value={estPremierChargement}>
             {children}
           </AuthEntranceContext.Provider>
         </div>
-      </div>
 
-      <div
-        className={
-          estPremierChargement
-            ? "am-footer relative z-10 flex shrink-0 items-center justify-center gap-2 [animation:fadeIn_1s_ease_.5s_both]"
-            : "am-footer relative z-10 flex shrink-0 items-center justify-center gap-2"
-        }
-        style={{ padding: "4px 16px 20px" }}
-      >
-        <Shield size={14} strokeWidth={1.7} aria-hidden />
-        Connexion sécurisée — réservée aux agents habilités
-      </div>
+        <footer className="am-panel-footer">
+          © {new Date().getFullYear()} GESPOF — DGCPT. Tous droits réservés.
+        </footer>
+      </section>
     </div>
   );
 }

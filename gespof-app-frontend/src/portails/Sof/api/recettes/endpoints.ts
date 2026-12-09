@@ -1,0 +1,15 @@
+/** URL de l'API SOF du domaine « recettes » (back : Module/ServiceOperationsFinancieres). */
+export const ENDPOINTS_RECETTES = {
+  RECAP_BEAC: "/api/v1/sof/imports/ig/petrole/recap-beac",
+  SERVICE_CORRESPONDANTS: "/api/v1/sof/imports/services/correspondants",
+  RECETTES_CORRESPONDANTS: "/api/v1/sof/recettes/correspondants",
+  RECETTES_TVA: "/api/v1/sof/recettes/tva",
+  RECETTES_FISCALES: "/api/v1/sof/recettes/fiscales",
+  RECETTES_IMPOTS: "/api/v1/sof/recettes/impots",
+  RECETTES_APPUIS_EMPRUNTS: "/api/v1/sof/recettes/appuis-emprunts",
+  RECETTES_DOUANIERES: "/api/v1/sof/recettes-douanieres",
+  RECETTES_PETROLIERES: "/api/v1/sof/recettes-petrolieres",
+  RECETTES_PETROLIERES_PAGES: "/api/v1/sof/recettes/petrolieres",
+  RECETTES_DOUANIERES_PAGES: "/api/v1/sof/recettes/douanieres",
+  TVA: "/api/v1/sof/tva",
+} as const;

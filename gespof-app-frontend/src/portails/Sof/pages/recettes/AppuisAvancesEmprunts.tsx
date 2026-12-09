@@ -11,11 +11,12 @@ import {
   thCls,
   usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
+import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   obtenirAppuisEmprunts,
   recalculerAppuisEmprunts,
   type AppuisEmpruntsPage,
-} from "@/portails/Sof/api/appuis-emprunts";
+} from "@/portails/Sof/api/recettes/appuis-emprunts";
 import { formatMontant } from "@/shared/lib/format";
 import { useAuth } from "@/shared/hooks/use-auth";
 
@@ -97,12 +98,8 @@ export default function AppuisAvancesEmprunts() {
         title="Correspondance CodeM → SROT"
         sub={data ? `Exercice ${data.exercice} · mois ${data.mois}` : undefined}
       >
-        {chargement ? (
-          <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
+        <SofTableZoneChargement chargement={chargement}>
+          <div className="min-h-[160px] overflow-x-auto">
             <table className="w-full min-w-[960px] border-collapse">
               <thead>
                 <tr className="border-b border-[#e2e8f0] bg-[#f8fafc]">
@@ -159,7 +156,7 @@ export default function AppuisAvancesEmprunts() {
               </tbody>
             </table>
           </div>
-        )}
+        </SofTableZoneChargement>
       </CardShell>
     </div>
   );

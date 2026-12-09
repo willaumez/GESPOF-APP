@@ -53,7 +53,7 @@ alwaysApply: true
     - Shell `SofLayout` (padding maquette) · `SofPageHeader`
     - **Paramétrage › Exercice** (FE + BE) : `sof_exercice` enrichi, API CRUD/clôture/ouverture
     - **Imports › Extractions et dépôts** : page unique Recettes / Dépenses / Autres (29 éléments), API `categories` + E-03 cumul
-    - **Référentiels SOF** (paquet `referentiel-sof`) : 16 CSV dans `resources/sof/referentiel/` + `tables-decision/` ; reprise `sof:referentiel:reprendre` branchée (nomenclature SROT, 39 couples pétrole / 31 actifs, 28 sociétés, 324 postes Oracle) ; codes stables `Rxxx`/`Dxxx` + 9 codes dépenses proposés
+    - **Référentiels SOF** (paquet `referentiel-sof`) : 16 CSV dans `resources/sof/referentiel/` (tables de décision : `resources/sof/parametrable/` seulement) ; reprise `sof:referentiel:reprendre` branchée (nomenclature SROT, 39 couples pétrole / 31 actifs, 28 sociétés, 324 postes Oracle) ; codes stables `Rxxx`/`Dxxx` + 9 codes dépenses proposés
     - **Référentiels paramétrables** lots 1–3 :
       - Lot 1 : socle `sof_referentiel*` + tables de décision
       - Lot 2 : fléchage via tables publiées (`feature/sof-flechage-moteur`)

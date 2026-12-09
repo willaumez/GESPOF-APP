@@ -1,4 +1,3 @@
-/** Clé localStorage — lue par le client API hors React. */
 export const CLE_PERIODE_ACTIVE_SOF = "gespof.sof.periode-active";
 export const CLE_DATE_DEBUT_SOF = "gespof.sof.date-debut";
 export const CLE_DATE_FIN_SOF = "gespof.sof.date-fin";
@@ -29,7 +28,6 @@ export function lirePeriodeActiveHeader(): string | null {
   }
 }
 
-/** Lot 18 — plage topbar (AAAA-MM-JJ). */
 export function ecrirePlageActiveHeaders(
   debutIso: string | null,
   finIso: string | null,

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite\Audit;
 
-use App\Module\ServiceOperationsFinancieres\Repository\JournalAuditRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditRepository;
 use App\Shared\Entite\Utilisateur;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;

@@ -1,148 +1,496 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isCancelledError, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
-  avancerLancementExtraction,
-  assurerExtractions,
-  type PresetAssurer,
-  type StatutAssurer,
-} from "@/portails/Sof/api/extractions-assurer";
+  attendreActualisationPage,
+  lancerActualisationPage,
+  validerActualisationPage,
+  type ActualisationResultat,
+  type EtapeActualisation,
+  type PageDonneesReponse,
+} from "@/portails/Sof/api/commun/page-donnees";
+import { clesPagesDonnees } from "@/portails/Sof/api/commun/keys";
+import { optionsPageDonnees } from "@/portails/Sof/api/commun/queries";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
+import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
 import type { ProgressionExtraction } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
+import type { PresetSync, StatutSync } from "@/portails/Sof/api/imports/extractions-sync";
 
-export type EtatOracle =
-  | "idle"
-  | "chargement"
-  | "pret"
-  | "erreur";
+export type EtatOracle = "idle" | "chargement" | "pret" | "vide" | "erreur";
+
+export function sofPageEnChargement(
+  oracleEnChargement: boolean,
+  chargementMetier: boolean,
+  aContenu: boolean,
+): boolean {
+  return oracleEnChargement || (chargementMetier && !aContenu);
+}
+
+function payloadSansDonnees(
+  payload: Record<string, unknown> | null | undefined,
+): boolean {
+  if (payload == null) return true;
+  if (Array.isArray(payload.lignes)) return payload.lignes.length === 0;
+  if (Array.isArray(payload.groupes)) {
+    return payload.groupes.every((g) => {
+      if (!g || typeof g !== "object") return true;
+      const lignes = (g as { lignes?: unknown }).lignes;
+      return !Array.isArray(lignes) || lignes.length === 0;
+    });
+  }
+  if (typeof payload.nombre === "number") return payload.nombre === 0;
+  return false;
+}
+
+export interface DonneesOracleOptions {
+  /** @deprecated Préchaudure live désactivée (PG-first). */
+  prechauffer?: boolean;
+  /** Code page catalogue SofPageOracleCatalogue — requis pour PG / Actualiser. */
+  pageCode?: string;
+}
 
 export interface DonneesOracleEtat {
   etat: EtatOracle;
-  presets: PresetAssurer[];
-  statutGlobal: StatutAssurer | null;
+  enChargement: boolean;
+  synchroEnCours: boolean;
+  pageCode: string | null;
+  presets: PresetSync[];
+  statutGlobal: StatutSync | null;
   mode: "enregistre" | "apercu" | null;
   progression: ProgressionExtraction | null;
+  etapeCourante: string | null;
+  etapes: EtapeActualisation[];
   message: string | null;
+  extraitLe: string | null;
+  payload: Record<string, unknown> | null;
+  dialogActualiser: boolean;
+  etatActualisation: string | null;
+  resultatActualisation: ActualisationResultat | null;
+  validationEnCours: boolean;
+  fermerDialogActualiser: () => void;
+  validerEnregistrement: (opts?: { force?: boolean }) => void;
   rafraichir: () => void;
+  recharger: () => void;
+  /** Actualiser en relisant Oracle (sans réutiliser une lecture de moins de 30 min). */
+  relireOracle: () => void;
   remplacerParOracle: () => void;
 }
 
 /**
- * Lot 18 — à l'ouverture et au changement de plage topbar, appelle assurer
- * puis recharge la page via onPret.
+ * PG-first : ouverture = lecture de l'instantané PostgreSQL, via le cache TanStack (clé par
+ * page et par contexte : revenir sur la page ne relit pas l'API pendant 30 s). Les données
+ * sont rafraîchies en arrière-plan côté serveur toutes les 30 min.
+ * Actualiser = job Oracle + métier + sauvegarde (dialog %) ; une lecture Oracle de moins de
+ * 30 min est réutilisée, sauf « Relire Oracle ». Ensuite, seule cette page est relue.
  */
 export function useDonneesOracle(
   presets: string[],
-  onPret?: () => void | Promise<void>,
+  onPret?: (payload?: Record<string, unknown> | null) => void | Promise<void>,
+  options?: DonneesOracleOptions,
 ): DonneesOracleEtat {
   const { dateDebutIso, dateFinIso, periodeSof } = usePeriode();
+  const contexte = useContexteRequetesSof();
+  const queryClient = useQueryClient();
   const [etat, setEtat] = useState<EtatOracle>("idle");
-  const [liste, setListe] = useState<PresetAssurer[]>([]);
+  const [enChargement, setEnChargement] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [extraitLe, setExtraitLe] = useState<string | null>(null);
+  const [payload, setPayload] = useState<Record<string, unknown> | null>(null);
   const [progression, setProgression] = useState<ProgressionExtraction | null>(
     null,
   );
-  const [message, setMessage] = useState<string | null>(null);
+  const [etapes, setEtapes] = useState<EtapeActualisation[]>([]);
+  const [dialogActualiser, setDialogActualiser] = useState(false);
+  const [etapeCourante, setEtapeCourante] = useState<string | null>(null);
+  const [etatActualisation, setEtatActualisation] = useState<string | null>(
+    null,
+  );
+  const [resultatActualisation, setResultatActualisation] =
+    useState<ActualisationResultat | null>(null);
+  const [validationEnCours, setValidationEnCours] = useState(false);
+  const [jobActualisationId, setJobActualisationId] = useState<number | null>(
+    null,
+  );
   const generatrice = useRef(0);
   const onPretRef = useRef(onPret);
   onPretRef.current = onPret;
+  const periodeDejaChargeeRef = useRef<number | null>(null);
+  /** Évite de relancer Actualiser en boucle sur la même plage vide. */
+  const autoActualiserCleRef = useRef<string | null>(null);
+  /** Empêche double-clic / relance pendant l’appel Valider. */
+  const validationLockRef = useRef(false);
+  const pageCode = options?.pageCode?.trim() || null;
 
-  const cles = presets.join(",");
   const plageCle =
     dateDebutIso && dateFinIso ? `${dateDebutIso}|${dateFinIso}` : null;
-  /** Mois SROT aligné sur la topbar Dev — peut arriver après le 1er assurer. */
   const periodeId = periodeSof?.id ?? null;
+  const cles = `${pageCode ?? ""}|${presets.join(",")}`;
 
-  const executer = useCallback(
-    async (forcer: boolean) => {
-      if (!plageCle || presets.length === 0) return;
-      const gen = ++generatrice.current;
+  /** Relit les données de CETTE page seulement (après Actualiser / Valider). */
+  const relirePage = useCallback(async (code: string): Promise<PageDonneesReponse> => {
+    await queryClient.invalidateQueries({
+      queryKey: clesPagesDonnees.page(contexte, code),
+      refetchType: "none",
+    });
+    return queryClient.fetchQuery(optionsPageDonnees(contexte, code));
+  }, [queryClient, contexte]);
+
+  const appliquerReponse = useCallback(async (res: PageDonneesReponse) => {
+    setExtraitLe(res.extrait_le);
+    setMessage(res.message);
+    setPayload(res.payload);
+    const sansDonnees =
+      res.statut !== "ok" ||
+      res.payload == null ||
+      payloadSansDonnees(res.payload);
+    if (!sansDonnees) {
+      setEtat("pret");
+      await onPretRef.current?.(res.payload);
+    } else {
+      setEtat("vide");
+      await onPretRef.current?.(null);
+    }
+  }, []);
+
+  const chargerPg = useCallback(async () => {
+    if (!plageCle || !pageCode) {
+      // Sans pageCode : comportement legacy — onPret immédiat (pages non migrées).
       setEtat("chargement");
-      setMessage(null);
-      setProgression({
-        actuel: 0,
-        total: presets.length,
-        compte: "lot",
-        libelle: "Chargement Oracle…",
-      });
+      setEnChargement(true);
       try {
-        let res = await assurerExtractions(presets, forcer);
-        if (gen !== generatrice.current) return;
+        await onPretRef.current?.(undefined);
+        setEtat("pret");
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "Chargement impossible.";
+        setMessage(msg);
+        setEtat("erreur");
+        toast.error(msg);
+      } finally {
+        setEnChargement(false);
+      }
+      return;
+    }
 
-        // Si un lancement est encore en cours, poller avancer.
-        const enCours = res.presets.find(
-          (p) => p.statut === "en_cours" && p.lancement_id,
+    const gen = ++generatrice.current;
+    setEtat("chargement");
+    setEnChargement(true);
+    setMessage(null);
+    setProgression(null);
+    if (periodeId != null) {
+      periodeDejaChargeeRef.current = periodeId;
+    }
+
+    try {
+      const res = await queryClient.fetchQuery(optionsPageDonnees(contexte, pageCode));
+      if (gen !== generatrice.current) return;
+      await appliquerReponse(res);
+    } catch (e) {
+      // Changement de période : la requête de l'ancien contexte est annulée, sans message.
+      if (gen !== generatrice.current || isCancelledError(e)) return;
+      const msg = e instanceof Error ? e.message : "Chargement impossible.";
+      setMessage(msg);
+      setEtat("erreur");
+      toast.error(msg);
+    } finally {
+      if (gen === generatrice.current) {
+        setEnChargement(false);
+      }
+    }
+  }, [plageCle, pageCode, periodeId, appliquerReponse, cles, queryClient, contexte]);
+
+  const executerActualiser = useCallback(async (opts?: { relireOracle?: boolean }) => {
+    if (!plageCle || !pageCode) {
+      // Legacy force reload
+      setEnChargement(true);
+      try {
+        await onPretRef.current?.(undefined);
+        toast.success("Affichage actualisé.");
+        setEtat("pret");
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "Actualisation impossible.";
+        setMessage(msg);
+        toast.error(msg);
+        setEtat("erreur");
+      } finally {
+        setEnChargement(false);
+      }
+      return;
+    }
+
+    const gen = ++generatrice.current;
+    setEnChargement(true);
+    setDialogActualiser(true);
+    setEtat("chargement");
+    setMessage(null);
+    setEtatActualisation("EN_COURS");
+    setResultatActualisation(null);
+    setJobActualisationId(null);
+    setEtapeCourante(null);
+    setProgression({
+      actuel: 0,
+      total: 100,
+      compte: "lot",
+      libelle: "Démarrage…",
+      pourcentage: 0,
+    });
+    setEtapes([]);
+
+    try {
+      const lance = await lancerActualisationPage(pageCode, opts);
+      setJobActualisationId(lance.id);
+      setEtapes(lance.etapes?.length ? lance.etapes : lance.detail_etapes ?? []);
+      setEtatActualisation(lance.etat);
+      if (lance.resultat) setResultatActualisation(lance.resultat);
+
+      const appliquerFin = (
+        final: Awaited<ReturnType<typeof attendreActualisationPage>>,
+      ) => {
+        setEtatActualisation(final.etat);
+        setEtapeCourante(final.etape);
+        setEtapes(
+          final.etapes?.length ? final.etapes : final.detail_etapes ?? [],
         );
-        if (enCours?.lancement_id) {
-          let ticks = 40;
-          while (ticks-- > 0) {
-            setProgression({
-              actuel: Math.max(1, 40 - ticks),
-              total: 40,
-              compte: enCours.preset,
-              libelle: enCours.libelle || "Chargement Oracle…",
-            });
-            const lan = await avancerLancementExtraction(enCours.lancement_id);
-            if (gen !== generatrice.current) return;
-            if (lan.statut !== "EN_COURS") break;
-          }
-          res = await assurerExtractions(presets, false);
-          if (gen !== generatrice.current) return;
-        }
+        setMessage(final.message);
+        if (final.resultat) setResultatActualisation(final.resultat);
+      };
 
-        setListe(res.presets);
-        const err = res.presets.find((p) => p.statut === "erreur");
-        if (err) {
-          setMessage(err.message ?? "Chargement impossible.");
-          setEtat("erreur");
-        } else {
-          setEtat("pret");
-        }
+      if (String(lance.etat).toUpperCase() === "A_VALIDER") {
+        appliquerFin(lance);
+        setEnChargement(false);
         setProgression(null);
-        await onPretRef.current?.();
+        return;
+      }
+
+      const final = await attendreActualisationPage(lance.id, (s) => {
+        if (gen !== generatrice.current) return;
+        setEtapeCourante(s.etape);
+        setEtatActualisation(s.etat);
+        const brut = Math.max(0, Math.min(100, s.pourcentage ?? s.progression ?? 0));
+        const etatUp = String(s.etat ?? "").toUpperCase();
+        // Jamais 100 % tant que ce n’est pas terminé / à valider (évite le saut 5 → 100).
+        const plafonne =
+          etatUp === "OK"
+            ? 100
+            : etatUp === "A_VALIDER"
+              ? Math.min(90, Math.max(brut, 90))
+              : Math.min(95, brut);
+        setProgression((prev) => {
+          const precedent = prev?.pourcentage ?? prev?.actuel ?? 0;
+          const mono = Math.max(precedent, plafonne);
+          return {
+            actuel: mono,
+            total: 100,
+            compte: "lot",
+            libelle: s.message ?? s.etape ?? "Actualisation",
+            pourcentage: mono,
+            message: s.message ?? undefined,
+          };
+        });
+        setEtapes(s.etapes?.length ? s.etapes : s.detail_etapes ?? []);
+        setMessage(s.message);
+        if (s.resultat) setResultatActualisation(s.resultat);
+      });
+
+      if (gen !== generatrice.current) return;
+
+      appliquerFin(final);
+
+      if (String(final.etat).toUpperCase() === "ERREUR") {
+        setEtat("erreur");
+        toast.error(final.message ?? "Actualisation en échec.");
+        setDialogActualiser(false);
+        return;
+      }
+
+      if (String(final.etat).toUpperCase() === "A_VALIDER") {
+        setEnChargement(false);
+        setProgression(null);
+        // Dialog reste ouvert pour validation manuelle.
+        return;
+      }
+
+      const res = await relirePage(pageCode);
+      if (gen !== generatrice.current) return;
+      await appliquerReponse(res);
+      toast.success("Données actualisées et enregistrées.");
+      setDialogActualiser(false);
+    } catch (e) {
+      if (gen !== generatrice.current) return;
+      const msg = e instanceof Error ? e.message : "Actualisation impossible.";
+      setMessage(msg);
+      toast.error(msg);
+      setEtat("erreur");
+      setEtatActualisation("ERREUR");
+      setDialogActualiser(false);
+    } finally {
+      if (gen === generatrice.current) {
+        setEnChargement(false);
+        setProgression(null);
+      }
+    }
+  }, [plageCle, pageCode, appliquerReponse, relirePage]);
+
+  const validerEnregistrement = useCallback(
+    async (opts?: { force?: boolean }) => {
+      if (jobActualisationId == null || !pageCode) return;
+      if (validationLockRef.current || validationEnCours) return;
+
+      const force = Boolean(opts?.force);
+      const resume = resultatActualisation?.tableau?.resume;
+      const nbEcarts =
+        (resume?.nouveaux ?? 0) +
+        (resume?.modifies ?? 0) +
+        (resume?.absents ?? 0);
+      if (resume != null && nbEcarts === 0 && !force) {
+        toast.message(
+          "Aucun écart — double-cliquez sur Valider pour forcer (5 s).",
+        );
+        return;
+      }
+
+      validationLockRef.current = true;
+      const gen = ++generatrice.current;
+      setValidationEnCours(true);
+      try {
+        const final = await validerActualisationPage(jobActualisationId, {
+          force,
+        });
+        if (gen !== generatrice.current) return;
+        setEtatActualisation(final.etat);
+        setEtapes(
+          final.etapes?.length ? final.etapes : final.detail_etapes ?? [],
+        );
+        setMessage(final.message);
+        if (final.etat === "ERREUR") {
+          toast.error(final.message ?? "Enregistrement en échec.");
+          return;
+        }
+        const res = await relirePage(pageCode);
+        if (gen !== generatrice.current) return;
+        await appliquerReponse(res);
+        toast.success(final.message ?? "Données enregistrées.");
+        setDialogActualiser(false);
+        setResultatActualisation(null);
+        setJobActualisationId(null);
       } catch (e) {
         if (gen !== generatrice.current) return;
-        setMessage(e instanceof Error ? e.message : "Chargement impossible.");
-        setEtat("erreur");
-        setProgression(null);
-        // Recharge quand même le dernier lot.
-        await onPretRef.current?.();
+        toast.error(
+          e instanceof Error
+            ? e.message
+            : "Validation d’enregistrement impossible.",
+        );
+      } finally {
+        validationLockRef.current = false;
+        if (gen === generatrice.current) setValidationEnCours(false);
       }
     },
-    [plageCle, cles], // eslint-disable-line react-hooks/exhaustive-deps
+    [
+      jobActualisationId,
+      pageCode,
+      appliquerReponse,
+      relirePage,
+      validationEnCours,
+      resultatActualisation,
+    ],
   );
 
   useEffect(() => {
-    void executer(false);
-  }, [executer]);
+    periodeDejaChargeeRef.current = null;
+    autoActualiserCleRef.current = null;
+  }, [plageCle, cles]);
 
-  // Si la période SROT (topbar Dev) se résout après l'assurer, relancer le
-  // chargement métier — sinon les pages gardent un état vide (période null / 2026).
+  // Pendant un appel Oracle bloquant : faire progresser doucement la barre (sans dépasser le plafond d’étape).
+  useEffect(() => {
+    const etatUp = String(etatActualisation ?? "").toUpperCase();
+    if (!dialogActualiser || etatUp !== "EN_COURS") return;
+    const id = window.setInterval(() => {
+      setProgression((prev) => {
+        if (!prev) return prev;
+        const actuel = prev.pourcentage ?? prev.actuel ?? 0;
+        const plafond = etapeCourante?.startsWith("import:")
+          ? 68
+          : etapeCourante === "synthese"
+            ? 87
+            : etapeCourante === "agregation"
+              ? 54
+              : 92;
+        if (actuel >= plafond) return prev;
+        const suivant = Math.min(plafond, actuel + 1);
+        return {
+          ...prev,
+          actuel: suivant,
+          pourcentage: suivant,
+        };
+      });
+    }, 1200);
+    return () => window.clearInterval(id);
+  }, [dialogActualiser, etatActualisation, etapeCourante]);
+
+  useEffect(() => {
+    void chargerPg();
+  }, [chargerPg]);
+
   useEffect(() => {
     if (periodeId == null) return;
-    if (etat !== "pret" && etat !== "erreur") return;
-    void onPretRef.current?.();
-  }, [periodeId, etat]);
+    if (etat !== "pret" && etat !== "erreur" && etat !== "vide") return;
+    if (periodeDejaChargeeRef.current === periodeId) return;
+    periodeDejaChargeeRef.current = periodeId;
+    void chargerPg();
+  }, [periodeId, etat, chargerPg]);
 
-  const statutGlobal: StatutAssurer | null =
-    liste.find((p) => p.statut === "erreur")?.statut ??
-    liste.find((p) => p.statut === "excel")?.statut ??
-    liste.find((p) => p.statut === "fige")?.statut ??
-    liste.find((p) => p.statut === "apercu")?.statut ??
-    liste.find((p) => p.statut === "en_cours")?.statut ??
-    liste[0]?.statut ??
-    null;
+  // Pas de données PG → ouvrir automatiquement le dialog Actualiser (une fois / plage).
+  useEffect(() => {
+    if (etat !== "vide" || !pageCode || !plageCle) return;
+    if (dialogActualiser || enChargement) return;
+    const cle = `${pageCode}|${plageCle}`;
+    if (autoActualiserCleRef.current === cle) return;
+    autoActualiserCleRef.current = cle;
+    void executerActualiser();
+  }, [
+    etat,
+    pageCode,
+    plageCle,
+    dialogActualiser,
+    enChargement,
+    executerActualiser,
+  ]);
 
-  const mode =
-    liste.find((p) => p.mode === "apercu")?.mode ??
-    liste[0]?.mode ??
-    null;
+  const fermerDialogActualiser = useCallback(() => {
+    ++generatrice.current;
+    setDialogActualiser(false);
+    setEnChargement(false);
+    setProgression(null);
+    setValidationEnCours(false);
+    // Si toujours vide, ne pas relancer auto immédiatement (l’utilisateur a fermé).
+    if (pageCode && plageCle) {
+      autoActualiserCleRef.current = `${pageCode}|${plageCle}`;
+    }
+  }, [pageCode, plageCle]);
 
   return {
     etat,
-    presets: liste,
-    statutGlobal,
-    mode,
+    enChargement,
+    synchroEnCours: dialogActualiser,
+    pageCode,
+    presets: [],
+    statutGlobal: null,
+    mode: payload ? "enregistre" : null,
     progression,
+    etapeCourante,
+    etapes,
     message,
-    rafraichir: () => void executer(true),
-    remplacerParOracle: () => void executer(true),
+    extraitLe,
+    payload,
+    dialogActualiser,
+    etatActualisation,
+    resultatActualisation,
+    validationEnCours,
+    fermerDialogActualiser,
+    validerEnregistrement: (opts?: { force?: boolean }) =>
+      void validerEnregistrement(opts),
+    rafraichir: () => void executerActualiser(),
+    recharger: () => void executerActualiser(),
+    relireOracle: () => void executerActualiser({ relireOracle: true }),
+    remplacerParOracle: () => void executerActualiser(),
   };
 }

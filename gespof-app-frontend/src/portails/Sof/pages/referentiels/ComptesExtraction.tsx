@@ -2,7 +2,8 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
-import { SERVICE_OPERATIONS_ENDPOINTS } from "@/portails/Sof/api/endpoints";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
+import { ENDPOINTS_REFERENTIELS } from "@/portails/Sof/api/referentiels/endpoints";
 import { requeteApi } from "@/shared/lib/api";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
@@ -94,6 +95,25 @@ const ORDRE_TYPES_DOUANE = [
   "COMPTE DE TRANSFERT",
 ] as const;
 
+const TYPES_PETROLE = [
+  "IS",
+  "Dividendes",
+  "RMP",
+  "Redevance Superficiaire",
+  "Profit Oil",
+  "Discount et Boni",
+  "PIPES",
+  "Transferts",
+] as const;
+
+const TYPE_NOUVEAU = "__nouveau__";
+
+function typesConnusPourFamille(famille: string): readonly string[] {
+  if (famille === "DOUANE") return ORDRE_TYPES_DOUANE;
+  if (famille === "PETROLE") return TYPES_PETROLE;
+  return [];
+}
+
 function typeDepuisCompteDouane(
   compte: string,
   typeBrut: string | null,
@@ -128,6 +148,11 @@ function libelleSeparateurGroupe(type: string): string {
     default:
       return type;
   }
+}
+
+/** Affichage vertical complet (comme DOUANE MANUELLE) : coupe sur espace / underscore. */
+function libelleTypeVertical(type: string): string {
+  return type.trim().replace(/[_\s]+/g, "\n");
 }
 
 function grouperDouanes(comptes: CompteExtraction[]): GroupeComptes[] {
@@ -266,6 +291,9 @@ export default function ComptesExtraction() {
   const [detail, setDetail] = useState<CompteExtraction | null>(null);
   const [modeCreation, setModeCreation] = useState(false);
   const [form, setForm] = useState<FormCompte | null>(null);
+  const [typeNouveau, setTypeNouveau] = useState(false);
+  /** Types ajoutés manuellement (par famille), retirables s’ils ne sont plus utilisés. */
+  const [typesAjoutes, setTypesAjoutes] = useState<Record<string, string[]>>({});
   const [enCours, setEnCours] = useState(false);
   const [codeBeacDetail, setCodeBeacDetail] = useState<CodeBeac | null>(null);
 
@@ -274,7 +302,7 @@ export default function ComptesExtraction() {
     try {
       if (onglet === "CODES_BEAC") {
         const data = await requeteApi<{ codes: CodeBeac[] }>(
-          SERVICE_OPERATIONS_ENDPOINTS.CODES_BEAC,
+          ENDPOINTS_REFERENTIELS.CODES_BEAC,
         );
         setCodesBeac(data.codes ?? []);
       } else {
@@ -284,7 +312,7 @@ export default function ComptesExtraction() {
         });
         if (q.trim()) params.set("q", q.trim());
         const data = await requeteApi<{ comptes: CompteExtraction[] }>(
-          `${SERVICE_OPERATIONS_ENDPOINTS.COMPTES_EXTRACTION}?${params}`,
+          `${ENDPOINTS_REFERENTIELS.COMPTES_EXTRACTION}?${params}`,
         );
         setComptes(data.comptes ?? []);
       }
@@ -312,22 +340,109 @@ export default function ComptesExtraction() {
 
   const estTableauGroupe = onglet === "DOUANE" || onglet === "PETROLE";
 
+  const typesProposes = useMemo(() => {
+    const famille = form?.famille ?? onglet;
+    const connus = [...typesConnusPourFamille(famille)];
+    const vus = new Set<string>(connus);
+    for (const t of typesAjoutes[famille] ?? []) {
+      if (t && !vus.has(t)) {
+        vus.add(t);
+        connus.push(t);
+      }
+    }
+    for (const c of comptes) {
+      const t = (c.type ?? "").trim();
+      if (t && !vus.has(t)) {
+        vus.add(t);
+        connus.push(t);
+      }
+    }
+    const courant = (form?.type ?? "").trim();
+    if (courant && !vus.has(courant) && !typeNouveau) {
+      connus.push(courant);
+    }
+    return connus;
+  }, [comptes, form?.famille, form?.type, onglet, typeNouveau, typesAjoutes]);
+
   function ouvrirDetail(c: CompteExtraction) {
     setModeCreation(false);
     setDetail(c);
     setForm(formDepuisCompte(c));
+    setTypeNouveau(false);
   }
 
   function ouvrirCreation() {
     setModeCreation(true);
     setDetail(null);
-    setForm(formNouveau(onglet === "CODES_BEAC" ? "DOUANE" : onglet));
+    const famille = onglet === "CODES_BEAC" ? "DOUANE" : onglet;
+    const types = typesConnusPourFamille(famille);
+    const ajoutes = typesAjoutes[famille] ?? [];
+    setForm({
+      ...formNouveau(famille),
+      type: types[0] ?? ajoutes[0] ?? "",
+    });
+    setTypeNouveau(false);
   }
 
   function fermerDetail() {
     setDetail(null);
     setModeCreation(false);
     setForm(null);
+    setTypeNouveau(false);
+  }
+
+  function changerTypeSelection(valeur: string) {
+    if (valeur === TYPE_NOUVEAU) {
+      setTypeNouveau(true);
+      majForm("type", "");
+      return;
+    }
+    setTypeNouveau(false);
+    majForm("type", valeur);
+  }
+
+  function validerNouveauType() {
+    if (!form) return;
+    const libelle = form.type.trim();
+    if (!libelle) {
+      toast.error("Indiquez le libellé du nouveau type.");
+      return;
+    }
+    const famille = form.famille;
+    setTypesAjoutes((prev) => {
+      const deja = prev[famille] ?? [];
+      if (deja.includes(libelle) || typesConnusPourFamille(famille).includes(libelle)) {
+        return prev;
+      }
+      return { ...prev, [famille]: [...deja, libelle] };
+    });
+    setTypeNouveau(false);
+    majForm("type", libelle);
+  }
+
+  function retirerTypeSelectionne() {
+    if (!form) return;
+    const type = form.type.trim();
+    if (!type) return;
+    const famille = form.famille;
+    if (typesConnusPourFamille(famille).includes(type)) {
+      toast.error("Ce type métier ne peut pas être retiré de la liste.");
+      return;
+    }
+    const encoreUtilise = comptes.some(
+      (c) => c.type === type && !(detail && c.id === detail.id),
+    );
+    if (encoreUtilise) {
+      toast.error("Ce type est encore utilisé par d’autres comptes.");
+      return;
+    }
+    setTypesAjoutes((prev) => ({
+      ...prev,
+      [famille]: (prev[famille] ?? []).filter((t) => t !== type),
+    }));
+    const reste = typesProposes.filter((t) => t !== type);
+    majForm("type", reste[0] ?? "");
+    toast.success(`Type « ${type} » retiré de la liste.`);
   }
 
   function majForm<K extends keyof FormCompte>(cle: K, valeur: FormCompte[K]) {
@@ -338,6 +453,14 @@ export default function ComptesExtraction() {
     if (!form || !estChef) return;
     if (!form.compte.trim() || !form.libelle.trim()) {
       toast.error("Compte et libellé sont obligatoires.");
+      return;
+    }
+    if (typeNouveau) {
+      toast.error("Validez ou annulez le nouveau type avant d’enregistrer.");
+      return;
+    }
+    if (!form.type.trim()) {
+      toast.error("Le type est obligatoire.");
       return;
     }
     setEnCours(true);
@@ -362,7 +485,7 @@ export default function ComptesExtraction() {
 
       if (modeCreation) {
         const res = await requeteApi<{ compte: CompteExtraction }>(
-          SERVICE_OPERATIONS_ENDPOINTS.COMPTES_EXTRACTION,
+          ENDPOINTS_REFERENTIELS.COMPTES_EXTRACTION,
           { method: "POST", body: JSON.stringify(payload) },
         );
         toast.success("Compte créé.");
@@ -372,7 +495,7 @@ export default function ComptesExtraction() {
       } else if (detail) {
         try {
           const res = await requeteApi<{ compte: CompteExtraction }>(
-            `${SERVICE_OPERATIONS_ENDPOINTS.COMPTES_EXTRACTION}/${detail.id}`,
+            `${ENDPOINTS_REFERENTIELS.COMPTES_EXTRACTION}/${detail.id}`,
             { method: "PUT", body: JSON.stringify(payload) },
           );
           toast.success("Compte enregistré.");
@@ -412,7 +535,7 @@ export default function ComptesExtraction() {
     setEnCours(true);
     try {
       const res = await requeteApi<{ message?: string }>(
-        `${SERVICE_OPERATIONS_ENDPOINTS.COMPTES_EXTRACTION}/${detail.id}`,
+        `${ENDPOINTS_REFERENTIELS.COMPTES_EXTRACTION}/${detail.id}`,
         { method: "DELETE" },
       );
       toast.success(res.message ?? "Compte retiré.");
@@ -432,7 +555,6 @@ export default function ComptesExtraction() {
       <SofPageHeader
         title="Comptes d'extraction"
         description="Référentiel unique lu par les extractions Oracle et les imports Excel (Douanes, Pétrole, TVA…)."
-        remplace="Comptes douanes et pétrole"
         actions={
           estChef && onglet !== "CODES_BEAC" ? (
             <button
@@ -538,9 +660,7 @@ export default function ComptesExtraction() {
         </div>
 
         {chargement ? (
-          <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
+          <SofChargement minHeight={200} />
         ) : onglet === "CODES_BEAC" ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] border-collapse text-[13px]">
@@ -622,16 +742,13 @@ export default function ComptesExtraction() {
                   <th className="border border-[#14533f] px-2 py-2 text-center">
                     Actif
                   </th>
-                  <th className="border border-[#14533f] px-2 py-2 text-right">
-                    Lots
-                  </th>
                 </tr>
               </thead>
               <tbody>
                 {groupes.length === 0 || comptes.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={onglet === "DOUANE" || onglet === "PETROLE" ? 6 : 5}
                       className="px-4 py-10 text-center text-[#64748b]"
                     >
                       Aucun compte « {titre} » — jouez la reprise / seed.
@@ -649,11 +766,7 @@ export default function ComptesExtraction() {
                           {idx === 0 ? (
                             <td
                               rowSpan={g.comptes.length}
-                              className={
-                                g.type === "DOUANE MANUELLE"
-                                  ? "relative w-[52px] border-r border-[#cce3d8] bg-[#f4faf7] p-0"
-                                  : "relative w-[44px] border-r border-[#cce3d8] bg-[#f4faf7] p-0"
-                              }
+                              className="relative w-[52px] border-r border-[#cce3d8] bg-[#f4faf7] p-0"
                               style={{ verticalAlign: "middle" }}
                             >
                               <div
@@ -668,20 +781,12 @@ export default function ComptesExtraction() {
                                   style={{
                                     writingMode: "vertical-rl",
                                     transform: "rotate(180deg)",
-                                    whiteSpace:
-                                      g.type === "DOUANE MANUELLE"
-                                        ? "pre-line"
-                                        : "nowrap",
-                                    lineHeight:
-                                      g.type === "DOUANE MANUELLE"
-                                        ? 1.2
-                                        : undefined,
+                                    whiteSpace: "pre-line",
+                                    lineHeight: 1.2,
                                     textAlign: "center",
                                   }}
                                 >
-                                  {g.type === "DOUANE MANUELLE"
-                                    ? "DOUANE\nMANUELLE"
-                                    : g.type}
+                                  {libelleTypeVertical(g.type)}
                                 </span>
                               </div>
                             </td>
@@ -726,23 +831,20 @@ export default function ComptesExtraction() {
                               {c.actif ? "Oui" : "Non"}
                             </span>
                           </td>
-                          <td
-                            className="px-2 py-1.5 text-right text-[#0f172a]"
-                            style={{ fontFamily: MONO }}
-                          >
-                            {c.nb_lots ?? 0}
-                          </td>
                         </tr>
                       ))}
                       {onglet === "DOUANE" ? (
                         <tr className="border-y border-[#9ecfba] bg-[#e3f1ea] text-[13px] font-semibold text-[#1e6650]">
-                          <td className="px-2 py-2 text-center" colSpan={7}>
+                          <td className="px-2 py-2 text-center" colSpan={6}>
                             {libelleSeparateurGroupe(g.type)}
                           </td>
                         </tr>
                       ) : (
                         <tr className="border-y border-[#9ecfba] bg-[#e3f1ea] text-[13px] font-semibold text-[#1e6650]">
-                          <td className="px-2 py-2" colSpan={6}>
+                          <td
+                            className="px-2 py-2"
+                            colSpan={onglet === "PETROLE" ? 5 : 4}
+                          >
                             Total {g.type}
                           </td>
                           <td
@@ -760,7 +862,7 @@ export default function ComptesExtraction() {
               {onglet === "DOUANE" && comptes.length > 0 ? (
                 <tfoot>
                   <tr className="bg-[#d8eee4] text-[13px] font-bold text-[#14533f]">
-                    <td className="px-2 py-2.5" colSpan={6}>
+                    <td className="px-2 py-2.5" colSpan={5}>
                       Total général
                     </td>
                     <td
@@ -797,16 +899,13 @@ export default function ComptesExtraction() {
                   <th className="border border-[#14533f] px-2 py-2 text-center">
                     Actif
                   </th>
-                  <th className="border border-[#14533f] px-2 py-2 text-right">
-                    Lots
-                  </th>
                 </tr>
               </thead>
               <tbody>
                 {comptes.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={6}
                       className="px-4 py-10 text-center text-[#64748b]"
                     >
                       Aucun compte « {titre} » — jouez la reprise / seed.
@@ -854,12 +953,6 @@ export default function ComptesExtraction() {
                         >
                           {c.actif ? "Oui" : "Non"}
                         </span>
-                      </td>
-                      <td
-                        className="px-2 py-1.5 text-right text-[#0f172a]"
-                        style={{ fontFamily: MONO }}
-                      >
-                        {c.nb_lots ?? 0}
                       </td>
                     </tr>
                   ))
@@ -922,7 +1015,16 @@ export default function ComptesExtraction() {
                   {estChef ? (
                     <select
                       value={form.famille}
-                      onChange={(e) => majForm("famille", e.target.value)}
+                      onChange={(e) => {
+                        const famille = e.target.value;
+                        const types = typesConnusPourFamille(famille);
+                        setTypeNouveau(false);
+                        setForm((f) =>
+                          f
+                            ? { ...f, famille, type: types[0] ?? "" }
+                            : f,
+                        );
+                      }}
                       className={champCls}
                       disabled={!modeCreation}
                     >
@@ -986,14 +1088,84 @@ export default function ComptesExtraction() {
                   )}
                 </label>
 
-                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase sm:col-span-2">
                   Type
                   {estChef ? (
-                    <input
-                      value={form.type}
-                      onChange={(e) => majForm("type", e.target.value)}
-                      className={champCls}
-                    />
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={typeNouveau ? TYPE_NOUVEAU : form.type || ""}
+                          onChange={(e) => changerTypeSelection(e.target.value)}
+                          className={cn(champCls, "min-w-0 flex-1")}
+                        >
+                          <option value="" disabled>
+                            Choisir un type…
+                          </option>
+                          {typesProposes.map((t) => (
+                            <option key={t} value={t}>
+                              {t}
+                            </option>
+                          ))}
+                          <option value={TYPE_NOUVEAU}>+ Nouveau type…</option>
+                        </select>
+                        {!typeNouveau &&
+                        form.type &&
+                        !typesConnusPourFamille(form.famille).includes(form.type) ? (
+                          <button
+                            type="button"
+                            title="Retirer ce type de la liste"
+                            onClick={retirerTypeSelectionne}
+                            className="inline-flex h-[34px] shrink-0 items-center rounded-md border border-[#fecaca] bg-[#fef2f2] px-2.5 text-[12.5px] font-semibold text-[#b91c1c]"
+                          >
+                            Retirer
+                          </button>
+                        ) : null}
+                      </div>
+                      {typeNouveau ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            value={form.type}
+                            onChange={(e) => majForm("type", e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                validerNouveauType();
+                              }
+                            }}
+                            placeholder={
+                              form.famille === "PETROLE"
+                                ? "ex. Bonus signature"
+                                : form.famille === "DOUANE"
+                                  ? "ex. DOUANE SPÉCIAL"
+                                  : "Libellé du type"
+                            }
+                            className={cn(champCls, "min-w-0 flex-1")}
+                            autoFocus
+                          />
+                          <button
+                            type="button"
+                            onClick={validerNouveauType}
+                            className="inline-flex h-[34px] shrink-0 items-center rounded-md border px-2.5 text-[12.5px] font-semibold text-white"
+                            style={{ background: SOF_VERT, borderColor: SOF_VERT }}
+                          >
+                            Ajouter
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTypeNouveau(false);
+                              majForm(
+                                "type",
+                                typesProposes[0] ?? "",
+                              );
+                            }}
+                            className="inline-flex h-[34px] shrink-0 items-center rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] font-semibold text-[#334155]"
+                          >
+                            Annuler
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
                   ) : (
                     <ChampLecture label="" value={form.type || "—"} />
                   )}
@@ -1037,34 +1209,6 @@ export default function ComptesExtraction() {
                     />
                   ) : (
                     <ChampLecture label="" value={form.ordre} mono />
-                  )}
-                </label>
-
-                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-                  Valide du
-                  {estChef ? (
-                    <input
-                      type="date"
-                      value={form.valide_du}
-                      onChange={(e) => majForm("valide_du", e.target.value)}
-                      className={champCls}
-                    />
-                  ) : (
-                    <ChampLecture label="" value={form.valide_du || "—"} />
-                  )}
-                </label>
-
-                <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-                  Valide au
-                  {estChef ? (
-                    <input
-                      type="date"
-                      value={form.valide_au}
-                      onChange={(e) => majForm("valide_au", e.target.value)}
-                      className={champCls}
-                    />
-                  ) : (
-                    <ChampLecture label="" value={form.valide_au || "—"} />
                   )}
                 </label>
 

@@ -17,12 +17,13 @@ import {
   thCls,
   usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
+import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   enregistrerRmpAssala,
   enregistrerTauxChange,
   obtenirTofeTva,
   type TofeTvaPage,
-} from "@/portails/Sof/api/recettes-tva";
+} from "@/portails/Sof/api/recettes/recettes-tva";
 import {
   formaterSelonUnite,
   parseMontant,
@@ -155,12 +156,8 @@ export default function TvaSyntheseTofe() {
             title={`Synthèse TOFE · ${moisPeriodeLibelle(periode)}`}
             sub={data?.message ?? undefined}
           >
-            {chargement ? (
-              <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-                <Loader2 size={16} className="animate-spin" /> Chargement…
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
+            <SofTableZoneChargement chargement={chargement}>
+              <div className="min-h-[160px] overflow-x-auto">
                 <table
                   className="w-full border-collapse"
                   style={{ minWidth: 520 }}
@@ -207,7 +204,7 @@ export default function TvaSyntheseTofe() {
                   </tbody>
                 </table>
               </div>
-            )}
+            </SofTableZoneChargement>
           </CardShell>
         </div>
 

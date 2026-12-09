@@ -9,7 +9,7 @@ import {
   type DrillRdModel,
   type EtatRdModel,
   type ModeRdModel,
-} from "@/portails/Sof/api/rd-model";
+} from "@/portails/Sof/api/srot/rd-model";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
@@ -80,14 +80,6 @@ export default function Page() {
     }
   }
 
-  if (chargement && !etat) {
-    return (
-      <div className="flex min-h-[240px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-        <Loader2 size={16} className="animate-spin" /> Chargement…
-      </div>
-    );
-  }
-
   const lignes =
     etat?.lignes.map((l) => ({
       code: l.code,
@@ -102,6 +94,7 @@ export default function Page() {
     <>
       <SofEtatTablePage
         config={{
+          chargement: chargement && !etat,
           titre:
             mode === "srot"
               ? "Recettes consolidées"

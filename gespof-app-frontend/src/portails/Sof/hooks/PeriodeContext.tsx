@@ -7,8 +7,15 @@ import {
   type ReactNode,
 } from "react";
 import type { DateRange } from "react-day-picker";
+import { useQueryClient } from "@tanstack/react-query";
 import { isoLocal } from "@/shared/components/date/PeriodDatePicker";
-import { listerPeriodes } from "@/portails/Sof/api/referentiel";
+import { listerPeriodes } from "@/portails/Sof/api/referentiels/referentiel";
+import {
+  construireContexteRequetesSof,
+  contexteDeCle,
+  memeContexte,
+  type ContexteRequetesSof,
+} from "@/portails/Sof/api/commun/contexte-requetes";
 import {
   ecrirePeriodeActiveHeader,
   ecrirePlageActiveHeaders,
@@ -37,6 +44,8 @@ interface PeriodeContextValue {
   setExerciceSof: (e: ExerciceSof | null) => void;
   dateDebutIso: string | null;
   dateFinIso: string | null;
+  /** Contexte à placer dans les clés de requête TanStack (voir api/contexte-requetes). */
+  contexteRequetes: ContexteRequetesSof;
 }
 
 const PeriodeContext = createContext<PeriodeContextValue | null>(null);
@@ -60,6 +69,22 @@ export function PeriodeProvider({ children }: { children: ReactNode }) {
   );
   const dateDebutIso = periode?.from ? isoLocal(periode.from) : null;
   const dateFinIso = periode?.to ? isoLocal(periode.to) : null;
+  const queryClient = useQueryClient();
+  const contexteRequetes = useMemo(
+    () => construireContexteRequetesSof(periodeSof, dateDebutIso, dateFinIso),
+    [periodeSof, dateDebutIso, dateFinIso],
+  );
+
+  // Changement de période : annule les requêtes encore en cours pour un AUTRE contexte (elles
+  // n'intéressent plus l'écran et occupent le serveur). Celles du nouveau contexte continuent.
+  useEffect(() => {
+    void queryClient.cancelQueries({
+      predicate: (requete) => {
+        const contexte = contexteDeCle(requete.queryKey);
+        return contexte !== null && !memeContexte(contexte, contexteRequetes);
+      },
+    });
+  }, [contexteRequetes, queryClient]);
 
   // Lot 5 : mémorise AAAA-MM pour que chaque appel API SOF envoie X-SOF-Periode.
   useEffect(() => {
@@ -75,19 +100,11 @@ export function PeriodeProvider({ children }: { children: ReactNode }) {
     }
   }, [periodeSof, dateFinIso]);
 
-  // Lot 18 : plage topbar → X-SOF-Date-Debut / X-SOF-Date-Fin.
   useEffect(() => {
     ecrirePlageActiveHeaders(dateDebutIso, dateFinIso);
   }, [dateDebutIso, dateFinIso]);
 
-  /**
-   * Aligne toujours le mois SROT sur la date de fin topbar (Dev).
-   * Évite qu'une visite « Période en cours » (ex. 2026-10) laisse periodeSof
-   * décalée : la page Transferts listait alors un lot vide alors qu'Oracle
-   * avait chargé sur le mois de la plage (ex. 2022-03).
-   * Retries : pendant un assurer Oracle long, le serveur PHP mono-worker
-   * peut faire timeouter ce GET — on réessaie pour ne pas rester sans mois.
-   */
+  // Aligne le mois SROT sur la date de fin topbar.
   useEffect(() => {
     if (!dateFinIso || !/^\d{4}-\d{2}-\d{2}$/.test(dateFinIso)) return;
     const annee = Number(dateFinIso.slice(0, 4));
@@ -138,8 +155,9 @@ export function PeriodeProvider({ children }: { children: ReactNode }) {
       setExerciceSof,
       dateDebutIso,
       dateFinIso,
+      contexteRequetes,
     }),
-    [periode, periodeSof, exerciceSof, dateDebutIso, dateFinIso],
+    [periode, periodeSof, exerciceSof, dateDebutIso, dateFinIso, contexteRequetes],
   );
 
   return (

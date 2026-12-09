@@ -3,6 +3,7 @@ import { Check, FileDown, Loader2, Lock, Unlock } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { CardShell, SOF_VERT } from "@/portails/Sof/components/SofCards";
+import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   obtenirControlesPeriode,
   publierPeriode,
@@ -10,7 +11,7 @@ import {
   telechargerExportPeriode,
   validerPeriode,
   type ControlesPeriode,
-} from "@/portails/Sof/api/validation";
+} from "@/portails/Sof/api/commun/validation";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { useAuth } from "@/shared/hooks/use-auth";
 
@@ -162,12 +163,8 @@ export default function ValidationCloture() {
         title="Contrôles de clôture"
         sub="Aucun BLOQUANT pour valider · AVERTISSEMENT non bloquant"
       >
-        {chargement ? (
-          <div className="flex min-h-[120px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
-        ) : (
-          <ul className="m-0 space-y-0 p-0">
+        <SofTableZoneChargement chargement={chargement}>
+          <ul className="m-0 min-h-[120px] space-y-0 p-0">
             {(data?.controles ?? []).map((e) => {
               const statut = e.statut ?? (e.ok ? "OK" : "BLOQUANT");
               const ton =
@@ -208,7 +205,7 @@ export default function ValidationCloture() {
               );
             })}
           </ul>
-        )}
+        </SofTableZoneChargement>
       </CardShell>
 
       <CardShell

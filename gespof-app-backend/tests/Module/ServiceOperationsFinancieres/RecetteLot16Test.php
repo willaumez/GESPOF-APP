@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
-use App\Module\ServiceOperationsFinancieres\Service\Recette\RecetteRejouerService;
-use App\Module\ServiceOperationsFinancieres\Support\Recette\ComparateurRecette;
-use App\Module\ServiceOperationsFinancieres\Support\Recette\CriteresRecetteLecteur;
+use App\Module\ServiceOperationsFinancieres\Commun\Recette\ComparateurRecette;
+use App\Module\ServiceOperationsFinancieres\Commun\Recette\CriteresRecetteLecteur;
+use App\Module\ServiceOperationsFinancieres\Commun\Recette\RecetteRejouerService;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 

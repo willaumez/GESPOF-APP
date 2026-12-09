@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { GripVertical, Loader2, Move, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   creerCompteSuivi,
   enregistrerCompteSuivi,
   listerComptesSuivi,
   supprimerCompteSuivi,
-} from "@/portails/Sof/api/referentiel";
+} from "@/portails/Sof/api/referentiels/referentiel";
 import type {
   CompteSuiviSof,
   FamilleCompteSuivi,
@@ -528,10 +529,7 @@ export default function ComptesSuivi() {
         </div>
 
         {chargement ? (
-          <div className="flex min-h-[240px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" />
-            Chargement…
-          </div>
+          <SofChargement minHeight={240} />
         ) : (
           <div className="overflow-x-auto">
             <div style={{ minWidth: 860 }}>

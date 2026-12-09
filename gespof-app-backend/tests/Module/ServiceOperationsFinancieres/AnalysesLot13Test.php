@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
-use App\Module\ServiceOperationsFinancieres\Support\Analyses\AnalyseLignesSeed;
-use App\Module\ServiceOperationsFinancieres\Support\Analyses\AnalyseMontantIndex;
-use App\Module\ServiceOperationsFinancieres\Support\Analyses\RecettesBudgetairesCalcul;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\AnalyseLignesSeed;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\AnalyseMontantIndex;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\RecettesBudgetairesCalcul;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -111,11 +111,11 @@ final class AnalysesLot13Test extends TestCase
     public function testRecettesAffecteesTotaux(): void
     {
         $idx = AnalyseMontantIndex::depuisCsv51(self::CSV51);
-        $taux = \App\Module\ServiceOperationsFinancieres\Support\Analyses\RecettesAffecteesCalcul::chargerTaux(
+        $taux = \App\Module\ServiceOperationsFinancieres\Srot\Support\RecettesAffecteesCalcul::chargerTaux(
             dirname(self::CSV51).'/41-recettes-affectees-taux.csv',
         );
         self::assertNotEmpty($taux);
-        $agg = \App\Module\ServiceOperationsFinancieres\Support\Analyses\RecettesAffecteesCalcul::agregats($idx, $taux, 11);
+        $agg = \App\Module\ServiceOperationsFinancieres\Srot\Support\RecettesAffecteesCalcul::agregats($idx, $taux, 11);
 
         // En 2025 RD Model, codes 310–319 / IRPP etc. sont souvent à 0 → affectées ≈ cotisations CSV 51.
         // Critères 82 079 (taux × recettes) seront atteints dès que montant_mensuel est alimenté.

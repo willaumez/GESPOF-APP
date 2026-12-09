@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Service\ExerciceClotureOuvertureService;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutExercice;
-use App\Module\ServiceOperationsFinancieres\Service\ExerciceClotureOuvertureService;
 use PHPUnit\Framework\TestCase;
 
 /**

@@ -7,7 +7,7 @@ import {
   importerOracleIgReglementsTva,
   obtenirEtatIgReglementsTva,
   type LigneIgReglementTva,
-} from "@/portails/Sof/api/ig-reglements-tva";
+} from "@/portails/Sof/api/imports/ig-reglements-tva";
 import { dateFr } from "@/portails/Sof/components/SofCards";
 import { formatMontant } from "@/shared/lib/format";
 
@@ -82,7 +82,7 @@ function cellule(col: string, l: LigneIgReglementTva): string {
 const CONFIG: ConfigImportExtraction<LigneIgReglementTva> = {
   titre: "Règlements TVA",
   description:
-    "Source IG. L'import validé remplace le lot précédent de la même source et de la même période.",
+    "Source IG. L'import validé remplace les données précédentes de la même source et de la même période.",
   remplace: "VIDR 4781-31/81 → TVA IG.xlsx",
   requeteOracle: "VIDR · Règlements TVA",
   filtres: [

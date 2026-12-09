@@ -1,0 +1,30 @@
+# Configuration du serveur local Symfony CLI (`symfony server:start -d`), versionnée.
+# Remplace les options passées à la main (--no-tls, --port…) et démarre le worker Messenger
+# avec le serveur. Documentation : https://symfony.com/doc/current/setup/symfony_server.html
+
+http:
+    port: 8000
+    # Même protocole que le front (http://localhost:8082 → VITE_API_BASE_URL=http://127.0.0.1:8000).
+    # Pour le HTTPS local, voir README (symfony server:ca:install, puis no_tls: false).
+    no_tls: true
+    # Compression gzip des réponses JSON (les tableaux SOF dépassent souvent 1 Mo).
+    use_gzip: true
+
+workers:
+    # Démarrés et surveillés par Symfony CLI avec le serveur, relancés si le code change.
+    # --time-limit / --memory-limit : le worker s'arrête proprement APRÈS le message en cours
+    # (jamais au milieu d'un calcul) et Symfony CLI le relance, ce qui libère la mémoire.
+    #
+    # Deux workers lisent `sof_long` (actualisation des pages, productions RAP / exécution /
+    # résumé) : deux traitements longs peuvent tourner en parallèle ; le premier sert aussi `async`.
+    messenger_consume_async:
+        cmd: ['symfony', 'console', 'messenger:consume', 'async', 'sof_long', '--time-limit=3600', '--memory-limit=256M']
+        watch: ['config', 'src', 'vendor/composer']
+    messenger_sof_long:
+        cmd: ['symfony', 'console', 'messenger:consume', 'sof_long', '--time-limit=3600', '--memory-limit=256M']
+        watch: ['config', 'src', 'vendor/composer']
+    # Préchargement SOF en arrière-plan (cycles toutes les SOF_SYNC_INTERVAL minutes tant qu'un
+    # utilisateur SOF est connecté) : file à part, pour ne pas retarder les Actualiser.
+    messenger_sof_prechargement:
+        cmd: ['symfony', 'console', 'messenger:consume', 'sof_prechargement', '--time-limit=3600', '--memory-limit=256M']
+        watch: ['config', 'src', 'vendor/composer']

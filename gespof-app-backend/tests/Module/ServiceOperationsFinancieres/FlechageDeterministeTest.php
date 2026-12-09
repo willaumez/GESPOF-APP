@@ -6,11 +6,11 @@ namespace App\Tests\Module\ServiceOperationsFinancieres;
 
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
 use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
-use App\Module\ServiceOperationsFinancieres\Service\FlechageDeterministeService;
-use App\Module\ServiceOperationsFinancieres\Service\Parametrable\FlechageParametrableService;
-use App\Module\ServiceOperationsFinancieres\Support\Flechage\DepensesManuelles;
-use App\Module\ServiceOperationsFinancieres\Support\Parametrable\LecteurCsvParametrable;
-use App\Module\ServiceOperationsFinancieres\Support\Parametrable\Valeur;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\FlechageParametrableService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\LecteurCsvParametrable;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\Valeur;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDeterministeService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\DepensesManuelles;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ChevronRight, Circle } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
+import { precharger } from "@/shared/lib/prechargement";
 import {
   FOOTER_MENU,
   getPortalMenu,
@@ -203,9 +204,8 @@ export function AppSidebar({
         : isActivePath(item.path);
     const cibleParent = enfants.length > 0 ? premiereFeuille(item) : item.path;
     const nested = depth > 0;
-    // Maquette : icônes au niveau racine / groupes / entrées avec icône dédiée ;
-    // feuilles `Circle` (placeholder) sans icône visible.
-    const showIcon = depth === 0 || enfants.length > 0 || item.icon !== Circle;
+    // Icône sur chaque entrée (racine, groupes et sous-menus).
+    const showIcon = Boolean(item.icon);
 
     return (
       <div
@@ -224,6 +224,9 @@ export function AppSidebar({
             to={cibleParent}
             title={item.label}
             data-actif={active ? "true" : undefined}
+            // Précharge code et données de la page (voir shared/lib/prechargement).
+            onMouseEnter={() => precharger(cibleParent)}
+            onFocus={() => precharger(cibleParent)}
             onClick={() => {
               if (enfants.length > 0) {
                 setExpanded((s) => ({ ...s, [item.id]: true }));

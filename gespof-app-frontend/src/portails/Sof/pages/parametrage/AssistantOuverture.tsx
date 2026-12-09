@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { CardShell, tdCls, thCls } from "@/portails/Sof/components/SofCards";
+import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { requeteApi } from "@/shared/lib/api";
 
@@ -46,44 +46,44 @@ export default function AssistantOuverture() {
         remplace="sof:exercice:ouvrir"
       />
 
-      {chargement ? (
-        <div className="flex items-center gap-2 text-[13px] text-[#64748b]">
-          <Loader2 size={16} className="animate-spin" /> Chargement…
-        </div>
-      ) : data ? (
-        <>
-          <CardShell title="Paramètres dérivés" sub="Jamais saisis — issus de l’exercice">
-            <p className="text-[13px] text-[#0f172a]">
-              @annee2 = <strong>{data.annee2}</strong> · @prefixe_ad ={" "}
-              <strong>{data.prefixe_ad}</strong> · périodes ={" "}
-              <strong>{data.nb_periodes}/12</strong>
-            </p>
-            <p className="mt-2 text-[12.5px] text-[#64748b]">{data.message}</p>
-          </CardShell>
+      <SofTableZoneChargement chargement={chargement}>
+        <div className="flex min-h-[160px] flex-col gap-[18px]">
+          {data ? (
+            <>
+              <CardShell title="Paramètres dérivés" sub="Jamais saisis — issus de l’exercice">
+                <p className="text-[13px] text-[#0f172a]">
+                  @annee2 = <strong>{data.annee2}</strong> · @prefixe_ad ={" "}
+                  <strong>{data.prefixe_ad}</strong> · périodes ={" "}
+                  <strong>{data.nb_periodes}/12</strong>
+                </p>
+                <p className="mt-2 text-[12.5px] text-[#64748b]">{data.message}</p>
+              </CardShell>
 
-          <CardShell
-            title="Référentiels propres à l’exercice"
-            sub={data.pret ? "Socle prêt" : "Compléter avant publication de janvier"}
-          >
-            <table className="w-full border-collapse">
-              <thead>
-                <tr className="border-b border-[#e2e8f0] text-left">
-                  <th className={thCls}>Référentiel</th>
-                  <th className={thCls}>État</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.referentiels.map((r) => (
-                  <tr key={r.code} className="border-b border-[#f1f5f9]">
-                    <td className={tdCls}>{r.libelle}</td>
-                    <td className={tdCls}>{r.etat === "a_saisir" ? "À saisir" : r.etat}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </CardShell>
-        </>
-      ) : null}
+              <CardShell
+                title="Référentiels propres à l’exercice"
+                sub={data.pret ? "Socle prêt" : "Compléter avant publication de janvier"}
+              >
+                <table className="w-full border-collapse">
+                  <thead>
+                    <tr className="border-b border-[#e2e8f0] text-left">
+                      <th className={thCls}>Référentiel</th>
+                      <th className={thCls}>État</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.referentiels.map((r) => (
+                      <tr key={r.code} className="border-b border-[#f1f5f9]">
+                        <td className={tdCls}>{r.libelle}</td>
+                        <td className={tdCls}>{r.etat === "a_saisir" ? "À saisir" : r.etat}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </CardShell>
+            </>
+          ) : null}
+        </div>
+      </SofTableZoneChargement>
     </div>
   );
 }

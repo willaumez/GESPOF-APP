@@ -141,10 +141,11 @@ final class ReferentielCsvComptagesTest extends TestCase
 
     public function testTablesDecisionPresentes(): void
     {
-        $base = self::chemin('tables-decision');
-        self::assertDirectoryExists($base);
-        foreach (['REGLEMENTS.csv', 'ABCD.csv', 'CORR_RECETTES.csv', 'CORR_DEPENSES.csv', 'meta-modele.sql', 'resultat-test.txt'] as $f) {
-            self::assertFileExists($base.DIRECTORY_SEPARATOR.$f);
+        // Seule copie d'amorçage : resources/sof/parametrable/ (tables/ et outils/).
+        $base = dirname(__DIR__, 3).'/resources/sof/parametrable';
+        self::assertDirectoryDoesNotExist(self::chemin('tables-decision'));
+        foreach (['tables/REGLEMENTS.csv', 'tables/ABCD.csv', 'tables/CORR_RECETTES.csv', 'tables/CORR_DEPENSES.csv', 'outils/meta-modele.sql', 'outils/resultat-test.txt'] as $f) {
+            self::assertFileExists($base.'/'.$f);
         }
     }
 }

@@ -7,7 +7,7 @@ import {
   importerOracleDcRapTva,
   obtenirEtatDcRapTva,
   type LigneDcRapTva,
-} from "@/portails/Sof/api/dc-rap-tva";
+} from "@/portails/Sof/api/imports/dc-rap-tva";
 import { dateFr } from "@/portails/Sof/components/SofCards";
 import { formatMontant } from "@/shared/lib/format";
 
@@ -66,7 +66,7 @@ function cellule(col: string, l: LigneDcRapTva): string {
 const CONFIG: ConfigImportExtraction<LigneDcRapTva> = {
   titre: "RAP TVA",
   description:
-    "Source DC. L'import validé remplace le lot précédent de la même source et de la même période.",
+    "Source DC. L'import validé remplace les données précédentes de la même source et de la même période.",
   remplace: "XRAM 4781-31/81 → RAP TVA DC.xlsx",
   requeteOracle: "XRAM · RAP TVA",
   filtres: [

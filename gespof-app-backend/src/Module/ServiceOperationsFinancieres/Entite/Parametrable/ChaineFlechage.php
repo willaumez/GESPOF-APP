@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite\Parametrable;
 
-use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ChaineFlechageRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Repository\ChaineFlechageRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

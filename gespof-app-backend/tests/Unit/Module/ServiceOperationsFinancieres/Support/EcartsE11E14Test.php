@@ -6,8 +6,8 @@ namespace App\Tests\Unit\Module\ServiceOperationsFinancieres\Support;
 
 use App\Module\ServiceOperationsFinancieres\Enum\NatureAjustement;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeRecetteTransfert;
-use App\Module\ServiceOperationsFinancieres\Support\AjustementsNomenclature;
-use App\Module\ServiceOperationsFinancieres\Support\SrotAgregats;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\AjustementsNomenclature;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\SrotAgregats;
 use PHPUnit\Framework\TestCase;
 
 final class EcartsE11E14Test extends TestCase

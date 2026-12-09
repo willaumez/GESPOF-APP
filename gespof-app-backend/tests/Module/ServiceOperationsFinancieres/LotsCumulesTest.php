@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
-use App\Module\ServiceOperationsFinancieres\Support\LotsCumules;
+use App\Module\ServiceOperationsFinancieres\Depenses\Support\LotsCumules;
 use PHPUnit\Framework\TestCase;
 
 final class LotsCumulesTest extends TestCase

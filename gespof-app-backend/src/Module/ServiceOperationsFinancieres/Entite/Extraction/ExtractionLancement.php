@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Entite\Extraction;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
-use App\Module\ServiceOperationsFinancieres\Repository\ExtractionLancementRepository;
+use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Repository\ExtractionLancementRepository;
 use App\Shared\Entite\Utilisateur;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;

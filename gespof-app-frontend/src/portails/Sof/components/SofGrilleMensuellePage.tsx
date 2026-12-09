@@ -9,6 +9,7 @@ import {
   tdCls,
   thCls,
 } from "@/portails/Sof/components/SofCards";
+import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import { formatMontant } from "@/shared/lib/format";
 import { useAuth } from "@/shared/hooks/use-auth";
 
@@ -104,21 +105,14 @@ export function SofGrilleMensuellePage({ config }: { config: ConfigGrilleMensuel
     }
   }
 
-  if (config.chargement) {
-    return (
-      <div className="flex min-h-[240px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-        <Loader2 size={16} className="animate-spin" />
-        Chargement…
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <SofPageHeader
         title={config.titre}
         description={config.description}
         remplace={config.remplace}
+        onImporter={config.onImporter}
+        importDisabled={config.enCours || config.chargement}
         actions={
           <div className="flex flex-wrap gap-2">
             {config.actionsExtra}
@@ -132,15 +126,12 @@ export function SofGrilleMensuellePage({ config }: { config: ConfigGrilleMensuel
                 {config.actionSecondaire.label}
               </button>
             ) : null}
-            {config.importLabel && (config.onImporter || peutEcrire) ? (
+            {config.importLabel && !config.onImporter && peutEcrire ? (
               <button
                 type="button"
-                disabled={config.enCours}
-                onClick={() => {
-                  if (config.onImporter) config.onImporter();
-                  else toast.message("Import Excel — à brancher.");
-                }}
-                className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#e2e8f0] bg-white px-3.5 text-sm font-medium text-[#334155] disabled:opacity-50"
+                disabled={config.enCours || config.chargement}
+                onClick={() => toast.message("Import Excel — à brancher.")}
+                className="inline-flex h-[38px] items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95 disabled:opacity-50"
               >
                 <Upload className="size-4" />
                 {config.importLabel}
@@ -148,10 +139,11 @@ export function SofGrilleMensuellePage({ config }: { config: ConfigGrilleMensuel
             ) : null}
             <button
               type="button"
+              disabled={config.chargement}
               onClick={() =>
                 toast.info("Export Excel à venir.", { duration: 3000 })
               }
-              className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#e2e8f0] bg-white px-3.5 text-sm font-medium text-[#334155]"
+              className="inline-flex h-10 items-center gap-1.5 rounded-[10px] border border-[#e2e8f0] bg-white px-3.5 text-sm font-medium text-[#334155] disabled:opacity-50"
             >
               <Download className="size-4" />
               Exporter .xlsx
@@ -159,7 +151,7 @@ export function SofGrilleMensuellePage({ config }: { config: ConfigGrilleMensuel
             {peutEcrire && config.onEnregistrer ? (
               <button
                 type="button"
-                disabled={config.enCours}
+                disabled={config.enCours || config.chargement}
                 onClick={() => void enregistrer()}
                 className="inline-flex h-10 items-center gap-1.5 rounded-[10px] px-3.5 text-sm font-semibold text-white disabled:opacity-50"
                 style={{
@@ -178,25 +170,35 @@ export function SofGrilleMensuellePage({ config }: { config: ConfigGrilleMensuel
         }
       />
 
-      <div className="flex w-fit gap-1 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] p-1">
-        {(["Mois", "Cumul"] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            onClick={() => setVue(v)}
-            className="rounded-md px-3 py-1.5 text-[13px] font-medium"
-            style={{
-              background: vue === v ? "#fff" : "transparent",
-              color: vue === v ? "#0f172a" : "#64748b",
-              boxShadow: vue === v ? "0 1px 2px rgba(15,23,42,.06)" : undefined,
-            }}
-          >
-            {v}
-          </button>
-        ))}
-      </div>
-
-      <CardShell title={config.titre} sub={`${lignes.length} lignes · montants FCFA`}>
+      <SofTableZoneChargement
+        chargement={!!config.chargement}
+        message="Chargement des données…"
+      >
+      <div className="flex min-h-[160px] flex-col gap-6">
+      <CardShell
+        title={config.titre}
+        sub={`${lignes.length} lignes · montants FCFA`}
+        headRight={
+          <div className="flex w-fit gap-1 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] p-1">
+            {(["Mois", "Cumul"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setVue(v)}
+                className="rounded-md px-3 py-1.5 text-[13px] font-medium"
+                style={{
+                  background: vue === v ? "#fff" : "transparent",
+                  color: vue === v ? "#0f172a" : "#64748b",
+                  boxShadow:
+                    vue === v ? "0 1px 2px rgba(15,23,42,.06)" : undefined,
+                }}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        }
+      >
         {lignes.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-[#64748b]">
             Aucune ligne. Importer ou enregistrer la structure.
@@ -356,6 +358,8 @@ export function SofGrilleMensuellePage({ config }: { config: ConfigGrilleMensuel
           </div>
         )}
       </CardShell>
+      </div>
+      </SofTableZoneChargement>
     </div>
   );
 }

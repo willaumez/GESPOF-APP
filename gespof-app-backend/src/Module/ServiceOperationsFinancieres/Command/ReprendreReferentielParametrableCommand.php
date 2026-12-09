@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Command;
 
-use App\Module\ServiceOperationsFinancieres\Service\Parametrable\ReprendreListesService;
-use App\Module\ServiceOperationsFinancieres\Service\Parametrable\ReprendreReferentielParametrableService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReprendreListesService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReprendreReferentielParametrableService;
 use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;

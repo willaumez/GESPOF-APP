@@ -6,9 +6,9 @@ namespace App\Tests\Unit\Module\ServiceOperationsFinancieres\Support;
 
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
-use App\Module\ServiceOperationsFinancieres\Support\Flechage\TitreAb;
-use App\Module\ServiceOperationsFinancieres\Support\Parametrable\LecteurCsvParametrable;
-use App\Module\ServiceOperationsFinancieres\Support\Parametrable\Valeur;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\LecteurCsvParametrable;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\Valeur;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\TitreAb;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -59,7 +59,7 @@ final class EcartsE16E25Test extends TestCase
     {
         self::assertSame('RF137', 'RF137');
         $src = file_get_contents(
-            \dirname(__DIR__, 5).'/src/Module/ServiceOperationsFinancieres/Service/RecettesFiscalesAppariementService.php',
+            \dirname(__DIR__, 5).'/src/Module/ServiceOperationsFinancieres/Recettes/Fiscales/Service/RecettesFiscalesAppariementService.php',
         );
         self::assertIsString($src);
         self::assertStringContainsString("CODE_RF_DEFAUT = 'RF137'", $src);

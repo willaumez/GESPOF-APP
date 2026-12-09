@@ -2,7 +2,7 @@ import {
   COLONNES_OPERATION_DOPE,
   ExtractionOraclePage,
 } from "@/portails/Sof/components/extraction-oracle/ExtractionOraclePage";
-import { extraireRemboursementsTvaIg } from "@/portails/Sof/api/tva";
+import { extraireRemboursementsTvaIg } from "@/portails/Sof/api/recettes/tva";
 import type { LigneOperationDope } from "@/portails/Sof/types/depenses.interface";
 
 export default function RemboursementsTvaIg() {

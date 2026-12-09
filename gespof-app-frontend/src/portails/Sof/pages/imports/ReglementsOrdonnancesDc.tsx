@@ -7,7 +7,7 @@ import {
   importerOracleDcReglementsOrdonnances,
   obtenirEtatDcReglementsOrdonnances,
   type LigneDcReglementOrdonnance,
-} from "@/portails/Sof/api/dc-reglements-ordonnances";
+} from "@/portails/Sof/api/imports/dc-reglements-ordonnances";
 import { dateFr } from "@/portails/Sof/components/SofCards";
 import { formatMontant } from "@/shared/lib/format";
 
@@ -143,7 +143,7 @@ function cellule(col: string, ligne: LigneDcReglementOrdonnance): string {
 const CONFIG: ConfigImportExtraction<LigneDcReglementOrdonnance> = {
   titre: "Règlements sur ordonnances",
   description:
-    "Source DC. L'import validé remplace le lot précédent de la même source et de la même période.",
+    "Source DC. L'import validé remplace les données précédentes de la même source et de la même période.",
   remplace: "XRGV → REGL.xlsx",
   requeteOracle: "XRGV · Règlements sur ordonnances",
   filtres: [],

@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { ChevronRight, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   importerRecapBeac,
   obtenirRecapBeac,
   type LigneRecapBeac,
   type RecapBeacSof,
-} from "@/portails/Sof/api/recap-beac";
+} from "@/portails/Sof/api/recettes/recap-beac";
 import {
   importerOperationsIgPetrole,
   listerFeuillesIgPetrole,
   obtenirFeuilleIgPetrole,
   type FeuilleIgPetrole,
   type LigneIgOperation,
-} from "@/portails/Sof/api/ig-operations-petrole";
+} from "@/portails/Sof/api/imports/ig-operations-petrole";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
@@ -93,8 +93,8 @@ export default function ComptesPetrole() {
     setDataBeac(res);
   }
 
-  async function chargerFeuilles(pid: number) {
-    const res = await listerFeuillesIgPetrole(pid);
+  async function chargerFeuilles(pid: number, force = false) {
+    const res = await listerFeuillesIgPetrole(pid, { force });
     setFeuilles(res.feuilles ?? []);
     const premiere = res.feuilles?.[0];
     const cle =
@@ -105,7 +105,7 @@ export default function ComptesPetrole() {
     if (cle && premiere) {
       const f =
         res.feuilles.find((x) => x.cle === cle) ?? premiere;
-      await chargerDetailFeuille(pid, f.compte, f.nature, 1);
+      await chargerDetailFeuille(pid, f.compte, f.nature, 1, force);
     } else {
       setLignesOp([]);
       setTotalOp("0");
@@ -121,6 +121,7 @@ export default function ComptesPetrole() {
     compte: string,
     nature: string | null,
     pageCible = 1,
+    force = false,
   ) {
     const res = await obtenirFeuilleIgPetrole({
       compte,
@@ -128,6 +129,7 @@ export default function ComptesPetrole() {
       periode_id: pid,
       page: pageCible,
       page_size: PAGE_SIZE_OP,
+      force,
     });
     setLignesOp(res.lignes ?? []);
     setTotalOp(res.total ?? "0");
@@ -154,7 +156,7 @@ export default function ComptesPetrole() {
     }
   }
 
-  async function recharger(pid: number | "") {
+  async function recharger(pid: number | "", force = false) {
     if (pid === "") {
       setDataBeac(null);
       setFeuilles([]);
@@ -167,7 +169,7 @@ export default function ComptesPetrole() {
       if (onglet === "beac") {
         await chargerBeac(pid);
       } else {
-        await chargerFeuilles(pid);
+        await chargerFeuilles(pid, force);
       }
     } catch (e) {
       toast.error(
@@ -248,14 +250,13 @@ export default function ComptesPetrole() {
             : "Étape 2 · Opérations IG VIDR, une feuille par compte / nature (format F1)."
         }
         remplace="IG › Gestion des guichets › Opérations BEAC / recettes-dépenses"
+        onRecharger={() => {
+          if (periodeId === "") return;
+          void recharger(periodeId, true);
+        }}
+        rechargementEnCours={chargement}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to="/sof/imports/historique-lots"
-              className="inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95"
-            >
-              Historique des lots
-            </Link>
             <button
               type="button"
               onClick={() => void lancerImport()}
@@ -376,10 +377,7 @@ export default function ComptesPetrole() {
           </div>
 
           {chargement ? (
-            <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-              <Loader2 size={16} className="animate-spin" />
-              Chargement…
-            </div>
+            <SofChargement minHeight={200} />
           ) : (
             <div className="overflow-x-auto">
               <div style={{ minWidth: 640 }}>
@@ -502,7 +500,7 @@ export default function ComptesPetrole() {
             </label>
             {feuilleSel?.lot ? (
               <span className="pb-2 text-[12.5px] text-[#64748b]">
-                Lot {feuilleSel.lot.reference} ·{" "}
+                Snapshot {feuilleSel.lot.reference} ·{" "}
                 {formatMontant(feuilleSel.montant_total)} FCFA
               </span>
             ) : null}
@@ -555,10 +553,7 @@ export default function ComptesPetrole() {
             </div>
 
             {chargement ? (
-              <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-                <Loader2 size={16} className="animate-spin" />
-                Chargement…
-              </div>
+              <SofChargement minHeight={200} />
             ) : (
               <div className="overflow-x-auto">
                 <div style={{ minWidth: 900 }}>

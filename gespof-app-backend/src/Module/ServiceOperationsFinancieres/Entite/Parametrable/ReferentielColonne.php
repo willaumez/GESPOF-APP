@@ -6,7 +6,7 @@ namespace App\Module\ServiceOperationsFinancieres\Entite\Parametrable;
 
 use App\Module\ServiceOperationsFinancieres\Enum\RoleColonneReferentiel;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeColonneReferentiel;
-use App\Module\ServiceOperationsFinancieres\Repository\Parametrable\ReferentielColonneRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Repository\ReferentielColonneRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

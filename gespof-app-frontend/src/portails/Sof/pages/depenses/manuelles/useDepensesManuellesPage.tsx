@@ -5,7 +5,7 @@ import {
   enregistrerDepensesManuelles,
   obtenirDepensesManuelles,
   type TypeDepensesManuelles,
-} from "@/portails/Sof/api/depenses-manuelles";
+} from "@/portails/Sof/api/depenses/depenses-manuelles";
 import { useExerciceAnneeCourante } from "@/portails/Sof/hooks/useExerciceAnneeCourante";
 import { moisVersNombres } from "@/portails/Sof/lib/grille-mensuelle";
 import type { GrilleSof } from "@/portails/Sof/types/parametrage.interface";
@@ -77,6 +77,12 @@ export function useDepensesManuellesPage(type: TypeDepensesManuelles) {
     }
   }
 
+  function vider() {
+    setLignes([]);
+    setLectureSeule(false);
+    setChargement(false);
+  }
+
   return {
     annee,
     lignes,
@@ -85,5 +91,6 @@ export function useDepensesManuellesPage(type: TypeDepensesManuelles) {
     enCours,
     onEnregistrer,
     recharger: charger,
+    vider,
   };
 }

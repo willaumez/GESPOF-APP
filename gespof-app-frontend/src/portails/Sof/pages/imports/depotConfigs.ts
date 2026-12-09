@@ -6,7 +6,7 @@ const VIDR =
 export const DEPOT_ORDONNANCES_VISEES: ConfigImportDepot = {
   titre: "Ordonnances visées",
   description:
-    "Source DC. L'import validé remplace le lot précédent de la même source et de la même période.",
+    "Source DC. L'import validé remplace les données précédentes de la même source et de la même période.",
   remplace: "XLOP → ORDOS.xlsx",
   origine: "DC",
   requeteOracle: "XLOP",
@@ -31,7 +31,7 @@ export const DEPOT_ORDONNANCES_VISEES: ConfigImportDepot = {
 export const DEPOT_RAP_BOP: ConfigImportDepot = {
   titre: "RAP mode BOP",
   description:
-    "Source DC. L'import validé remplace le lot précédent de la même source et de la même période.",
+    "Source DC. L'import validé remplace les données précédentes de la même source et de la même période.",
   remplace: "XRAV → RAP mode BOP.xlsx",
   origine: "DC",
   requeteOracle: "XRAV",
@@ -52,7 +52,7 @@ export const DEPOT_RAP_BOP: ConfigImportDepot = {
 export const DEPOT_RAP_AVANT_BOP: ConfigImportDepot = {
   titre: "RAP avant BOP",
   description:
-    "Fichier fixe fourni (pas d'écran Oracle dans les manuels). L'import validé remplace le lot précédent.",
+    "Fichier fixe fourni (pas d'écran Oracle dans les manuels). L'import validé remplace les données précédentes.",
   remplace: "RAP avant BOP.xlsx",
   origine: "DC · fichier fixe",
   requeteOracle: null,
@@ -71,7 +71,7 @@ export const DEPOT_RAP_AVANT_BOP: ConfigImportDepot = {
 export const DEPOT_CDEL_DC: ConfigImportDepot = {
   titre: "Situation des crédits délégués",
   description:
-    "Source DC. L'import validé remplace le lot précédent de la même source et de la même période.",
+    "Source DC. L'import validé remplace les données précédentes de la même source et de la même période.",
   remplace: "CDEL → CDEL.xlsx",
   origine: "DC",
   requeteOracle: "CDEL",
@@ -92,7 +92,7 @@ export const DEPOT_CDEL_DC: ConfigImportDepot = {
 export const DEPOT_FISCALES_IG: ConfigImportDepot = {
   titre: "Recettes fiscales (1812 / 4781 / 4783)",
   description:
-    "Source IG. L'import validé remplace le lot précédent de la même source et de la même période.",
+    "Source IG. L'import validé remplace les données précédentes de la même source et de la même période.",
   remplace: "VIDR → recettes fiscales",
   origine: "IG",
   requeteOracle: "VIDR",
@@ -111,7 +111,7 @@ export const DEPOT_FISCALES_IG: ConfigImportDepot = {
 export const DEPOT_DEVERSEMENTS: ConfigImportDepot = {
   titre: "Déversements solde et pension",
   description:
-    "Source IG (RCDD). Contrôle des états liquidatifs. L'import validé remplace le lot précédent.",
+    "Source IG (RCDD). Contrôle des états liquidatifs. L'import validé remplace les données précédentes.",
   remplace: "RCDD → déversements",
   origine: "IG",
   requeteOracle: "RCDD",
@@ -132,7 +132,7 @@ export const DEPOT_DEVERSEMENTS: ConfigImportDepot = {
 export const DEPOT_MVM_FE: ConfigImportDepot = {
   titre: "Mouvements de fonds et effets",
   description:
-    "Trois extractions IG (comptes 181*, 581* à 584*). L'import validé remplace le lot précédent.",
+    "Trois extractions IG (comptes 181*, 581* à 584*). L'import validé remplace les données précédentes.",
   remplace: "VIDR → MVM_FE",
   origine: "IG",
   requeteOracle: "VIDR",
@@ -154,7 +154,7 @@ export const DEPOT_MVM_FE: ConfigImportDepot = {
 export const DEPOT_DETTE: ConfigImportDepot = {
   titre: "Exécution de la dette (TDP)",
   description:
-    "Fichier TDP (format F12). L'import validé remplace le lot précédent.",
+    "Fichier TDP (format F12). L'import validé remplace les données précédentes.",
   remplace: "« Dette Brute »",
   origine: "Service · TDP",
   filtres: [["Source", "Trésorerie de la Dette Publique"]],
@@ -167,7 +167,7 @@ export const DEPOT_DETTE: ConfigImportDepot = {
 export const DEPOT_TITRES: ConfigImportDepot = {
   titre: "Émissions BTA / OTA (SMC)",
   description:
-    "Fichier SMC (format F12). L'import validé remplace le lot précédent.",
+    "Fichier SMC (format F12). L'import validé remplace les données précédentes.",
   remplace: "« Récap BTA OTA »",
   origine: "Service · SMC",
   filtres: [["Source", "Service Monnaie et Crédit"]],
@@ -182,7 +182,7 @@ export const DEPOT_TITRES: ConfigImportDepot = {
 export const DEPOT_FACILITES: ConfigImportDepot = {
   titre: "Facilités et agios (SCR)",
   description:
-    "Fichier SCR (format F12). L'import validé remplace le lot précédent.",
+    "Fichier SCR (format F12). L'import validé remplace les données précédentes.",
   remplace: "Principal facilités / Agios",
   origine: "Service · SCR",
   filtres: [["Source", "Service Contrôle des Risques"]],
@@ -193,7 +193,7 @@ export const DEPOT_FACILITES: ConfigImportDepot = {
 export const DEPOT_COVID: ConfigImportDepot = {
   titre: "Fonds COVID-19",
   description:
-    "Fichiers Riposte et Solidarité (format F12). L'import validé remplace le lot précédent.",
+    "Fichiers Riposte et Solidarité (format F12). L'import validé remplace les données précédentes.",
   remplace: "« Riposte », « Solidarité »",
   origine: "Service · Agent comptable des fonds",
   filtres: [["Source", "Agent comptable des fonds"]],
@@ -206,7 +206,7 @@ export const DEPOT_COVID: ConfigImportDepot = {
 export const DEPOT_LIQUIDATIFS: ConfigImportDepot = {
   titre: "États liquidatifs (solde, MONP, pension)",
   description:
-    "Fichiers Direction de la Dépense / CPPF (format F12). L'import validé remplace le lot précédent.",
+    "Fichiers Direction de la Dépense / CPPF (format F12). L'import validé remplace les données précédentes.",
   remplace: "États liquidatifs",
   origine: "Service · Direction de la Dépense, CPPF",
   filtres: [["Source", "Direction de la Dépense / CPPF"]],
@@ -220,7 +220,7 @@ export const DEPOT_LIQUIDATIFS: ConfigImportDepot = {
 export const DEPOT_FICHES_COMPTES: ConfigImportDepot = {
   titre: "Fiches de comptes (CAS Pensions, CNAMGS)",
   description:
-    "Fiches Qualité Comptable (format F12). L'import validé remplace le lot précédent.",
+    "Fiches Qualité Comptable (format F12). L'import validé remplace les données précédentes.",
   remplace: "Fiches de comptes",
   origine: "Service · Qualité Comptable",
   filtres: [["Comptes", "7251-1, 7251-2, 7251-3, 4663-317"]],
@@ -234,7 +234,7 @@ export const DEPOT_FICHES_COMPTES: ConfigImportDepot = {
 export const DEPOT_BALANCE: ConfigImportDepot = {
   titre: "Balance générale mensuelle",
   description:
-    "Balance comptable du mois (format F13). L'import validé remplace le lot précédent.",
+    "Balance comptable du mois (format F13). L'import validé remplace les données précédentes.",
   remplace: "Balance générale",
   origine: "Comptabilité",
   requeteOracle: "À identifier",

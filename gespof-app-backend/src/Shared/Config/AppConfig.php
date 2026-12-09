@@ -16,7 +16,104 @@ final class AppConfig
         private readonly string $appEnv,
         private readonly string $defaultUri,
         private readonly string $corsAllowOriginPattern,
+        private readonly string $comptesDefautMotDePasse = '',
+        private readonly bool $comptesDefautEnProd = false,
+        private readonly int $sessionCacheTtl = 30,
+        private readonly int $oracleFraicheurMinutes = 30,
+        private readonly int $prechargementIntervalleMinutes = 30,
+        private readonly bool $prechargementActif = true,
+        private readonly int $prechargementPlagesMax = 2,
+        private readonly int $prechargementFenetreMinutes = 60,
+        private readonly string $oracleDatabaseUrl = '',
+        private readonly bool $compatExcel = true,
     ) {
+    }
+
+    /**
+     * Âge maximal (secondes) d'une lecture Oracle réutilisable sans relire Oracle
+     * (SOF_SYNC_FRESHNESS, en minutes). Au-delà, la lecture est refaite.
+     */
+    public function oracleFraicheurSecondes(): int
+    {
+        return max(1, $this->oracleFraicheurMinutes) * 60;
+    }
+
+    /** Intervalle (secondes) entre deux cycles de préchargement SOF (SOF_SYNC_INTERVAL, en minutes). */
+    public function prechargementIntervalleSecondes(): int
+    {
+        return max(1, $this->prechargementIntervalleMinutes) * 60;
+    }
+
+    /**
+     * Durée de conservation (secondes) d'une lecture Oracle dans le cache : deux cycles, pour
+     * que l'ancienne valeur reste disponible si la relecture échoue (stale-while-error).
+     */
+    public function oracleCacheConservationSecondes(): int
+    {
+        return 2 * max($this->oracleFraicheurSecondes(), $this->prechargementIntervalleSecondes());
+    }
+
+    /** Préchargement SOF en arrière-plan activé (SOF_PRECHARGEMENT_ACTIF). */
+    public function prechargementActif(): bool
+    {
+        return $this->prechargementActif;
+    }
+
+    /** Nombre maximal de plages de dates rafraîchies par cycle (SOF_PRECHARGEMENT_PLAGES_MAX). */
+    public function prechargementPlagesMax(): int
+    {
+        return max(1, $this->prechargementPlagesMax);
+    }
+
+    /** Une plage est « active » si un utilisateur l'a consultée depuis moins de N minutes (SOF_PRECHARGEMENT_FENETRE_MINUTES). */
+    public function prechargementFenetreSecondes(): int
+    {
+        return max(1, $this->prechargementFenetreMinutes) * 60;
+    }
+
+    /**
+     * Hôte et port Oracle tirés d'ORACLE_DATABASE_URL (sonde TCP avant une extraction),
+     * ou null si l'URL est absente ou illisible.
+     *
+     * @return array{hote: string, port: int}|null
+     */
+    public function oracleHotePort(): ?array
+    {
+        if ($this->oracleDatabaseUrl === '' || !preg_match('#@([^:/?]+):(\d+)#', $this->oracleDatabaseUrl, $m)) {
+            return null;
+        }
+
+        return ['hote' => $m[1], 'port' => (int) $m[2]];
+    }
+
+    /**
+     * Variante des règles de fléchage quand le paramètre « compat_excel » n'est pas publié en base
+     * à la date traitée (SOF_COMPAT_EXCEL, vrai par défaut : reproduire le classeur Excel).
+     */
+    public function compatExcelParDefaut(): bool
+    {
+        return $this->compatExcel;
+    }
+
+    /** Mot de passe initial des comptes par défaut (GESPOF_COMPTES_DEFAUT_MOT_DE_PASSE) ; vide = non configuré. */
+    public function comptesDefautMotDePasse(): string
+    {
+        return $this->comptesDefautMotDePasse;
+    }
+
+    /** Autorise explicitement la création des comptes par défaut en prod (GESPOF_COMPTES_DEFAUT_EN_PROD). */
+    public function comptesDefautAutorisesEnProd(): bool
+    {
+        return $this->comptesDefautEnProd;
+    }
+
+    /**
+     * Durée (secondes) pendant laquelle « la session JWT est ouverte » est mise en cache
+     * (GESPOF_SESSION_CACHE_TTL). 0 = pas de cache.
+     */
+    public function sessionCacheTtl(): int
+    {
+        return max(0, $this->sessionCacheTtl);
     }
 
     public function projectDir(): string

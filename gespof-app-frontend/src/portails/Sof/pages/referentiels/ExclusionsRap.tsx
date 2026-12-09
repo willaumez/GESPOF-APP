@@ -9,11 +9,12 @@ import {
   tdCls,
   thCls,
 } from "@/portails/Sof/components/SofCards";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   creerExclusionRap,
   listerExclusionsRap,
   supprimerExclusionRap,
-} from "@/portails/Sof/api/referentiel";
+} from "@/portails/Sof/api/referentiels/referentiel";
 import type {
   ExclusionRapSof,
   RegleFixeRap,
@@ -353,10 +354,7 @@ export default function ExclusionsRap() {
       </div>
 
       {chargement ? (
-        <div className="flex min-h-[180px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-          <Loader2 size={16} className="animate-spin" />
-          Chargement…
-        </div>
+        <SofChargement minHeight={180} />
       ) : tab === "ord" ? (
         <CardShell title="Ordonnances exclues" sub={`${ordos.length} lignes`}>
           {ordos.length === 0 ? (

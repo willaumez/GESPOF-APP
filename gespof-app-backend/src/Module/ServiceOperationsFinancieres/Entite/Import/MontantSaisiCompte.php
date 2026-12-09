@@ -6,7 +6,7 @@ namespace App\Module\ServiceOperationsFinancieres\Entite\Import;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
-use App\Module\ServiceOperationsFinancieres\Repository\MontantSaisiCompteRepository;
+use App\Module\ServiceOperationsFinancieres\Imports\Repository\MontantSaisiCompteRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

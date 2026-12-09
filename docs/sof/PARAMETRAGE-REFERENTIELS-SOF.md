@@ -481,7 +481,7 @@ Ce qui a un cycle de vie ou porte des montants : exercice, période, lots d'impo
 4. Migrer les référentiels un par un, dans l'ordre de la section 9 : comptes, nomenclature, LF, grilles. Chaque migration remplace la lecture de l'ancienne entité par `ReferentielLecteur`, puis supprime l'entité.
 5. Pages Configuration génériques : structure (colonnes), données (grille éditable, import et export Excel), versions (brouillon, test, publication), tester une opération.
 
-Fichiers : `tables-decision/` dans le paquet (définitions, 8 tables, chaînes, schéma PostgreSQL `meta-modele.sql`, `moteur_test.py`, `test_exhaustif.py`, `resultat-test.txt`).
+Fichiers : `resources/sof/parametrable/` (définitions, 8 tables dans `tables/`, chaînes, cas de test) ; schéma d'origine `meta-modele.sql`, `moteur_test.py`, `test_exhaustif.py` et `resultat-test.txt` dans `outils/`. Ces CSV ne servent qu'à l'amorçage : à l'exécution, les règles se lisent en base.
 
 ## 12. Annexe : fichiers de reprise
 

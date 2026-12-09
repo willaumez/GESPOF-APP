@@ -14,11 +14,12 @@ import {
   thCls,
   usePeriodesSof,
 } from "@/portails/Sof/components/SofCards";
+import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import {
   obtenirRecettesCorrespondants,
   recalculerRecettesCorrespondants,
   type RecettesCorrespondantsPage,
-} from "@/portails/Sof/api/correspondants";
+} from "@/portails/Sof/api/recettes/correspondants";
 import {
   formaterSelonUnite,
   type UniteMontant,
@@ -205,16 +206,13 @@ export default function Correspondants() {
               : undefined)
         }
       >
-        {chargement ? (
-          <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
-        ) : visibles.length === 0 ? (
-          <div className="px-4 py-6 text-center text-[13.5px] text-[#64748b]">
+        <SofTableZoneChargement chargement={chargement}>
+        {visibles.length === 0 ? (
+          <div className="flex min-h-[160px] items-center justify-center px-4 py-6 text-center text-[13.5px] text-[#64748b]">
             {data?.message ?? "Aucun mouvement."}
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="min-h-[160px] overflow-x-auto">
             <div style={{ minWidth: 1860 }}>
               <div
                 className="grid border-b border-[#e2e8f0] bg-[#f8fafc]"
@@ -342,6 +340,7 @@ export default function Correspondants() {
             </div>
           </div>
         )}
+        </SofTableZoneChargement>
       </CardShell>
     </div>
   );

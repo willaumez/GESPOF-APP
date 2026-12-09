@@ -47,9 +47,17 @@ export interface RubriqueDepenseNoeud {
 
 export interface RubriqueSofSaisie {
   libelle: string;
-  ordre: number;
+  /** Rang parmi les frères ; omis, il ne change pas (le rang se règle par glisser-déposer). */
+  ordre?: number;
   code_tofe: string | null;
   actif: boolean;
+}
+
+/** Corps de PUT …/rubriques-{recettes,depenses}/{code}/deplacer. */
+export interface RubriqueDestination {
+  parent_code: string | null;
+  /** Rang parmi les nouveaux frères (0 = en premier). */
+  position: number;
 }
 
 export interface RubriqueSofCreation {
@@ -67,64 +75,6 @@ export interface RubriqueSofCreation {
 export interface CodeTofeSof {
   code: string;
   libelle: string;
-}
-
-export type DomaineFlechage =
-  | "corresp_recette"
-  | "corresp_depense"
-  | "avance"
-  | "reglement"
-  | "credit_delegue";
-
-export type OngletFlechage = "corr" | "av" | "ord" | "cd";
-
-/** Règle de fléchage (table regle_flechage). */
-export interface RegleFlechageSof {
-  id: number;
-  domaine: DomaineFlechage;
-  domaine_libelle: string;
-  onglet: OngletFlechage;
-  categorie: string | null;
-  compte: string | null;
-  nature: string | null;
-  type_exercice: string | null;
-  titre: string | null;
-  mdr: string | null;
-  rubrique_code: string;
-  titre_resultat: string | null;
-  priorite: number;
-  valide_du: string | null;
-  valide_au: string | null;
-  sens: "Recette" | "Dépense" | null;
-}
-
-export interface RegleFlechageSaisie {
-  domaine: DomaineFlechage;
-  categorie?: string | null;
-  compte?: string | null;
-  nature?: string | null;
-  type_exercice?: string | null;
-  titre?: string | null;
-  mdr?: string | null;
-  rubrique_code: string;
-  titre_resultat?: string | null;
-  priorite: number;
-  valide_du?: string | null;
-  valide_au?: string | null;
-}
-
-export interface TestFlechageResultat {
-  trouve: boolean;
-  code: string | null;
-  motif?: string | null;
-  titre?: number | null;
-  meta?: Record<string, unknown>;
-  priorite?: number;
-  rang?: number;
-  regle_id?: number;
-  domaine?: string;
-  compat_excel?: boolean;
-  message: string;
 }
 
 export type FamilleCompteSuivi = "DOUANE" | "PETROLE";
@@ -259,15 +209,6 @@ export interface RegleFixeRap {
   numero: number;
   libelle: string;
   source: string;
-}
-
-export interface CouvertureFlechage {
-  lot_id: number | null;
-  lot_importe_le: string | null;
-  recettes: { categorie: string; trouve: boolean; code?: string | null }[];
-  depenses: { categorie: string; trouve: boolean; code?: string | null }[];
-  sans_regle: { sens: string; categorie: string }[];
-  message?: string | null;
 }
 
 export interface ExclusionRapSaisie {

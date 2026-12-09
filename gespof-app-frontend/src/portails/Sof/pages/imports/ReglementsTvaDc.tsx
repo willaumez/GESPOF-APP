@@ -22,7 +22,7 @@ import {
   type AnomalieImportSof,
   type EtatDcReglementsTva,
   type LigneDcMandat,
-} from "@/portails/Sof/api/dc-reglements-tva";
+} from "@/portails/Sof/api/imports/dc-reglements-tva";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
@@ -32,6 +32,11 @@ import {
   lireEntetesFichier,
   type ColonneModeleImport,
 } from "@/portails/Sof/components/imports/modele-fichier-import";
+import {
+  SofChargement,
+  SofTableZoneChargement,
+  sofChargementPagination,
+} from "@/portails/Sof/components/SofTableChargement";
 
 const SOF_VERT = "#2a7f62";
 const PAGE_SIZE = 20;
@@ -355,6 +360,10 @@ export default function ReglementsTvaDc() {
   const anomalies: AnomalieImportSof[] = etat?.anomalies ?? [];
   const lignes = etat?.lignes ?? [];
   const pages = etat?.pages ?? 0;
+  const chargementPagination = sofChargementPagination(
+    chargement,
+    etat != null,
+  );
 
   async function extraireOracle() {
     if (!estChef || periodeId === "" || !dateDebutIso || !dateFinIso) return;
@@ -419,7 +428,7 @@ export default function ReglementsTvaDc() {
   function validerImport() {
     setStatut("reçu");
     setVue("resultats");
-    toast.success("Import validé : le lot précédent est remplacé.");
+    toast.success("Import validé : les données précédentes sont remplacées.");
   }
 
   function annulerCharge() {
@@ -487,16 +496,13 @@ export default function ReglementsTvaDc() {
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
         title="Règlements TVA"
-        description="Source DC. L'import validé remplace le lot précédent de la même source et de la même période."
+        description="Source DC. L'import validé remplace les données précédentes de la même source et de la même période."
         remplace="XRGM 4781-31/81 → TVA DC.xlsx"
         actions={enVerification ? null : actionsHeader}
       />
 
       {enVerification ? (
-        <div className="flex min-h-[220px] items-center justify-center gap-2 text-[13.5px] text-[#64748b]">
-          <Loader2 size={18} className="animate-spin" />
-          Vérification des données…
-        </div>
+        <SofChargement minHeight={220} message="Vérification des données…" />
       ) : !afficherResultats ? (
         <div className="flex flex-wrap items-stretch gap-[18px]">
         <div
@@ -704,11 +710,8 @@ export default function ReglementsTvaDc() {
         </div>
       ) : (
         <>
-          {chargement ? (
-            <div className="flex items-center gap-2 text-[13.5px] text-[#64748b]">
-              <Loader2 size={16} className="animate-spin" />
-              Chargement…
-            </div>
+          {chargement && etat == null ? (
+            <SofChargement minHeight={160} />
           ) : null}
 
           <div
@@ -783,6 +786,7 @@ export default function ReglementsTvaDc() {
               ) : null
             }
           >
+            <SofTableZoneChargement chargement={chargementPagination}>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[960px] border-collapse text-[13px]">
                 <thead>
@@ -841,6 +845,7 @@ export default function ReglementsTvaDc() {
                 </tbody>
               </table>
             </div>
+            </SofTableZoneChargement>
             {pages > 1 ? (
               <div
                 className="flex items-center justify-center gap-2.5 border-t border-[#e2e8f0] text-[13px] text-[#475569]"

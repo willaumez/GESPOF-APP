@@ -1,15 +1,14 @@
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { assurerExtractions } from "@/portails/Sof/api/extractions-assurer";
-import { obtenirStatutsExtractions } from "@/portails/Sof/api/extractions";
+import { obtenirStatutsExtractions } from "@/portails/Sof/api/imports/extractions";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
+import { ErreurApi } from "@/shared/lib/api";
 import { cn } from "@/shared/lib/utils";
 
 const SOF_VERT = "#2a7f62";
 const MONO = '"IBM Plex Mono", ui-monospace, monospace';
 
-/** Presets Oracle à rafraîchir depuis une page de synthèse (lot 19). */
 export const PRESETS_ORACLE_SYNTHESE = [
   "ig-douanes",
   "ig-rusid",
@@ -45,10 +44,6 @@ interface FraicheurSourcesProps {
   autoCharger?: boolean;
 }
 
-/**
- * Lot 19 — pages de synthèse : pas d'extraction à l'ouverture ;
- * panneau de fraîcheur + bouton « Mettre à jour les sources ».
- */
 export function FraicheurSources({
   presets,
   onApresMiseAJour,
@@ -81,6 +76,7 @@ export function FraicheurSources({
       }
       setLignes(out);
     } catch (e) {
+      if (e instanceof ErreurApi && e.status === 408) return;
       toast.error(e instanceof Error ? e.message : "Fraîcheur indisponible.");
     }
   }, [codes, periodeSof?.id, dateFinIso]);
@@ -89,15 +85,14 @@ export function FraicheurSources({
     if (autoCharger) void chargerStatuts();
   }, [autoCharger, chargerStatuts]);
 
-  async function mettreAJour() {
+  async function actualiser() {
     setEnCours(true);
     try {
-      await assurerExtractions(codes, true);
-      toast.success("Sources mises à jour.");
       await chargerStatuts();
       await onApresMiseAJour?.();
+      toast.success("Statuts actualisés.");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Mise à jour impossible.");
+      toast.error(e instanceof Error ? e.message : "Actualisation impossible.");
     } finally {
       setEnCours(false);
     }
@@ -111,21 +106,21 @@ export function FraicheurSources({
             Fraîcheur des sources
           </h2>
           <p className="text-[12px] text-[#64748b]">
-            Lecture des lots enregistrés — aucune extraction automatique à
-            l&apos;ouverture.
+            Statuts Oracle live (sans lots) — Actualiser relance la lecture topbar.
           </p>
         </div>
         <button
           type="button"
           disabled={enCours}
-          onClick={() => void mettreAJour()}
+          onClick={() => void actualiser()}
           className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-semibold text-white disabled:opacity-50"
           style={{ background: SOF_VERT }}
         >
           <RefreshCw className={cn("size-3.5", enCours && "animate-spin")} />
-          Mettre à jour les sources
+          Actualiser
         </button>
       </div>
+
       <div className="max-h-[280px] overflow-auto">
         <table className="w-full text-left text-[12.5px]">
           <thead className="sticky top-0 bg-[#f8fafc] text-[11px] uppercase tracking-wide text-[#64748b]">

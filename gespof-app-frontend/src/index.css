@@ -213,6 +213,8 @@
   -webkit-backdrop-filter: none !important;
   mix-blend-mode: normal !important;
   isolation: isolate;
+  /* Place pour le bouton fermer (intérieur, à droite) */
+  padding-inline-end: 36px !important;
   box-shadow:
     0 10px 15px -3px rgba(15, 23, 42, 0.14),
     0 4px 6px -4px rgba(15, 23, 42, 0.1) !important;
@@ -267,11 +269,70 @@
 }
 
 [data-sonner-toast][data-close-button="true"] [data-close-button],
+[data-sonner-toast][data-styled="true"] [data-close-button],
 [data-sonner-toast] .cn-toast-close {
-  background: #ffffff !important;
-  border: 1px solid #e2e8f0 !important;
-  color: #64748b !important;
+  left: auto !important;
+  right: 8px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  margin: 0 !important;
+  background: inherit !important;
+  background-color: inherit !important;
+  border: 1px solid currentColor !important;
+  border-color: inherit !important;
+  color: inherit !important;
   opacity: 1 !important;
+}
+
+[data-sonner-toast][data-type="success"] .cn-toast-close,
+[data-sonner-toast][data-type="success"][data-close-button="true"] [data-close-button] {
+  background-color: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+  color: #047857 !important;
+}
+
+[data-sonner-toast][data-type="error"] .cn-toast-close,
+[data-sonner-toast][data-type="error"][data-close-button="true"] [data-close-button] {
+  background-color: #fef2f2 !important;
+  border-color: #fecaca !important;
+  color: #b91c1c !important;
+}
+
+[data-sonner-toast][data-type="warning"] .cn-toast-close,
+[data-sonner-toast][data-type="warning"][data-close-button="true"] [data-close-button] {
+  background-color: #fffbeb !important;
+  border-color: #fde68a !important;
+  color: #b45309 !important;
+}
+
+[data-sonner-toast][data-type="info"] .cn-toast-close,
+[data-sonner-toast][data-type="info"][data-close-button="true"] [data-close-button] {
+  background-color: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #1d4ed8 !important;
+}
+
+[data-sonner-toast]:not([data-type]) .cn-toast-close,
+[data-sonner-toast][data-type=""] .cn-toast-close {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #64748b !important;
+}
+
+/* Loader GESPOF — anneau tricolore (sens horaire) */
+@keyframes gespofLoaderSpin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+.gespof-loader-ring {
+  animation: gespofLoaderSpin 1.35s linear infinite;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gespof-loader-ring {
+    animation-duration: 2.8s;
+  }
 }
 
 @keyframes fadeUp {

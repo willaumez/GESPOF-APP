@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { FraicheurSources } from "@/portails/Sof/components/FraicheurSources";
 import { SofEtatTablePage } from "@/portails/Sof/components/SofEtatTablePage";
-import { obtenirResumeSrot } from "@/portails/Sof/api/srot";
+import { obtenirResumeSrot } from "@/portails/Sof/api/srot/srot";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 
 export default function Page() {
@@ -52,19 +51,12 @@ export default function Page() {
     recharger();
   }, [recharger]);
 
-  if (chargement) {
-    return (
-      <div className="flex min-h-[240px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-        <Loader2 size={16} className="animate-spin" /> Chargement…
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col gap-4">
       <FraicheurSources onApresMiseAJour={recharger} />
       <SofEtatTablePage
         config={{
+          chargement,
           titre: "Résumé SROT",
           description:
             "A, B, C.1, solde budgétaire, C.2, D, E, financement, disponible (SPEC §8.3).",

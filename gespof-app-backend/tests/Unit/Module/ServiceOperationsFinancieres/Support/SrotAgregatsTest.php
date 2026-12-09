@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Module\ServiceOperationsFinancieres\Support;
 
-use App\Module\ServiceOperationsFinancieres\Support\SrotAgregats;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\SrotAgregats;
 use PHPUnit\Framework\TestCase;
 
 final class SrotAgregatsTest extends TestCase

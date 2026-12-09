@@ -96,7 +96,8 @@ describe("GrilleReferentiel", () => {
       />,
     );
     expect(screen.getByText("IS pétrole")).toBeTruthy();
-    expect(screen.getByText("4")).toBeTruthy();
+    // Colonne « Clé » + cellule CODE : la clé « 4 » est affichée deux fois.
+    expect(screen.getAllByText("4")).toHaveLength(2);
     expect(screen.getByText(/Lecture seule/i)).toBeTruthy();
   });
 

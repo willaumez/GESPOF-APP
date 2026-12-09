@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Loader2, Save } from "lucide-react";
+import { Save } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { CardShell, MONO, tdCls, thCls } from "@/portails/Sof/components/SofCards";
+import { SofTableZoneChargement } from "@/portails/Sof/components/SofTableChargement";
 import { requeteApi } from "@/shared/lib/api";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { formatMontant } from "@/shared/lib/format";
@@ -88,14 +89,11 @@ export default function Page() {
           </button>
         }
       />
-      {chargement ? (
-        <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-          <Loader2 size={16} className="animate-spin" /> Chargement…
-        </div>
-      ) : (
+      <SofTableZoneChargement chargement={chargement}>
         <CardShell
           title="Montants (millions FCFA)"
           sub={`Cumul ${formatMontant(Number(cumul) || 0)} · réf. nov. 890 221`}
+          className="min-h-[160px]"
         >
           <table className="w-full border-collapse">
             <thead>
@@ -127,7 +125,7 @@ export default function Page() {
             </tbody>
           </table>
         </CardShell>
-      )}
+      </SofTableZoneChargement>
     </div>
   );
 }

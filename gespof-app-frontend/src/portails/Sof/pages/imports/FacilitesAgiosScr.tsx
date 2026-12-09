@@ -5,7 +5,7 @@ import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 const DEPOT_FACILITES_SCR: ConfigImportDepot = {
   titre: "Facilités — principal, tirages et remboursements (SCR)",
   description:
-    "Fichier SCR (format F12). Alimente la feuille « Principal facilités ». L'import validé remplace le lot précédent de la source facilites-scr.",
+    "Fichier SCR (format F12). Alimente la feuille « Principal facilités ». L'import validé remplace les données précédentes de la source facilites-scr.",
   remplace: "Principal facilités",
   origine: "Service · SCR",
   filtres: [
@@ -23,7 +23,7 @@ const DEPOT_FACILITES_SCR: ConfigImportDepot = {
 const DEPOT_AGIOS_SCR: ConfigImportDepot = {
   titre: "Agios et autres frais bancaires (SCR)",
   description:
-    "Fichier SCR (format F12). Alimente la feuille « Agios et intérêts sur facilités ». L'import validé remplace le lot précédent de la source agios-scr.",
+    "Fichier SCR (format F12). Alimente la feuille « Agios et intérêts sur facilités ». L'import validé remplace les données précédentes de la source agios-scr.",
   remplace: "Agios et intérêts",
   origine: "Service · SCR",
   filtres: [

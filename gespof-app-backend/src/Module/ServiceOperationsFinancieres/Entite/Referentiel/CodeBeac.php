@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite\Referentiel;
 
-use App\Module\ServiceOperationsFinancieres\Repository\CodeBeacRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\CodeBeacRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 

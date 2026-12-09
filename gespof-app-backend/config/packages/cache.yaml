@@ -15,5 +15,44 @@ framework:
         #app: cache.adapter.apcu
 
         # Namespaced pools use the above "app" backend by default
-        #pools:
-            #my.dedicated.cache: null
+        pools:
+            # État « session JWT ouverte » (AuditConnexionService::sessionEstActive), tag
+            # utilisateur_{id}. Filesystem : partagé par tous les processus php-cgi/FPM et le
+            # worker, donc l'invalidation par tag est immédiate partout. Avec Redis/APCu en
+            # prod, remplacer l'adaptateur (voir docs/architecture/perf-php.md).
+            sessions.cache:
+                adapter: cache.adapter.filesystem
+                tags: true
+                default_lifetime: 30
+            # État et résultat des traitements SOF différés (TraitementDiffereService) : écrit par
+            # le worker, lu par php-cgi/FPM, donc stockage partagé (filesystem, pas APCu). 2 h.
+            sof.traitements_differes.cache:
+                adapter: cache.adapter.filesystem
+                default_lifetime: 7200
+            # Lectures Oracle SOF (lignes brutes, résultats calculés) : jetable, PostgreSQL reste
+            # la copie persistante. Fraîcheur et durée réelles fixées par SofOracleLignesCache
+            # (AppConfig : SOF_SYNC_FRESHNESS, SOF_SYNC_INTERVAL). Tags sof_ora_preset_* /
+            # sof_ora_plage_* pour vider une plage ou un preset. var/sof-cache : survit à cache:clear.
+            sof.oracle.cache:
+                adapter: sof.cache.adapter.persistant
+                tags: true
+                default_lifetime: 7200
+            # État du préchargement SOF (chaîne de cycles, plages actives, dernières synchronisations).
+            sof.prechargement.etat:
+                adapter: sof.cache.adapter.persistant
+                default_lifetime: 2592000
+
+when@test:
+    framework:
+        cache:
+            pools:
+                sessions.cache:
+                    adapter: cache.adapter.array
+                    tags: true
+                sof.traitements_differes.cache:
+                    adapter: cache.adapter.array
+                sof.oracle.cache:
+                    adapter: cache.adapter.array
+                    tags: true
+                sof.prechargement.etat:
+                    adapter: cache.adapter.array

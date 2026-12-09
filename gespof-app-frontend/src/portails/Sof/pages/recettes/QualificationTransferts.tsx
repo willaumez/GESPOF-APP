@@ -3,9 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { Check, ChevronRight, Loader2, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { SofOraclePageChrome } from "@/portails/Sof/components/SofOraclePageChrome";
 import { SofSeg } from "@/portails/Sof/components/SofSeg";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
+import {
+  SofTableZoneChargement,
+  sofChargementPagination,
+} from "@/portails/Sof/components/SofTableChargement";
 import {
   listerQualifications,
   obtenirDetailBeacTransfert,
@@ -14,8 +19,8 @@ import {
   type DetailBeacTransfert,
   type LigneQualification,
   type QualificationPage,
-} from "@/portails/Sof/api/recettes-petrolieres-pages";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+} from "@/portails/Sof/api/recettes/recettes-petrolieres-pages";
+import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
@@ -435,19 +440,42 @@ export default function QualificationTransferts() {
     await recharger(afficherNa, page);
   }, [recharger, afficherNa, page]);
 
-  const oracle = useDonneesOracle(PRESETS_1812, rechargerOracle);
-  const enChargementPage = chargement || oracle.etat === "chargement";
-
-  const moisLibelle = periodeSof?.mois_libelle
-    ? periodeSof.mois_libelle.charAt(0).toUpperCase() +
-      periodeSof.mois_libelle.slice(1)
-    : "Mois";
+  const oracle = useDonneesOracle(
+    PRESETS_1812,
+    async (payload) => {
+      if (payload === null) {
+        setData(null);
+        setBrouillons({});
+        setChargement(false);
+        return;
+      }
+      await rechargerOracle();
+    },
+    { pageCode: "recettes.petrole.1812" },
+  );
+  // Un seul chargement (extraction + page) → barre %.
+  const enChargementPage = sofPageEnChargement(
+    oracle.enChargement,
+    chargement,
+    data != null,
+  );
+  const chargementPagination = sofChargementPagination(
+    chargement,
+    data != null,
+    oracle.enChargement,
+  );
 
   useEffect(() => {
     setPage(1);
-    void recharger(afficherNa, 1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [periodeId, afficherNa]);
+  }, [periodeId]);
+
+  function changerAfficherNa(v: boolean) {
+    setAfficherNa(v);
+    setPage(1);
+    if (oracle.etat === "pret" || oracle.etat === "erreur") {
+      void recharger(v, 1);
+    }
+  }
 
   const lignes = data?.lignes ?? [];
   const types = data?.types ?? [];
@@ -510,6 +538,7 @@ export default function QualificationTransferts() {
 
   async function allerPage(pageCible: number) {
     if (periodeId == null) return;
+    if (oracle.etat !== "pret" && oracle.etat !== "erreur") return;
     await recharger(afficherNa, pageCible);
   }
 
@@ -585,6 +614,11 @@ export default function QualificationTransferts() {
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
+        onRecharger={() => oracle.recharger()}
+        rechargementEnCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={oracle.message}
         title="Qualification des transferts (1812-201)"
         description="Opérations du compte 1812-201 à affecter à un type de recette pétrolière avant consolidation."
         actions={
@@ -613,100 +647,81 @@ export default function QualificationTransferts() {
             </button>
           ) : null
         }
-      />
-
-      <BandeauSourceDonnees
-        presets={oracle.presets}
-        statutGlobal={oracle.statutGlobal}
-        mode={oracle.mode}
-        message={oracle.message}
-        enChargement={oracle.etat === "chargement"}
-        onRafraichir={oracle.rafraichir}
-        onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
+        importDisabled={oracle.enChargement}
       />
 
-      <div
-        className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
-        style={{ padding: "12px 14px" }}
-      >
-        <p className="text-[13px] text-[#64748b]">
-          Période topbar
-          {moisLibelle !== "Mois" ? ` · ${moisLibelle}` : ""}
-          {periodeSof?.exercice_annee ? ` ${periodeSof.exercice_annee}` : ""}
-        </p>
-        <span className="flex-1" />
-        <SofUniteSeg value={unite} onChange={setUnite} />
-        <SofSeg
-          label="Lignes N/A"
-          options={[
-            { cle: "Masquées", libelle: "Masquées" },
-            { cle: "Affichées", libelle: "Affichées" },
-          ]}
-          value={afficherNa ? "Affichées" : "Masquées"}
-          onChange={(v) => setAfficherNa(v === "Affichées")}
-        />
-      </div>
-
-      <div
-        className="grid gap-3"
-        style={{
-          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
-        }}
-      >
-        <KpiCard
-          label="Opérations"
-          valeur={String(totalOps)}
-          sous="Compte 1812-201"
-        />
-        <KpiCard
-          label="Non qualifiées"
-          valeur={String(nq)}
-          sous={nq ? "À traiter avant consolidation" : "Toutes qualifiées"}
-          accent="#b45309"
-          fg={nq ? "#b91c1c" : "#0f172a"}
-        />
-        <KpiCard
-          label="Vérifiées sur relevé BGFI"
-          valeur={`${nBgfi} / ${totalOps}`}
-          sous="Contrôle manuel"
-        />
-      </div>
-
-      <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
+      <SofOraclePageChrome oracle={oracle}>
         <div
-          className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#e2e8f0]"
-          style={{ padding: "12px 16px" }}
+          className="grid gap-3"
+          style={{
+            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))",
+          }}
         >
-          <span className="flex flex-col gap-0.5">
-            <span className="text-[15px] font-semibold text-[#0f172a]">
-              Opérations du compte 1812-201
-            </span>
-            <span className="text-[12.5px] text-[#64748b]">
-              Type proposé automatiquement, modifiable
-              {pages > 1
-                ? ` · ${totalOps.toLocaleString("fr-FR")} lignes · page ${page}/${pages}`
-                : ""}
-            </span>
-          </span>
-          {pagination}
+          <KpiCard
+            label="Opérations"
+            valeur={String(totalOps)}
+            sous="Compte 1812-201"
+          />
+          <KpiCard
+            label="Non qualifiées"
+            valeur={String(nq)}
+            sous={nq ? "À traiter avant consolidation" : "Toutes qualifiées"}
+            accent="#b45309"
+            fg={nq ? "#b91c1c" : "#0f172a"}
+          />
+          <KpiCard
+            label="Vérifiées sur relevé BGFI"
+            valeur={`${nBgfi} / ${totalOps}`}
+            sous="Contrôle manuel"
+          />
         </div>
 
-        {enChargementPage ? (
-          <div className="flex min-h-[200px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
-        ) : lignes.length === 0 ? (
+        <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
           <div
-            className="text-center text-[13.5px] text-[#64748b]"
-            style={{ padding: "24px 16px" }}
+            className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-[#e2e8f0]"
+            style={{ padding: "12px 16px" }}
           >
-            {data?.message ?? "Aucune opération."}
+            <div className="min-w-0 flex flex-col gap-0.5">
+              <span className="text-[15px] font-semibold text-[#0f172a]">
+                Opérations du compte 1812-201
+              </span>
+              <span className="text-[12.5px] text-[#64748b]">
+                Type proposé automatiquement, modifiable
+                {pages > 1
+                  ? ` · ${totalOps.toLocaleString("fr-FR")} lignes · page ${page}/${pages}`
+                  : ""}
+              </span>
+            </div>
+            <div className="ml-auto flex flex-wrap items-end gap-x-3.5 gap-y-2">
+              <SofUniteSeg value={unite} onChange={setUnite} />
+              <SofSeg
+                label="Lignes N/A"
+                options={[
+                  { cle: "Masquées", libelle: "Masquées" },
+                  { cle: "Affichées", libelle: "Affichées" },
+                ]}
+                value={afficherNa ? "Affichées" : "Masquées"}
+                onChange={(v) => changerAfficherNa(v === "Affichées")}
+              />
+              {pagination}
+            </div>
           </div>
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <div style={{ minWidth: 1040 }}>
+
+          {enChargementPage ? (
+            <OracleChargement progression={oracle.progression} />
+          ) : lignes.length === 0 ? (
+            <div
+              className="text-center text-[13.5px] text-[#64748b]"
+              style={{ padding: "24px 16px" }}
+            >
+              {data?.message ?? "Aucune opération."}
+            </div>
+          ) : (
+            <>
+              <SofTableZoneChargement chargement={chargementPagination}>
+              <div className="overflow-x-auto">
+                <div style={{ minWidth: 1040 }}>
                 <div
                   className="grid border-b border-[#e2e8f0] bg-[#f8fafc]"
                   style={{ gridTemplateColumns: GRILLE }}
@@ -893,19 +908,21 @@ export default function QualificationTransferts() {
                     </div>
                   );
                 })}
+                </div>
               </div>
-            </div>
-            {pagination ? (
-              <div
-                className="flex justify-end border-t border-[#e2e8f0] bg-[#f8fafc]"
-                style={{ padding: "10px 16px" }}
-              >
-                {pagination}
-              </div>
-            ) : null}
-          </>
-        )}
-      </section>
+              </SofTableZoneChargement>
+              {pagination ? (
+                <div
+                  className="flex justify-end border-t border-[#e2e8f0] bg-[#f8fafc]"
+                  style={{ padding: "10px 16px" }}
+                >
+                  {pagination}
+                </div>
+              ) : null}
+            </>
+          )}
+        </section>
+      </SofOraclePageChrome>
 
       {detail ? (
         <ModalDetailBeac

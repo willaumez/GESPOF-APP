@@ -9,9 +9,9 @@ use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
-use App\Module\ServiceOperationsFinancieres\Extraction\ExtractionRegistry;
-use App\Module\ServiceOperationsFinancieres\Repository\LotImportRepository;
-use App\Module\ServiceOperationsFinancieres\Service\LotRemplacementService;
+use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\ExtractionRegistry;
+use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
+use App\Module\ServiceOperationsFinancieres\Imports\Service\LotRemplacementService;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
@@ -21,6 +21,9 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * §1 : un lot Excel XRGV ACTIF ne doit pas être remplacé par une extraction Oracle vide.
+ *
+ * Depuis le « snapshot unique » (commit 6d91dc13), les lots précédents de la même portée
+ * sont supprimés (`EntityManager::remove`) au lieu d'être marqués REMPLACE.
  */
 final class LotRemplacementServiceTest extends TestCase
 {
@@ -53,6 +56,7 @@ final class LotRemplacementServiceTest extends TestCase
     public function testExtractionOracleVideConserveLotExcelActif(): void
     {
         $this->em->expects(self::never())->method('flush');
+        $this->em->expects(self::never())->method('remove');
         $this->lotRepo->expects(self::never())->method('lister');
         $this->lotRepo->expects(self::never())->method('createQueryBuilder');
 
@@ -70,11 +74,10 @@ final class LotRemplacementServiceTest extends TestCase
     public function testLotNonVideRemplacePrecedentsCumul(): void
     {
         $this->mockQueryBuilderResult([$this->lotExcelActif]);
+        $this->em->expects(self::once())->method('remove')->with(self::identicalTo($this->lotExcelActif));
         $this->em->expects(self::once())->method('flush');
 
         $this->service->remplacerPrecedents($this->periode, 'dc-regl', 10);
-
-        self::assertSame(StatutLotImport::REMPLACE, $this->lotExcelActif->getStatut());
     }
 
     public function testForcerLotVideExigeMotif(): void
@@ -88,6 +91,7 @@ final class LotRemplacementServiceTest extends TestCase
     public function testForcerLotVideAvecMotifAutoriseRemplacement(): void
     {
         $this->mockQueryBuilderResult([$this->lotExcelActif]);
+        $this->em->expects(self::once())->method('remove')->with(self::identicalTo($this->lotExcelActif));
         $this->em->expects(self::once())->method('flush');
 
         $this->service->remplacerPrecedents(
@@ -97,8 +101,6 @@ final class LotRemplacementServiceTest extends TestCase
             true,
             'Annulation volontaire du lot Excel',
         );
-
-        self::assertSame(StatutLotImport::REMPLACE, $this->lotExcelActif->getStatut());
     }
 
     public function testAssertRemplacementAutoriseRefuseZeroSansForce(): void

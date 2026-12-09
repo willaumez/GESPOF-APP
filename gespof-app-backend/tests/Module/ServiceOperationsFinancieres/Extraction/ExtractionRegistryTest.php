@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Extraction;
 
-use App\Module\ServiceOperationsFinancieres\Extraction\CategorieExtraction;
-use App\Module\ServiceOperationsFinancieres\Extraction\ExtractionRegistry;
-use App\Module\ServiceOperationsFinancieres\Extraction\SourceExtraction;
+use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\CategorieExtraction;
+use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\ExtractionRegistry;
+use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\SourceExtraction;
 use PHPUnit\Framework\TestCase;
 
 final class ExtractionRegistryTest extends TestCase

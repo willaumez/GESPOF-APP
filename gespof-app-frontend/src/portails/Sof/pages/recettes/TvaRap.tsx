@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
-import { Download, Loader2, Search } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
-import { BandeauSourceDonnees } from "@/portails/Sof/components/BandeauSourceDonnees";
-import { useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
+import { SofOraclePageChrome } from "@/portails/Sof/components/SofOraclePageChrome";
+import { OracleChargement } from "@/portails/Sof/components/OracleChargement";
+import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useDonneesOracle";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import {
   SofPageSizeSelect,
   SofTablePager,
 } from "@/portails/Sof/components/SofTablePager";
+import {
+  SofTableZoneChargement,
+  sofChargementPagination,
+} from "@/portails/Sof/components/SofTableChargement";
 import {
   CardShell,
   MONO,
@@ -28,7 +33,7 @@ import {
   obtenirRapTva,
   type LigneRapTva,
   type RapTvaPage,
-} from "@/portails/Sof/api/recettes-tva";
+} from "@/portails/Sof/api/recettes/recettes-tva";
 import {
   formaterSelonUnite,
   type UniteMontant,
@@ -107,15 +112,34 @@ export default function TvaRap() {
     [periodeId, page, pageSize, rechercheAppliquee],
   );
 
-  const oracle = useDonneesOracle(PRESETS_TVA, () =>
-    recharger(1, pageSize, rechercheAppliquee),
+  const oracle = useDonneesOracle(
+    PRESETS_TVA,
+    async (payload) => {
+      if (payload === null) {
+        setData(null);
+        setChargement(false);
+        return;
+      }
+      await recharger(1, pageSize, rechercheAppliquee);
+    },
+    { pageCode: "recettes.tva.rap" },
   );
-  const enChargementPage = chargement || oracle.etat === "chargement";
+  const enChargementPage = sofPageEnChargement(
+    oracle.enChargement,
+    chargement,
+    data != null,
+  );
+  const chargementPagination = sofChargementPagination(
+    chargement,
+    data != null,
+    oracle.enChargement,
+  );
 
   useEffect(() => {
+    if (oracle.etat !== "pret" && oracle.etat !== "erreur") return;
     void recharger(1, pageSize, rechercheAppliquee);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- période / critères
-  }, [periodeId, pageSize, rechercheAppliquee]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- critères UI ; 1er load = onPret
+  }, [pageSize, rechercheAppliquee]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -133,6 +157,11 @@ export default function TvaRap() {
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
+        onRecharger={() => oracle.recharger()}
+        rechargementEnCours={oracle.enChargement}
+        synchroEnCours={oracle.synchroEnCours}
+        extraitLe={oracle.extraitLe}
+        messageSync={oracle.message}
         title="RAP TVA"
         description="Mandats TVA en attente de paiement."
         remplace="Analyse TVA.xlsm"
@@ -150,70 +179,64 @@ export default function TvaRap() {
             Exporter
           </button>
         }
-      />
-
-      <BandeauSourceDonnees
-        presets={oracle.presets}
-        statutGlobal={oracle.statutGlobal}
-        mode={oracle.mode}
-        message={oracle.message}
-        enChargement={oracle.etat === "chargement"}
-        onRafraichir={oracle.rafraichir}
-        onRemplacerParOracle={oracle.remplacerParOracle}
         onImporter={() => navigate("/sof/imports/extractions")}
+        importDisabled={oracle.enChargement}
       />
 
-      <SofBarreFiltres>
-        <SofPeriodeSelect periodes={periodes} value={periodeId} />
-        <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-          Recherche
-          <span className="relative">
-            <Search
-              size={14}
-              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[#94a3b8]"
-            />
-            <input
-              type="search"
-              value={recherche}
-              onChange={(e) => setRecherche(e.target.value)}
-              placeholder="Mandat, société, poste…"
-              className={cn(champCls, "w-[260px] pl-8 font-normal normal-case")}
-            />
-          </span>
-        </label>
-        <SofPageSizeSelect
-          value={pageSize}
-          onChange={(n) => {
-            setPageSize(n);
-            setPage(1);
-          }}
-        />
-        <span className="flex-1" />
-        <SofUniteSeg value={unite} onChange={setUnite} />
-      </SofBarreFiltres>
-
-      <CardShell
-        title="RAP TVA"
-        sub={
-          data?.message ??
-          `${nombre.toLocaleString("fr-FR")} mandat(s)${pages > 1 ? ` · page ${page}/${pages}` : ""}`
-        }
-        headRight={
-          <SofTablePager
-            page={page}
-            pages={pages}
-            disabled={chargement}
-            onPage={(p) => void recharger(p, pageSize, rechercheAppliquee)}
+      <SofOraclePageChrome oracle={oracle}>
+        <SofBarreFiltres>
+          <SofPeriodeSelect periodes={periodes} value={periodeId} />
+          <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+            Recherche
+            <span className="relative">
+              <Search
+                size={14}
+                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[#94a3b8]"
+              />
+              <input
+                type="search"
+                value={recherche}
+                onChange={(e) => setRecherche(e.target.value)}
+                placeholder="Mandat, société, poste…"
+                className={cn(champCls, "w-[260px] pl-8 font-normal normal-case")}
+              />
+            </span>
+          </label>
+          <SofPageSizeSelect
+            value={pageSize}
+            onChange={(n) => {
+              setPageSize(n);
+              setPage(1);
+            }}
           />
-        }
-      >
-        {enChargementPage ? (
-          <div className="flex min-h-[160px] items-center justify-center gap-2 text-[13px] text-[#64748b]">
-            <Loader2 size={16} className="animate-spin" /> Chargement…
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse" style={{ minWidth: 920 }}>
+          <span className="flex-1" />
+          <SofUniteSeg value={unite} onChange={setUnite} />
+        </SofBarreFiltres>
+
+        <CardShell
+          title="RAP TVA"
+          sub={
+            data?.message ??
+            `${nombre.toLocaleString("fr-FR")} mandat(s)${pages > 1 ? ` · page ${page}/${pages}` : ""}`
+          }
+          headRight={
+            <SofTablePager
+              page={page}
+              pages={pages}
+              disabled={chargement}
+              onPage={(p) => {
+                setPage(p);
+                void recharger(p, pageSize, rechercheAppliquee);
+              }}
+            />
+          }
+        >
+          {enChargementPage ? (
+            <OracleChargement progression={oracle.progression} />
+          ) : (
+            <SofTableZoneChargement chargement={chargementPagination}>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse" style={{ minWidth: 920 }}>
               <thead>
                 <tr className="border-b border-[#e2e8f0] bg-[#f8fafc]">
                   <th className={`${thCls} text-left`} style={{ width: 70 }}>
@@ -306,19 +329,24 @@ export default function TvaRap() {
                 </tfoot>
               ) : null}
             </table>
-          </div>
-        )}
-        {pages > 1 && !enChargementPage ? (
-          <div className="flex justify-end border-t border-[#e2e8f0] px-4 py-3">
-            <SofTablePager
-              page={page}
-              pages={pages}
-              disabled={chargement}
-              onPage={(p) => void recharger(p, pageSize, rechercheAppliquee)}
-            />
-          </div>
-        ) : null}
-      </CardShell>
+            </div>
+            </SofTableZoneChargement>
+          )}
+          {pages > 1 && !enChargementPage ? (
+            <div className="flex justify-end border-t border-[#e2e8f0] px-4 py-3">
+              <SofTablePager
+                page={page}
+                pages={pages}
+                disabled={chargement}
+                onPage={(p) => {
+                  setPage(p);
+                  void recharger(p, pageSize, rechercheAppliquee);
+                }}
+              />
+            </div>
+          ) : null}
+        </CardShell>
+      </SofOraclePageChrome>
     </div>
   );
 }

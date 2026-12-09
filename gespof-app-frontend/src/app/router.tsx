@@ -1,6 +1,8 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { useAuth } from "@/shared/hooks/use-auth";
+import { enregistrerPrechargement } from "@/shared/lib/prechargement";
+import { GespofLoaderOverlay } from "@/shared/components/GespofLoader";
 
 const Login = lazy(() => import("@/pages/Login"));
 const MotDePasseOublie = lazy(() => import("@/pages/MotDePasseOublie"));
@@ -8,7 +10,15 @@ const NotFound = lazy(() => import("@/pages/NotFound"));
 const PortailSelection = lazy(() => import("@/pages/PortailSelection"));
 
 const SofPage = lazy(() => import("@/portails/Sof/layout/SofLayout"));
-const SofDashboard = lazy(() => import("@/portails/Sof/pages/Dashboard"));
+// Pages SOF dont le code est préchargé au survol du menu (les données le sont par SofLayout).
+const chargerSofDashboard = () => import("@/portails/Sof/pages/Dashboard");
+const chargerSofSrotSituation = () => import("@/portails/Sof/pages/srot/SituationResumee");
+const chargerSofExeDepenses = () => import("@/portails/Sof/pages/execution/ExecutionDepenses");
+enregistrerPrechargement("/sof", chargerSofDashboard);
+enregistrerPrechargement("/sof/srot/situation", chargerSofSrotSituation);
+enregistrerPrechargement("/sof/execution/depenses", chargerSofExeDepenses);
+
+const SofDashboard = lazy(chargerSofDashboard);
 const SofUtilisateurs = lazy(() => import("@/portails/Sof/pages/Utilisateurs"));
 const SofAuditConnexions = lazy(() => import("@/portails/Sof/pages/AuditConnexions"));
 const SofAuditActions = lazy(() => import("@/portails/Sof/pages/AuditActions"));
@@ -30,7 +40,6 @@ const SofSocietesPetrolieres = lazy(() => import("@/portails/Sof/pages/referenti
 const SofPostesComptables = lazy(() => import("@/portails/Sof/pages/referentiels/PostesComptables"));
 const SofTablesFiscales = lazy(() => import("@/portails/Sof/pages/referentiels/TablesFiscales"));
 const SofExclusionsRap = lazy(() => import("@/portails/Sof/pages/referentiels/ExclusionsRap"));
-const SofHistoriqueLots = lazy(() => import("@/portails/Sof/pages/imports/HistoriqueLots"));
 const SofExtractions = lazy(() => import("@/portails/Sof/pages/imports/ExtractionsPage"));
 const SofDetteTdp = lazy(() => import("@/portails/Sof/pages/imports/DetteTdp"));
 const SofEmissionsTitresSmc = lazy(
@@ -152,7 +161,7 @@ const SofRemboursementsTvaDc = lazy(() => import("@/portails/Sof/pages/srot/Remb
 const SofRemboursementsTvaIg = lazy(() => import("@/portails/Sof/pages/srot/RemboursementsTvaIg"));
 const SofSrotRecettes = lazy(() => import("@/portails/Sof/pages/srot/RecettesConsolidees"));
 const SofSrotDepenses = lazy(() => import("@/portails/Sof/pages/srot/DepensesConsolidees"));
-const SofSrotSituation = lazy(() => import("@/portails/Sof/pages/srot/SituationResumee"));
+const SofSrotSituation = lazy(chargerSofSrotSituation);
 const SofSrotResume = lazy(() => import("@/portails/Sof/pages/srot/ResumeSrot"));
 const SofSrotEquilibre = lazy(() => import("@/portails/Sof/pages/srot/Equilibre"));
 const SofSrotSoldes = lazy(() => import("@/portails/Sof/pages/srot/SoldesGestion"));
@@ -182,14 +191,9 @@ const SofAnaAutresRecettes = lazy(
   () => import("@/portails/Sof/pages/srot/analyses/AutresRecettes"),
 );
 const SofExeSituationRap = lazy(() => import("@/portails/Sof/pages/execution/SituationRap"));
-const SofExeParTitres = lazy(() => import("@/portails/Sof/pages/execution/ParTitres"));
-const SofExeParTitresNatures = lazy(
-  () => import("@/portails/Sof/pages/execution/ParTitresNatures"),
-);
-const SofExeParMissions = lazy(() => import("@/portails/Sof/pages/execution/ParMissions"));
-const SofExeHorsOrdonnances = lazy(
-  () => import("@/portails/Sof/pages/execution/HorsOrdonnances"),
-);
+const SofExeProductionRap = lazy(() => import("@/portails/Sof/pages/execution/ProductionRap"));
+const SofParametresRap = lazy(() => import("@/portails/Sof/pages/parametrage/ParametresRap"));
+const SofExeDepenses = lazy(chargerSofExeDepenses);
 const SofExeResume = lazy(() => import("@/portails/Sof/pages/execution/ResumeExecution"));
 const SofExeAnalyseRap = lazy(() => import("@/portails/Sof/pages/execution/AnalyseRap"));
 const SofRptTdb = lazy(() => import("@/portails/Sof/pages/rapports/TableauDeBord"));
@@ -241,15 +245,27 @@ function FicheDetailRoute() {
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { isAuthenticated, loading } = useAuth();
-  if (loading) return null;
+  if (loading) {
+    return (
+      <GespofLoaderOverlay
+        mode="fixe"
+        fond="clair"
+        taille="md"
+        message="Chargement…"
+      />
+    );
+  }
   return isAuthenticated ? <>{children}</> : <Navigate to="/" replace />;
 }
 
 function ChargementPage() {
   return (
-    <div className="flex min-h-[200px] items-center justify-center text-sm text-muted-foreground">
-      Chargement…
-    </div>
+    <GespofLoaderOverlay
+      mode="fixe"
+      fond="clair"
+      taille="md"
+      message="Chargement de la page…"
+    />
   );
 }
 
@@ -295,7 +311,6 @@ export function AppRoutes() {
           <Route path="referentiels/parametrables" element={<SofListeReferentielsParam />} />
           <Route path="referentiels/parametrables/:code" element={<SofDetailReferentielParam />} />
           <Route path="referentiels" element={<Navigate to="/sof/referentiels/nomenclature/rubriques-budgetaires" replace />} />
-          <Route path="imports/historique-lots" element={<SofHistoriqueLots />} />
           <Route path="imports/extractions" element={<SofExtractions />} />
           <Route
             path="imports/dc/reglements"
@@ -504,6 +519,7 @@ export function AppRoutes() {
           <Route path="parametrage/titres" element={<SofProgrammeTitres />} />
           <Route path="parametrage/execution-n1" element={<SofExecutionN1 />} />
           <Route path="parametrage/rap-anterieurs" element={<SofRapAnterieurs />} />
+          <Route path="parametrage/rap-parametres" element={<SofParametresRap />} />
           <Route
             path="referentiels/cadre-budgetaire/exercices"
             element={<Navigate to="/sof/parametrage/exercice" replace />}
@@ -560,10 +576,28 @@ export function AppRoutes() {
           <Route path="srot/analyses/tirages" element={<SofAnaTirages />} />
           <Route path="srot/analyses/autres-recettes" element={<SofAnaAutresRecettes />} />
           <Route path="execution/rap" element={<SofExeSituationRap />} />
-          <Route path="execution/depenses/titres" element={<SofExeParTitres />} />
-          <Route path="execution/depenses/titres-natures" element={<SofExeParTitresNatures />} />
-          <Route path="execution/depenses/missions" element={<SofExeParMissions />} />
-          <Route path="execution/depenses/hors-ordonnances" element={<SofExeHorsOrdonnances />} />
+          <Route path="execution/rap/production" element={<SofExeProductionRap />} />
+          <Route path="execution/depenses" element={<SofExeDepenses />} />
+          <Route
+            path="execution/depenses/titres"
+            element={<Navigate to="/sof/execution/depenses?onglet=titres" replace />}
+          />
+          <Route
+            path="execution/depenses/titres-natures"
+            element={
+              <Navigate to="/sof/execution/depenses?onglet=titres-natures" replace />
+            }
+          />
+          <Route
+            path="execution/depenses/missions"
+            element={<Navigate to="/sof/execution/depenses?onglet=missions" replace />}
+          />
+          <Route
+            path="execution/depenses/hors-ordonnances"
+            element={
+              <Navigate to="/sof/execution/depenses?onglet=hors-ordonnances" replace />
+            }
+          />
           <Route path="execution/resume" element={<SofExeResume />} />
           <Route path="execution/analyse-rap" element={<SofExeAnalyseRap />} />
           <Route path="rapports/tableau-de-bord" element={<SofRptTdb />} />
