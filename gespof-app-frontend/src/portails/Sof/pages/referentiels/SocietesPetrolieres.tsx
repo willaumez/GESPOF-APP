@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Loader2, Plus, Search } from "lucide-react";
+import { EllipsisVertical, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
@@ -7,10 +7,21 @@ import {
   creerSocietePetroliere,
   enregistrerSocietePetroliere,
   listerSocietesPetrolieres,
+  supprimerSocietePetroliere,
 } from "@/portails/Sof/api/referentiels/referentiel";
 import type { SocietePetroliereSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shared/components/ui/alert-dialog";
 import {
   Dialog,
   DialogContent,
@@ -19,8 +30,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/shared/components/ui/popover";
 
-const GRILLE = "100px minmax(200px, 1.6fr) 130px 120px 96px";
+const GRILLE = "100px minmax(200px, 1.6fr) 130px 120px 44px";
+const menuActionCls =
+  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-[#1e6650] hover:bg-[#e3f1ea] disabled:cursor-not-allowed disabled:opacity-45";
+const menuActionDangerCls =
+  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-[#b91c1c] hover:bg-[#fef2f2] disabled:cursor-not-allowed disabled:opacity-45";
 const NIF_ABSENT_PETROLE = "739969U";
 
 const champCls =
@@ -98,6 +118,9 @@ export default function SocietesPetrolieres() {
   const [editionMatricule, setEditionMatricule] = useState<string | null>(null);
   const [form, setForm] = useState<Formulaire>(formulaireVide);
   const [enCours, setEnCours] = useState(false);
+  const [menuOuvert, setMenuOuvert] = useState<string | null>(null);
+  const [aSupprimer, setASupprimer] = useState<SocietePetroliereSof | null>(null);
+  const [suppressionEnCours, setSuppressionEnCours] = useState(false);
 
   async function recharger() {
     const data = await listerSocietesPetrolieres();
@@ -155,6 +178,21 @@ export default function SocietesPetrolieres() {
     if (enCours) return;
     setMode(null);
     setEditionMatricule(null);
+  }
+
+  async function confirmerSuppression() {
+    if (!estChef || !aSupprimer) return;
+    setSuppressionEnCours(true);
+    try {
+      await supprimerSocietePetroliere(aSupprimer.matricule);
+      toast.success("Société supprimée.");
+      setASupprimer(null);
+      await recharger();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Suppression impossible.");
+    } finally {
+      setSuppressionEnCours(false);
+    }
   }
 
   async function confirmer() {
@@ -284,8 +322,8 @@ export default function SocietesPetrolieres() {
                   ] as const
                 ).map(([l, jc], i) => (
                   <div
-                    key={l || `col-${i}`}
-                    className="px-2.5 py-[9px] text-[11px] font-semibold tracking-[0.05em] text-[#64748b] uppercase"
+                    key={l || `col-actions-${i}`}
+                    className="whitespace-nowrap px-2.5 py-[9px] text-[11px] font-semibold tracking-[0.05em] text-[#64748b] uppercase"
                     style={{
                       display: "flex",
                       alignItems: "center",
@@ -339,14 +377,53 @@ export default function SocietesPetrolieres() {
                     <div className="flex items-center px-2.5 py-1.5">
                       <TagPerimetre petrole={s.petrole} />
                     </div>
-                    <div className="flex items-center justify-end px-2.5 py-1.5">
-                      <button
-                        type="button"
-                        onClick={() => ouvrirEdition(s)}
-                        className="h-7 rounded-[5px] border border-[#bfdccf] bg-[#f0f7f4] px-2.5 text-xs font-semibold whitespace-nowrap text-[#1e6650]"
+                    <div className="flex items-center justify-end px-1.5 py-1.5">
+                      <Popover
+                        open={menuOuvert === s.matricule}
+                        onOpenChange={(open) =>
+                          setMenuOuvert(open ? s.matricule : null)
+                        }
                       >
-                        Modifier
-                      </button>
+                        <PopoverTrigger asChild>
+                          <button
+                            type="button"
+                            title="Actions"
+                            aria-label={`Actions · ${s.matricule}`}
+                            className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-[#1e6650] hover:border-[#bfdccf] hover:bg-[#f0f7f4] data-[state=open]:border-[#bfdccf] data-[state=open]:bg-[#e3f1ea]"
+                          >
+                            <EllipsisVertical size={16} strokeWidth={2.2} color="#1e6650" />
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent
+                          align="end"
+                          sideOffset={4}
+                          className="w-[168px] gap-0.5 border border-[#bfdccf] bg-[#f0f7f4] p-1 shadow-md ring-0"
+                        >
+                          <button
+                            type="button"
+                            className={menuActionCls}
+                            onClick={() => {
+                              setMenuOuvert(null);
+                              ouvrirEdition(s);
+                            }}
+                          >
+                            <Pencil size={14} strokeWidth={2.2} color="#1e6650" />
+                            Modifier
+                          </button>
+                          <button
+                            type="button"
+                            className={menuActionDangerCls}
+                            disabled={!estChef || enCours || suppressionEnCours}
+                            onClick={() => {
+                              setMenuOuvert(null);
+                              setASupprimer(s);
+                            }}
+                          >
+                            <Trash2 size={14} strokeWidth={2.2} color="#b91c1c" />
+                            Supprimer
+                          </button>
+                        </PopoverContent>
+                      </Popover>
                     </div>
                   </div>
                 ))
@@ -466,6 +543,38 @@ export default function SocietesPetrolieres() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={aSupprimer !== null}
+        onOpenChange={(open) => {
+          if (!open && !suppressionEnCours) setASupprimer(null);
+        }}
+      >
+        <AlertDialogContent className="sm:max-w-[480px]">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Supprimer « {aSupprimer?.matricule} » ?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-sm leading-relaxed text-[#475569]">
+              Vous allez retirer définitivement « {aSupprimer?.nom} » du
+              référentiel des sociétés pétrolières.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={suppressionEnCours}>Annuler</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={suppressionEnCours}
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmerSuppression();
+              }}
+            >
+              {suppressionEnCours ? "Suppression…" : "Supprimer"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -248,6 +248,7 @@ export function obtenirExecutionTitres(
     sources?: Record<string, SourceMeta>;
     nb_restes_negatifs?: number;
     colonnes?: ColonneExecution[];
+    note?: string;
   }>(
     `${ENDPOINTS_EXECUTION.EXECUTION}/depenses/titres${qDepenses(periodeId, { force: force || undefined })}`,
     { ...optsOracle, ...options },

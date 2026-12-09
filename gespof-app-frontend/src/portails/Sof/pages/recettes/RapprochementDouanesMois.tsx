@@ -693,7 +693,7 @@ export default function RapprochementDouanesMois() {
           onClick={() => setDetailLigne(null)}
         >
           <div
-            className="flex max-h-[min(90vh,820px)] w-full max-w-[1100px] flex-col overflow-hidden bg-white"
+            className="flex max-h-[calc(100vh-2.5rem)] w-max min-w-[min(720px,calc(100vw-2.5rem))] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden bg-white"
             style={{
               borderRadius: 10,
               boxShadow: "0 24px 48px -12px rgba(15,23,42,.35)",
