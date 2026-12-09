@@ -1,9 +1,0 @@
-priorite;variante;CATEGORIE;CODE;motif
-100;TOUTES;Agences Comptables|ANGT;AZ;
-110;TOUTES;Autres Correspondants|Correspondants : CNSS|Correspondants : Fonds de Dev. du Sport|Assurance Maladie CNAMGS;AAA;
-120;TOUTES;Cautions;AAB;
-130;TOUTES;Collectivités Locales;AAG;
-140;TOUTES;Consignations;AAC;
-150;TOUTES;Excédents;AAD;
-160;TOUTES;Fonds Communs;AAE;
-900;TOUTES;;NONE;Catégorie non retenue : listée, non comptée

@@ -1,8 +1,10 @@
 """Compare le moteur de tables à un portage ligne à ligne des macros VBA,
 sur toutes les combinaisons des valeurs citées dans les macros (cas absents des données 2025 compris)."""
 import sys, math, itertools, importlib.util, os
-sys.argv = [sys.argv[0], os.path.dirname(os.path.abspath(__file__)), sys.argv[1]]
-src = open(os.path.join(sys.argv[1], 'moteur_test.py'), encoding='utf-8').read().split('# ---------- jeux de test')[0]
+# Les CSV sont dans resources/sof/parametrable/ (dossier parent de outils/).
+_outils = os.path.dirname(os.path.abspath(__file__))
+sys.argv = [sys.argv[0], os.path.dirname(_outils), sys.argv[1]]
+src = open(os.path.join(_outils, 'moteur_test.py'), encoding='utf-8').read().split('# ---------- jeux de test')[0]
 exec(src)
 
 def vba_reglements(cat, tp, tt, nat, mdr=0):

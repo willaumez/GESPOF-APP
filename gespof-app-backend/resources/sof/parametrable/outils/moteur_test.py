@@ -1,7 +1,7 @@
 """Moteur de tables de décision (prototype de référence) et test contre les colonnes
 calculées par les macros dans RD Model Automatisé.xlsm.
 
-Usage : python3 -I moteur_test.py <dossier des CSV> <RD Model Automatisé.xlsm>
+Usage : python3 -I moteur_test.py <resources/sof/parametrable> <RD Model Automatisé.xlsm>
 """
 import csv, math, re, sys, os
 from collections import defaultdict, Counter
@@ -12,8 +12,15 @@ PARAMS = {'annee2': '25', 'prefixe_ad': 25}
 
 
 def lire(nom):
-    with open(os.path.join(DOSSIER, nom), encoding='utf-8') as f:
-        return list(csv.DictReader(f, delimiter=';'))
+    # Disposition de resources/sof/parametrable/ : definitions.csv et tables/<TABLE>.csv.
+    candidats = {'00-definitions.csv': ['definitions.csv', '00-definitions.csv']}.get(
+        nom, [os.path.join('tables', nom), nom])
+    for c in candidats:
+        chemin = os.path.join(DOSSIER, c)
+        if os.path.exists(chemin):
+            with open(chemin, encoding='utf-8') as f:
+                return list(csv.DictReader(f, delimiter=';'))
+    raise FileNotFoundError(f'{nom} introuvable dans {DOSSIER}')
 
 
 DEF = defaultdict(list)

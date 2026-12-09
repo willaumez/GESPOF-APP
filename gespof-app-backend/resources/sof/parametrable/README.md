@@ -14,6 +14,15 @@ référentiels », section 11). Chargement idempotent :
 | `chaines.csv` | Enchaînements de tables (avances au budget, crédits délégués…) |
 | `cas-test/<TABLE>.csv` | Cas de non-régression : origine, variante, entrées, `attendu_<SORTIE>` |
 | `chaines-2025/*.csv` | Lignes 2025 du RD Model et de CDEL IG pour les tests de chaîne et les totaux |
+| `outils/` | Prototype Python du moteur (`moteur_test.py`, `test_exhaustif.py`), schéma d'origine (`meta-modele.sql`) et résultat de référence (`resultat-test.txt`) |
+
+Ces CSV ne servent qu'à l'amorçage : à l'exécution, les règles se lisent en base (`sof_referentiel*`,
+`sof_chaine_flechage`). Il n'y a pas d'autre copie (l'ancien `resources/sof/referentiel/tables-decision/`
+est supprimé).
+
+Contrôle du prototype contre le classeur (hors dépôt) :
+
+    python resources/sof/parametrable/outils/moteur_test.py resources/sof/parametrable "<RD Model Automatisé.xlsm>"
 
 Syntaxe d'une cellule de condition : vide ou `*` (tout), `A|B` (liste), `!A|B` (hors liste),
 `>=700` `<=100` `<` `>` (comparaison), `20..26` (intervalle), `vrai` / `faux`.
