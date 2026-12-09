@@ -2,6 +2,7 @@ import type {
   ReferentielColonneParam,
   TypeColonneReferentielParam,
 } from "@/portails/Sof/types/referentiel-parametrable.interface";
+import { dateLocaleIso } from "@/shared/lib/notifications";
 
 /** Aide syntaxe conditions tables de décision (spec §11). */
 export const AIDE_SYNTAXE_CONDITION =
@@ -77,7 +78,7 @@ export function colonnesVisibles(
   colonnes: ReferentielColonneParam[],
   dateIso?: string,
 ): ReferentielColonneParam[] {
-  const auj = dateIso ?? new Date().toISOString().slice(0, 10);
+  const auj = dateIso ?? dateLocaleIso();
   return [...colonnes]
     .filter((c) => !c.valide_au || c.valide_au >= auj)
     .sort((a, b) => a.ordre - b.ordre || a.code.localeCompare(b.code));

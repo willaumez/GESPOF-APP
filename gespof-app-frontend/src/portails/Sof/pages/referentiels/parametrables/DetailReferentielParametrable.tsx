@@ -50,8 +50,11 @@ import type {
   VarianteRegleParam,
 } from "@/portails/Sof/types/referentiel-parametrable.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
+import { dateLocaleIso } from "@/shared/lib/notifications";
 import { cn } from "@/shared/lib/utils";
+import { estTableFlechage, NATURES_EN_MOTS, STATUTS_EN_MOTS, versionEnMots } from "./en-clair";
 import { GrilleReferentiel } from "./GrilleReferentiel";
+import { OngletEnClair } from "./OngletEnClair";
 import {
   Dialog,
   DialogContent,
@@ -60,7 +63,7 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 
-type Onglet = "donnees" | "structure" | "versions" | "tester";
+type Onglet = "clair" | "donnees" | "structure" | "versions" | "tester";
 
 function exporterCsv(
   colonnes: ReferentielColonneParam[],
@@ -133,7 +136,8 @@ export default function DetailReferentielParametrable() {
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
 
-  const [onglet, setOnglet] = useState<Onglet>("donnees");
+  // Tables de fléchage : d'abord leurs règles en phrases.
+  const [onglet, setOnglet] = useState<Onglet>(() => (estTableFlechage(code) ? "clair" : "donnees"));
   const [ref, setRef] = useState<ReferentielParamDetail | null>(null);
   const [versions, setVersions] = useState<ReferentielVersionParam[]>([]);
   const [versionNum, setVersionNum] = useState<number | null>(null);
@@ -148,7 +152,7 @@ export default function DetailReferentielParametrable() {
   const [apercuImport, setApercuImport] = useState<ApercuImport | null>(null);
 
   const [testEntrees, setTestEntrees] = useState<Record<string, string>>({});
-  const [testDate, setTestDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [testDate, setTestDate] = useState(() => dateLocaleIso());
   const [testVariante, setTestVariante] = useState<VarianteRegleParam>("TOUTES");
   const [testResultat, setTestResultat] = useState<Record<string, unknown> | null>(null);
   const [testChaine, setTestChaine] = useState("");
@@ -224,10 +228,10 @@ export default function DetailReferentielParametrable() {
     try {
       const depuis = versionCourante?.numero;
       const res = await creerBrouillonReferentiel(code, {
-        date_effet: new Date().toISOString().slice(0, 10),
+        date_effet: dateLocaleIso(),
         depuis,
       });
-      toast.success(`Brouillon #${res.version.numero} créé.`);
+      toast.success(`Brouillon n° ${res.version.numero} créé.`);
       await chargerMeta();
       setVersionNum(res.version.numero);
     } catch (e) {
@@ -334,6 +338,7 @@ export default function DetailReferentielParametrable() {
   }
 
   const tabs: { id: Onglet; label: string; hide?: boolean }[] = [
+    { id: "clair", label: "En clair", hide: !estTableFlechage(ref.code) },
     { id: "donnees", label: "Données" },
     { id: "structure", label: "Structure" },
     { id: "versions", label: "Versions" },
@@ -360,10 +365,8 @@ export default function DetailReferentielParametrable() {
           </Link>
         }
         title={ref.libelle}
-        description={`${ref.code} · ${ref.nature}${
-          versionCourante
-            ? ` · version #${versionCourante.numero} (${versionCourante.statut})`
-            : ""
+        description={`${NATURES_EN_MOTS[ref.nature].un} · ${ref.code}${
+          versionCourante ? ` · ${versionEnMots(versionCourante)}` : ""
         }`}
         actions={
           <div className="flex flex-wrap gap-2">
@@ -405,6 +408,28 @@ export default function DetailReferentielParametrable() {
           ))}
       </div>
 
+      {onglet === "clair" ? (
+        <CardShell title="En clair">
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 text-[13px] text-[#475569]">
+              Version
+              <select
+                className={champCls}
+                value={versionNum ?? ""}
+                onChange={(e) => setVersionNum(Number(e.target.value))}
+              >
+                {versions.map((v) => (
+                  <option key={v.numero} value={v.numero}>
+                    {versionEnMots(v)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <OngletEnClair code={ref.code} version={versionNum} />
+        </CardShell>
+      ) : null}
+
       {onglet === "donnees" ? (
         <CardShell title="Données">
           <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -417,7 +442,7 @@ export default function DetailReferentielParametrable() {
               >
                 {versions.map((v) => (
                   <option key={v.numero} value={v.numero}>
-                    #{v.numero} · {v.statut} · {dateFr(v.date_effet)}
+                    {versionEnMots(v)}
                   </option>
                 ))}
               </select>
@@ -753,7 +778,7 @@ export default function DetailReferentielParametrable() {
                   <td className={tdCls} style={{ fontFamily: MONO }}>
                     #{v.numero}
                   </td>
-                  <td className={tdCls}>{v.statut}</td>
+                  <td className={tdCls}>{STATUTS_EN_MOTS[v.statut]}</td>
                   <td className={tdCls}>{dateFr(v.date_effet)}</td>
                   <td className={tdCls}>{v.auteur ?? "—"}</td>
                   <td className={tdCls}>{v.motif ?? "—"}</td>

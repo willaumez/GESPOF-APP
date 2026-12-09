@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -48,7 +48,11 @@ export default function ReglesFlechage() {
   const contexte = useContexteRequetesSof();
 
   const [sens, setSens] = useState<SensFlechage>("D");
-  const [onglet, setOnglet] = useState<OngletSimple>("lignes");
+  const [parametres] = useSearchParams();
+  const ongletDemande = parametres.get("onglet");
+  const [onglet, setOnglet] = useState<OngletSimple>(() =>
+    ongletDemande && ongletDemande in ONGLETS ? (ongletDemande as OngletSimple) : "lignes",
+  );
   const [selection, setSelection] = useState<Record<SensFlechage, string | null>>({ D: null, R: null });
   const [editeur, setEditeur] = useState<EditeurOuvert | null>(null);
   const [verifier, setVerifier] = useState(false);
