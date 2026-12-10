@@ -81,13 +81,22 @@ export default function Page() {
   }
 
   const lignes =
-    etat?.lignes.map((l) => ({
-      code: l.code,
-      libelle: l.libelle,
-      mois: Number(l.mois) || 0,
-      cumul: Number(l.cumul) || 0,
-      _fw: l.niveau <= 1 ? 1 : 0,
-    })) ?? [];
+    etat?.lignes.map((l) => {
+      const type = (l.type ?? "").toUpperCase();
+      const section =
+        type === "TOTAL" || type === "AGREGAT" || l.niveau === 0;
+      const codeDrill =
+        l.code_synthetique || !l.drill ? "" : (l.code_source || l.code);
+      return {
+        code: l.code,
+        libelle: l.libelle,
+        mois: Number(l.mois) || 0,
+        cumul: Number(l.cumul) || 0,
+        _niveau: l.niveau,
+        _fw: section || type === "TITRE" ? 1 : 0,
+        _code: codeDrill,
+      };
+    }) ?? [];
 
   return (
     <>
@@ -161,7 +170,7 @@ export default function Page() {
             </div>
           ),
           onRowClick: (row) => {
-            const code = String(row.code ?? "");
+            const code = String(row._code ?? "");
             if (code) void onDrill(code);
           },
         }}

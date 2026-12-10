@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FileSpreadsheet, Loader2, Upload, X } from "lucide-react";
+import { FileSpreadsheet, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -9,6 +9,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/shared/components/ui/dialog";
+import { GespofLoaderOverlay } from "@/shared/components/GespofLoader";
 import { cn } from "@/shared/lib/utils";
 import {
   lireFichierReferentiel,
@@ -351,7 +352,20 @@ export function DialogImportReferentiel({
         if (!o && !chargement && !validation) onFermer();
       }}
     >
-      <DialogContent className="flex max-h-[min(92vh,860px)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1180px,calc(100vw-3rem))]">
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1180px,calc(100vw-3rem))]">
+        <div className="relative flex max-h-[min(92dvh,860px)] min-h-0 flex-1 flex-col overflow-hidden">
+        {(chargement || validation) && (
+          <GespofLoaderOverlay
+            mode="absolu"
+            fond="clair"
+            taille="md"
+            message={
+              validation ? "Import en cours…" : "Lecture du fichier…"
+            }
+            pourcentage={validation ? pourcentImport : null}
+            className="z-[60] rounded-[inherit]"
+          />
+        )}
         <DialogHeader className="shrink-0 border-b border-[#e2e8f0] px-5 py-4 text-left">
           <DialogTitle className="text-[17px] font-semibold text-[#0f172a]">
             {titre}
@@ -521,18 +535,9 @@ export function DialogImportReferentiel({
                   chargement && "pointer-events-none opacity-70",
                 )}
               >
-                {chargement ? (
-                  <Loader2
-                    className="size-8 animate-spin text-[#2a7f62]"
-                    strokeWidth={1.8}
-                  />
-                ) : (
-                  <Upload className="size-8 text-[#64748b]" strokeWidth={1.6} />
-                )}
+                <Upload className="size-8 text-[#64748b]" strokeWidth={1.6} />
                 <span className="text-[14px] font-semibold text-[#0f172a]">
-                  {chargement
-                    ? "Lecture du fichier…"
-                    : "Glissez-déposez le fichier ici"}
+                  Glissez-déposez le fichier ici
                 </span>
                 <span className="text-[12.5px] text-[#64748b]">
                   ou cliquez pour parcourir · .xlsx / .csv
@@ -761,10 +766,7 @@ export function DialogImportReferentiel({
               ) : null}
               <span className="relative z-[1] inline-flex items-center gap-2">
                 {validation ? (
-                  <>
-                    <Loader2 className="size-4 animate-spin" />
-                    Import… {pourcentImport ?? 0}&nbsp;%
-                  </>
+                  <>Import… {pourcentImport ?? 0}&nbsp;%</>
                 ) : (
                   <>
                     Valider l&apos;import
@@ -777,6 +779,7 @@ export function DialogImportReferentiel({
             </button>
           ) : null}
         </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

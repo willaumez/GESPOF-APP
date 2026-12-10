@@ -8,6 +8,7 @@ namespace App\Module\ServiceOperationsFinancieres\Srot\Support;
  * Charge la nomenclature SROT (composition signée) depuis les CSV listes.
  *
  * Source de vérité des totaux : composition, jamais l'arbre parent/enfant.
+ * Le champ `niveau` sert uniquement à l'affichage (retrait sections / sous-sections).
  *
  * @phpstan-type LigneNomenclature array{
  *   ligne_rd: int,
@@ -15,7 +16,9 @@ namespace App\Module\ServiceOperationsFinancieres\Srot\Support;
  *   libelle: string,
  *   type: string,
  *   composition: string,
- *   code_tofe: string
+ *   code_tofe: string,
+ *   parent_ligne_rd: int|null,
+ *   niveau: int
  * }
  */
 final class NomenclatureSrotLoader
@@ -45,8 +48,8 @@ final class NomenclatureSrotLoader
 
         $base = dirname(__DIR__, 5).'/resources/sof/parametrable/listes';
         self::$cache = [
-            'RECETTE' => self::lire($base.'/10-nomenclature-srot-recettes.csv'),
-            'DEPENSE' => self::lire($base.'/11-nomenclature-srot-depenses.csv'),
+            'RECETTE' => self::enrichirNiveaux(self::lire($base.'/10-nomenclature-srot-recettes.csv')),
+            'DEPENSE' => self::enrichirNiveaux(self::lire($base.'/11-nomenclature-srot-depenses.csv')),
         ];
 
         return self::$cache;
@@ -98,6 +101,8 @@ final class NomenclatureSrotLoader
             if ($ligneRd < 1 || $type === 'NOTE') {
                 continue;
             }
+            $parentBrut = trim((string) ($row[$map['parent_ligne_rd'] ?? 4] ?? ''));
+            $parentLigne = self::premierParentLigne($parentBrut);
             $out[] = [
                 'ligne_rd' => $ligneRd,
                 'code' => trim((string) ($row[$map['code'] ?? 1] ?? '')),
@@ -105,10 +110,68 @@ final class NomenclatureSrotLoader
                 'type' => $type,
                 'composition' => trim((string) ($row[$map['composition'] ?? 5] ?? '')),
                 'code_tofe' => trim((string) ($row[$map['code_tofe_corrige'] ?? $map['code_tofe'] ?? 9] ?? '')),
+                'parent_ligne_rd' => $parentLigne,
+                'niveau' => 0,
             ];
         }
         fclose($fh);
 
         return $out;
+    }
+
+    /**
+     * @param list<LigneNomenclature> $lignes
+     *
+     * @return list<LigneNomenclature>
+     */
+    private static function enrichirNiveaux(array $lignes): array
+    {
+        if ($lignes === []) {
+            return $lignes;
+        }
+
+        /** @var array<int, LigneNomenclature> $parRd */
+        $parRd = [];
+        foreach ($lignes as $l) {
+            $parRd[$l['ligne_rd']] = $l;
+        }
+
+        /** @var array<int, int> $depths */
+        $depths = [];
+        $calc = static function (int $rd) use (&$calc, &$depths, $parRd): int {
+            if (isset($depths[$rd])) {
+                return $depths[$rd];
+            }
+            // Garde anti-cycle pendant la descente.
+            $depths[$rd] = 0;
+            $ligne = $parRd[$rd] ?? null;
+            if ($ligne === null) {
+                return 0;
+            }
+            $parent = $ligne['parent_ligne_rd'];
+            if ($parent === null || $parent <= 0 || !isset($parRd[$parent])) {
+                return $depths[$rd] = 0;
+            }
+
+            return $depths[$rd] = $calc($parent) + 1;
+        };
+
+        foreach ($lignes as $i => $l) {
+            $lignes[$i]['niveau'] = $calc($l['ligne_rd']);
+        }
+
+        return $lignes;
+    }
+
+    private static function premierParentLigne(string $parentLigneRd): ?int
+    {
+        $parts = preg_split('/[,\s]+/', trim($parentLigneRd)) ?: [];
+        foreach ($parts as $p) {
+            if ($p !== '' && ctype_digit($p)) {
+                return (int) $p;
+            }
+        }
+
+        return null;
     }
 }

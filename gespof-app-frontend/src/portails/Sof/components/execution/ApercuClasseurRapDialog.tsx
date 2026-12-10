@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, Eye, Loader2 } from "lucide-react";
+import { Download, Eye } from "lucide-react";
 import { toast } from "sonner";
 import {
   apercuClasseurRapProduction,
@@ -12,6 +12,8 @@ import {
   SofPageSizeSelect,
   SofTablePager,
 } from "@/portails/Sof/components/SofTablePager";
+import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
+import { GespofLoaderOverlay } from "@/shared/components/GespofLoader";
 import {
   Dialog,
   DialogContent,
@@ -89,7 +91,7 @@ export function ApercuClasseurRapDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton
-        className="flex h-[min(92dvh,920px)] w-[min(96vw,1280px)] max-w-[1280px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[1280px]"
+        className="flex h-[min(90dvh,880px)] max-h-[calc(100dvh-2rem)] w-[min(96vw,1280px)] max-w-[1280px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[1280px]"
       >
         <DialogHeader className="shrink-0 border-b border-[#e2e8f0] px-5 py-4 pr-12 text-left">
           <div className="flex items-start justify-between gap-4">
@@ -109,7 +111,7 @@ export function ApercuClasseurRapDialog({
             {production ? (
               <button
                 type="button"
-                disabled={dl}
+                disabled={dl || chargement}
                 onClick={() => {
                   setDl(true);
                   void telechargerRapProduction(production.id, production.type)
@@ -124,23 +126,30 @@ export function ApercuClasseurRapDialog({
                 }}
                 className="inline-flex h-8 shrink-0 items-center gap-1.5 self-center rounded-md border border-[#bbf7d0] bg-[#f0fdf4] px-3 text-[12px] font-medium text-[#166534] hover:bg-[#dcfce7] disabled:opacity-50"
               >
-                {dl ? (
-                  <Loader2 size={12} className="animate-spin" />
-                ) : (
-                  <Download size={12} />
-                )}
+                <Download size={12} />
                 Télécharger
               </button>
             ) : null}
           </div>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-hidden bg-[#f8fafc] p-4">
+        <div className="relative min-h-0 flex-1 overflow-hidden bg-[#f8fafc] p-4">
+          {dl ? (
+            <GespofLoaderOverlay
+              mode="absolu"
+              fond="clair"
+              taille="md"
+              message="Téléchargement…"
+              className="z-20"
+            />
+          ) : null}
           {chargement ? (
-            <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-3 text-[#64748b]">
-              <Loader2 className="animate-spin text-[#1e6650]" size={28} />
-              <p className="text-[13px]">Lecture du classeur Excel…</p>
-            </div>
+            <SofChargement
+              compact
+              minHeight={280}
+              message="Lecture du classeur Excel…"
+              className="h-full"
+            />
           ) : !apercu || apercu.feuilles.length === 0 ? (
             <div className="flex h-full min-h-[280px] items-center justify-center text-[13px] text-[#94a3b8]">
               Aucune feuille à afficher.

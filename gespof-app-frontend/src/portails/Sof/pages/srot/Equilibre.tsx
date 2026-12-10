@@ -41,6 +41,7 @@ export default function Page() {
                 ? Number(l.execution_cumulee) || 0
                 : null,
             taux_cumule: l.taux_cumule != null ? `${l.taux_cumule} %` : null,
+            _niveau: l.niveau,
             _fw: l.niveau === 0 || l.section ? 1 : 0,
           })),
         );

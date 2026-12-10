@@ -6,9 +6,13 @@ export type ModeRdModel = "auto" | "srot";
 export type LigneEtatRdModel = {
   ligne_rd?: number;
   code: string;
+  /** Code métier brut (vide si synthétique Rxxx/Dxxx). */
+  code_source?: string;
   libelle: string;
   type?: string;
+  /** Profondeur arbre nomenclature (retrait UI). */
   niveau: number;
+  parent_ligne_rd?: number | null;
   code_synthetique: boolean;
   code_tofe?: string | null;
   composition?: string | null;

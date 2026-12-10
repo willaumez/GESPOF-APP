@@ -19,6 +19,7 @@ export default function Page() {
         cumul_precedent: Number(l.cumul_precedent) || 0,
         mois: Number(l.mois) || 0,
         cumul: Number(l.cumul) || 0,
+        _niveau: l.niveau,
         _fw: l.niveau === 0 || l.section ? 1 : 0,
       })),
     [requete.data],

@@ -290,7 +290,7 @@ class RdModelCumulService
     }
 
     /**
-     * @param array{ligne_rd: int, code: string, libelle: string, type: string, composition: string, code_tofe: string} $meta
+     * @param array{ligne_rd: int, code: string, libelle: string, type: string, composition: string, code_tofe: string, parent_ligne_rd?: int|null, niveau?: int} $meta
      *
      * @return array<string, mixed>
      */
@@ -302,19 +302,27 @@ class RdModelCumulService
         bool $exclusTotaux = false,
     ): array {
         $code = $meta['code'];
-        $niveau = match ($meta['type']) {
-            'TOTAL' => 0,
-            'AGREGAT' => 1,
-            'FEUILLE' => 2,
-            default => 3,
-        };
+        // Profondeur arbre (parent_ligne_rd) si dispo ; sinon repli type TOTAL/AGREGAT/FEUILLE.
+        $niveau = isset($meta['niveau']) && is_int($meta['niveau'])
+            ? $meta['niveau']
+            : match ($meta['type']) {
+                'TOTAL' => 0,
+                'AGREGAT' => 1,
+                'FEUILLE' => 2,
+                default => 3,
+            };
+        $codeAffiche = $code !== ''
+            ? $code
+            : sprintf($sens === 'DEPENSE' ? 'D%03d' : 'R%03d', $meta['ligne_rd']);
 
         return [
             'ligne_rd' => $meta['ligne_rd'],
-            'code' => $code,
+            'code' => $codeAffiche,
+            'code_source' => $code,
             'libelle' => $meta['libelle'],
             'type' => $meta['type'],
             'niveau' => $niveau,
+            'parent_ligne_rd' => $meta['parent_ligne_rd'] ?? null,
             'code_synthetique' => $code === '',
             'code_tofe' => $meta['code_tofe'] !== '' ? $meta['code_tofe'] : null,
             'composition' => $meta['composition'] !== '' ? $meta['composition'] : null,
