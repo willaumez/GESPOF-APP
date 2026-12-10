@@ -1,12 +1,20 @@
 nelmio_cors:
     defaults:
         origin_regex: true
-        allow_origin: ['%env(CORS_ALLOW_ORIGIN)%']
-        allow_methods: ['GET', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE']
+        allow_origin: ["%env(CORS_ALLOW_ORIGIN)%"]
+        allow_methods: ["GET", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"]
         # X-SOF-Periode / dates topbar / presets sync — sans eux le préflight échoue
         # et le FE affiche « Serveur inaccessible » / CORS.
-        allow_headers: ['Content-Type', 'Authorization', 'X-SOF-Periode', 'X-SOF-Date-Debut', 'X-SOF-Date-Fin', 'X-SOF-Sync-Presets']
-        expose_headers: ['Link']
+        allow_headers:
+            [
+                "Content-Type",
+                "Authorization",
+                "X-SOF-Periode",
+                "X-SOF-Date-Debut",
+                "X-SOF-Date-Fin",
+                "X-SOF-Sync-Presets",
+            ]
+        expose_headers: ["Link"]
         max_age: 3600
     paths:
-        '^/': null
+        "^/api": ~

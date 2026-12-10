@@ -16,7 +16,6 @@ use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\CompteDouane;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\Rapprochement;
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineRapprochement;
-use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
@@ -25,10 +24,9 @@ use App\Module\ServiceOperationsFinancieres\Enum\TypeCompteDouane;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\MontantSaisiCompteRepository;
-use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\CompteDouaneRepository;
+use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\CompteDouaneLecteur;
 use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\RecettesDouanieresService;
 use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementRepository;
-use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionProvider;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -47,7 +45,7 @@ class IgOperationDouanesService
 
     public function __construct(
         private readonly ScriptPoolSof $scriptPoolSof,
-        private readonly CompteDouaneRepository $compteDouaneRepository,
+        private readonly CompteDouaneLecteur $compteDouaneLecteur,
         private readonly PeriodeRepository $periodeRepository,
         private readonly LotImportRepository $lotImportRepository,
         private readonly IgOperationRepository $igOperationRepository,
@@ -56,7 +54,6 @@ class IgOperationDouanesService
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
-        private readonly ComptesExtractionProvider $comptesExtractionProvider,
         private readonly RecettesDouanieresService $recettesDouanieresService,
         private readonly OracleLectureDirecteService $oracleLecture,
         private readonly RapprochementRepository $rapprochementRepository,
@@ -639,48 +636,17 @@ class IgOperationDouanesService
      */
     private function comptesHorsRusid(): array
     {
-        $date = new \DateTimeImmutable();
-        $refs = $this->comptesExtractionProvider->actifs(FamilleCompteExtraction::DOUANE, $date);
-        if ($refs !== []) {
-            $out = [];
-            foreach ($refs as $ref) {
-                if ($ref->getCompte() === self::COMPTE_RUSID
-                    || $ref->getType() === TypeCompteDouane::RUSID->value) {
-                    continue;
-                }
-                $c = $this->compteDouaneRepository->trouverParCompte($ref->getCompte());
-                if ($c instanceof CompteDouane) {
-                    $out[] = $c;
-                    continue;
-                }
-                $type = TypeCompteDouane::tryFrom($ref->getType()) ?? TypeCompteDouane::DOUANE_AU_COMPTANT;
-                $out[] = new CompteDouane($type, $ref->getCompte(), $ref->getLibelle());
-            }
-
-            return $out;
-        }
-
-        return array_values(array_filter(
-            $this->compteDouaneRepository->listerTous(),
-            static fn (CompteDouane $c): bool => $c->getType() !== TypeCompteDouane::RUSID,
-        ));
+        return $this->compteDouaneLecteur->horsRusid();
     }
 
     private function estBancaireSeulement(CompteDouane $c): bool
     {
-        $date = new \DateTimeImmutable();
-        foreach ($this->comptesExtractionProvider->actifs(FamilleCompteExtraction::DOUANE, $date) as $ref) {
-            if ($ref->getCompte() === $c->getCompte()) {
-                return $ref->isBancaireSeulement();
-            }
-        }
-
-        return str_starts_with($c->getCompte(), '4784-1');
+        return $this->compteDouaneLecteur->bancaireSeulement($c);
     }
 
     private function exigerCompteHorsRusid(string $compte): CompteDouane
     {
-        $c = $this->compteDouaneRepository->trouverParCompte($compte);
+        $c = $this->compteDouaneLecteur->trouver($compte);
         if (!$c instanceof CompteDouane || $c->getType() === TypeCompteDouane::RUSID) {
             throw new DonneesInvalidesException(sprintf('Compte douane inconnu : %s.', $compte));
         }

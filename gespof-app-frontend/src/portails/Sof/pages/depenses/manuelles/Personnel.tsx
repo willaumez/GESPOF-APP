@@ -44,10 +44,11 @@ export default function Page() {
     <div className="flex flex-col gap-[18px]">
       <BandeauRechargerDonnees
         onRecharger={() => oracle.recharger()}
+        disabled={Boolean(oracle.blocageComptes)}
         enCours={oracle.enChargement}
         synchroEnCours={oracle.synchroEnCours}
         extraitLe={oracle.extraitLe}
-        message={oracle.message}
+        message={oracle.blocageComptes ?? oracle.message}
       />
       <SofOraclePageChrome oracle={oracle}>
         <SofGrilleMensuellePage

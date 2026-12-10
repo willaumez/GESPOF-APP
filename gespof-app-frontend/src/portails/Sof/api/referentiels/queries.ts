@@ -1,4 +1,9 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { enTetesSof, type ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
 import type {
   DomaineFlechageCode,
@@ -7,6 +12,11 @@ import type {
 } from "@/portails/Sof/types/regles-flechage.interface";
 import { clesFlechage, clesReferentiels } from "./keys";
 import { creerExercice, listerExercices, listerPeriodes } from "./referentiel";
+
+/** Rafraîchit les points rouges du menu Référentiels après un import / CRUD. */
+export function invaliderCompletudeReferentiels(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: clesReferentiels.completude() });
+}
 import {
   ajouterRegleBrouillon,
   annulerBrouillonFlechage,

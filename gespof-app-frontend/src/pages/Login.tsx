@@ -304,7 +304,7 @@ export default function Login() {
               <>
                 <h2 className="am-title-form">Connexion</h2>
                 <p className="am-subtitle-form">
-                  Entrez votre matricule ou e-mail et votre mot de passe
+                  Entrez vos identifiants pour accéder à votre espace
                 </p>
 
                 <form
@@ -358,7 +358,7 @@ export default function Login() {
                       id="password"
                       name="gespof-secret"
                       type={showPassword ? "text" : "password"}
-                      placeholder="••••••••"
+                      placeholder="Votre mot de passe"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       required

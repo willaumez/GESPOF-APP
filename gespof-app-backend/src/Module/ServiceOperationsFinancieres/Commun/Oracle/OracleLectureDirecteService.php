@@ -13,6 +13,7 @@ use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\Extractio
 use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\RecettesDouanieresService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Service\RecettesPetrolieresService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TvaOracleService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionPrerequis;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**
@@ -35,6 +36,7 @@ final class OracleLectureDirecteService
         private readonly SofOracleLignesCache $oracleCache,
         private readonly OracleExtractionParallele $extractionParallele,
         private readonly OracleSnapshotRepository $oracleSnapshotRepository,
+        private readonly ComptesExtractionPrerequis $comptesExtractionPrerequis,
     ) {
     }
 
@@ -184,6 +186,12 @@ final class OracleLectureDirecteService
                 'Le preset %s n’a pas de source Oracle (dépôt fichier uniquement).',
                 $preset,
             ));
+        }
+        if ($force) {
+            $blocage = $this->comptesExtractionPrerequis->messagePourPreset($preset);
+            if ($blocage !== null) {
+                throw new DonneesInvalidesException($blocage);
+            }
         }
 
         $debut = $plage->debutIso();

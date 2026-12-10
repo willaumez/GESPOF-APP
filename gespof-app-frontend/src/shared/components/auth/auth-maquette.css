@@ -1,5 +1,5 @@
 /**
- * Auth split DIGICGE-like (héros gauche · formulaire droite).
+ * Auth split DIGICGE-like (formulaire gauche · héros droite).
  * Police IBM Plex Sans — ne pas laisser Tailwind écraser line-height/titres.
  */
 .auth-maquette {
@@ -29,33 +29,11 @@
   display: flex;
   min-height: 100dvh;
   width: 100%;
-  background: #0f172a;
+  background: #f4f6f9;
   overflow: hidden;
 }
 
-.auth-maquette .am-split-bg {
-  position: absolute;
-  inset: -8px;
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: cover;
-  z-index: 0;
-}
-
-.auth-maquette .am-split-veil {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background:
-    linear-gradient(
-      105deg,
-      rgba(15, 23, 42, 0.72) 0%,
-      rgba(15, 23, 42, 0.55) 42%,
-      rgba(15, 23, 42, 0.16) 55%,
-      rgba(15, 23, 42, 0.02) 100%
-    );
-}
-
+/* ── Héros (gauche) ── */
 .auth-maquette .am-hero {
   position: relative;
   z-index: 1;
@@ -66,6 +44,29 @@
   align-items: center;
   justify-content: center;
   color: #fff;
+  overflow: hidden;
+}
+
+.auth-maquette .am-hero-photo {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+  z-index: 0;
+}
+
+.auth-maquette .am-hero-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(15, 23, 42, 0.45) 0%,
+      rgba(15, 23, 42, 0.55) 45%,
+      rgba(15, 23, 42, 0.72) 100%
+    );
 }
 
 .auth-maquette .am-hero-content {
@@ -75,48 +76,50 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 40px 32px;
-  max-width: 420px;
+  padding: 40px 36px;
+  max-width: 440px;
 }
 
 .auth-maquette .am-hero-crest {
-  width: 88px;
-  height: 88px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
+  width: 92px;
+  height: 92px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28);
   display: grid;
   place-items: center;
-  margin-bottom: 14px;
-  padding: 0;
+  margin-bottom: 22px;
+  padding: 10px;
   overflow: hidden;
 }
 
 .auth-maquette .am-hero-crest img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
 }
 
 .auth-maquette .am-hero-title {
-  margin: 0 0 8px;
-  font-size: 42px;
+  margin: 0 0 10px;
+  font-size: 44px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   color: #fff;
-  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.35);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35);
 }
 
 .auth-maquette .am-hero-sub {
   margin: 0;
+  max-width: 320px;
   font-size: 15px;
   font-weight: 500;
   line-height: 1.55;
-  color: rgba(255, 255, 255, 0.9);
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.3);
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.35);
 }
 
+/* ── Panneau formulaire (droite) ── */
 .auth-maquette .am-panel {
   position: relative;
   z-index: 1;
@@ -128,13 +131,12 @@
   align-items: center;
   justify-content: flex-start;
   gap: 0;
-  padding: 40px 36px 28px;
-  background: transparent;
+  padding: 36px 40px 24px;
+  background: #f4f6f9;
   border-left: none;
   box-shadow: none;
 }
 
-/* Carte centrée verticalement ; brand collé juste au-dessus */
 .auth-maquette .am-panel-center {
   flex: 1 1 auto;
   min-height: 0;
@@ -148,12 +150,19 @@
 .auth-maquette .am-panel-brand {
   grid-row: 1;
   align-self: end;
-  margin: 0 0 22px;
+  margin: 0 0 28px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 8px;
+  gap: 10px;
+}
+
+.auth-maquette .am-panel-brand-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
 }
 
 .auth-maquette .am-panel-center-spacer {
@@ -162,31 +171,25 @@
 }
 
 .auth-maquette .am-panel-logo {
-  width: 72px;
-  height: 72px;
+  width: 56px;
+  height: 56px;
   object-fit: contain;
-  filter: drop-shadow(0 4px 12px rgba(15, 23, 42, 0.12));
+}
+
+.auth-maquette .am-panel-name {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #0b4f8a;
+  line-height: 1.1;
 }
 
 .auth-maquette .am-panel-tag {
-  max-width: 320px;
-  font-size: 11.5px;
-  font-weight: 600;
+  max-width: 340px;
+  font-size: 12.5px;
+  font-weight: 500;
   line-height: 1.45;
-  color: #fff;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55), 0 0 2px rgba(0, 0, 0, 0.4);
-}
-
-.auth-maquette .am-panel-bars {
-  display: flex;
-  gap: 5px;
-  margin-top: 4px;
-}
-
-.auth-maquette .am-panel-bars span {
-  width: 28px;
-  height: 3px;
-  border-radius: 2px;
+  color: #64748b;
 }
 
 .auth-maquette .am-panel-body {
@@ -205,35 +208,35 @@
   border-radius: 16px;
   box-shadow:
     0 1px 2px rgba(15, 23, 42, 0.04),
-    0 12px 40px rgba(15, 23, 42, 0.08);
-  padding: 28px 28px 24px;
+    0 18px 48px rgba(15, 23, 42, 0.1);
+  padding: 32px 32px 28px;
 }
 
 .auth-maquette .am-panel-footer {
   flex: 0 0 auto;
-  padding-top: 8px;
+  padding-top: 12px;
   font-size: 12px;
   font-weight: 500;
-  color: #fff;
+  color: #94a3b8;
   text-align: center;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55), 0 0 2px rgba(0, 0, 0, 0.4);
 }
 
 /* ── Formulaire (carte) ── */
 .auth-maquette .am-title-form {
   margin: 0 0 6px;
-  text-align: left;
-  font-size: 22px;
+  text-align: center;
+  font-size: 24px;
   font-weight: 700;
   color: #0f172a;
 }
 
 .auth-maquette .am-subtitle-form {
-  margin: 0 0 22px;
-  text-align: left;
+  margin: 0 0 26px;
+  text-align: center;
   font-size: 13.5px;
   font-weight: 400;
   color: #64748b;
+  line-height: 1.5;
 }
 
 .auth-maquette .am-label {
@@ -262,7 +265,7 @@
   padding: 0 14px;
   border: 1.5px solid #e2e8f0;
   border-radius: 10px;
-  background: #f8fafc;
+  background: #fff;
   color: #64748b;
 }
 
@@ -326,7 +329,7 @@
 
 .auth-maquette .am-link {
   font-weight: 600;
-  color: #2a7f62;
+  color: #1e4d8c;
   text-decoration: none;
   background: none;
   border: 0;
@@ -342,20 +345,21 @@
 
 .auth-maquette .am-submit {
   width: 100%;
-  height: 50px;
+  height: 42px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
+  padding: 0 18px;
   border: 0;
   border-radius: 10px;
   background: linear-gradient(180deg, #1e4d8c 0%, #0f172a 100%);
   color: #fff;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.02em;
   cursor: pointer;
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.2);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
   font-family: inherit;
 }
 
@@ -408,7 +412,7 @@
   height: 48px;
   margin: 0;
   padding: 0;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border: 1.5px solid rgba(30, 77, 140, 0.2);
   border-radius: 50%;
   background: linear-gradient(180deg, #1e4d8c 0%, #0f172a 100%);
   color: #fff;
@@ -416,7 +420,7 @@
   place-items: center;
   cursor: pointer;
   box-shadow:
-    0 8px 24px rgba(15, 23, 42, 0.35),
+    0 8px 24px rgba(15, 23, 42, 0.28),
     0 0 0 0 rgba(30, 77, 140, 0.45);
   transform: translateX(-50%);
   animation: am-tests-fab-pulse 2.4s ease-in-out infinite;
@@ -430,14 +434,14 @@
 }
 
 .auth-maquette .am-tests-fab:hover {
-  border-color: #fff;
+  border-color: #1e4d8c;
   box-shadow:
-    0 10px 28px rgba(15, 23, 42, 0.42),
-    0 0 0 6px rgba(30, 77, 140, 0.18);
+    0 10px 28px rgba(15, 23, 42, 0.36),
+    0 0 0 6px rgba(30, 77, 140, 0.12);
 }
 
 .auth-maquette .am-tests-fab:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid #1e4d8c;
   outline-offset: 3px;
 }
 
@@ -460,13 +464,13 @@
   0%,
   100% {
     box-shadow:
-      0 8px 24px rgba(15, 23, 42, 0.35),
-      0 0 0 0 rgba(30, 77, 140, 0.4);
+      0 8px 24px rgba(15, 23, 42, 0.28),
+      0 0 0 0 rgba(30, 77, 140, 0.35);
     transform: translateX(-50%) translateY(0);
   }
   50% {
     box-shadow:
-      0 10px 28px rgba(15, 23, 42, 0.4),
+      0 10px 28px rgba(15, 23, 42, 0.34),
       0 0 0 10px rgba(30, 77, 140, 0);
     transform: translateX(-50%) translateY(-3px);
   }
@@ -681,9 +685,10 @@
   }
 
   .auth-maquette .am-hero-crest {
-    width: 68px;
-    height: 68px;
-    margin-bottom: 10px;
+    width: 72px;
+    height: 72px;
+    border-radius: 14px;
+    margin-bottom: 12px;
   }
 
   .auth-maquette .am-hero-sub {
@@ -695,5 +700,9 @@
     flex: 1 1 auto;
     justify-content: flex-start;
     padding: 28px 20px 24px;
+  }
+
+  .auth-maquette .am-panel-card {
+    padding: 26px 22px 22px;
   }
 }

@@ -9,6 +9,7 @@ export const clesReferentiels = {
   racine: [...CLE_RACINE_SOF, "referentiels"] as const,
   exercices: () => [...CLE_RACINE_SOF, "referentiels", "exercices"] as const,
   periodes: (annee: number) => [...CLE_RACINE_SOF, "referentiels", "periodes", annee] as const,
+  completude: () => [...CLE_RACINE_SOF, "referentiels", "completude"] as const,
 };
 
 /**

@@ -1,4 +1,4 @@
-﻿import { useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import { Loader2, Save } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -127,6 +127,7 @@ export default function Page() {
     <div className="flex flex-col gap-6">
       <SofPageHeader
         onRecharger={() => oracle.recharger()}
+        rechargementDisabled={Boolean(oracle.blocageComptes)}
         rechargementEnCours={oracle.enChargement}
         synchroEnCours={oracle.synchroEnCours}
         extraitLe={oracle.extraitLe}

@@ -9,6 +9,7 @@ import {
   resolveNavPath,
 } from "@/shared/config/menu";
 import { useAuth } from "@/shared/hooks/use-auth";
+import { useIndicateursMenu } from "@/shared/hooks/indicateurs-menu";
 import type { Portail } from "@/shared/hooks/auth-context";
 import type { MenuNavItem } from "@/shared/types/menu.interface";
 import { Guilloche } from "@/shared/components/layout/Guilloche";
@@ -78,6 +79,7 @@ export function AppSidebar({
   remplirLargeur = false,
 }: AppSidebarProps) {
   const { hasAnyRole, user } = useAuth();
+  const indicateursMenu = useIndicateursMenu();
   const location = useLocation();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const menu = getPortalMenu(portal);
@@ -191,6 +193,11 @@ export function AppSidebar({
     return premiereFeuille(kids[0]);
   };
 
+  const indicateurManquant = (item: MenuNavItem): boolean => {
+    if (indicateursMenu[item.id] === "manquant") return true;
+    return (item.children ?? []).some((c) => indicateurManquant(c));
+  };
+
   const renderNavItem = (item: MenuNavItem, depth = 0) => {
     const Icon = item.icon;
     const enfants = item.children ?? [];
@@ -206,6 +213,10 @@ export function AppSidebar({
     const nested = depth > 0;
     // Icône sur chaque entrée (racine, groupes et sous-menus).
     const showIcon = Boolean(item.icon);
+    const manquant = indicateurManquant(item);
+    const titreLien = manquant
+      ? `${item.label} — référentiel vide, à importer`
+      : item.label;
 
     return (
       <div
@@ -222,7 +233,7 @@ export function AppSidebar({
         >
           <Link
             to={cibleParent}
-            title={item.label}
+            title={titreLien}
             data-actif={active ? "true" : undefined}
             // Précharge code et données de la page (voir shared/lib/prechargement).
             onMouseEnter={() => precharger(cibleParent)}
@@ -275,7 +286,20 @@ export function AppSidebar({
                 {item.label}
               </span>
             ) : null}
-            {expandable && labelsVisibles ? (
+            {manquant && labelsVisibles ? (
+              <span
+                className="ml-auto size-2 shrink-0 rounded-full bg-[#f87171] shadow-[0_0_0_2px_rgba(248,113,113,0.25)]"
+                aria-label="Référentiel manquant"
+                title="Référentiel vide — à importer"
+              />
+            ) : null}
+            {manquant && !labelsVisibles ? (
+              <span
+                className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-[#f87171]"
+                aria-hidden
+              />
+            ) : null}
+            {expandable && labelsVisibles && !manquant ? (
               <span className="text-white/60" aria-hidden />
             ) : null}
           </Link>

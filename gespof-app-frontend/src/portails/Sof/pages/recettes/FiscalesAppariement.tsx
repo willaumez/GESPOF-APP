@@ -127,6 +127,7 @@ export default function FiscalesAppariement() {
     <div className="flex flex-col gap-6">
       <SofPageHeader
         onRecharger={() => oracle.recharger()}
+        rechargementDisabled={Boolean(oracle.blocageComptes)}
         rechargementEnCours={oracle.enChargement}
         synchroEnCours={oracle.synchroEnCours}
         extraitLe={oracle.extraitLe}

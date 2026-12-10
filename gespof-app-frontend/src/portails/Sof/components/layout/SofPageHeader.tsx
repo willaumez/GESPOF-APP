@@ -20,6 +20,7 @@ export function SofPageHeader({
   importDisabled = false,
   onRecharger,
   rechargementEnCours = false,
+  rechargementDisabled = false,
   synchroEnCours = false,
   extraitLe = null,
   messageSync = null,
@@ -37,6 +38,8 @@ export function SofPageHeader({
   /** Sync Oracle forcée (pages alimentées IG/GC). */
   onRecharger?: () => void;
   rechargementEnCours?: boolean;
+  /** Ex. référentiel comptes vide — Actualiser désactivé. */
+  rechargementDisabled?: boolean;
   synchroEnCours?: boolean;
   extraitLe?: string | null;
   messageSync?: string | null;
@@ -50,6 +53,7 @@ export function SofPageHeader({
         <BandeauRechargerDonnees
           compact
           onRecharger={onRecharger}
+          disabled={rechargementDisabled}
           enCours={rechargementEnCours}
           synchroEnCours={synchroEnCours}
           extraitLe={extraitLe}

@@ -280,10 +280,11 @@ export function DepensesAutomatiseesPage({
           forceOracleRef.current = true;
           oracle.recharger();
         }}
+        rechargementDisabled={Boolean(oracle.blocageComptes)}
         rechargementEnCours={oracle.enChargement}
         synchroEnCours={oracle.synchroEnCours}
         extraitLe={oracle.extraitLe}
-        messageSync={oracle.message}
+        messageSync={oracle.blocageComptes ?? oracle.message}
         title={config.title}
         description={config.description}
         onImporter={() => navigate("/sof/imports/extractions")}

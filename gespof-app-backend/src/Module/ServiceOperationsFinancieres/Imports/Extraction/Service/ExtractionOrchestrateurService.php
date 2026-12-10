@@ -25,6 +25,7 @@ use App\Module\ServiceOperationsFinancieres\Imports\Service\IgOperationDouanesSe
 use App\Module\ServiceOperationsFinancieres\Imports\Service\IgOperationPetroleService;
 use App\Module\ServiceOperationsFinancieres\Imports\Service\IgReglementsTvaService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Beac\RecapBeacService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionPrerequis;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use App\Shared\ExternalSource\DatabaseReader;
@@ -58,6 +59,7 @@ class ExtractionOrchestrateurService
         private readonly IgDeversementsService $igDeversementsService,
         private readonly IgRecettesFiscalesService $igRecettesFiscalesService,
         private readonly IgMouvementsFondsService $igMouvementsFondsService,
+        private readonly ComptesExtractionPrerequis $comptesExtractionPrerequis,
     ) {
     }
 
@@ -70,7 +72,16 @@ class ExtractionOrchestrateurService
             'categories' => $this->registry->categories(),
             'familles' => $this->registry->familles(),
             'presets' => array_map(
-                static fn (ExtractionDefinition $d): array => $d->serialiser(),
+                function (ExtractionDefinition $d): array {
+                    $s = $d->serialiser();
+                    $blocage = $this->comptesExtractionPrerequis->messagePourPreset($d->code);
+                    if ($blocage !== null) {
+                        $s['oracle_disponible'] = false;
+                        $s['motif_indisponible'] = $blocage;
+                    }
+
+                    return $s;
+                },
                 $this->registry->toutes(),
             ),
         ];
@@ -403,6 +414,10 @@ class ExtractionOrchestrateurService
         }
         if (!$def->disponible) {
             throw new DonneesInvalidesException($def->motifIndisponible ?: 'Preset non disponible.');
+        }
+        $blocageComptes = $this->comptesExtractionPrerequis->messagePourPreset($code);
+        if ($blocageComptes !== null) {
+            throw new DonneesInvalidesException($blocageComptes);
         }
 
         $periode = $this->periodeRepository->find($periodeId);

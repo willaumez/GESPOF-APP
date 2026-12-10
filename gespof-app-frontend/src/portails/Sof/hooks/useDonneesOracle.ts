@@ -15,6 +15,7 @@ import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
 import type { ProgressionExtraction } from "@/portails/Sof/components/recettes-douanieres/ExtractionProgress";
 import type { PresetSync, StatutSync } from "@/portails/Sof/api/imports/extractions-sync";
+import { estMessageBlocageComptes } from "@/portails/Sof/lib/comptes-extraction-prerequis";
 
 export type EtatOracle = "idle" | "chargement" | "pret" | "vide" | "erreur";
 
@@ -61,6 +62,8 @@ export interface DonneesOracleEtat {
   etapeCourante: string | null;
   etapes: EtapeActualisation[];
   message: string | null;
+  /** Bloque Actualiser / extraction Oracle tant que le référentiel comptes est vide. */
+  blocageComptes: string | null;
   extraitLe: string | null;
   payload: Record<string, unknown> | null;
   dialogActualiser: boolean;
@@ -111,6 +114,7 @@ export function useDonneesOracle(
   const [jobActualisationId, setJobActualisationId] = useState<number | null>(
     null,
   );
+  const [blocageComptes, setBlocageComptes] = useState<string | null>(null);
   const generatrice = useRef(0);
   const onPretRef = useRef(onPret);
   onPretRef.current = onPret;
@@ -138,6 +142,8 @@ export function useDonneesOracle(
   const appliquerReponse = useCallback(async (res: PageDonneesReponse) => {
     setExtraitLe(res.extrait_le);
     setMessage(res.message);
+    const blocage = estMessageBlocageComptes(res.message) ? res.message : null;
+    setBlocageComptes(blocage);
     setPayload(res.payload);
     const sansDonnees =
       res.statut !== "ok" ||
@@ -214,6 +220,11 @@ export function useDonneesOracle(
       } finally {
         setEnChargement(false);
       }
+      return;
+    }
+
+    if (blocageComptes) {
+      toast.error(blocageComptes);
       return;
     }
 
@@ -328,7 +339,7 @@ export function useDonneesOracle(
         setProgression(null);
       }
     }
-  }, [plageCle, pageCode, appliquerReponse, relirePage]);
+  }, [plageCle, pageCode, appliquerReponse, relirePage, blocageComptes]);
 
   const validerEnregistrement = useCallback(
     async (opts?: { force?: boolean }) => {
@@ -439,8 +450,10 @@ export function useDonneesOracle(
   }, [periodeId, etat, chargerPg]);
 
   // Pas de données PG → ouvrir automatiquement le dialog Actualiser (une fois / plage).
+  // Sauf si le référentiel comptes est vide (extraction impossible).
   useEffect(() => {
     if (etat !== "vide" || !pageCode || !plageCle) return;
+    if (blocageComptes) return;
     if (dialogActualiser || enChargement) return;
     const cle = `${pageCode}|${plageCle}`;
     if (autoActualiserCleRef.current === cle) return;
@@ -453,6 +466,7 @@ export function useDonneesOracle(
     dialogActualiser,
     enChargement,
     executerActualiser,
+    blocageComptes,
   ]);
 
   const fermerDialogActualiser = useCallback(() => {
@@ -479,6 +493,7 @@ export function useDonneesOracle(
     etapeCourante,
     etapes,
     message,
+    blocageComptes,
     extraitLe,
     payload,
     dialogActualiser,

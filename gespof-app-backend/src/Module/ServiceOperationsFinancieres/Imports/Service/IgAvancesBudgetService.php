@@ -14,8 +14,10 @@ use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
+use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionProvider;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -45,7 +47,18 @@ class IgAvancesBudgetService
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
+        private readonly ComptesExtractionProvider $comptesExtractionProvider,
     ) {
+    }
+
+    private function prefixeAvance(string $type): string
+    {
+        $motif = $this->comptesExtractionProvider->motifCompte(FamilleCompteExtraction::AVANCES, $type);
+        if ($motif !== null && $motif !== '') {
+            return rtrim($motif, '%');
+        }
+
+        return $type === 'POSTE' ? self::COMPTE_POSTE : self::COMPTE_ETAT;
     }
 
     /**
@@ -683,31 +696,49 @@ class IgAvancesBudgetService
      */
     private function configCompte(string $compte): array
     {
-        $normalise = trim($compte);
+        $cle = $this->cleAvance(trim($compte));
+        $prefixeEtat = $this->prefixeAvance('ETAT');
+        $prefixePoste = $this->prefixeAvance('POSTE');
 
-        return match ($normalise) {
+        return match ($cle) {
             self::COMPTE_ETAT => [
                 'compte' => self::COMPTE_ETAT,
-                'prefixe' => self::COMPTE_ETAT,
+                'prefixe' => $prefixeEtat,
                 'code' => '4701',
                 'label' => 'État',
                 'label_min' => 'État',
                 'source' => 'ig-avances-4701',
-                'source_libelle' => 'Avances au budget — État (4701-5*)',
+                'source_libelle' => sprintf('Avances au budget — État (%s*)', $prefixeEtat),
             ],
             self::COMPTE_POSTE => [
                 'compte' => self::COMPTE_POSTE,
-                'prefixe' => self::COMPTE_POSTE,
+                'prefixe' => $prefixePoste,
                 'code' => '4706',
                 'label' => 'Poste',
                 'label_min' => 'Poste',
                 'source' => 'ig-avances-4706',
-                'source_libelle' => 'Avances au budget — Poste (4706-1*)',
+                'source_libelle' => sprintf('Avances au budget — Poste (%s*)', $prefixePoste),
             ],
             default => throw new DonneesInvalidesException(
-                'Compte invalide (attendu 4701-5 ou 4706-1).',
+                sprintf('Compte invalide (attendu %s ou %s).', $prefixeEtat, $prefixePoste),
             ),
         };
+    }
+
+    /** Normalise une saisie / motif DB vers la clé script ETAT|POSTE. */
+    private function cleAvance(string $compte): string
+    {
+        $c = rtrim($compte, '%');
+        $etat = $this->prefixeAvance('ETAT');
+        $poste = $this->prefixeAvance('POSTE');
+        if ($c === self::COMPTE_ETAT || $c === $etat || str_starts_with($c, '4701-5')) {
+            return self::COMPTE_ETAT;
+        }
+        if ($c === self::COMPTE_POSTE || $c === $poste || str_starts_with($c, '4706-1')) {
+            return self::COMPTE_POSTE;
+        }
+
+        return $c;
     }
 
     private function dateSql(mixed $v): ?string

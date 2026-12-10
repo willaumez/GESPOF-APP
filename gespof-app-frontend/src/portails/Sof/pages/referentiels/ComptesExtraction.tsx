@@ -1,10 +1,12 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, Search, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import { DialogImportReferentiel } from "@/portails/Sof/components/DialogImportReferentiel";
 import { ENDPOINTS_REFERENTIELS } from "@/portails/Sof/api/referentiels/endpoints";
+import { invaliderCompletudeReferentiels } from "@/portails/Sof/api/referentiels/queries";
 import {
   apercuImportComptesExtraction,
   validerImportComptesExtraction,
@@ -307,6 +309,7 @@ function ChampLecture({
 
 export default function ComptesExtraction() {
   const { hasRole } = useAuth();
+  const queryClient = useQueryClient();
   const estChef = hasRole("CHEF_SOF");
   const [onglet, setOnglet] = useState<Famille>("DOUANE");
   const [q, setQ] = useState("");
@@ -1479,15 +1482,17 @@ export default function ComptesExtraction() {
           const rapport = await apercuImportComptesExtraction(fichier);
           return {
             lignes,
-            resume: `${rapport.crees} à créer · ${rapport.modifies} à modifier · ${rapport.ignores} ignoré(s)`,
+            resume: `${lignes.length} élément(s) · ${rapport.crees} à créer · ${rapport.modifies} à modifier · ${rapport.ignores} erreur(s)/ignoré(s)`,
             apercuServeur: rapport,
           };
         }}
         onValider={async () => {
           const fichier = csvImportRef.current;
           if (!fichier) throw new Error("Fichier d'import manquant.");
+          // Import bulk serveur : le % du bouton suit l'estimation du dialog.
           const rapport = await validerImportComptesExtraction(fichier);
           await charger();
+          invaliderCompletudeReferentiels(queryClient);
           toast.success(
             `Import terminé · ${rapport.crees} créé(s), ${rapport.modifies} modifié(s).`,
           );

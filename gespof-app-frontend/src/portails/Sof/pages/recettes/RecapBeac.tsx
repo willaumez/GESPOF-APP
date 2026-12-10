@@ -90,6 +90,7 @@ export default function RecapBeac() {
           </>
         }
         onRecharger={() => oracle.recharger()}
+        rechargementDisabled={Boolean(oracle.blocageComptes)}
         rechargementEnCours={oracle.enChargement}
         synchroEnCours={oracle.synchroEnCours}
         extraitLe={oracle.extraitLe}

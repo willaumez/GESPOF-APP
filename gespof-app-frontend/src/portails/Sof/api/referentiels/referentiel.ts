@@ -425,3 +425,22 @@ export function validerImportComptesExtraction(
     fichier,
   );
 }
+
+export type CompletudeReferentielItem = {
+  id: string;
+  libelle: string;
+  nombre: number;
+  manquant: boolean;
+};
+
+export type CompletudeReferentiels = {
+  manquants: string[];
+  items: CompletudeReferentielItem[];
+};
+
+/** Statut vide/plein des référentiels du menu Configuration › Référentiels. */
+export function lireCompletudeReferentiels(
+  options?: OptionsLecture,
+): Promise<CompletudeReferentiels> {
+  return requeteApi(ENDPOINTS_REFERENTIELS.COMPLETUDE, options);
+}

@@ -9,6 +9,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Page\Support\SynchronisationA
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageActualisation;
 use App\Module\ServiceOperationsFinancieres\Entite\Page\PageSnapshot;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionPrerequis;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
@@ -43,6 +44,7 @@ final class SynchronisationAutomatiquePageService
     public function __construct(
         private readonly PageActualisationService $actualisations,
         private readonly PageSnapshotRepository $pageSnapshotRepository,
+        private readonly ComptesExtractionPrerequis $comptesExtractionPrerequis,
         private readonly EntityManagerInterface $em,
         private readonly ManagerRegistry $doctrine,
         private readonly LoggerInterface $logger,
@@ -60,6 +62,11 @@ final class SynchronisationAutomatiquePageService
         $motif = SynchronisationAutomatiqueCalcul::motifRefus($plage->periode?->getStatut());
         if ($motif !== null) {
             return $this->resultat(self::SAUTE, $motif);
+        }
+
+        $blocageComptes = $this->comptesExtractionPrerequis->messagePourPage($pageCode);
+        if ($blocageComptes !== null) {
+            return $this->resultat(self::SAUTE, $blocageComptes);
         }
 
         $job = $this->actualisations->creerJobAutomatique($pageCode, $plage, self::AUTEUR);

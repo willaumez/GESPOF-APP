@@ -17,7 +17,7 @@ export function BoutonSoumission({
       ) : (
         <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
           {label}
-          <ArrowRight size={17} strokeWidth={2} aria-hidden />
+          <ArrowRight size={15} strokeWidth={2} aria-hidden />
         </span>
       )}
     </button>
