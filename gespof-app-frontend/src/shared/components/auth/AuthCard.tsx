@@ -47,28 +47,32 @@ export function AuthCard({ children }: { children: ReactNode }) {
             : "am-panel"
         }
       >
-        <div className="am-panel-brand">
-          <img
-            src={LOGO_GESPOF}
-            alt="GESPOF"
-            className="am-panel-logo"
-            width={72}
-            height={72}
-          />
-          <span className="am-panel-tag">
-            Gestion des Prévisions et des Opérations Financières
-          </span>
-          <div className="am-panel-bars" aria-hidden>
-            <span style={{ background: "#2a7f62" }} />
-            <span style={{ background: "#c9960a" }} />
-            <span style={{ background: "#1e4d8c" }} />
+        <div className="am-panel-center">
+          <div className="am-panel-brand">
+            <img
+              src={LOGO_GESPOF}
+              alt="GESPOF"
+              className="am-panel-logo"
+              width={72}
+              height={72}
+            />
+            <span className="am-panel-tag">
+              Gestion des Prévisions et des Opérations Financières
+            </span>
+            <div className="am-panel-bars" aria-hidden>
+              <span style={{ background: "#2a7f62" }} />
+              <span style={{ background: "#c9960a" }} />
+              <span style={{ background: "#1e4d8c" }} />
+            </div>
           </div>
-        </div>
 
-        <div className="am-panel-body">
-          <AuthEntranceContext.Provider value={estPremierChargement}>
-            {children}
-          </AuthEntranceContext.Provider>
+          <div className="am-panel-body">
+            <AuthEntranceContext.Provider value={estPremierChargement}>
+              {children}
+            </AuthEntranceContext.Provider>
+          </div>
+
+          <div className="am-panel-center-spacer" aria-hidden />
         </div>
 
         <footer className="am-panel-footer">
