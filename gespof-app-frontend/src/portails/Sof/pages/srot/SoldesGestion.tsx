@@ -29,6 +29,7 @@ export default function Page() {
             libelle: l.libelle,
             mois: Number(l.mois) || 0,
             cumul: Number(l.cumul) || 0,
+            _niveau: (l as { niveau?: number }).niveau ?? 0,
             _fw: (l as { niveau?: number }).niveau === 0 || l._fw === 1 ? 1 : 0,
           })),
         );
