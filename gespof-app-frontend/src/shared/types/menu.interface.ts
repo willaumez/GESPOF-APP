@@ -16,6 +16,11 @@ export interface MenuNavItem {
   roles?: RoleUtilisateur[];
   /** Sous-entrées dépliables. Omis = entrée simple. */
   children?: MenuNavItem[];
+  /**
+   * Entrée temporairement désactivée : un clic simple ne navigue pas.
+   * Un double-clic la réactive pour la session et ouvre la page.
+   */
+  accesDoubleClic?: boolean;
 }
 
 /** Groupe d'entrées dans la barre latérale. `label: null` = groupe sans titre, en tête du menu. */

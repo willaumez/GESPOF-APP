@@ -147,14 +147,22 @@ export const MENU_SOF: MenuPortal = {
           path: "/sof",
           icon: LayoutDashboard,
         },
-        group("sof-imports", "Imports", "/sof/imports", FolderInput, [
-          leaf(
-            "sof-imports-extractions",
-            "Extractions et dépôts",
-            "/sof/imports/extractions",
-            Database,
-          ),
-        ]),
+        group(
+          "sof-imports",
+          "Imports",
+          "/sof/imports",
+          FolderInput,
+          [
+            leaf(
+              "sof-imports-extractions",
+              "Extractions et dépôts",
+              "/sof/imports/extractions",
+              Database,
+              { accesDoubleClic: true },
+            ),
+          ],
+          { accesDoubleClic: true },
+        ),
         group("sof-recettes", "Recettes", "/sof/recettes", Landmark, [
           group("sof-rec-petrole", "Pétrolières", "/sof/recettes/petrolieres", Fuel, [
             leaf(
@@ -389,12 +397,15 @@ export const MENU_SOF: MenuPortal = {
             "/sof/srot/resume",
             FileSpreadsheet,
           ),
-          leaf("sof-srot-equilibre", "Équilibre", "/sof/srot/equilibre", Equal),
+          leaf("sof-srot-equilibre", "Équilibre", "/sof/srot/equilibre", Equal, {
+            accesDoubleClic: true,
+          }),
           leaf(
             "sof-srot-soldes",
             "Soldes de gestion",
             "/sof/srot/soldes",
             WalletCards,
+            { accesDoubleClic: true },
           ),
           leaf(
             "sof-srot-depots",
@@ -464,6 +475,7 @@ export const MENU_SOF: MenuPortal = {
             "Publications",
             "/sof/srot/publications",
             Newspaper,
+            { accesDoubleClic: true },
           ),
         ]),
         group("sof-execution", "Exécution budgétaire", "/sof/execution", ClipboardList, [
@@ -498,6 +510,7 @@ export const MENU_SOF: MenuPortal = {
             "Tableau de bord des opérations du Trésor",
             "/sof/rapports/tableau-de-bord",
             Gauge,
+            { accesDoubleClic: true },
           ),
           leaf(
             "sof-rpt-fiche",
@@ -516,6 +529,7 @@ export const MENU_SOF: MenuPortal = {
             "Publications et transmission",
             "/sof/rapports/publications",
             Send,
+            { accesDoubleClic: true },
           ),
         ]),
       ],

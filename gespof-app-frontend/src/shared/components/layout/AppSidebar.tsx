@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 import { precharger } from "@/shared/lib/prechargement";
@@ -81,6 +81,11 @@ export function AppSidebar({
   const { hasAnyRole, user } = useAuth();
   const indicateursMenu = useIndicateursMenu();
   const location = useLocation();
+  const navigate = useNavigate();
+  /** Entrées `accesDoubleClic` débloquées pour la session (double-clic). */
+  const [menuDebloque, setMenuDebloque] = useState<Record<string, boolean>>(
+    {},
+  );
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const menu = getPortalMenu(portal);
   const theme = menu.theme;
@@ -214,9 +219,13 @@ export function AppSidebar({
     // Icône sur chaque entrée (racine, groupes et sous-menus).
     const showIcon = Boolean(item.icon);
     const manquant = indicateurManquant(item);
-    const titreLien = manquant
-      ? `${item.label} — référentiel vide, à importer`
-      : item.label;
+    const verrouille =
+      Boolean(item.accesDoubleClic) && !menuDebloque[item.id];
+    const titreLien = verrouille
+      ? `${item.label} — double-clic pour activer`
+      : manquant
+        ? `${item.label} — référentiel vide, à importer`
+        : item.label;
 
     return (
       <div
@@ -228,20 +237,39 @@ export function AppSidebar({
           className={cn(
             "group/row flex items-center",
             expandable &&
+              !verrouille &&
               "rounded-md transition-[background-color] duration-150 hover:bg-white/10",
           )}
         >
           <Link
             to={cibleParent}
             title={titreLien}
-            data-actif={active ? "true" : undefined}
+            aria-disabled={verrouille || undefined}
+            data-actif={active && !verrouille ? "true" : undefined}
             // Précharge code et données de la page (voir shared/lib/prechargement).
-            onMouseEnter={() => precharger(cibleParent)}
-            onFocus={() => precharger(cibleParent)}
-            onClick={() => {
+            onMouseEnter={() => {
+              if (!verrouille) precharger(cibleParent);
+            }}
+            onFocus={() => {
+              if (!verrouille) precharger(cibleParent);
+            }}
+            onClick={(e) => {
+              if (verrouille) {
+                e.preventDefault();
+                return;
+              }
               if (enfants.length > 0) {
                 setExpanded((s) => ({ ...s, [item.id]: true }));
               }
+            }}
+            onDoubleClick={(e) => {
+              if (!item.accesDoubleClic || menuDebloque[item.id]) return;
+              e.preventDefault();
+              setMenuDebloque((s) => ({ ...s, [item.id]: true }));
+              if (enfants.length > 0) {
+                setExpanded((s) => ({ ...s, [item.id]: true }));
+              }
+              void navigate(cibleParent);
             }}
             className={cn(
               "group relative flex flex-1 items-center overflow-hidden transition-[color,background-color,box-shadow] duration-150",
@@ -258,15 +286,17 @@ export function AppSidebar({
                 : nested
                   ? "rounded-[5px]"
                   : "rounded-md",
-              active
-                ? "font-semibold text-white"
-                : nested
-                  ? "font-normal text-white/85"
-                  : "font-normal text-white/90",
-              !active && !expandable && "hover:bg-white/10",
+              verrouille
+                ? "cursor-not-allowed font-normal text-white/40"
+                : active
+                  ? "font-semibold text-white"
+                  : nested
+                    ? "font-normal text-white/85"
+                    : "font-normal text-white/90",
+              !verrouille && !active && !expandable && "hover:bg-white/10",
             )}
             style={
-              active
+              active && !verrouille
                 ? {
                     background: "rgba(255,255,255,0.14)",
                     boxShadow: nested ? undefined : "inset 3px 0 0 #fff",
@@ -277,8 +307,17 @@ export function AppSidebar({
             {showIcon ? (
               <Icon
                 size={nested ? 15 : tailleIcone}
-                className="relative flex-shrink-0 opacity-90"
-                style={{ color: active ? "#fff" : "rgba(255,255,255,0.85)" }}
+                className={cn(
+                  "relative flex-shrink-0",
+                  verrouille ? "opacity-40" : "opacity-90",
+                )}
+                style={{
+                  color: verrouille
+                    ? "rgba(255,255,255,0.4)"
+                    : active
+                      ? "#fff"
+                      : "rgba(255,255,255,0.85)",
+                }}
               />
             ) : null}
             {labelsVisibles ? (
