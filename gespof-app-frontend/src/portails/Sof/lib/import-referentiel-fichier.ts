@@ -68,11 +68,35 @@ function decouperLigneCsv(ligne: string, sep: string): string[] {
   return out;
 }
 
+function feuilleExcelPreferable(
+  classeur: { SheetNames: string[]; Sheets: Record<string, unknown> },
+): string | null {
+  const noms = classeur.SheetNames;
+  if (noms.length === 0) return null;
+  const parNom = noms.find((n) => {
+    const c = normaliserCle(n);
+    return (
+      c === "nomenclature" ||
+      c.includes("nomenclature") ||
+      c === "donnees" ||
+      c === "data" ||
+      c === "import"
+    );
+  });
+  if (parNom) return parNom;
+  // Évite les feuilles d'aide (Légende, Readme…).
+  const horsAide = noms.find((n) => {
+    const c = normaliserCle(n);
+    return !c.includes("legende") && !c.includes("readme") && !c.includes("aide");
+  });
+  return horsAide ?? noms[0] ?? null;
+}
+
 async function parserExcel(fichier: File): Promise<LigneImport[]> {
   const XLSX = await import("xlsx");
   const buf = await fichier.arrayBuffer();
   const classeur = XLSX.read(buf, { type: "array" });
-  const feuilleNom = classeur.SheetNames[0];
+  const feuilleNom = feuilleExcelPreferable(classeur);
   if (!feuilleNom) return [];
   const feuille = classeur.Sheets[feuilleNom];
   if (!feuille) return [];

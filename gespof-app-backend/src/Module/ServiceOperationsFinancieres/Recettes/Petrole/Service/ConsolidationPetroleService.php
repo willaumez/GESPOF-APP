@@ -13,6 +13,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\QualificationTransfert;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\CompteSuivi;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LigneFlechee;
+use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteSuivi;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
@@ -23,6 +24,7 @@ use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationReposi
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Repository\QualificationTransfertRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\CompteSuiviRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionProvider;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesPetroleReferentiel;
 use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
 use App\Shared\Exception\DonneesInvalidesException;
@@ -58,6 +60,7 @@ class ConsolidationPetroleService
         private readonly LigneFlecheeRepository $ligneFlecheeRepository,
         private readonly MontantMensuelRepository $montantMensuelRepository,
         private readonly CompteSuiviRepository $compteSuiviRepository,
+        private readonly ComptesExtractionProvider $comptesExtractionProvider,
         private readonly RdModelCumulService $rdModelCumulService,
         private readonly EntityManagerInterface $em,
     ) {
@@ -269,7 +272,25 @@ class ConsolidationPetroleService
     private function indexTypeParCompteNature(): array
     {
         $out = [];
-        // compte_suivi en premier, puis référentiel feuille (prioritaire — évite RMP Gaz → RMP).
+        $date = new \DateTimeImmutable();
+        $extractions = $this->comptesExtractionProvider->actifs(FamilleCompteExtraction::PETROLE, $date);
+        if ($extractions !== []) {
+            foreach ($extractions as $c) {
+                $type = TypeRecetteTransfert::tryFrom(strtoupper(trim((string) $c->getType())))
+                    ?? TypeRecetteTransfert::depuisLibelleCompte((string) $c->getType())
+                    ?? TypeRecetteTransfert::depuisLibelleCompte($c->getLibelle())
+                    ?? ComptesPetroleReferentiel::typePourCompteNature($c->getCompte(), $c->getNature())
+                    ?? ComptesPetroleReferentiel::typePourLibelle($c->getLibelle());
+                if (!$type instanceof TypeRecetteTransfert) {
+                    continue;
+                }
+                $out[$c->getCompte().'|'.($c->getNature() ?? '')] = $type;
+            }
+
+            return $out;
+        }
+
+        // Repli legacy : compte_suivi puis seed feuille.
         foreach ($this->compteSuiviRepository->listerParOrdre() as $c) {
             if (!$c instanceof CompteSuivi || $c->getFamille() !== FamilleCompteSuivi::PETROLE) {
                 continue;

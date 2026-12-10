@@ -266,7 +266,7 @@ class CompteExtractionService
                         $existant->setModifiePar($this->acteur());
                     }
                     ++$rapport['modifies'];
-                    $rapport['apercu'][] = ['action' => 'modifier', 'compte' => $donnees['compte'], 'nature' => $donnees['nature']];
+                    $rapport['apercu'][] = $this->ligneApercuImport('modifier', $donnees);
                 } else {
                     if (!$dryRun) {
                         $entite = $this->construire($donnees);
@@ -275,14 +275,11 @@ class CompteExtractionService
                         $this->em->persist($entite);
                     }
                     ++$rapport['crees'];
-                    $rapport['apercu'][] = ['action' => 'creer', 'compte' => $donnees['compte'], 'nature' => $donnees['nature']];
+                    $rapport['apercu'][] = $this->ligneApercuImport('creer', $donnees);
                 }
             } catch (DonneesInvalidesException $e) {
-                $rapport['apercu'][] = [
-                    'action' => 'erreur',
-                    'compte' => $donnees['compte'],
-                    'motif' => $e->getMessage(),
-                ];
+                ++$rapport['ignores'];
+                $rapport['apercu'][] = $this->ligneApercuImport('erreur', $donnees, $e->getMessage());
             }
         }
         fclose($fh);
@@ -370,6 +367,33 @@ class CompteExtractionService
         if (array_key_exists('feuille', $donnees)) {
             $entite->setFeuille($this->parserNullableString($donnees['feuille']));
         }
+    }
+
+    /**
+     * Ligne d'aperçu d'import (dry-run ou validation) — champs métier lisibles pour le dialog.
+     *
+     * @param array<string, mixed> $donnees
+     *
+     * @return array<string, mixed>
+     */
+    private function ligneApercuImport(string $action, array $donnees, ?string $motif = null): array
+    {
+        $ligne = [
+            'action' => $action,
+            'famille' => (string) ($donnees['famille'] ?? ''),
+            'compte' => (string) ($donnees['compte'] ?? ''),
+            'nature' => (string) ($donnees['nature'] ?? ''),
+            'libelle' => (string) ($donnees['libelle'] ?? ''),
+            'type' => (string) ($donnees['type'] ?? ''),
+            'code_srot' => (string) ($donnees['code_srot'] ?? ''),
+            'actif' => (string) ($donnees['actif'] ?? ''),
+            'ordre' => (string) ($donnees['ordre'] ?? ''),
+        ];
+        if ($motif !== null && $motif !== '') {
+            $ligne['motif'] = $motif;
+        }
+
+        return $ligne;
     }
 
     private function verifierMotifCompte(string $compte, FamilleCompteExtraction $famille): void

@@ -117,18 +117,18 @@ export default function ReglesFlechage() {
           <div className="flex flex-wrap items-center gap-3">
             <div role="group" aria-label="Sens" className="inline-flex overflow-hidden rounded-[10px] border border-[#e2e8f0]">
               {(Object.keys(SENS) as SensFlechage[]).map((s) => (
-                <button
+            <button
                   key={s}
-                  type="button"
+              type="button"
                   aria-pressed={sens === s}
                   onClick={() => setSens(s)}
-                  className={cn(
+              className={cn(
                     "min-h-[40px] px-3.5 text-[14px] font-semibold",
                     sens === s ? "bg-[#2a7f62] text-white" : "bg-white text-[#0f172a]",
                   )}
                 >
                   {SENS[s]}
-                </button>
+            </button>
               ))}
             </div>
             {estAdministrateur ? (
@@ -157,9 +157,9 @@ export default function ReglesFlechage() {
 
       <div role="tablist" aria-label="Vues des règles" className="flex gap-0.5 overflow-x-auto border-b border-[#e2e8f0] px-2.5">
         {(Object.keys(ONGLETS) as OngletSimple[]).map((o) => (
-          <button
+            <button
             key={o}
-            type="button"
+              type="button"
             role="tab"
             aria-selected={onglet === o}
             onClick={() => setOnglet(o)}
@@ -172,7 +172,7 @@ export default function ReglesFlechage() {
             {o === "traiter" && groupes.length > 0 ? (
               <span className="ml-1.5 inline-block rounded-full bg-[#b4441f] px-[7px] text-[12px] text-white">{groupes.length}</span>
             ) : null}
-          </button>
+            </button>
         ))}
       </div>
 
@@ -247,8 +247,8 @@ export default function ReglesFlechage() {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-        </>
-      ) : null}
+              </>
+            ) : null}
     </div>
   );
 }

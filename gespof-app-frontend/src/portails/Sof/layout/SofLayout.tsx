@@ -7,6 +7,7 @@ import { TopBarPageActions } from "@/shared/components/layout/TopBarPageActions"
 import { Button } from "@/shared/components/ui/button";
 import { PeriodeProvider, usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import { usePrechargementDonneesSof } from "@/portails/Sof/hooks/usePrechargementDonneesSof";
+import { SofIndicateursReferentielsProvider } from "@/portails/Sof/hooks/useIndicateursReferentielsMenu";
 import { SofExercicePicker } from "@/portails/Sof/components/layout/SofExercicePicker";
 import { SofPeriodeMoisPicker } from "@/portails/Sof/components/layout/SofPeriodeMoisPicker";
 import { getPortalMenu } from "@/shared/config/menu";
@@ -102,7 +103,9 @@ function SofShell() {
 export default function SofPage() {
   return (
     <PeriodeProvider>
-      <SofShell />
+      <SofIndicateursReferentielsProvider>
+        <SofShell />
+      </SofIndicateursReferentielsProvider>
     </PeriodeProvider>
   );
 }

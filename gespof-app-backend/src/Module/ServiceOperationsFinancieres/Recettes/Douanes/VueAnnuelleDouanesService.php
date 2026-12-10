@@ -58,7 +58,7 @@ class VueAnnuelleDouanesService
         private readonly MontantSaisiCompteRepository $montantSaisiCompteRepository,
         private readonly MontantMensuelRepository $montantMensuelRepository,
         private readonly LigneFlecheeRepository $ligneFlecheeRepository,
-        private readonly CompteDouaneRepository $compteDouaneRepository,
+        private readonly CompteDouaneLecteur $compteDouaneLecteur,
         private readonly RapprochementRepository $rapprochementRepository,
         private readonly RdModelCumulService $rdModelCumulService,
         private readonly EntityManagerInterface $em,
@@ -455,10 +455,7 @@ class VueAnnuelleDouanesService
     {
         /** @var array<string, list<CompteDouane>> $parType */
         $parType = [];
-        foreach ($this->compteDouaneRepository->listerTous() as $c) {
-            if (!$c->isActif()) {
-                continue;
-            }
+        foreach ($this->compteDouaneLecteur->actifs() as $c) {
             $parType[$c->getType()->value][] = $c;
         }
 

@@ -13,7 +13,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\PeriodeImportResolver;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\FormatImportRegistry;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\LecteurFichierExcelImport;
-use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesExtractionSeed;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionProvider;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -23,9 +23,6 @@ class IgMouvementsFondsService
 {
     public const SOURCE = 'srv-mvm-fe';
 
-    /** @var list<string> */
-    private array $motifs;
-
     public function __construct(
         private readonly ScriptPoolSof $scriptPoolSof,
         private readonly PeriodeImportResolver $periodeResolver,
@@ -33,11 +30,23 @@ class IgMouvementsFondsService
         private readonly EntityManagerInterface $em,
         private readonly LecteurFichierExcelImport $lecteurFichierExcelImport,
         private readonly FormatImportRegistry $formatImportRegistry,
+        private readonly ComptesExtractionProvider $comptesExtractionProvider,
     ) {
-        $this->motifs = array_unique(array_map(
-            static fn (array $r): string => rtrim((string) $r['compte'], '%').'%',
-            ComptesExtractionSeed::mouvementsFonds(),
-        ));
+    }
+
+    /**
+     * Motifs LIKE Oracle depuis CompteExtraction (repli seed).
+     *
+     * @return list<string>
+     */
+    private function motifs(): array
+    {
+        $bruts = $this->comptesExtractionProvider->motifsCompte(FamilleCompteExtraction::MOUVEMENTS_FONDS);
+
+        return array_values(array_unique(array_map(
+            static fn (string $c): string => str_ends_with($c, '%') ? $c : rtrim($c, '%').'%',
+            $bruts,
+        )));
     }
 
     /**
@@ -49,7 +58,7 @@ class IgMouvementsFondsService
     {
         [$debut, $fin] = $this->periodeResolver->validerDates($dateDebut, $dateFin);
         $out = [];
-        foreach ($this->motifs as $motif) {
+        foreach ($this->motifs() as $motif) {
             try {
                 $partie = $this->scriptPoolSof->extraireMouvementsFondsEffets(
                     $debut->format('d/m/Y'),

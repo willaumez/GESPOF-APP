@@ -69,26 +69,104 @@ class ComptesExtractionProvider
     }
 
     /**
+     * Motifs de compte (LIKE Oracle) pour une famille — DB puis repli seed.
+     *
      * @return list<string>
      */
-    public function motifsCompte(FamilleCompteExtraction $famille, \DateTimeInterface $date): array
+    public function motifsCompte(FamilleCompteExtraction $famille, ?\DateTimeInterface $date = null): array
     {
+        $date ??= new \DateTimeImmutable();
         $rows = $this->actifs($famille, $date);
         if ($rows === []) {
-            return match ($famille) {
-                FamilleCompteExtraction::TVA => ['4781-31'],
-                FamilleCompteExtraction::AVANCES => ['4701-5%', '4706-1%'],
-                FamilleCompteExtraction::CREDITS_DELEGUES => ['4742-%'],
-                FamilleCompteExtraction::RECETTES_FISCALES => ['1812%', '4781%', '4783%'],
-                FamilleCompteExtraction::MOUVEMENTS_FONDS => array_column(ComptesExtractionSeed::mouvementsFonds(), 'compte'),
-                default => [],
-            };
+            return $this->motifsSeed($famille);
         }
 
         return array_values(array_unique(array_map(
             static fn (CompteExtraction $c): string => $c->getCompte(),
             $rows,
         )));
+    }
+
+    /**
+     * Premier motif (éventuellement filtré par type métier : ETAT, POSTE…).
+     */
+    public function motifCompte(
+        FamilleCompteExtraction $famille,
+        ?string $type = null,
+        ?\DateTimeInterface $date = null,
+    ): ?string {
+        $date ??= new \DateTimeImmutable();
+        $typeNormalise = $type !== null ? strtoupper(trim($type)) : null;
+        $rows = $this->actifs($famille, $date);
+        if ($rows !== []) {
+            foreach ($rows as $c) {
+                if ($typeNormalise !== null) {
+                    $t = strtoupper(trim((string) $c->getType()));
+                    if ($t !== $typeNormalise) {
+                        continue;
+                    }
+                }
+
+                return $c->getCompte();
+            }
+            if ($typeNormalise !== null) {
+                return null;
+            }
+
+            return $rows[0]->getCompte();
+        }
+
+        $seed = $this->motifsSeed($famille);
+        if ($typeNormalise !== null) {
+            foreach (ComptesExtractionSeed::toutes() as $ligne) {
+                if ($ligne['famille'] !== $famille) {
+                    continue;
+                }
+                if (strtoupper(trim((string) ($ligne['type'] ?? ''))) !== $typeNormalise) {
+                    continue;
+                }
+
+                return (string) $ligne['compte'];
+            }
+
+            return null;
+        }
+
+        return $seed[0] ?? null;
+    }
+
+    /**
+     * Nature associée au premier compte TVA actif (repli « 81 »).
+     */
+    public function natureTva(?\DateTimeInterface $date = null): string
+    {
+        $date ??= new \DateTimeImmutable();
+        foreach ($this->actifs(FamilleCompteExtraction::TVA, $date) as $c) {
+            $n = $c->getNature();
+            if ($n !== null && $n !== '') {
+                return $n;
+            }
+        }
+
+        return '81';
+    }
+
+    /**
+     * @return list<int|string>
+     */
+    public function naturesTva(?\DateTimeInterface $date = null): array
+    {
+        $date ??= new \DateTimeImmutable();
+        $out = [];
+        foreach ($this->actifs(FamilleCompteExtraction::TVA, $date) as $c) {
+            $n = $c->getNature();
+            if ($n === null || $n === '') {
+                continue;
+            }
+            $out[] = is_numeric($n) ? (int) $n : $n;
+        }
+
+        return $out !== [] ? array_values(array_unique($out)) : [81];
     }
 
     public function typeDepuisCodeBeac(?string $code): ?TypeRecetteTransfert
@@ -100,5 +178,23 @@ class ComptesExtractionProvider
         }
 
         return ComptesPetroleReferentiel::typeDepuisCodeBeac($code);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function motifsSeed(FamilleCompteExtraction $famille): array
+    {
+        return match ($famille) {
+            FamilleCompteExtraction::TVA => ['4781-31'],
+            FamilleCompteExtraction::AVANCES => ['4701-5%', '4706-1%'],
+            FamilleCompteExtraction::CREDITS_DELEGUES => ['4742-%'],
+            FamilleCompteExtraction::RECETTES_FISCALES => ['1812%', '4781%', '4783%'],
+            FamilleCompteExtraction::MOUVEMENTS_FONDS => array_column(ComptesExtractionSeed::mouvementsFonds(), 'compte'),
+            FamilleCompteExtraction::DOUANE,
+            FamilleCompteExtraction::PETROLE,
+            FamilleCompteExtraction::FICHES_COMPTES,
+            FamilleCompteExtraction::DEVERSEMENTS => [],
+        };
     }
 }

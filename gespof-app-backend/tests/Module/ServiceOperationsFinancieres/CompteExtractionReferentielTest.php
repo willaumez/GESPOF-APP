@@ -42,6 +42,26 @@ final class CompteExtractionReferentielTest extends TestCase
         self::assertSame('1812-219', $feuilles[0]['compte']);
     }
 
+    public function testProviderPetroleLitLaBaseQuandNonVide(): void
+    {
+        $ligne = new \App\Module\ServiceOperationsFinancieres\Entite\Referentiel\CompteExtraction(
+            FamilleCompteExtraction::PETROLE,
+            '4751-101',
+            'Profit Oil test',
+            '2',
+        );
+        $repo = $this->createMock(CompteExtractionRepository::class);
+        $repo->method('listerActifs')->willReturn([$ligne]);
+        $codes = $this->createMock(CodeBeacRepository::class);
+
+        $provider = new ComptesExtractionProvider($repo, $codes);
+        $feuilles = $provider->feuillesPetrole(new \DateTimeImmutable());
+        self::assertCount(1, $feuilles);
+        self::assertSame('4751-101', $feuilles[0]['compte']);
+        self::assertSame('2', $feuilles[0]['nature']);
+        self::assertSame('Profit Oil test', $feuilles[0]['libelle']);
+    }
+
     public function testSeedCodesBeacNonVide(): void
     {
         $codes = ComptesExtractionSeed::codesBeac();

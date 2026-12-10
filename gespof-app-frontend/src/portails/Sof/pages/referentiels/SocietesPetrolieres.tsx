@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { EllipsisVertical, Loader2, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import { DialogImportReferentiel } from "@/portails/Sof/components/DialogImportReferentiel";
+import { invaliderCompletudeReferentiels } from "@/portails/Sof/api/referentiels/queries";
 import {
   creerSocietePetroliere,
   enregistrerSocietePetroliere,
@@ -111,6 +113,7 @@ function depuisSociete(s: SocietePetroliereSof): Formulaire {
 
 export default function SocietesPetrolieres() {
   const { hasAnyRole } = useAuth();
+  const queryClient = useQueryClient();
   const estChef = hasAnyRole(["CHEF_SOF"]);
 
   const [societes, setSocietes] = useState<SocietePetroliereSof[]>([]);
@@ -623,11 +626,14 @@ export default function SocietesPetrolieres() {
           },
           { cle: "petrole", libelle: "oui / non (défaut oui)", exemple: "oui" },
         ]}
-        onValider={async (lignes) => {
+        onValider={async (lignes, progression) => {
           let ok = 0;
           let ko = 0;
+          const total = lignes.length;
           const existants = new Set(societes.map((s) => s.matricule));
-          for (const l of lignes) {
+          for (let i = 0; i < lignes.length; i += 1) {
+            const l = lignes[i];
+            progression(i, total);
             const matricule = valeurLigne(l, "matricule");
             const nom = valeurLigne(l, "nom", "nom_suivi", "nom_tva");
             if (!matricule || !nom) {
@@ -662,7 +668,9 @@ export default function SocietesPetrolieres() {
               ko += 1;
             }
           }
+          progression(total, total);
           await recharger();
+          invaliderCompletudeReferentiels(queryClient);
           if (ok > 0) toast.success(`${ok} société(s) importée(s).`);
           if (ko > 0) toast.error(`${ko} ligne(s) en échec.`);
         }}

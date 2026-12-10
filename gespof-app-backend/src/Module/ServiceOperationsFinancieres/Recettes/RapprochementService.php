@@ -23,7 +23,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\TypeRecetteTransfert;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\MontantSaisiCompteRepository;
-use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\CompteDouaneRepository;
+use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\CompteDouaneLecteur;
 use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\RecettesDouanieresService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Repository\QualificationTransfertRepository;
 use App\Shared\Entite\Utilisateur;
@@ -65,7 +65,7 @@ class RapprochementService
         private readonly QualificationTransfertRepository $qualificationRepository,
         private readonly MontantSaisiCompteRepository $montantSaisiCompteRepository,
         private readonly RapprochementRepository $rapprochementRepository,
-        private readonly CompteDouaneRepository $compteDouaneRepository,
+        private readonly CompteDouaneLecteur $compteDouaneLecteur,
         private readonly RecettesDouanieresService $recettesDouanieresService,
         private readonly OracleLectureDirecteService $oracleLecture,
         private readonly EntityManagerInterface $em,
@@ -435,10 +435,7 @@ class RapprochementService
     {
         /** @var array<string, list<CompteDouane>> $parType */
         $parType = [];
-        foreach ($this->compteDouaneRepository->listerTous() as $c) {
-            if (!$c->isActif()) {
-                continue;
-            }
+        foreach ($this->compteDouaneLecteur->actifs() as $c) {
             $parType[$c->getType()->value][] = $c;
         }
 

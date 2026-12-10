@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, type DragEvent, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { invaliderCompletudeReferentiels } from "@/portails/Sof/api/referentiels/queries";
 import {
   Ban,
   Check,
@@ -33,7 +35,10 @@ import {
   supprimerRubriqueDepense,
   supprimerRubriqueRecette,
 } from "@/portails/Sof/api/referentiels/referentiel";
-import { valeurLigne } from "@/portails/Sof/lib/import-referentiel-fichier";
+import {
+  valeurLigne,
+  type LigneImport,
+} from "@/portails/Sof/lib/import-referentiel-fichier";
 import type {
   NatureDepense,
   RubriqueDestination,
@@ -74,6 +79,85 @@ import {
   type LigneRubrique,
   type ZoneDepot,
 } from "./arbre-nomenclature";
+
+/** Parents avant enfants — requis par l'API (parent_code doit déjà exister). */
+function trierLignesImportParParent(lignes: LigneImport[]): LigneImport[] {
+  const items = lignes
+    .map((l, index) => ({
+      l,
+      index,
+      code: valeurLigne(l, "code").toUpperCase(),
+      parent: valeurLigne(l, "parent_code", "parent").toUpperCase(),
+    }))
+    .filter((it) => it.code !== "");
+  if (items.length === 0) return lignes;
+
+  const byCode = new Map(items.map((it) => [it.code, it]));
+  const indeg = new Map<string, number>();
+  const enfants = new Map<string, string[]>();
+  for (const it of items) {
+    indeg.set(it.code, 0);
+    enfants.set(it.code, []);
+  }
+  for (const it of items) {
+    if (it.parent && byCode.has(it.parent)) {
+      enfants.get(it.parent)!.push(it.code);
+      indeg.set(it.code, (indeg.get(it.code) ?? 0) + 1);
+    }
+  }
+
+  const file = items
+    .filter((it) => (indeg.get(it.code) ?? 0) === 0)
+    .sort((a, b) => a.index - b.index)
+    .map((it) => it.code);
+  const ordre: string[] = [];
+  while (file.length > 0) {
+    const u = file.shift()!;
+    ordre.push(u);
+    for (const v of enfants.get(u) ?? []) {
+      const d = (indeg.get(v) ?? 1) - 1;
+      indeg.set(v, d);
+      if (d === 0) file.push(v);
+    }
+  }
+
+  const vus = new Set(ordre);
+  const resultats = ordre.map((c) => byCode.get(c)!.l);
+  for (const it of items) {
+    if (!vus.has(it.code)) resultats.push(it.l);
+  }
+  return resultats;
+}
+
+function infererSectionRecette(libelle: string, code: string): SectionRecette {
+  const u = libelle.toUpperCase();
+  if (u.includes("PETROLE") && !u.includes("HORS")) return "petrole";
+  if (u.includes("EMPRUNT")) return "emprunt";
+  if (u.includes("NON BUDGET")) return "non_budgetaire";
+  if (u.includes("AFFECT")) return "recettes_affectees";
+  if (u.includes("NON FISCAL")) return "recettes_non_fiscales";
+  if (
+    u.includes("FISCAL") ||
+    u.includes("DOUANE") ||
+    u.includes("IMPOT") ||
+    u.includes("TAXE") ||
+    u.includes("TVA")
+  ) {
+    return "recettes_fiscales";
+  }
+  if (u.startsWith("TOTAL") || code.startsWith("R1")) return "non_budgetaire";
+  return "non_budgetaire";
+}
+
+function infererNatureDepense(libelle: string): NatureDepense {
+  const u = libelle
+    .toUpperCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "");
+  if (u.includes("ANTERIEUR") || u.includes("EX ANT")) return "ex_anterieur";
+  if (u.includes("SANS ORDONNANCEMENT")) return "sans_ordonnancement";
+  return "exercice_courant";
+}
 
 const menuActionCls =
   "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-[#1e6650] hover:bg-[#e3f1ea] disabled:cursor-not-allowed disabled:opacity-45";
@@ -249,6 +333,7 @@ function Champ({
 
 export default function RubriquesBudgetaires() {
   const { hasAnyRole } = useAuth();
+  const queryClient = useQueryClient();
   const estChef = hasAnyRole(["CHEF_SOF"]);
 
   const [feuille, setFeuille] = useState<Feuille>("SROT");
@@ -1561,13 +1646,22 @@ export default function RubriquesBudgetaires() {
           { cle: "code_tofe", libelle: "Code TOFE (recettes)", exemple: "4" },
           { cle: "actif", libelle: "oui / non (défaut oui)", exemple: "oui" },
         ]}
-        onValider={async (lignes) => {
+        onValider={async (lignes, progression) => {
           let ok = 0;
           let ko = 0;
-          const existantsR = new Set(recettes.map((r) => r.code));
-          const existantsD = new Set(depenses.map((d) => d.code));
-          for (const l of lignes) {
-            const code = valeurLigne(l, "code");
+          let premierEchec: string | null = null;
+          const ordonnees = trierLignesImportParParent(lignes);
+          const total = ordonnees.length;
+          const existantsR = new Set(
+            recettes.map((r) => r.code.toUpperCase()),
+          );
+          const existantsD = new Set(
+            depenses.map((d) => d.code.toUpperCase()),
+          );
+          for (let i = 0; i < ordonnees.length; i += 1) {
+            const l = ordonnees[i];
+            progression(i, total);
+            const code = valeurLigne(l, "code").toUpperCase();
             const libelleL = valeurLigne(l, "libelle");
             const nomenclature = valeurLigne(
               l,
@@ -1577,13 +1671,17 @@ export default function RubriquesBudgetaires() {
             ).toLowerCase();
             if (!code || !libelleL) {
               ko += 1;
+              if (!premierEchec) {
+                premierEchec = `Ligne ${i + 1} : code ou libellé manquant.`;
+              }
               continue;
             }
             const estDepense =
               nomenclature.includes("depense") ||
               nomenclature.includes("dépense") ||
               nomenclature === "d";
-            const parent = valeurLigne(l, "parent_code", "parent") || null;
+            const parentBrut = valeurLigne(l, "parent_code", "parent");
+            const parent = parentBrut ? parentBrut.toUpperCase() : null;
             const tofe = valeurLigne(l, "code_tofe", "tofe") || null;
             const actifL =
               !["non", "0", "false", "inactif"].includes(
@@ -1598,41 +1696,64 @@ export default function RubriquesBudgetaires() {
                     actif: actifL,
                   });
                 } else {
+                  // Après tri topo, le parent du fichier est déjà créé s'il y est.
+                  const parentExiste =
+                    parent != null && existantsD.has(parent);
                   await creerRubriqueDepense({
                     code,
                     libelle: libelleL,
-                    parent_code: parent,
+                    parent_code: parentExiste ? parent : null,
+                    nature: parentExiste
+                      ? undefined
+                      : infererNatureDepense(libelleL),
                     code_tofe: tofe,
                     actif: actifL,
                   });
                   existantsD.add(code);
                 }
+              } else if (existantsR.has(code)) {
+                await enregistrerRubriqueRecette(code, {
+                  libelle: libelleL,
+                  code_tofe: tofe,
+                  actif: actifL,
+                });
               } else {
-                if (existantsR.has(code)) {
-                  await enregistrerRubriqueRecette(code, {
-                    libelle: libelleL,
-                    code_tofe: tofe,
-                    actif: actifL,
-                  });
-                } else {
-                  await creerRubriqueRecette({
-                    code,
-                    libelle: libelleL,
-                    parent_code: parent,
-                    code_tofe: tofe,
-                    actif: actifL,
-                  });
-                  existantsR.add(code);
-                }
+                const parentExiste =
+                  parent != null && existantsR.has(parent);
+                await creerRubriqueRecette({
+                  code,
+                  libelle: libelleL,
+                  parent_code: parentExiste ? parent : null,
+                  section: parentExiste
+                    ? undefined
+                    : infererSectionRecette(libelleL, code),
+                  code_tofe: tofe,
+                  actif: actifL,
+                });
+                existantsR.add(code);
               }
               ok += 1;
-            } catch {
+            } catch (e) {
               ko += 1;
+              if (!premierEchec) {
+                premierEchec =
+                  e instanceof Error
+                    ? `${code} : ${e.message}`
+                    : `Échec sur ${code}.`;
+              }
             }
           }
+          progression(total, total);
           await recharger();
+          invaliderCompletudeReferentiels(queryClient);
           if (ok > 0) toast.success(`${ok} rubrique(s) importée(s).`);
-          if (ko > 0) toast.error(`${ko} ligne(s) en échec.`);
+          if (ko > 0) {
+            toast.error(
+              premierEchec
+                ? `${ko} ligne(s) en échec — ${premierEchec}`
+                : `${ko} ligne(s) en échec.`,
+            );
+          }
           if (ok === 0 && ko === 0) toast.message("Aucune ligne à importer.");
         }}
       />

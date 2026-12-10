@@ -37,6 +37,22 @@ class CompteDouaneRepository extends ServiceEntityRepository
     /**
      * @return list<CompteDouane>
      */
+    public function listerActifs(): array
+    {
+        /** @var list<CompteDouane> $comptes */
+        $comptes = $this->createQueryBuilder('c')
+            ->andWhere('c.actif = true')
+            ->orderBy('c.type', 'ASC')
+            ->addOrderBy('c.compte', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $comptes;
+    }
+
+    /**
+     * @return list<CompteDouane>
+     */
     public function trouverParType(TypeCompteDouane $type): array
     {
         /** @var list<CompteDouane> $comptes */

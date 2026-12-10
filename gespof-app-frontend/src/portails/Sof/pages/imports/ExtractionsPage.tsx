@@ -1701,8 +1701,9 @@ export default function ExtractionsPage() {
                   >
                     {libelleStatutLigne(statut)}
                   </span>
-                                  {muted && p.motif_indisponible ? (
-                                    <div className="mt-1 max-w-[180px] text-[11px] leading-snug text-[#94a3b8]">
+                                  {(muted || !extractable) &&
+                                  p.motif_indisponible ? (
+                                    <div className="mt-1 max-w-[220px] text-[11px] leading-snug text-[#b91c1c]">
                                       {p.motif_indisponible}
                                     </div>
                                   ) : null}

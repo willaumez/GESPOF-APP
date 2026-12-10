@@ -500,6 +500,7 @@ export default function Page() {
         title="Situation des RAP"
         description="Lecture Oracle directe (XRAV / CDEL) selon la plage topbar, puis export Excel."
         onRecharger={() => oracle.recharger()}
+        rechargementDisabled={Boolean(oracle.blocageComptes)}
         rechargementEnCours={oracle.enChargement || chargement}
         synchroEnCours={oracle.synchroEnCours}
         extraitLe={
@@ -507,7 +508,7 @@ export default function Page() {
           (onglet === "bop" ? bop?.lot?.importe_le : cdel?.lot?.importe_le) ??
           null
         }
-        messageSync={oracle.message}
+        messageSync={oracle.blocageComptes ?? oracle.message}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button

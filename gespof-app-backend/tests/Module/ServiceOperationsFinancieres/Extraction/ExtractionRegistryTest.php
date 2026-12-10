@@ -7,6 +7,7 @@ namespace App\Tests\Module\ServiceOperationsFinancieres\Extraction;
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\CategorieExtraction;
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\ExtractionRegistry;
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\SourceExtraction;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ExtractionRegistryTest extends TestCase
@@ -82,5 +83,22 @@ final class ExtractionRegistryTest extends TestCase
         }
         self::assertNotContains('dc-xrgv', $codes);
         self::assertContains('ig-douanes', $codes);
+    }
+
+    public function testPetroleComptesDepuisProvider(): void
+    {
+        $provider = $this->createMock(ComptesExtractionProvider::class);
+        $provider->method('couplesPetrole')->willReturn([
+            ['compte' => '4751-101', 'nature' => '2', 'libelle' => 'Profit Oil'],
+            ['compte' => '1812-201', 'nature' => null, 'libelle' => 'Transfert'],
+        ]);
+
+        $registry = new ExtractionRegistry($provider);
+        $def = $registry->trouver('ig-petrole-comptes');
+        self::assertNotNull($def);
+        self::assertSame('Recettes pétrolières par compte (1 couple)', $def->libelle);
+        self::assertCount(1, $def->couplesCompteNature);
+        self::assertSame('4751-101', $def->couplesCompteNature[0]['compte']);
+        self::assertSame(2, $def->couplesCompteNature[0]['nature']);
     }
 }

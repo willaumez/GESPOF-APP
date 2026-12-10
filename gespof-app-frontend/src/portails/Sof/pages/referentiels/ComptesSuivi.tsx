@@ -986,13 +986,16 @@ export default function ComptesSuivi() {
           { cle: "bancaire_seulement", libelle: "oui / non", exemple: "oui" },
           { cle: "ordre", libelle: "Ordre", exemple: "10" },
         ]}
-        onValider={async (lignes) => {
+        onValider={async (lignes, progression) => {
           let ok = 0;
           let ko = 0;
+          const total = lignes.length;
           const existants = new Set(
             comptes.map((c) => `${c.compte}|${c.nature}`),
           );
-          for (const l of lignes) {
+          for (let i = 0; i < lignes.length; i += 1) {
+            const l = lignes[i];
+            progression(i, total);
             const compte = valeurLigne(l, "compte");
             const libelle = valeurLigne(l, "libelle");
             if (!compte || !libelle) {
@@ -1036,6 +1039,7 @@ export default function ComptesSuivi() {
               ko += 1;
             }
           }
+          progression(total, total);
           await recharger();
           if (ok > 0) toast.success(`${ok} compte(s) importé(s).`);
           if (ko > 0) toast.error(`${ko} ligne(s) en échec.`);

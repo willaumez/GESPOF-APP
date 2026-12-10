@@ -14,8 +14,10 @@ use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
+use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionProvider;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -32,7 +34,7 @@ class IgCreditsDeleguesService
     public const SOURCE = 'ig-cdel';
     private const SOURCE_LIBELLE = 'Crédits délégués (4742)';
     private const ETAPE = 'ig_operation';
-    private const COMPTE_PREFIX = '4742-';
+    private const COMPTE_PREFIX_REPLI = '4742-';
     private const BATCH_INSERT = 250;
 
     /** Colonnes VIDR (aperçu maquette). */
@@ -48,7 +50,17 @@ class IgCreditsDeleguesService
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
+        private readonly ComptesExtractionProvider $comptesExtractionProvider,
     ) {
+    }
+
+    /** Préfixe compte CDEL (sans % final), depuis le référentiel Extraction. */
+    private function prefixeCompte(): string
+    {
+        $motif = $this->comptesExtractionProvider->motifCompte(FamilleCompteExtraction::CREDITS_DELEGUES)
+            ?? self::COMPTE_PREFIX_REPLI;
+
+        return rtrim($motif, '%');
     }
 
     /**
@@ -100,7 +112,7 @@ class IgCreditsDeleguesService
             'periode' => $this->serialiserPeriode($periode),
             'source' => self::SOURCE,
             'format' => FormatImport::F1->value,
-            'compte' => self::COMPTE_PREFIX,
+            'compte' => $this->prefixeCompte(),
             'nature' => '',
             'colonnes' => self::COLS_VIDR,
             'lot' => $this->lotImportService->obtenir($lot->getId()),
@@ -277,7 +289,7 @@ class IgCreditsDeleguesService
             $numLigne = $i + 2;
             $compte = $this->normaliserCompte((string) ($l['c_it'] ?? ''));
 
-            if (!str_starts_with($compte, self::COMPTE_PREFIX)) {
+            if (!str_starts_with($compte, $this->prefixeCompte())) {
                 $anomalies[] = [
                     'ligne' => $numLigne,
                     'colonne' => 'C_IT',
@@ -325,7 +337,7 @@ class IgCreditsDeleguesService
                 'source' => self::SOURCE,
                 'source_libelle' => self::SOURCE_LIBELLE,
                 'etape' => self::ETAPE,
-                'compte' => self::COMPTE_PREFIX,
+                'compte' => $this->prefixeCompte(),
                 'mode' => $mode,
                 'date_debut' => $debut->format('Y-m-d'),
                 'date_fin' => $fin->format('Y-m-d'),
@@ -462,7 +474,7 @@ class IgCreditsDeleguesService
             'periode' => $periode,
             'source' => self::SOURCE,
             'format' => FormatImport::F1->value,
-            'compte' => self::COMPTE_PREFIX,
+            'compte' => $this->prefixeCompte(),
             'nature' => '',
             'colonnes' => self::COLS_VIDR,
             'lot' => null,

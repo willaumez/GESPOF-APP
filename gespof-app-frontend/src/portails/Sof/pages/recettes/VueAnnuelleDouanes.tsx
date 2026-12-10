@@ -402,6 +402,7 @@ export default function VueAnnuelleDouanes() {
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
         onRecharger={() => oracle.recharger()}
+        rechargementDisabled={Boolean(oracle.blocageComptes)}
         rechargementEnCours={oracle.enChargement}
         synchroEnCours={oracle.synchroEnCours}
         extraitLe={oracle.extraitLe}

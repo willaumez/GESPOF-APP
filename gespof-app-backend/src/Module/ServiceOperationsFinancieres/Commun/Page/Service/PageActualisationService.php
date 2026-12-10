@@ -16,6 +16,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Page\PageSnapshot;
 use App\Module\ServiceOperationsFinancieres\Message\ActualiserPageMessage;
 use App\Module\ServiceOperationsFinancieres\Message\RelireOraclePageMessage;
 use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionPrerequis;
 use App\Shared\Config\AppConfig;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
@@ -93,6 +94,7 @@ final class PageActualisationService
         private readonly PageMetierBridge $pageMetierBridge,
         private readonly OracleLectureDirecteService $oracleLecture,
         private readonly RapprochementService $rapprochementService,
+        private readonly ComptesExtractionPrerequis $comptesExtractionPrerequis,
         private readonly EntityManagerInterface $em,
         private readonly MessageBusInterface $messageBus,
         #[Autowire(service: 'sof.lock.factory')]
@@ -109,6 +111,8 @@ final class PageActualisationService
         if (!SofPageOracleCatalogue::connu($pageCode)) {
             throw new DonneesInvalidesException(sprintf('Page inconnue : %s', $pageCode));
         }
+
+        $blocageComptes = $this->comptesExtractionPrerequis->messagePourPage($pageCode);
 
         // Pages métier Postgres : lecture directe (pas sof_page_snapshot — réservé au cache Oracle).
         if (\in_array($pageCode, [
@@ -143,6 +147,14 @@ final class PageActualisationService
                     };
             }
 
+            if ($blocageComptes !== null) {
+                $message = $blocageComptes;
+                if (!$ok) {
+                    // Sans comptes, Actualiser échouerait : ne pas pousser vers cette action.
+                    $ok = false;
+                }
+            }
+
             return [
                 'statut' => $ok ? 'ok' : 'vide',
                 'page_code' => $pageCode,
@@ -155,7 +167,12 @@ final class PageActualisationService
             ];
         }
 
-        return $this->pageSnapshotLecteur->lire($pageCode, $plage);
+        $res = $this->pageSnapshotLecteur->lire($pageCode, $plage);
+        if ($blocageComptes !== null && ($res['statut'] ?? '') === 'vide') {
+            $res['message'] = $blocageComptes;
+        }
+
+        return $res;
     }
 
     /**
@@ -170,6 +187,10 @@ final class PageActualisationService
     public function lancer(string $pageCode, PlageDates $plage, ?Utilisateur $user = null, bool $relireOracle = false): array
     {
         $this->exigerPageConnue($pageCode);
+        $blocageComptes = $this->comptesExtractionPrerequis->messagePourPage($pageCode);
+        if ($blocageComptes !== null) {
+            throw new DonneesInvalidesException($blocageComptes);
+        }
 
         // Verrou page + plage : deux clics (ou deux agents) simultanés ne créent qu'un seul job ;
         // le second reçoit l'id du job déjà en cours.

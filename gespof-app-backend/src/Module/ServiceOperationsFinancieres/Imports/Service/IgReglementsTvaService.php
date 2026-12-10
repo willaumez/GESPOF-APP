@@ -14,8 +14,10 @@ use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
+use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionProvider;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -31,8 +33,9 @@ class IgReglementsTvaService
 {
     public const SOURCE = 'ig-tva';
     private const ETAPE = 'ig_operation';
-    private const COMPTE = '4781-31';
-    private const NATURE = '81';
+    /** Repli si référentiel Extraction TVA vide. */
+    private const COMPTE_REPLI = '4781-31';
+    private const NATURE_REPLI = '81';
     private const BATCH_INSERT = 250;
 
     /** Colonnes VIDR (aperçu maquette ig-tva). */
@@ -52,7 +55,19 @@ class IgReglementsTvaService
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
+        private readonly ComptesExtractionProvider $comptesExtractionProvider,
     ) {
+    }
+
+    private function compteTva(): string
+    {
+        return $this->comptesExtractionProvider->motifCompte(FamilleCompteExtraction::TVA)
+            ?? self::COMPTE_REPLI;
+    }
+
+    private function natureTva(): string
+    {
+        return $this->comptesExtractionProvider->natureTva();
     }
 
     /**
@@ -103,8 +118,8 @@ class IgReglementsTvaService
             'periode' => $this->serialiserPeriode($periode),
             'source' => self::SOURCE,
             'format' => FormatImport::F1->value,
-            'compte' => self::COMPTE,
-            'nature' => self::NATURE,
+            'compte' => $this->compteTva(),
+            'nature' => $this->natureTva(),
             'colonnes' => self::COLS_VIDR,
             'lot' => $this->lotImportService->obtenir($lot->getId()),
             'lignes' => $lignes,
@@ -281,16 +296,16 @@ class IgReglementsTvaService
             $compte = $this->normaliserCompte((string) ($l['c_it'] ?? ''));
             $nat = $this->normaliserNature((string) ($l['c_nat'] ?? ''));
 
-            if ($compte !== '' && $compte !== self::COMPTE) {
+            if ($compte !== '' && $compte !== $this->compteTva()) {
                 $anomalies[] = ['ligne' => $numLigne, 'colonne' => 'C_IT', 'motif' => 'Compte différent de 4781-31 (« '.$compte.' ») — ligne rejetée'];
                 continue;
             }
-            if ($nat !== '' && $nat !== self::NATURE) {
+            if ($nat !== '' && $nat !== $this->natureTva()) {
                 $anomalies[] = ['ligne' => $numLigne, 'colonne' => 'C_NAT', 'motif' => 'Nature différente de 81 (« '.$nat.' ») — ligne rejetée'];
                 continue;
             }
-            $l['c_it'] = self::COMPTE;
-            $l['c_nat'] = self::NATURE;
+            $l['c_it'] = $this->compteTva();
+            $l['c_nat'] = $this->natureTva();
 
             $total = bcadd($total, (string) ($l['m_regl'] ?? '0.00'), 2);
             $dat = $l['d_cpta_obj'] ?? null;
@@ -331,8 +346,8 @@ class IgReglementsTvaService
                 'source' => self::SOURCE,
                 'source_libelle' => 'Règlements TVA (IG · VIDR)',
                 'etape' => self::ETAPE,
-                'compte' => self::COMPTE,
-                'nature' => self::NATURE,
+                'compte' => $this->compteTva(),
+                'nature' => $this->natureTva(),
                 'mode' => $mode,
                 'date_debut' => $debut->format('Y-m-d'),
                 'date_fin' => $fin->format('Y-m-d'),
@@ -436,8 +451,8 @@ class IgReglementsTvaService
                 $params["n_mattir$i"] = $this->tronquer((string) ($l['n_mattir'] ?? ''), 64);
                 $params["l_np$i"] = $this->tronquer((string) ($l['l_np'] ?? ''), 255);
                 $params["c_ope$i"] = $this->tronquer((string) ($l['c_ope'] ?? ''), 32);
-                $params["c_it$i"] = $this->tronquer((string) ($l['c_it'] ?? self::COMPTE), 32);
-                $params["c_nat$i"] = $this->tronquer((string) ($l['c_nat'] ?? self::NATURE), 32);
+                $params["c_it$i"] = $this->tronquer((string) ($l['c_it'] ?? $this->compteTva()), 32);
+                $params["c_nat$i"] = $this->tronquer((string) ($l['c_nat'] ?? $this->natureTva()), 32);
                 $params["c_ref1$i"] = $this->tronquer((string) ($l['c_ref1'] ?? ''), 64);
                 $params["c_ref2$i"] = $this->tronquer((string) ($l['c_ref2'] ?? ''), 64);
                 $params["m_regl$i"] = (string) ($l['m_regl'] ?? '0.00');
@@ -482,8 +497,8 @@ class IgReglementsTvaService
             'periode' => $periode,
             'source' => self::SOURCE,
             'format' => FormatImport::F1->value,
-            'compte' => self::COMPTE,
-            'nature' => self::NATURE,
+            'compte' => $this->compteTva(),
+            'nature' => $this->natureTva(),
             'colonnes' => self::COLS_VIDR,
             'lot' => null,
             'lignes' => [],
@@ -631,7 +646,7 @@ class IgReglementsTvaService
     {
         $v = trim($v);
         if ($v !== '' && preg_match('/^4781[\s_-]?31$/', $v)) {
-            return self::COMPTE;
+            return $this->compteTva();
         }
 
         return $v;
@@ -644,7 +659,7 @@ class IgReglementsTvaService
             return '';
         }
         if (is_numeric($v) && (float) $v === 81.0) {
-            return self::NATURE;
+            return $this->natureTva();
         }
 
         return $v;

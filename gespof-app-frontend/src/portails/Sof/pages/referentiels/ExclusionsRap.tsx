@@ -566,12 +566,15 @@ export default function ExclusionsRap() {
           },
           { cle: "motif", libelle: "Motif (optionnel)", exemple: "Import classeur" },
         ]}
-        onValider={async (lignes) => {
+        onValider={async (lignes, progression) => {
           const deja = new Set(ordos.map((o) => o.code));
           let ok = 0;
           let ko = 0;
           let ignores = 0;
-          for (const l of lignes) {
+          const total = lignes.length;
+          for (let i = 0; i < lignes.length; i += 1) {
+            const l = lignes[i];
+            progression(i, total);
             const code = valeurLigne(l, "ordos", "ordonnance", "code");
             if (!code || /^ordos?$/i.test(code)) continue;
             if (deja.has(code)) {
@@ -593,6 +596,7 @@ export default function ExclusionsRap() {
               ko += 1;
             }
           }
+          progression(total, total);
           await recharger();
           setTab("ord");
           if (ok > 0) toast.success(`${ok} ordonnance(s) importée(s).`);

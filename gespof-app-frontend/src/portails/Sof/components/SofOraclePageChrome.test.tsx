@@ -31,6 +31,7 @@ function oracle(partiel: Partial<DonneesOracleEtat>): DonneesOracleEtat {
     etapeCourante: null,
     etapes: [],
     message: null,
+    blocageComptes: null,
     extraitLe: "2026-12-08T10:00:00+01:00",
     payload: { lignes: [1] },
     dialogActualiser: false,

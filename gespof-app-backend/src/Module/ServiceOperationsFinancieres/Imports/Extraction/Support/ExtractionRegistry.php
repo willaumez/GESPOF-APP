@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support;
 
+use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionProvider;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesPetroleReferentiel;
 
 /**
@@ -13,6 +15,11 @@ final class ExtractionRegistry
 {
     /** @var list<ExtractionDefinition>|null */
     private ?array $definitions = null;
+
+    public function __construct(
+        private readonly ?ComptesExtractionProvider $comptesExtractionProvider = null,
+    ) {
+    }
 
     /**
      * @return list<ExtractionDefinition>
@@ -126,7 +133,24 @@ final class ExtractionRegistry
      */
     private function construire(): array
     {
-        $petroleCouples = ComptesPetroleReferentiel::couplesPourRegistry();
+        $petroleCouples = $this->couplesPetrolePourRegistry();
+        $nbPetrole = count($petroleCouples);
+        $aujourdhui = new \DateTimeImmutable();
+        $comptesTva = $this->motifsFamille(FamilleCompteExtraction::TVA, $aujourdhui, ['4781-31']);
+        $naturesTva = $this->comptesExtractionProvider?->naturesTva($aujourdhui) ?? [81];
+        $comptesFiscales = $this->motifsFamille(
+            FamilleCompteExtraction::RECETTES_FISCALES,
+            $aujourdhui,
+            ['1812%', '4781%', '4783%'],
+        );
+        $comptesCdel = $this->motifsFamille(FamilleCompteExtraction::CREDITS_DELEGUES, $aujourdhui, ['4742-%']);
+        $compteAvanceEtat = $this->motifParType(FamilleCompteExtraction::AVANCES, 'ETAT', $aujourdhui, '4701-5%');
+        $compteAvancePoste = $this->motifParType(FamilleCompteExtraction::AVANCES, 'POSTE', $aujourdhui, '4706-1%');
+        $comptesMvm = $this->motifsFamille(
+            FamilleCompteExtraction::MOUVEMENTS_FONDS,
+            $aujourdhui,
+            ['181%', '581%', '582%', '583%', '584%', '512%'],
+        );
 
         return [
             // —— RECETTES · Douanes ——
@@ -193,7 +217,11 @@ final class ExtractionRegistry
             ),
             new ExtractionDefinition(
                 code: 'ig-petrole-comptes',
-                libelle: 'Recettes pétrolières par compte (14 couples)',
+                libelle: sprintf(
+                    'Recettes pétrolières par compte (%d couple%s)',
+                    $nbPetrole,
+                    $nbPetrole > 1 ? 's' : '',
+                ),
                 source: SourceExtraction::IG,
                 categorie: CategorieExtraction::RECETTES,
                 groupe: 'petrole',
@@ -228,7 +256,7 @@ final class ExtractionRegistry
             ),
             new ExtractionDefinition(
                 code: 'ig-recettes-fiscales',
-                libelle: 'Recettes fiscales (1812, 4781, 4783)',
+                libelle: sprintf('Recettes fiscales (%s)', implode(', ', $comptesFiscales)),
                 source: SourceExtraction::IG,
                 categorie: CategorieExtraction::RECETTES,
                 groupe: 'fiscales-dgi',
@@ -238,7 +266,7 @@ final class ExtractionRegistry
                 periode: PeriodeParDefaut::EXERCICE_A_DATE,
                 alimente: ['libelle' => 'Recettes › Fiscales › Appariement', 'route' => '/sof/recettes/fiscales/appariement'],
                 pageDepot: '/sof/imports/extractions?preset=ig-recettes-fiscales',
-                comptes: ['1812%', '4781%', '4783%'],
+                comptes: $comptesFiscales,
                 typesOperation: ['X', 'S'],
                 disponible: true,
                 motifIndisponible: '',
@@ -250,7 +278,11 @@ final class ExtractionRegistry
             // —— RECETTES · TVA ——
             new ExtractionDefinition(
                 code: 'ig-tva',
-                libelle: 'Règlements TVA IG (4781-31, nature 81)',
+                libelle: sprintf(
+                    'Règlements TVA IG (%s, nature %s)',
+                    implode(', ', $comptesTva),
+                    implode('/', array_map(static fn ($n) => (string) $n, $naturesTva)),
+                ),
                 source: SourceExtraction::IG,
                 categorie: CategorieExtraction::RECETTES,
                 groupe: 'tva',
@@ -260,8 +292,8 @@ final class ExtractionRegistry
                 periode: PeriodeParDefaut::EXERCICE_A_DATE,
                 alimente: ['libelle' => 'Recettes › TVA', 'route' => '/sof/recettes/tva/rapprochement'],
                 refManuel: 'SROT p. 13',
-                comptes: ['4781-31'],
-                natures: [81],
+                comptes: $comptesTva,
+                natures: $naturesTva,
                 sourceLot: 'ig-tva',
             ),
             new ExtractionDefinition(
@@ -314,7 +346,7 @@ final class ExtractionRegistry
             // —— DEPENSES · Crédits délégués ——
             new ExtractionDefinition(
                 code: 'ig-cdel-4742',
-                libelle: 'Paiements des crédits délégués (4742-)',
+                libelle: sprintf('Paiements des crédits délégués (%s)', implode(', ', $comptesCdel)),
                 source: SourceExtraction::IG,
                 categorie: CategorieExtraction::DEPENSES,
                 groupe: 'credits-delegues',
@@ -324,7 +356,7 @@ final class ExtractionRegistry
                 periode: PeriodeParDefaut::EXERCICE_A_DATE,
                 alimente: ['libelle' => 'Dépenses › Crédits délégués', 'route' => '/sof/depenses/credits-delegues'],
                 refManuel: 'SROT p. 11-12',
-                comptes: ['4742-%'],
+                comptes: $comptesCdel,
                 sourceLot: 'ig-cdel',
             ),
             new ExtractionDefinition(
@@ -349,7 +381,7 @@ final class ExtractionRegistry
             // —— DEPENSES · Avances ——
             new ExtractionDefinition(
                 code: 'ig-avances-etat',
-                libelle: 'Avances au budget de l\'État (4701-5)',
+                libelle: sprintf('Avances au budget de l\'État (%s)', rtrim($compteAvanceEtat, '%')),
                 source: SourceExtraction::IG,
                 categorie: CategorieExtraction::DEPENSES,
                 groupe: 'avances',
@@ -359,12 +391,12 @@ final class ExtractionRegistry
                 periode: PeriodeParDefaut::EXERCICE_A_DATE,
                 alimente: ['libelle' => 'Dépenses › Avances au budget', 'route' => '/sof/depenses/avances'],
                 refManuel: 'SROT p. 13-14',
-                comptes: ['4701-5%'],
+                comptes: [$compteAvanceEtat],
                 sourceLot: 'ig-avances-4701',
             ),
             new ExtractionDefinition(
                 code: 'ig-avances-postes',
-                libelle: 'Avances au budget des postes comptables (4706-1)',
+                libelle: sprintf('Avances au budget des postes comptables (%s)', rtrim($compteAvancePoste, '%')),
                 source: SourceExtraction::IG,
                 categorie: CategorieExtraction::DEPENSES,
                 groupe: 'avances',
@@ -374,7 +406,7 @@ final class ExtractionRegistry
                 periode: PeriodeParDefaut::EXERCICE_A_DATE,
                 alimente: ['libelle' => 'Dépenses › Avances au budget', 'route' => '/sof/depenses/avances'],
                 refManuel: 'SROT p. 14',
-                comptes: ['4706-1%'],
+                comptes: [$compteAvancePoste],
                 sourceLot: 'ig-avances-4706',
             ),
 
@@ -602,7 +634,7 @@ final class ExtractionRegistry
                 pageDepot: '/sof/imports/extractions?preset=ig-mvm-fe',
                 disponible: true,
                 motifIndisponible: '',
-                comptes: ['181%', '581%', '582%', '583%', '584%', '512%'],
+                comptes: $comptesMvm,
                 typesOperation: ['X', 'S', 'D'],
                 sourceLot: 'srv-mvm-fe',
                 oracleDisponible: true,
@@ -625,5 +657,62 @@ final class ExtractionRegistry
                 sourceLot: 'cpt-balance',
             ),
         ];
+    }
+
+    /**
+     * Couples pétrole pour ig-petrole-comptes : DB via Provider, sinon seed historique.
+     *
+     * @return list<array{compte: string, nature: int|string, libelle: string}>
+     */
+    private function couplesPetrolePourRegistry(): array
+    {
+        if ($this->comptesExtractionProvider === null) {
+            return ComptesPetroleReferentiel::couplesPourRegistry();
+        }
+
+        $out = [];
+        foreach ($this->comptesExtractionProvider->couplesPetrole(new \DateTimeImmutable()) as $f) {
+            if ($f['nature'] === null || $f['nature'] === '') {
+                continue;
+            }
+            $out[] = [
+                'compte' => $f['compte'],
+                'nature' => is_numeric($f['nature']) ? (int) $f['nature'] : $f['nature'],
+                'libelle' => $f['libelle'],
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param list<string> $repli
+     *
+     * @return list<string>
+     */
+    private function motifsFamille(
+        FamilleCompteExtraction $famille,
+        \DateTimeInterface $date,
+        array $repli,
+    ): array {
+        if ($this->comptesExtractionProvider === null) {
+            return $repli;
+        }
+        $motifs = $this->comptesExtractionProvider->motifsCompte($famille, $date);
+
+        return $motifs !== [] ? $motifs : $repli;
+    }
+
+    private function motifParType(
+        FamilleCompteExtraction $famille,
+        string $type,
+        \DateTimeInterface $date,
+        string $repli,
+    ): string {
+        if ($this->comptesExtractionProvider === null) {
+            return $repli;
+        }
+
+        return $this->comptesExtractionProvider->motifCompte($famille, $type, $date) ?? $repli;
     }
 }

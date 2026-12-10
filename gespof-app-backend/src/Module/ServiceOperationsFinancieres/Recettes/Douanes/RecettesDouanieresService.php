@@ -18,7 +18,7 @@ class RecettesDouanieresService
     public const LECTURE_RUSID = 'douanes-rusid';
 
     public function __construct(
-        private readonly CompteDouaneRepository $compteDouaneRepository,
+        private readonly CompteDouaneLecteur $compteDouaneLecteur,
         private readonly ScriptPoolSof $scriptPoolSof,
         private readonly SofOracleLignesCache $oracleCache,
     ) {
@@ -40,7 +40,7 @@ class RecettesDouanieresService
             ];
         }
 
-        foreach ($this->compteDouaneRepository->listerTous() as $compte) {
+        foreach ($this->compteDouaneLecteur->actifs() as $compte) {
             $cle = $compte->getType()->value;
             $parType[$cle]['comptes'][] = [
                 'compte' => $compte->getCompte(),
@@ -66,8 +66,8 @@ class RecettesDouanieresService
         bool $force = false,
     ): array {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
-        $compte = $this->compteDouaneRepository->trouverParCompte(trim($numeroCompte));
-        if ($compte === null) {
+        $compte = $this->compteDouaneLecteur->trouver(trim($numeroCompte));
+        if ($compte === null || !$compte->isActif()) {
             throw new DonneesInvalidesException(
                 sprintf('Compte douane inconnu : %s.', trim($numeroCompte)),
             );
@@ -195,7 +195,7 @@ class RecettesDouanieresService
         $dateDeb = $debut->format('d/m/Y');
         $dateFinFmt = $fin->format('d/m/Y');
 
-        $referentiel = $this->compteDouaneRepository->listerTous();
+        $referentiel = $this->compteDouaneLecteur->actifs();
         if ($referentiel === []) {
             throw new DonneesInvalidesException('Aucun compte douane dans le référentiel.');
         }
