@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { EllipsisVertical, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { EllipsisVertical, Loader2, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
+import { DialogImportReferentiel } from "@/portails/Sof/components/DialogImportReferentiel";
 import {
   creerSocietePetroliere,
   enregistrerSocietePetroliere,
   listerSocietesPetrolieres,
   supprimerSocietePetroliere,
 } from "@/portails/Sof/api/referentiels/referentiel";
+import { valeurLigne } from "@/portails/Sof/lib/import-referentiel-fichier";
 import type { SocietePetroliereSof } from "@/portails/Sof/types/referentiel.interface";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
@@ -115,6 +117,7 @@ export default function SocietesPetrolieres() {
   const [chargement, setChargement] = useState(true);
   const [recherche, setRecherche] = useState("");
   const [mode, setMode] = useState<ModeDialog>(null);
+  const [dialogImport, setDialogImport] = useState(false);
   const [editionMatricule, setEditionMatricule] = useState<string | null>(null);
   const [form, setForm] = useState<Formulaire>(formulaireVide);
   const [enCours, setEnCours] = useState(false);
@@ -255,21 +258,38 @@ export default function SocietesPetrolieres() {
         title="Sociétés pétrolières"
         description="Sociétés pétrolières et paramètres de qualification."
         actions={
-          <button
-            type="button"
-            onClick={ouvrirAjout}
-            disabled={!estChef}
-            title={estChef ? undefined : "Réservé au Chef SOF"}
-            className={cn(
-              "inline-flex h-[38px] items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold",
-              estChef
-                ? "cursor-pointer border-[#cbd5e1] bg-white text-[#0f172a] hover:brightness-95"
-                : "cursor-not-allowed border-[#cbd5e1] bg-white text-[#0f172a] opacity-50",
-            )}
-          >
-            <Plus size={16} strokeWidth={2.2} />
-            Ajouter
-          </button>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDialogImport(true)}
+              disabled={!estChef}
+              title={estChef ? "Importer Excel / CSV" : "Réservé au Chef SOF"}
+              className={cn(
+                "inline-flex h-[38px] items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold",
+                estChef
+                  ? "cursor-pointer border-[#cbd5e1] bg-white text-[#0f172a] hover:brightness-95"
+                  : "cursor-not-allowed border-[#cbd5e1] bg-white text-[#0f172a] opacity-50",
+              )}
+            >
+              <Upload size={16} strokeWidth={2.2} />
+              Importer
+            </button>
+            <button
+              type="button"
+              onClick={ouvrirAjout}
+              disabled={!estChef}
+              title={estChef ? undefined : "Réservé au Chef SOF"}
+              className={cn(
+                "inline-flex h-[38px] items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold",
+                estChef
+                  ? "cursor-pointer border-[#cbd5e1] bg-white text-[#0f172a] hover:brightness-95"
+                  : "cursor-not-allowed border-[#cbd5e1] bg-white text-[#0f172a] opacity-50",
+              )}
+            >
+              <Plus size={16} strokeWidth={2.2} />
+              Ajouter
+            </button>
+          </div>
         }
       />
 
@@ -575,6 +595,78 @@ export default function SocietesPetrolieres() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <DialogImportReferentiel
+        ouvert={dialogImport}
+        onFermer={() => setDialogImport(false)}
+        titre="Importer · Sociétés pétrolières"
+        description="Fichier Excel ou CSV (export / reprise référentiel)."
+        exempleNomFichier="societes-petrolieres.xlsx"
+        colonnes={[
+          {
+            cle: "matricule",
+            libelle: "Matricule",
+            obligatoire: true,
+            exemple: "49011",
+          },
+          {
+            cle: "nom",
+            libelle: "Nom (ou nom_suivi / nom_tva)",
+            obligatoire: true,
+            exemple: "CNOOC AFRICA HOLDING LTD",
+          },
+          { cle: "champ_nif", libelle: "NIF (ou nif)", exemple: "49011M" },
+          {
+            cle: "redevance_sup_min",
+            libelle: "Redevance superficiaire min.",
+            exemple: "",
+          },
+          { cle: "petrole", libelle: "oui / non (défaut oui)", exemple: "oui" },
+        ]}
+        onValider={async (lignes) => {
+          let ok = 0;
+          let ko = 0;
+          const existants = new Set(societes.map((s) => s.matricule));
+          for (const l of lignes) {
+            const matricule = valeurLigne(l, "matricule");
+            const nom = valeurLigne(l, "nom", "nom_suivi", "nom_tva");
+            if (!matricule || !nom) {
+              ko += 1;
+              continue;
+            }
+            const nif = valeurLigne(l, "champ_nif", "nif", "nif_rd_model") || null;
+            const redevance = valeurLigne(l, "redevance_sup_min") || null;
+            const petrole = !["non", "0", "false", "hors"].includes(
+              valeurLigne(l, "petrole", "liste_suivi_petrole").toLowerCase(),
+            );
+            try {
+              if (existants.has(matricule)) {
+                await enregistrerSocietePetroliere(matricule, {
+                  nom,
+                  champ_nif: nif,
+                  redevance_sup_min: redevance,
+                  petrole,
+                });
+              } else {
+                await creerSocietePetroliere({
+                  matricule,
+                  nom,
+                  champ_nif: nif,
+                  redevance_sup_min: redevance,
+                  petrole,
+                });
+                existants.add(matricule);
+              }
+              ok += 1;
+            } catch {
+              ko += 1;
+            }
+          }
+          await recharger();
+          if (ok > 0) toast.success(`${ok} société(s) importée(s).`);
+          if (ko > 0) toast.error(`${ko} ligne(s) en échec.`);
+        }}
+      />
     </div>
   );
 }

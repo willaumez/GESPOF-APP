@@ -6,7 +6,7 @@ import {
   EyeOff,
   Shield,
   User,
-  ChevronRight,
+  Users,
   AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -26,7 +26,6 @@ import {
 } from "@/shared/components/ui/dialog";
 
 type Etape = "connexion" | "definir-mot-de-passe";
-type GroupeComptes = "sp" | "sr" | "sof" | null;
 
 const AFFICHER_COMPTES_TEST = true;
 
@@ -43,6 +42,14 @@ interface CompteTest {
   role: RoleUtilisateur;
   motDePasse: string;
   libelle: string;
+}
+
+interface GroupeComptesTest {
+  id: string;
+  titre: string;
+  accent: string;
+  fondAccent: string;
+  comptes: CompteTest[];
 }
 
 const COMPTE_ADMIN: CompteTest = {
@@ -104,6 +111,37 @@ const COMPTES_SOF: CompteTest[] = [
   },
 ];
 
+const GROUPES_COMPTES_TEST: GroupeComptesTest[] = [
+  {
+    id: "admin",
+    titre: "Administration",
+    accent: "#1e4d8c",
+    fondAccent: "#eef2ff",
+    comptes: [COMPTE_ADMIN],
+  },
+  {
+    id: "sof",
+    titre: "Service des Opérations Financières",
+    accent: "#2a7f62",
+    fondAccent: "#f0f7f4",
+    comptes: COMPTES_SOF,
+  },
+  {
+    id: "sp",
+    titre: "Service de Prévision",
+    accent: "#c9960a",
+    fondAccent: "#fdfaf0",
+    comptes: COMPTES_SP,
+  },
+  {
+    id: "sr",
+    titre: "Service Règlement",
+    accent: "#064A85",
+    fondAccent: "#eff4fb",
+    comptes: COMPTES_SR,
+  },
+];
+
 function IconUser() {
   return (
     <svg
@@ -153,7 +191,7 @@ export default function Login() {
   const [remember, setRemember] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [loginErr, setLoginErr] = useState("");
-  const [groupeOuvert, setGroupeOuvert] = useState<GroupeComptes>(null);
+  const [dialogComptesOuvert, setDialogComptesOuvert] = useState(false);
 
   const { activerSession, isAuthenticated, loading: authLoading } = useAuth();
   const navigate = useNavigate();
@@ -198,7 +236,7 @@ export default function Login() {
     setEmail(compte.matricule);
     setPassword(compte.motDePasse);
     setLoginErr("");
-    setGroupeOuvert(null);
+    setDialogComptesOuvert(false);
     void executerConnexion(compte.matricule, compte.motDePasse);
   };
 
@@ -242,29 +280,6 @@ export default function Login() {
       setSubmitting(false);
     }
   };
-
-  const comptesDialog =
-    groupeOuvert === "sp"
-      ? COMPTES_SP
-      : groupeOuvert === "sr"
-        ? COMPTES_SR
-        : COMPTES_SOF;
-
-  const titreDialog =
-    groupeOuvert === "sp"
-      ? "Comptes SP"
-      : groupeOuvert === "sr"
-        ? "Comptes SR"
-        : "Comptes SOF";
-
-  const descDialog =
-    groupeOuvert === "sp"
-      ? "Comptes de test du Service de Prévision."
-      : groupeOuvert === "sr"
-        ? "Comptes de test du Service Règlement."
-        : "Comptes de test du Service des Opérations Financières.";
-
-  const fermerDialogComptes = () => setGroupeOuvert(null);
 
   const hasMaj = /[A-Z]/.test(newPassword);
   const hasChiffre = /\d/.test(newPassword);
@@ -586,156 +601,86 @@ export default function Login() {
       </div>
 
       {AFFICHER_COMPTES_TEST && etape === "connexion" && (
-        <div
-          className={`am-tests ${animerEntree ? "[animation:fadeUp_.5s_ease_.36s_both]" : ""}`}
+        <button
+          type="button"
+          className={`am-tests-fab ${animerEntree ? "am-tests-fab--enter" : ""}`}
+          onClick={() => setDialogComptesOuvert(true)}
+          aria-label="Ouvrir les comptes de test"
+          title="Comptes de test"
         >
-          <div className="am-tests-label">COMPTES DE TEST</div>
-          <button
-            type="button"
-            onClick={() => connecterCompteTest(COMPTE_ADMIN)}
-            className="am-test-admin"
-          >
-            <span
-              style={{
-                width: 26,
-                height: 26,
-                borderRadius: 6,
-                background: "#eef2ff",
-                color: "#1e4d8c",
-                display: "grid",
-                placeItems: "center",
-              }}
-            >
-              <User size={14} strokeWidth={1.8} />
-            </span>
-            <span style={{ display: "flex", flexDirection: "column" }}>
-              <span className="am-test-admin-title">Administrateur</span>
-              <span className="am-test-admin-mat">999070G</span>
-            </span>
-          </button>
-          <div className="am-tests-row">
-            <button
-              type="button"
-              onClick={() => setGroupeOuvert("sof")}
-              className="am-test-chip sof"
-            >
-              <span
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: "50%",
-                  background: "#2a7f62",
-                }}
-              />
-              Comptes SOF
-              <span style={{ color: "#94a3b8", display: "flex" }}>
-                <ChevronRight size={14} />
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setGroupeOuvert("sp")}
-              className="am-test-chip sp"
-            >
-              <span
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: "50%",
-                  background: "#c9960a",
-                }}
-              />
-              Comptes SP
-              <span style={{ color: "#94a3b8", display: "flex" }}>
-                <ChevronRight size={14} />
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setGroupeOuvert("sr")}
-              className="am-test-chip sr"
-            >
-              <span
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: "50%",
-                  background: "#064A85",
-                }}
-              />
-              Comptes SR
-              <span style={{ color: "#94a3b8", display: "flex" }}>
-                <ChevronRight size={14} />
-              </span>
-            </button>
-          </div>
-        </div>
+          <Users size={20} strokeWidth={1.9} aria-hidden />
+        </button>
       )}
 
       {AFFICHER_COMPTES_TEST && (
         <Dialog
-          open={groupeOuvert !== null}
-          onOpenChange={(ouvert) => {
-            if (!ouvert) fermerDialogComptes();
-          }}
+          open={dialogComptesOuvert}
+          onOpenChange={setDialogComptesOuvert}
         >
-          <DialogContent className="gap-0 overflow-hidden rounded-xl bg-white p-0 shadow-[0_24px_48px_-12px_rgba(15,23,42,.35)] ring-0 sm:max-w-[520px]">
-            <DialogHeader className="gap-1.5 px-6 pt-[22px] text-left">
+          <DialogContent className="gap-0 overflow-hidden rounded-xl bg-white p-0 shadow-[0_24px_48px_-12px_rgba(15,23,42,.35)] ring-0 sm:max-w-[560px]">
+            <DialogHeader className="gap-1.5 border-b border-[#e2e8f0] px-6 pb-4 pt-[22px] text-left">
               <DialogTitle
                 className="text-[20px] font-semibold leading-[1.25] text-[#0f172a]"
-                style={{ fontFamily: '"IBM Plex Serif", "IBM Plex Sans", serif' }}
+                style={{
+                  fontFamily: '"IBM Plex Serif", "IBM Plex Sans", serif',
+                }}
               >
-                {titreDialog}
+                Comptes de test
               </DialogTitle>
               <DialogDescription className="text-[14px] leading-[1.6] text-[#475569]">
-                {descDialog}
+                Connexion rapide — cliquez un compte pour vous connecter.
               </DialogDescription>
             </DialogHeader>
 
-            <div className="px-6 py-[18px]">
-              <div className="overflow-hidden rounded-lg border border-[#e2e8f0]">
-                <div
-                  className="grid gap-3 border-b border-[#e2e8f0] bg-[#f8fafc] px-[18px] py-2.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#64748b]"
-                  style={{
-                    gridTemplateColumns: "minmax(140px,1fr) 120px 120px",
-                  }}
-                >
-                  <span>Compte</span>
-                  <span>Matricule</span>
-                  <span>Rôle</span>
-                </div>
-                {comptesDialog.map((compte) => (
-                  <button
-                    key={compte.matricule}
-                    type="button"
-                    onClick={() => connecterCompteTest(compte)}
-                    className="grid w-full min-h-[46px] items-center gap-3 border-b border-[#f1f5f9] bg-white px-[18px] py-2 text-left text-[13.5px] last:border-b-0 hover:bg-[#f8fafc]"
-                    style={{
-                      gridTemplateColumns: "minmax(140px,1fr) 120px 120px",
-                    }}
-                  >
-                    <span className="font-semibold text-[#0f172a]">
-                      {compte.libelle}
-                    </span>
+            <div className="max-h-[min(68vh,560px)] space-y-4 overflow-y-auto px-6 py-5">
+              {GROUPES_COMPTES_TEST.map((groupe) => (
+                <section key={groupe.id} className="am-tests-groupe">
+                  <div className="am-tests-groupe-titre">
                     <span
-                      className="text-[#0f172a]"
-                      style={{
-                        fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
-                      }}
-                    >
-                      {compte.matricule}
-                    </span>
-                    <span
-                      className="text-[#64748b]"
-                      style={{
-                        fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
-                      }}
-                    >
-                      {compte.role}
-                    </span>
-                  </button>
-                ))}
-              </div>
+                      className="am-tests-groupe-dot"
+                      style={{ background: groupe.accent }}
+                      aria-hidden
+                    />
+                    <span>{groupe.titre}</span>
+                  </div>
+                  <div className="am-tests-groupe-liste">
+                    {groupe.comptes.map((compte) => (
+                      <button
+                        key={compte.matricule}
+                        type="button"
+                        onClick={() => connecterCompteTest(compte)}
+                        className="am-tests-compte"
+                      >
+                        <span
+                          className="am-tests-compte-icone"
+                          style={{
+                            background: groupe.fondAccent,
+                            color: groupe.accent,
+                          }}
+                        >
+                          <User size={14} strokeWidth={1.8} />
+                        </span>
+                        <span className="am-tests-compte-infos">
+                          <span className="am-tests-compte-libelle">
+                            {compte.libelle}
+                          </span>
+                          <span className="am-tests-compte-meta">
+                            <span className="am-tests-compte-mat">
+                              {compte.matricule}
+                            </span>
+                            <span className="am-tests-compte-sep" aria-hidden>
+                              ·
+                            </span>
+                            <span className="am-tests-compte-role">
+                              {compte.role}
+                            </span>
+                          </span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ))}
             </div>
           </DialogContent>
         </Dialog>

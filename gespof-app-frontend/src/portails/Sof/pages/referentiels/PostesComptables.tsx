@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Loader2, Plus, Search } from "lucide-react";
+import { Loader2, Plus, Search, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
+import { DialogImportReferentiel } from "@/portails/Sof/components/DialogImportReferentiel";
 import {
   creerPosteComptable,
   enregistrerPosteComptable,
   listerPostesComptables,
 } from "@/portails/Sof/api/referentiels/referentiel";
+import { valeurLigne } from "@/portails/Sof/lib/import-referentiel-fichier";
 import type {
   CategoriePosteComptable,
   PosteComptableSof,
@@ -49,6 +51,7 @@ export default function PostesComptables() {
   const [chargement, setChargement] = useState(true);
   const [recherche, setRecherche] = useState("");
   const [mode, setMode] = useState<ModeDialog>(null);
+  const [dialogImport, setDialogImport] = useState(false);
   const [editionCode, setEditionCode] = useState<string | null>(null);
   const [saisieCode, setSaisieCode] = useState("");
   const [saisieLibelle, setSaisieLibelle] = useState("");
@@ -158,21 +161,38 @@ export default function PostesComptables() {
         title="Postes comptables"
         description="Postes comptables du réseau du Trésor."
         actions={
-          <button
-            type="button"
-            onClick={ouvrirAjout}
-            disabled={!estChef}
-            title={estChef ? undefined : "Réservé au Chef SOF"}
-            className={cn(
-              "inline-flex h-[38px] items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold",
-              estChef
-                ? "cursor-pointer border-[#cbd5e1] bg-white text-[#0f172a] hover:brightness-95"
-                : "cursor-not-allowed border-[#cbd5e1] bg-white text-[#0f172a] opacity-50",
-            )}
-          >
-            <Plus size={16} strokeWidth={2.2} />
-            Ajouter
-          </button>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDialogImport(true)}
+              disabled={!estChef}
+              title={estChef ? "Importer Excel / CSV" : "Réservé au Chef SOF"}
+              className={cn(
+                "inline-flex h-[38px] items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold",
+                estChef
+                  ? "cursor-pointer border-[#cbd5e1] bg-white text-[#0f172a] hover:brightness-95"
+                  : "cursor-not-allowed border-[#cbd5e1] bg-white text-[#0f172a] opacity-50",
+              )}
+            >
+              <Upload size={16} strokeWidth={2.2} />
+              Importer
+            </button>
+            <button
+              type="button"
+              onClick={ouvrirAjout}
+              disabled={!estChef}
+              title={estChef ? undefined : "Réservé au Chef SOF"}
+              className={cn(
+                "inline-flex h-[38px] items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold",
+                estChef
+                  ? "cursor-pointer border-[#cbd5e1] bg-white text-[#0f172a] hover:brightness-95"
+                  : "cursor-not-allowed border-[#cbd5e1] bg-white text-[#0f172a] opacity-50",
+              )}
+            >
+              <Plus size={16} strokeWidth={2.2} />
+              Ajouter
+            </button>
+          </div>
         }
       />
 
@@ -377,6 +397,64 @@ export default function PostesComptables() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <DialogImportReferentiel
+        ouvert={dialogImport}
+        onFermer={() => setDialogImport(false)}
+        titre="Importer · Postes comptables"
+        description="Fichier Excel ou CSV (colonnes code / libellé / catégorie)."
+        exempleNomFichier="postes-comptables.xlsx"
+        colonnes={[
+          {
+            cle: "code",
+            libelle: "Code poste (ou c_pc)",
+            obligatoire: true,
+            exemple: "1100",
+          },
+          {
+            cle: "libelle",
+            libelle: "Libellé (ou l_pc)",
+            obligatoire: true,
+            exemple: "TRESORERIE CENTRALE",
+          },
+          {
+            cle: "categorie",
+            libelle: "TPG | AGC | ENT (défaut TPG)",
+            exemple: "TPG",
+          },
+        ]}
+        onValider={async (lignes) => {
+          let ok = 0;
+          let ko = 0;
+          const existants = new Set(postes.map((p) => p.code));
+          for (const l of lignes) {
+            const code = valeurLigne(l, "code", "c_pc");
+            const libelle = valeurLigne(l, "libelle", "l_pc");
+            if (!code || !libelle) {
+              ko += 1;
+              continue;
+            }
+            const catBrut = valeurLigne(l, "categorie", "categorie_defaut", "c_typ").toUpperCase();
+            const categorie = (
+              ["TPG", "AGC", "ENT"].includes(catBrut) ? catBrut : "TPG"
+            ) as CategoriePosteComptable;
+            try {
+              if (existants.has(code)) {
+                await enregistrerPosteComptable(code, { libelle, categorie });
+              } else {
+                await creerPosteComptable({ code, libelle, categorie });
+                existants.add(code);
+              }
+              ok += 1;
+            } catch {
+              ko += 1;
+            }
+          }
+          await recharger();
+          if (ok > 0) toast.success(`${ok} poste(s) importé(s).`);
+          if (ko > 0) toast.error(`${ko} ligne(s) en échec.`);
+        }}
+      />
     </div>
   );
 }
