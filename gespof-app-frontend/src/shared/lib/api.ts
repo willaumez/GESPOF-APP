@@ -51,11 +51,14 @@ export type OptionsLecture = Pick<OptionsRequete, "signal" | "contexteSof">;
 
 export class ErreurApi extends Error {
   status: number;
+  /** Corps JSON de la réponse d'erreur (ex. `erreurs` par champ de formulaire), s'il existe. */
+  corps?: Record<string, unknown>;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, corps?: Record<string, unknown>) {
     super(message);
     this.name = "ErreurApi";
     this.status = status;
+    this.corps = corps;
   }
 }
 
@@ -203,6 +206,7 @@ async function executer<T>(
         reponse.status === 404 && options.message404
           ? (messageApi ?? options.message404)
           : messageErreurHttp(reponse.status, messageApi),
+        corps,
       );
     }
 

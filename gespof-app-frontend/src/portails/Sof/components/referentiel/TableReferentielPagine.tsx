@@ -1,0 +1,1213 @@
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Ban,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Download,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Upload,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import {
+  apiReferentielPetrole,
+  clesReferentielPetrole,
+  type CriteresListe,
+  type LigneParRessource,
+  type RessourcePetrole,
+} from "@/portails/Sof/api/referentiels/referentielPetrole";
+import { invaliderCompletudeReferentiels } from "@/portails/Sof/api/referentiels/queries";
+import {
+  DialogImportReferentiel,
+  type ColonneImportReferentiel,
+} from "@/portails/Sof/components/DialogImportReferentiel";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shared/components/ui/alert-dialog";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/shared/components/ui/command";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/shared/components/ui/popover";
+import { Skeleton } from "@/shared/components/ui/skeleton";
+import { ErreurApi } from "@/shared/lib/api";
+import { cn } from "@/shared/lib/utils";
+
+/* -------------------------------------------------------------------------- */
+/* Configuration d'un onglet                                                  */
+/* -------------------------------------------------------------------------- */
+
+export type OptionListe = { valeur: string; libelle: string };
+
+export type FiltreConfig = {
+  /** Nom du paramètre de liste (type, statut, valide_au, liste_tva, societe). */
+  cle: string;
+  libelle: string;
+  genre: "liste" | "date";
+  options?: OptionListe[];
+  /** Valeur appliquée quand l'URL n'en porte pas (ex. statut « actifs »). */
+  defaut?: string;
+  /** Libellé de l'entrée « sans filtre » d'une liste. */
+  libelleTous?: string;
+};
+
+export type ColonneConfig<T> = {
+  cle: string;
+  titre: string;
+  /** Clé de tri côté serveur ; absente = colonne non triable. */
+  tri?: string;
+  rendu: (ligne: T) => ReactNode;
+  aligne?: "gauche" | "centre" | "droite";
+  className?: string;
+};
+
+export type ChampConfig = {
+  cle: string;
+  libelle: string;
+  genre: "texte" | "nombre" | "date" | "liste" | "booleen" | "codes" | "recherche";
+  requis?: boolean;
+  mono?: boolean;
+  majuscules?: boolean;
+  /** Non modifiable après création (code, matricule). */
+  verrouilleEnModification?: boolean;
+  options?: OptionListe[];
+  aide?: string;
+  placeholder?: string;
+  pleineLargeur?: boolean;
+  /** Met à jour d'autres champs quand celui-ci change (ex. NIF → matricule proposé). */
+  auChangement?: (
+    valeur: string,
+    avant: Record<string, string>,
+    enModification: boolean,
+  ) => Record<string, string>;
+};
+
+export type ConfigOnglet<R extends RessourcePetrole> = {
+  ressource: R;
+  /** Titre du tableau et compteur : « 31 comptes ». */
+  titre: string;
+  unite: { singulier: string; pluriel: string };
+  /** Texte de l'état vide quand une recherche ou un filtre est actif. */
+  messageVide: string;
+  placeholderRecherche: string;
+  colonnes: ColonneConfig<LigneParRessource[R]>[];
+  filtres: FiltreConfig[];
+  champs: ChampConfig[];
+  titreFormulaire: { creation: string; modification: string };
+  cle: (ligne: LigneParRessource[R]) => string;
+  libelleLigne: (ligne: LigneParRessource[R]) => string;
+  estActif: (ligne: LigneParRessource[R]) => boolean;
+  /** Valeurs du formulaire (texte) depuis une ligne, ou valeurs initiales d'une création. */
+  versFormulaire: (ligne: LigneParRessource[R] | null) => Record<string, string>;
+  /** Corps envoyé à l'API (ex. listes de codes). Par défaut : les valeurs du formulaire. */
+  versDonnees?: (valeurs: Record<string, string>) => Record<string, unknown>;
+  /** « statut » : passe inactif ; « date » : fin de validité (dernier jour inclus). */
+  desactivation: "statut" | "date";
+  /** Bandeau de groupe (ex. par type) sur les lignes de la page affichée. */
+  regroupement?: {
+    cle: (ligne: LigneParRessource[R]) => string;
+    rendu: (ligne: LigneParRessource[R]) => ReactNode;
+    /** Tris qui gardent les groupes contigus (sinon pas de bandeau). */
+    tris: Array<string | null>;
+  };
+  colonnesImport: ColonneImportReferentiel[];
+  nomFichierImport: string;
+};
+
+/* -------------------------------------------------------------------------- */
+/* État de la liste dans l'URL                                                */
+/* -------------------------------------------------------------------------- */
+
+export const TAILLES_PAGE = [10, 25, 50, 100] as const;
+export const TAILLE_PAGE_DEFAUT = 25;
+const DELAI_RECHERCHE_MS = 300;
+
+/** Paramètres d'URL propres à la liste (l'onglet et les autres paramètres sont conservés). */
+const PARAMETRES_LISTE = ["q", "page", "par_page", "tri", "ordre"];
+
+/**
+ * Liste paginée d'une ressource : critères lus dans l'URL (lien partageable, « Retour »),
+ * recherche différée de 300 ms, requête précédente annulée au changement de critères.
+ */
+export function useListePaginee<R extends RessourcePetrole>(ressource: R, filtres: FiltreConfig[]) {
+  const [parametres, setParametres] = useSearchParams();
+  const qUrl = parametres.get("q") ?? "";
+  const [recherche, setRechercheLocale] = useState(qUrl);
+  const derniereRechercheEnvoyee = useRef(qUrl);
+
+  // Retour arrière / lien ouvert : la recherche suit l'URL.
+  useEffect(() => {
+    if (qUrl !== derniereRechercheEnvoyee.current) {
+      derniereRechercheEnvoyee.current = qUrl;
+      setRechercheLocale(qUrl);
+    }
+  }, [qUrl]);
+
+  useEffect(() => {
+    if (recherche === derniereRechercheEnvoyee.current) return undefined;
+    const minuterie = window.setTimeout(() => {
+      derniereRechercheEnvoyee.current = recherche;
+      setParametres(
+        (p) => {
+          const suivant = new URLSearchParams(p);
+          if (recherche.trim() === "") suivant.delete("q");
+          else suivant.set("q", recherche);
+          suivant.delete("page");
+          return suivant;
+        },
+        { replace: true },
+      );
+    }, DELAI_RECHERCHE_MS);
+    return () => window.clearTimeout(minuterie);
+  }, [recherche, setParametres]);
+
+  const parPageUrl = Number(parametres.get("par_page"));
+  const parPage = (TAILLES_PAGE as readonly number[]).includes(parPageUrl) ? parPageUrl : TAILLE_PAGE_DEFAUT;
+  const page = Math.max(1, Number(parametres.get("page")) || 1);
+  const tri = parametres.get("tri");
+  const ordre = parametres.get("ordre") === "desc" ? "desc" : "asc";
+
+  const valeursFiltres = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const f of filtres) {
+      out[f.cle] = parametres.get(f.cle) ?? f.defaut ?? "";
+    }
+    return out;
+  }, [filtres, parametres]);
+
+  const criteres: CriteresListe = useMemo(
+    () => ({
+      q: qUrl.trim() || undefined,
+      page,
+      par_page: parPage,
+      tri: tri ?? undefined,
+      ordre: tri ? ordre : undefined,
+      ...valeursFiltres,
+    }),
+    [qUrl, page, parPage, tri, ordre, valeursFiltres],
+  );
+
+  const requete = useQuery({
+    queryKey: clesReferentielPetrole.liste(ressource, criteres),
+    queryFn: ({ signal }) => apiReferentielPetrole.lister(ressource, criteres, signal),
+    placeholderData: keepPreviousData,
+  });
+
+  /** Met à jour des paramètres (nouvelle entrée d'historique) ; `null` retire le paramètre. */
+  const definir = (valeurs: Record<string, string | number | null>, retourPage1 = true) => {
+    setParametres((p) => {
+      const suivant = new URLSearchParams(p);
+      for (const [cle, valeur] of Object.entries(valeurs)) {
+        if (valeur === null || String(valeur) === "") suivant.delete(cle);
+        else suivant.set(cle, String(valeur));
+      }
+      if (retourPage1 && !("page" in valeurs)) suivant.delete("page");
+      return suivant;
+    });
+  };
+
+  const filtresActifs =
+    qUrl.trim() !== "" ||
+    filtres.some((f) => (parametres.get(f.cle) ?? f.defaut ?? "") !== (f.defaut ?? ""));
+
+  const effacerFiltres = () => {
+    derniereRechercheEnvoyee.current = "";
+    setRechercheLocale("");
+    setParametres((p) => {
+      const suivant = new URLSearchParams(p);
+      for (const cle of ["q", "page", ...filtres.map((f) => f.cle)]) suivant.delete(cle);
+      return suivant;
+    });
+  };
+
+  const trier = (cleTri: string) => {
+    if (tri === cleTri) {
+      definir({ ordre: ordre === "asc" ? "desc" : "asc" }, false);
+    } else {
+      definir({ tri: cleTri, ordre: "asc" }, false);
+    }
+  };
+
+  return {
+    criteres,
+    recherche,
+    setRecherche: setRechercheLocale,
+    page,
+    parPage,
+    tri,
+    ordre,
+    valeursFiltres,
+    filtresActifs,
+    requete,
+    definir,
+    trier,
+    effacerFiltres,
+  };
+}
+
+/** Retire de l'URL les paramètres de liste (changement d'onglet). */
+export function parametresSansListe(parametres: URLSearchParams, filtres: string[]): URLSearchParams {
+  const suivant = new URLSearchParams(parametres);
+  for (const cle of [...PARAMETRES_LISTE, ...filtres]) suivant.delete(cle);
+  return suivant;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Composant                                                                  */
+/* -------------------------------------------------------------------------- */
+
+const SOF_VERT = "#2a7f62";
+export const MONO = '"IBM Plex Mono", ui-monospace, monospace';
+const champCls =
+  "h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[13px] text-[#0f172a] outline-none focus-visible:border-[#1e6650] focus-visible:ring-2 focus-visible:ring-[rgba(30,102,80,.18)] disabled:bg-[#f8fafc] disabled:text-[#64748b]";
+const etiquetteCls =
+  "flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase";
+const boutonCls =
+  "inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95 disabled:opacity-50";
+const boutonPagerCls =
+  "grid size-8 place-items-center rounded-md border border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f0fdf4] disabled:opacity-40 disabled:hover:bg-white";
+
+function aujourdhuiIso(): string {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const jj = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${mm}-${jj}`;
+}
+
+/** AAAA-MM-JJ → JJ/MM/AAAA (vide → « — »). */
+export function dateFr(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const [a, m, j] = iso.slice(0, 10).split("-");
+  return a && m && j ? `${j}/${m}/${a}` : iso;
+}
+
+export function BadgeStatut({ actif }: { actif: boolean }) {
+  return (
+    <span
+      className={cn(
+        "inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold",
+        actif ? "bg-[#dcfce7] text-[#166534]" : "bg-[#f1f5f9] text-[#64748b]",
+      )}
+    >
+      {actif ? "Actif" : "Inactif"}
+    </span>
+  );
+}
+
+function erreursDeChamps(e: unknown): Record<string, string> {
+  if (e instanceof ErreurApi && e.corps && typeof e.corps.erreurs === "object" && e.corps.erreurs !== null) {
+    return e.corps.erreurs as Record<string, string>;
+  }
+  return {};
+}
+
+function telecharger(blob: Blob, nom: string) {
+  const url = URL.createObjectURL(blob);
+  const lien = document.createElement("a");
+  lien.href = url;
+  lien.download = nom;
+  document.body.appendChild(lien);
+  lien.click();
+  lien.remove();
+  URL.revokeObjectURL(url);
+}
+
+type Props<R extends RessourcePetrole> = {
+  config: ConfigOnglet<R>;
+  /** Chef SOF : ajout, modification, désactivation, import. */
+  peutModifier: boolean;
+  /** Masque Exporter / Importer / Ajouter (actions remontées dans l'en-tête de page). */
+  masquerActionsGlobales?: boolean;
+  /** Incrémenter pour ouvrir le formulaire de création depuis l'extérieur. */
+  demandeCreation?: number;
+};
+
+export function TableReferentielPagine<R extends RessourcePetrole>({
+  config,
+  peutModifier,
+  masquerActionsGlobales = false,
+  demandeCreation = 0,
+}: Props<R>) {
+  const queryClient = useQueryClient();
+  const liste = useListePaginee(config.ressource, config.filtres);
+  const { requete } = liste;
+  const donnees = requete.data;
+  const lignes = donnees?.items ?? [];
+  const total = donnees?.total ?? 0;
+  const pages = donnees?.pages ?? 1;
+  const pageAffichee = donnees?.page ?? liste.page;
+
+  const [formulaire, setFormulaire] = useState<{
+    ligne: LigneParRessource[R] | null;
+    valeurs: Record<string, string>;
+  } | null>(null);
+  const [erreurs, setErreurs] = useState<Record<string, string>>({});
+  const [erreurGenerale, setErreurGenerale] = useState<string | null>(null);
+  const [enregistrement, setEnregistrement] = useState(false);
+  const [aDesactiver, setADesactiver] = useState<LigneParRessource[R] | null>(null);
+  const [dateFin, setDateFin] = useState(aujourdhuiIso());
+  const [importOuvert, setImportOuvert] = useState(false);
+  const [exportEnCours, setExportEnCours] = useState(false);
+
+  const nbColonnes = config.colonnes.length + (peutModifier ? 1 : 0);
+  const groupesVisibles =
+    config.regroupement !== undefined && config.regroupement.tris.includes(liste.tri);
+
+  const rafraichir = async () => {
+    await queryClient.invalidateQueries({ queryKey: clesReferentielPetrole.racine });
+    invaliderCompletudeReferentiels(queryClient);
+  };
+
+  const ouvrirFormulaire = (ligne: LigneParRessource[R] | null) => {
+    setErreurs({});
+    setErreurGenerale(null);
+    setFormulaire({ ligne, valeurs: config.versFormulaire(ligne) });
+  };
+
+  const changerChamp = (champ: ChampConfig, valeur: string) => {
+    setFormulaire((f) => {
+      if (!f) return f;
+      const enModification = f.ligne !== null;
+      const lies = champ.auChangement ? champ.auChangement(valeur, f.valeurs, enModification) : {};
+      return { ...f, valeurs: { ...f.valeurs, [champ.cle]: valeur, ...lies } };
+    });
+    setErreurs((e) => {
+      if (!(champ.cle in e)) return e;
+      const suite = { ...e };
+      delete suite[champ.cle];
+      return suite;
+    });
+  };
+
+  const enregistrer = async () => {
+    if (!formulaire) return;
+    const manquants: Record<string, string> = {};
+    for (const champ of config.champs) {
+      if (champ.requis && (formulaire.valeurs[champ.cle] ?? "").trim() === "") {
+        manquants[champ.cle] = `${champ.libelle} : champ obligatoire.`;
+      }
+    }
+    if (Object.keys(manquants).length > 0) {
+      setErreurs(manquants);
+      return;
+    }
+    const corps = config.versDonnees ? config.versDonnees(formulaire.valeurs) : formulaire.valeurs;
+    setEnregistrement(true);
+    setErreurGenerale(null);
+    try {
+      if (formulaire.ligne) {
+        await apiReferentielPetrole.modifier(config.ressource, config.cle(formulaire.ligne), corps);
+        toast.success("Modification enregistrée.");
+      } else {
+        await apiReferentielPetrole.creer(config.ressource, corps);
+        toast.success(`${config.unite.singulier.charAt(0).toUpperCase()}${config.unite.singulier.slice(1)} ajouté(e).`);
+      }
+      setFormulaire(null);
+      await rafraichir();
+    } catch (e) {
+      const parChamp = erreursDeChamps(e);
+      const connus = Object.fromEntries(
+        Object.entries(parChamp).filter(([cle]) => config.champs.some((c) => c.cle === cle)),
+      );
+      setErreurs(connus);
+      if (Object.keys(connus).length === 0) {
+        setErreurGenerale(e instanceof Error ? e.message : "Enregistrement impossible.");
+      }
+    } finally {
+      setEnregistrement(false);
+    }
+  };
+
+  useEffect(() => {
+    if (demandeCreation > 0 && peutModifier) {
+      ouvrirFormulaire(null);
+    }
+    // Intentionnel : ne réagir qu'au tick externe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- demandeCreation
+  }, [demandeCreation]);
+
+  const desactiver = async () => {
+    if (!aDesactiver) return;
+    try {
+      await apiReferentielPetrole.desactiver(
+        config.ressource,
+        config.cle(aDesactiver),
+        config.desactivation === "date" ? dateFin : undefined,
+      );
+      toast.success(
+        config.desactivation === "date"
+          ? `Fin de validité enregistrée au ${dateFr(dateFin)}.`
+          : "Désactivation enregistrée.",
+      );
+      setADesactiver(null);
+      await rafraichir();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Désactivation impossible.");
+    }
+  };
+
+  const reactiver = async (ligne: LigneParRessource[R]) => {
+    try {
+      await apiReferentielPetrole.reactiver(config.ressource, config.cle(ligne));
+      toast.success("Réactivation enregistrée.");
+      await rafraichir();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Réactivation impossible.");
+    }
+  };
+
+  const exporter = async () => {
+    setExportEnCours(true);
+    try {
+      const blob = await apiReferentielPetrole.exporter(config.ressource, liste.criteres);
+      telecharger(blob, `recettes-petrolieres-${config.ressource}.xlsx`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Export impossible.");
+    } finally {
+      setExportEnCours(false);
+    }
+  };
+
+  const premier = total === 0 ? 0 : (pageAffichee - 1) * liste.parPage + 1;
+  const dernier = Math.min(total, pageAffichee * liste.parPage);
+
+  return (
+    <div className="flex flex-col gap-[14px]">
+      {/* Recherche et filtres — une ligne si la largeur le permet, wrap ensuite */}
+      <div
+        className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
+        style={{ padding: "12px 14px" }}
+      >
+        <label className={cn(etiquetteCls, "min-w-[200px] flex-1 basis-[240px]")}>
+          Recherche
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[#94a3b8]" />
+            <input
+              value={liste.recherche}
+              onChange={(e) => liste.setRecherche(e.target.value)}
+              placeholder={config.placeholderRecherche}
+              className={cn(champCls, "w-full pl-8 normal-case tracking-normal")}
+              aria-label="Recherche"
+            />
+          </div>
+        </label>
+        {config.filtres.map((f) => (
+          <label key={f.cle} className={cn(etiquetteCls, "shrink-0")}>
+            {f.libelle}
+            {f.genre === "date" ? (
+              <input
+                type="date"
+                value={liste.valeursFiltres[f.cle] ?? ""}
+                onChange={(e) => liste.definir({ [f.cle]: e.target.value || null })}
+                className={cn(champCls, "w-[150px] normal-case tracking-normal")}
+                aria-label={f.libelle}
+              />
+            ) : (
+              <select
+                value={liste.valeursFiltres[f.cle] ?? ""}
+                onChange={(e) =>
+                  liste.definir({ [f.cle]: e.target.value === (f.defaut ?? "") ? null : e.target.value })
+                }
+                className={cn(champCls, "w-[160px] max-w-[160px] normal-case tracking-normal")}
+                aria-label={f.libelle}
+                title={
+                  (f.options ?? []).find((o) => o.valeur === (liste.valeursFiltres[f.cle] ?? f.defaut ?? ""))
+                    ?.libelle
+                }
+              >
+                {f.defaut === undefined ? <option value="">{f.libelleTous ?? "Tous"}</option> : null}
+                {(f.options ?? []).map((o) => (
+                  <option key={o.valeur} value={o.valeur}>
+                    {o.libelle}
+                  </option>
+                ))}
+              </select>
+            )}
+          </label>
+        ))}
+        {liste.filtresActifs ? (
+          <button
+            type="button"
+            onClick={liste.effacerFiltres}
+            className="mb-0.5 inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-[#1e6650] hover:bg-[#e3f1ea]"
+          >
+            <X size={14} />
+            Effacer les filtres
+          </button>
+        ) : null}
+      </div>
+
+      {/* Tableau */}
+      <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2e8f0]"
+          style={{ padding: "10px 16px" }}
+        >
+          <div className="flex items-baseline gap-3">
+            <span className="text-[15px] font-semibold text-[#0f172a]">{config.titre}</span>
+            <span className="text-[12.5px] tabular-nums text-[#64748b]" data-testid="compteur">
+              {requete.isPending
+                ? "…"
+                : `${total} ${total > 1 ? config.unite.pluriel : config.unite.singulier}`}
+            </span>
+          </div>
+          {!masquerActionsGlobales ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={exporter} disabled={exportEnCours || total === 0} className={boutonCls}>
+                <Download size={16} />
+                Exporter
+              </button>
+              {peutModifier ? (
+                <>
+                  <button type="button" onClick={() => setImportOuvert(true)} className={boutonCls}>
+                    <Upload size={16} />
+                    Importer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => ouvrirFormulaire(null)}
+                    className="inline-flex h-[38px] items-center gap-2 rounded-md px-3.5 text-[13.5px] font-semibold text-white hover:brightness-95"
+                    style={{ background: SOF_VERT, border: `1px solid ${SOF_VERT}` }}
+                  >
+                    <Plus size={16} />
+                    Ajouter
+                  </button>
+                </>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+
+        <div className={cn("overflow-x-auto transition-opacity", requete.isPlaceholderData && "opacity-60")}>
+          <table className="w-full min-w-[760px] border-collapse text-[13px]">
+            <thead>
+              <tr className="bg-[#1e6650] text-[11px] font-semibold tracking-[0.04em] text-white uppercase">
+                {config.colonnes.map((c) => {
+                  const triee = c.tri !== undefined && liste.tri === c.tri;
+                  return (
+                    <th
+                      key={c.cle}
+                      className={cn(
+                        "border border-[#14533f] px-2 py-2",
+                        c.aligne === "droite" ? "text-right" : c.aligne === "centre" ? "text-center" : "text-left",
+                      )}
+                      aria-sort={triee ? (liste.ordre === "asc" ? "ascending" : "descending") : undefined}
+                    >
+                      {c.tri ? (
+                        <button
+                          type="button"
+                          onClick={() => liste.trier(c.tri as string)}
+                          className="inline-flex items-center gap-1 uppercase hover:underline"
+                          title="Trier"
+                        >
+                          {c.titre}
+                          {triee ? (
+                            liste.ordre === "asc" ? <ArrowUp size={12} /> : <ArrowDown size={12} />
+                          ) : (
+                            <ArrowUpDown size={12} className="opacity-50" />
+                          )}
+                        </button>
+                      ) : (
+                        c.titre
+                      )}
+                    </th>
+                  );
+                })}
+                {peutModifier ? (
+                  <th className="w-[76px] border border-[#14533f] px-2 py-2 text-center">Actions</th>
+                ) : null}
+              </tr>
+            </thead>
+            <tbody>
+              {requete.isPending ? (
+                Array.from({ length: 6 }, (_, i) => (
+                  <tr key={i} className="border-b border-dotted border-[#b7dccb]" data-testid="squelette">
+                    {Array.from({ length: nbColonnes }, (_, j) => (
+                      <td key={j} className="px-2 py-2">
+                        <Skeleton className="h-3.5 w-full bg-[#e2ece7]" />
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              ) : requete.isError ? (
+                <tr>
+                  <td colSpan={nbColonnes} className="px-4 py-10 text-center text-[#b91c1c]">
+                    <p className="m-0 mb-3">
+                      {requete.error instanceof Error ? requete.error.message : "Chargement impossible."}
+                    </p>
+                    <button type="button" onClick={() => void requete.refetch()} className={boutonCls}>
+                      <RotateCcw size={15} />
+                      Réessayer
+                    </button>
+                  </td>
+                </tr>
+              ) : lignes.length === 0 ? (
+                <tr>
+                  <td colSpan={nbColonnes} className="px-4 py-10 text-center text-[#64748b]">
+                    {liste.filtresActifs
+                      ? config.messageVide
+                      : `Aucun(e) ${config.unite.singulier} pour le moment.`}
+                  </td>
+                </tr>
+              ) : (
+                lignes.map((ligne, index) => {
+                  const groupe = groupesVisibles ? config.regroupement?.cle(ligne) : undefined;
+                  const nouveauGroupe =
+                    groupesVisibles && (index === 0 || config.regroupement?.cle(lignes[index - 1]) !== groupe);
+                  return (
+                    <Fragment key={config.cle(ligne)}>
+                      {nouveauGroupe && config.regroupement ? (
+                        <tr className="border-y border-[#9ecfba] bg-[#e3f1ea] text-[12.5px] font-semibold text-[#1e6650]">
+                          <td colSpan={nbColonnes} className="px-3 py-1.5">
+                            {config.regroupement.rendu(ligne)}
+                          </td>
+                        </tr>
+                      ) : null}
+                      <tr
+                        className={cn(
+                          "border-b border-dotted border-[#b7dccb]",
+                          peutModifier && "cursor-pointer hover:bg-[#f0fdf4]",
+                          !config.estActif(ligne) && "text-[#64748b]",
+                        )}
+                        onClick={peutModifier ? () => ouvrirFormulaire(ligne) : undefined}
+                      >
+                        {config.colonnes.map((c) => (
+                          <td
+                            key={c.cle}
+                            className={cn(
+                              "px-2 py-1.5 align-middle",
+                              c.aligne === "droite" ? "text-right" : c.aligne === "centre" ? "text-center" : "text-left",
+                              c.className,
+                            )}
+                          >
+                            {c.rendu(ligne)}
+                          </td>
+                        ))}
+                        {peutModifier ? (
+                          <td className="px-1 py-1 text-center whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                ouvrirFormulaire(ligne);
+                              }}
+                              className="inline-grid size-7 place-items-center rounded text-[#1e6650] hover:bg-[#e3f1ea]"
+                              aria-label={`Modifier ${config.libelleLigne(ligne)}`}
+                              title="Modifier"
+                            >
+                              <Pencil size={14} />
+                            </button>
+                            {config.estActif(ligne) ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDateFin(aujourdhuiIso());
+                                  setADesactiver(ligne);
+                                }}
+                                className="inline-grid size-7 place-items-center rounded text-[#b91c1c] hover:bg-[#fef2f2]"
+                                aria-label={`Désactiver ${config.libelleLigne(ligne)}`}
+                                title="Désactiver"
+                              >
+                                <Ban size={14} />
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void reactiver(ligne);
+                                }}
+                                className="inline-grid size-7 place-items-center rounded text-[#1e6650] hover:bg-[#e3f1ea]"
+                                aria-label={`Réactiver ${config.libelleLigne(ligne)}`}
+                                title="Réactiver"
+                              >
+                                <RotateCcw size={14} />
+                              </button>
+                            )}
+                          </td>
+                        ) : null}
+                      </tr>
+                    </Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e2e8f0] text-[13px] text-[#475569]"
+          style={{ padding: "10px 16px" }}
+        >
+          <label className="flex items-center gap-2 text-[12.5px] text-[#64748b]">
+            Lignes par page
+            <select
+              value={liste.parPage}
+              onChange={(e) => liste.definir({ par_page: Number(e.target.value) === TAILLE_PAGE_DEFAUT ? null : e.target.value })}
+              className={cn(champCls, "h-8 w-[72px]")}
+              aria-label="Lignes par page"
+            >
+              {TAILLES_PAGE.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex items-center gap-2">
+            <span className="min-w-[110px] text-center tabular-nums" data-testid="plage">
+              {premier}–{dernier} sur {total}
+            </span>
+            <button
+              type="button"
+              className={boutonPagerCls}
+              disabled={pageAffichee <= 1}
+              onClick={() => liste.definir({ page: null })}
+              aria-label="Première page"
+            >
+              <ChevronsLeft size={16} />
+            </button>
+            <button
+              type="button"
+              className={boutonPagerCls}
+              disabled={pageAffichee <= 1}
+              onClick={() => liste.definir({ page: pageAffichee - 1 > 1 ? pageAffichee - 1 : null })}
+              aria-label="Page précédente"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              className={boutonPagerCls}
+              disabled={pageAffichee >= pages}
+              onClick={() => liste.definir({ page: pageAffichee + 1 })}
+              aria-label="Page suivante"
+            >
+              <ChevronRight size={16} />
+            </button>
+            <button
+              type="button"
+              className={boutonPagerCls}
+              disabled={pageAffichee >= pages}
+              onClick={() => liste.definir({ page: pages })}
+              aria-label="Dernière page"
+            >
+              <ChevronsRight size={16} />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Formulaire (création / modification) */}
+      <Dialog open={formulaire !== null} onOpenChange={(o) => (!o && !enregistrement ? setFormulaire(null) : undefined)}>
+        <DialogContent className="gap-1.5 p-5 sm:max-w-[620px]">
+          <DialogHeader className="gap-0.5 space-y-0">
+            <DialogTitle>
+              {formulaire?.ligne ? config.titreFormulaire.modification : config.titreFormulaire.creation}
+            </DialogTitle>
+            <DialogDescription className="text-[12.5px]">
+              {formulaire?.ligne ? config.libelleLigne(formulaire.ligne) : "Les champs marqués * sont obligatoires."}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="grid grid-cols-1 gap-x-4 gap-y-2.5 sm:grid-cols-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void enregistrer();
+            }}
+          >
+            {formulaire
+              ? config.champs.map((champ) => (
+                  <ChampFormulaire
+                    key={champ.cle}
+                    champ={champ}
+                    valeur={formulaire.valeurs[champ.cle] ?? ""}
+                    erreur={erreurs[champ.cle]}
+                    verrouille={champ.verrouilleEnModification === true && formulaire.ligne !== null}
+                    onChange={(v) => changerChamp(champ, v)}
+                  />
+                ))
+              : null}
+            {erreurGenerale ? (
+              <p className="m-0 rounded-md border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#b91c1c] sm:col-span-2">
+                {erreurGenerale}
+              </p>
+            ) : null}
+            <DialogFooter className="col-span-full mt-0 gap-2 rounded-none border-t border-[#e2e8f0] bg-transparent p-0 pt-2 sm:justify-end">
+              <button type="button" className={boutonCls} onClick={() => setFormulaire(null)} disabled={enregistrement}>
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={enregistrement}
+                className="inline-flex h-[38px] items-center gap-2 rounded-md px-4 text-[13.5px] font-semibold text-white hover:brightness-95 disabled:opacity-60"
+                style={{ background: SOF_VERT, border: `1px solid ${SOF_VERT}` }}
+              >
+                {enregistrement ? "Enregistrement…" : "Enregistrer"}
+              </button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Désactivation */}
+      <AlertDialog open={aDesactiver !== null} onOpenChange={(o) => (!o ? setADesactiver(null) : undefined)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Désactiver « {aDesactiver ? config.libelleLigne(aDesactiver) : ""} » ?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {config.desactivation === "date"
+                ? "La ligne n'est pas supprimée : elle reste prise en compte jusqu'au dernier jour de validité inclus, pour que les mois passés se recalculent à l'identique."
+                : "La ligne n'est pas supprimée : elle passe inactive et ne sera plus proposée."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {config.desactivation === "date" ? (
+            <label className={etiquetteCls}>
+              Dernier jour de validité
+              <input
+                type="date"
+                value={dateFin}
+                onChange={(e) => setDateFin(e.target.value)}
+                className={cn(champCls, "normal-case tracking-normal")}
+              />
+            </label>
+          ) : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Annuler</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                void desactiver();
+              }}
+              className="bg-[#b91c1c] text-white hover:bg-[#991b1b]"
+            >
+              Désactiver
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Import Excel avec aperçu (sauf si l'en-tête de page gère l'import multi-onglets). */}
+      {peutModifier && !masquerActionsGlobales ? (
+        <DialogImportReferentiel
+          ouvert={importOuvert}
+          onFermer={() => setImportOuvert(false)}
+          titre={`Importer · ${config.titre}`}
+          description="Fichier Excel (.xlsx) ou CSV : 1ʳᵉ ligne = en-têtes. Une cellule vide garde la valeur actuelle."
+          colonnes={config.colonnesImport}
+          exempleNomFichier={config.nomFichierImport}
+          preparerApercu={async (lignes) => {
+            const apercu = await apiReferentielPetrole.apercuImport(config.ressource, lignes);
+            return {
+              lignes,
+              resume: `${apercu.crees} à créer, ${apercu.modifies} à modifier, ${apercu.ignores} en erreur (ignorée${apercu.ignores > 1 ? "s" : ""}).`,
+              apercuServeur: apercu,
+            };
+          }}
+          onValider={async (lignes) => {
+            const resultat = await apiReferentielPetrole.importer(config.ressource, lignes);
+            const message = `${resultat.crees} créé(s), ${resultat.modifies} modifié(s)`;
+            if (resultat.ignores > 0) {
+              toast.warning(`${message}, ${resultat.ignores} ligne(s) ignorée(s) : ${resultat.erreurs
+                .slice(0, 3)
+                .map((e) => `ligne ${e.ligne} : ${e.motif}`)
+                .join(" ; ")}`);
+            } else {
+              toast.success(`Import terminé : ${message}.`);
+            }
+            await rafraichir();
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function normaliserRecherche(valeur: string): string {
+  return valeur
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Liste déroulante avec champ de recherche (filtre en direct). */
+function SelectAvecRecherche({
+  id,
+  valeur,
+  options,
+  placeholder,
+  requis,
+  disabled,
+  erreur,
+  mono,
+  onChange,
+}: {
+  id: string;
+  valeur: string;
+  options: OptionListe[];
+  placeholder?: string;
+  requis?: boolean;
+  disabled?: boolean;
+  erreur?: boolean;
+  mono?: boolean;
+  onChange: (v: string) => void;
+}) {
+  const [ouvert, setOuvert] = useState(false);
+  const [recherche, setRecherche] = useState("");
+
+  const selection = options.find((o) => o.valeur === valeur);
+  const libelleVide = placeholder ?? (requis ? "Choisir…" : "—");
+  const libelleAffiche = selection?.libelle ?? (valeur ? valeur : libelleVide);
+
+  const filtrees = useMemo(() => {
+    const terme = normaliserRecherche(recherche);
+    if (terme === "") return options;
+    return options.filter(
+      (o) =>
+        normaliserRecherche(o.libelle).includes(terme) ||
+        normaliserRecherche(o.valeur).includes(terme),
+    );
+  }, [options, recherche]);
+
+  function fermer() {
+    setOuvert(false);
+    setRecherche("");
+  }
+
+  return (
+    <Popover
+      open={ouvert}
+      onOpenChange={(o) => {
+        setOuvert(o);
+        if (!o) setRecherche("");
+      }}
+    >
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          id={id}
+          disabled={disabled}
+          aria-expanded={ouvert}
+          className={cn(
+            champCls,
+            "flex w-full items-center justify-between gap-2 text-left font-normal normal-case tracking-normal",
+            erreur && "border-[#dc2626]",
+            !selection && !valeur && "text-[#94a3b8]",
+            disabled && "cursor-not-allowed opacity-60",
+          )}
+          style={mono ? { fontFamily: MONO } : undefined}
+        >
+          <span className="min-w-0 flex-1 truncate">{libelleAffiche}</span>
+          <ChevronDown size={16} className="shrink-0 text-[#64748b]" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="flex w-[var(--radix-popover-trigger-width)] flex-col overflow-hidden border border-[#e2e8f0] p-0 shadow-md ring-0"
+      >
+        <Command
+          shouldFilter={false}
+          className="flex max-h-[280px] flex-col overflow-hidden rounded-md bg-white"
+        >
+          <CommandInput
+            placeholder="Rechercher…"
+            value={recherche}
+            onValueChange={setRecherche}
+            className="text-[13px]"
+          />
+          <CommandList
+            className="min-h-0 max-h-[220px] flex-1 overflow-y-auto overscroll-contain"
+            onWheel={(e) => e.stopPropagation()}
+          >
+            {filtrees.length === 0 && (requis || recherche.trim() !== "") ? (
+              <CommandEmpty className="py-3 text-center text-[13px] text-[#64748b]">
+                Aucun résultat.
+              </CommandEmpty>
+            ) : null}
+            <CommandGroup className="overflow-visible">
+              {!requis ? (
+                <CommandItem
+                  value="__vide__"
+                  onSelect={() => {
+                    onChange("");
+                    fermer();
+                  }}
+                  className="cursor-pointer rounded-[5px] text-[13px] text-[#64748b] data-selected:bg-transparent data-selected:text-[#0f172a]"
+                >
+                  <span className="min-w-0 flex-1 truncate">{libelleVide}</span>
+                  {valeur === "" ? <Check size={14} className="shrink-0 text-[#64748b]" /> : null}
+                </CommandItem>
+              ) : null}
+              {filtrees.map((o) => {
+                const actif = o.valeur === valeur;
+                return (
+                  <CommandItem
+                    key={o.valeur}
+                    value={`${o.valeur} ${o.libelle}`}
+                    onSelect={() => {
+                      onChange(o.valeur);
+                      fermer();
+                    }}
+                    className={cn(
+                      "cursor-pointer rounded-[5px] text-[13px] text-[#0f172a] data-selected:bg-transparent data-selected:text-[#0f172a]",
+                      actif && "font-medium",
+                    )}
+                    style={mono ? { fontFamily: MONO } : undefined}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{o.libelle}</span>
+                    {actif ? <Check size={14} className="shrink-0 text-[#64748b]" /> : null}
+                  </CommandItem>
+                );
+              })}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function ChampFormulaire({
+  champ,
+  valeur,
+  erreur,
+  verrouille,
+  onChange,
+}: {
+  champ: ChampConfig;
+  valeur: string;
+  erreur?: string;
+  verrouille: boolean;
+  onChange: (v: string) => void;
+}) {
+  const id = `champ-${champ.cle}`;
+  const style = champ.mono ? { fontFamily: MONO } : undefined;
+  const classe = cn(champCls, "w-full", erreur && "border-[#dc2626]", champ.majuscules && "uppercase");
+
+  let saisie: ReactNode;
+  switch (champ.genre) {
+    case "liste":
+    case "recherche":
+      saisie = (
+        <SelectAvecRecherche
+          id={id}
+          valeur={valeur}
+          options={champ.options ?? []}
+          placeholder={champ.placeholder ?? (champ.genre === "recherche" ? "Rechercher…" : undefined)}
+          requis={champ.requis}
+          disabled={verrouille}
+          erreur={Boolean(erreur)}
+          mono={champ.mono}
+          onChange={onChange}
+        />
+      );
+      break;
+    case "booleen":
+      saisie = (
+        <label className="flex h-[34px] items-center gap-2 text-[13px] text-[#334155]">
+          <input
+            id={id}
+            type="checkbox"
+            checked={valeur === "oui"}
+            onChange={(e) => onChange(e.target.checked ? "oui" : "non")}
+            className="size-4 accent-[#1e6650]"
+            disabled={verrouille}
+          />
+          {valeur === "oui" ? "Oui" : "Non"}
+        </label>
+      );
+      break;
+    default:
+      saisie = (
+        <input
+          id={id}
+          type={champ.genre === "nombre" ? "number" : champ.genre === "date" ? "date" : "text"}
+          min={champ.genre === "nombre" ? 0 : undefined}
+          value={valeur}
+          onChange={(e) => onChange(champ.majuscules ? e.target.value.toUpperCase() : e.target.value)}
+          placeholder={champ.placeholder}
+          className={classe}
+          style={style}
+          disabled={verrouille}
+          autoComplete="off"
+        />
+      );
+  }
+
+  const codes =
+    champ.genre === "codes"
+      ? valeur
+          .split(/[\s,;]+/)
+          .map((c) => c.trim())
+          .filter(Boolean)
+      : [];
+
+  return (
+    <div className={cn("flex flex-col gap-1", champ.pleineLargeur && "sm:col-span-2")}>
+      <label htmlFor={id} className="text-[12px] font-semibold text-[#334155]">
+        {champ.libelle}
+        {champ.requis ? <span className="text-[#b91c1c]"> *</span> : null}
+      </label>
+      {saisie}
+      {codes.length > 0 ? (
+        <div className="flex flex-wrap gap-1">
+          {codes.map((c) => (
+            <span
+              key={c}
+              className="rounded border border-[#bfdccf] bg-[#f0f8f4] px-1.5 py-0.5 text-[11.5px] text-[#1e6650]"
+              style={{ fontFamily: MONO }}
+            >
+              {c}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {erreur ? (
+        <p className="m-0 text-[12px] text-[#b91c1c]" role="alert">
+          {erreur}
+        </p>
+      ) : champ.aide ? (
+        <p className="m-0 text-[11.5px] text-[#64748b]">{champ.aide}</p>
+      ) : null}
+    </div>
+  );
+}

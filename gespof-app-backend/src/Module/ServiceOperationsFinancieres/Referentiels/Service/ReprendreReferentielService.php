@@ -679,6 +679,7 @@ class ReprendreReferentielService
                 $nom = trim((string) ($ligne['nom'] ?? ''));
                 $nif = $this->normaliserNif((string) ($ligne['nif'] ?? ''));
                 $usagePetrole = true;
+                $usageTva = null;
             }
 
             if ($nom === '') {
@@ -694,6 +695,7 @@ class ReprendreReferentielService
                 $identique = $existant->getNom() === $nom
                     && $existant->getChampNif() === $nif
                     && $existant->isPetrole() === $usagePetrole
+                    && ($usageTva === null || $existant->isListeTva() === $usageTva)
                     && $existant->getRedevanceSupMin() === null;
                 if ($identique) {
                     ++$rapport['ignores'];
@@ -706,6 +708,9 @@ class ReprendreReferentielService
                     $existant->setChampNif($nif);
                     $existant->setRedevanceSupMin(null);
                     $existant->setPetrole($usagePetrole);
+                    if ($usageTva !== null) {
+                        $existant->setListeTva($usageTva);
+                    }
                 }
                 continue;
             }
@@ -713,13 +718,15 @@ class ReprendreReferentielService
             ++$rapport['crees'];
             $rapport['details'][] = "cree {$matricule}";
             if (!$dryRun) {
-                $this->em->persist(new SocietePetroliere(
+                $nouvelle = new SocietePetroliere(
                     $matricule,
                     $nom,
                     $nif,
                     null,
                     $usagePetrole,
-                ));
+                );
+                $nouvelle->setListeTva($usageTva ?? false);
+                $this->em->persist($nouvelle);
             }
         }
 
@@ -730,6 +737,20 @@ class ReprendreReferentielService
         if (!$dryRun) {
             foreach ($this->societePetroliereRepository->findAll() as $s) {
                 if (!isset($vus[$s->getMatricule()])) {
+                    // Société utilisée par le référentiel pétrolier (bloc RD Model, rattachement) : conservée.
+                    $utilisee = (bool) $this->em->getConnection()->fetchOne(
+                        'SELECT 1 FROM sof_societe_type_petrole WHERE societe_matricule = :m
+                         UNION ALL SELECT 1 FROM sof_societe_petroliere WHERE societe_principale_matricule = :m
+                         LIMIT 1',
+                        ['m' => $s->getMatricule()],
+                    );
+                    if ($utilisee) {
+                        $rapport['warnings'][] = sprintf(
+                            'Société %s absente du fichier mais utilisée dans le référentiel des recettes pétrolières : conservée.',
+                            $s->getMatricule(),
+                        );
+                        continue;
+                    }
                     $this->em->remove($s);
                     $rapport['details'][] = 'supprime '.$s->getMatricule();
                 }

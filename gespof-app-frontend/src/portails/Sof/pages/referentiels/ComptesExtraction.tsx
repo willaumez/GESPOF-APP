@@ -18,6 +18,13 @@ import {
 import { requeteApi } from "@/shared/lib/api";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/components/ui/select";
 
 const COLS_IMPORT_COMPTES = [
   "id",
@@ -46,8 +53,7 @@ type Famille =
   | "RECETTES_FISCALES"
   | "MOUVEMENTS_FONDS"
   | "FICHES_COMPTES"
-  | "DEVERSEMENTS"
-  | "CODES_BEAC";
+  | "DEVERSEMENTS";
 
 type CompteExtraction = {
   id: number;
@@ -70,8 +76,6 @@ type CompteExtraction = {
   modifie_le?: string | null;
   nb_lots?: number;
 };
-
-type CodeBeac = { code: string; type: string; libelle: string | null };
 
 type GroupeComptes = {
   type: string;
@@ -111,10 +115,10 @@ const ONGLET: Array<{ id: Famille; label: string }> = [
   { id: "MOUVEMENTS_FONDS", label: "Mouvements de fonds" },
   { id: "FICHES_COMPTES", label: "Fiches de comptes" },
   { id: "DEVERSEMENTS", label: "Déversements" },
-  { id: "CODES_BEAC", label: "Codes BEAC" },
 ];
 
-const FAMILLES_EDITABLES = ONGLET.filter((o) => o.id !== "CODES_BEAC");
+// Les comptes pétroliers se gèrent dans Référentiels › Recettes pétrolières (les codes OP BEAC aussi).
+const FAMILLES_EDITABLES = ONGLET.filter((o) => o.id !== "PETROLE");
 
 const ORDRE_TYPES_DOUANE = [
   "DOUANE A CRÉDIT",
@@ -307,15 +311,24 @@ function ChampLecture({
   );
 }
 
-export default function ComptesExtraction() {
+type ComptesExtractionProps = {
+  /** Mode embarqué (page Recette-pétrole) : pas d’en-tête page. */
+  embarque?: boolean;
+  /** Verrouille la famille (ex. PETROLE) et masque le sélecteur. */
+  familleFixe?: Famille;
+};
+
+export default function ComptesExtraction({
+  embarque = false,
+  familleFixe,
+}: ComptesExtractionProps = {}) {
   const { hasRole } = useAuth();
   const queryClient = useQueryClient();
   const estChef = hasRole("CHEF_SOF");
-  const [onglet, setOnglet] = useState<Famille>("DOUANE");
+  const [onglet, setOnglet] = useState<Famille>(familleFixe ?? "DOUANE");
   const [q, setQ] = useState("");
   const [actifsSeulement, setActifsSeulement] = useState(true);
   const [comptes, setComptes] = useState<CompteExtraction[]>([]);
-  const [codesBeac, setCodesBeac] = useState<CodeBeac[]>([]);
   const [chargement, setChargement] = useState(false);
 
   const [detail, setDetail] = useState<CompteExtraction | null>(null);
@@ -325,29 +338,35 @@ export default function ComptesExtraction() {
   /** Types ajoutés manuellement (par famille), retirables s’ils ne sont plus utilisés. */
   const [typesAjoutes, setTypesAjoutes] = useState<Record<string, string[]>>({});
   const [enCours, setEnCours] = useState(false);
-  const [codeBeacDetail, setCodeBeacDetail] = useState<CodeBeac | null>(null);
   const [dialogImport, setDialogImport] = useState(false);
   const csvImportRef = useRef<File | null>(null);
+
+  const ongletsVisibles = useMemo(() => {
+    if (familleFixe) {
+      return ONGLET.filter((o) => o.id === familleFixe);
+    }
+    // Pétrole déplacé vers Recette-pétrole
+    return ONGLET.filter((o) => o.id !== "PETROLE");
+  }, [familleFixe]);
+
+  useEffect(() => {
+    if (familleFixe) {
+      setOnglet(familleFixe);
+    }
+  }, [familleFixe]);
 
   const charger = useCallback(async () => {
     setChargement(true);
     try {
-      if (onglet === "CODES_BEAC") {
-        const data = await requeteApi<{ codes: CodeBeac[] }>(
-          ENDPOINTS_REFERENTIELS.CODES_BEAC,
-        );
-        setCodesBeac(data.codes ?? []);
-      } else {
-        const params = new URLSearchParams({
-          famille: onglet,
-          actifs: actifsSeulement ? "oui" : "tous",
-        });
-        if (q.trim()) params.set("q", q.trim());
-        const data = await requeteApi<{ comptes: CompteExtraction[] }>(
-          `${ENDPOINTS_REFERENTIELS.COMPTES_EXTRACTION}?${params}`,
-        );
-        setComptes(data.comptes ?? []);
-      }
+      const params = new URLSearchParams({
+        famille: onglet,
+        actifs: actifsSeulement ? "oui" : "tous",
+      });
+      if (q.trim()) params.set("q", q.trim());
+      const data = await requeteApi<{ comptes: CompteExtraction[] }>(
+        `${ENDPOINTS_REFERENTIELS.COMPTES_EXTRACTION}?${params}`,
+      );
+      setComptes(data.comptes ?? []);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Chargement impossible.");
     } finally {
@@ -406,7 +425,7 @@ export default function ComptesExtraction() {
   function ouvrirCreation() {
     setModeCreation(true);
     setDetail(null);
-    const famille = onglet === "CODES_BEAC" ? "DOUANE" : onglet;
+    const famille = onglet;
     const types = typesConnusPourFamille(famille);
     const ajoutes = typesAjoutes[famille] ?? [];
     setForm({
@@ -582,178 +601,122 @@ export default function ComptesExtraction() {
 
   const dialogOuvert = form !== null;
 
+  const actionsComptes =
+    estChef ? (
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setDialogImport(true)}
+          className="inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95"
+        >
+          <Upload size={16} strokeWidth={2.2} />
+          Importer
+        </button>
+        <button
+          type="button"
+          onClick={ouvrirCreation}
+          className="inline-flex h-[38px] items-center gap-2 rounded-md px-3.5 text-[13.5px] font-semibold text-white hover:brightness-95"
+          style={{
+            background: SOF_VERT,
+            border: `1px solid ${SOF_VERT}`,
+          }}
+        >
+          <Plus size={16} />
+          Ajouter
+        </button>
+      </div>
+    ) : null;
+
   return (
     <div className="flex flex-col gap-[18px]">
-      <SofPageHeader
-        title="Comptes d'extraction"
-        description="Référentiel unique lu par les extractions Oracle et les imports Excel (Douanes, Pétrole, TVA…)."
-        actions={
-          estChef && onglet !== "CODES_BEAC" ? (
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setDialogImport(true)}
-                className="inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95"
-              >
-                <Upload size={16} strokeWidth={2.2} />
-                Importer
-              </button>
-              <button
-                type="button"
-                onClick={ouvrirCreation}
-                className="inline-flex h-[38px] items-center gap-2 rounded-md px-3.5 text-[13.5px] font-semibold text-white hover:brightness-95"
-                style={{
-                  background: SOF_VERT,
-                  border: `1px solid ${SOF_VERT}`,
-                }}
-              >
-                <Plus size={16} />
-                Ajouter
-              </button>
-            </div>
-          ) : null
-        }
-      />
+      {embarque ? (
+        actionsComptes ? (
+          <div className="flex justify-end">{actionsComptes}</div>
+        ) : null
+      ) : (
+        <SofPageHeader
+          title="Comptes"
+          description="Référentiel unique utilisé pour les extractions des données sur IG/DC(Douanes, Pétrole, TVA…)."
+          actions={actionsComptes}
+        />
+      )}
 
       <div
         className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
         style={{ padding: "12px 14px" }}
       >
-        <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-          Famille
-          <select
-            value={onglet}
-            onChange={(e) => setOnglet(e.target.value as Famille)}
-            className={cn(champCls, "min-w-[200px]")}
-          >
-            {ONGLET.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {onglet !== "CODES_BEAC" ? (
-          <>
-            <label className="flex min-w-[240px] flex-1 flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
-              Recherche
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#94a3b8]" />
-                <input
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder="Compte ou libellé…"
-                  className={cn(champCls, "w-full pl-8")}
-                />
-              </div>
-            </label>
-            <label className="mb-1 flex items-center gap-2 text-[13px] text-[#334155]">
-              <input
-                type="checkbox"
-                checked={actifsSeulement}
-                onChange={(e) => setActifsSeulement(e.target.checked)}
-                className="size-3.5 accent-[#1e6650]"
-              />
-              Actifs seulement
-            </label>
-          </>
+        {!familleFixe ? (
+          <div className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+            Famille
+            <Select
+              value={onglet}
+              onValueChange={(v) => setOnglet(v as Famille)}
+            >
+              <SelectTrigger
+                className={cn(
+                  champCls,
+                  "min-w-[200px] justify-between gap-2 rounded-md border-[#cbd5e1] px-2.5 text-[13px] font-normal normal-case tracking-normal text-[#0f172a] shadow-none focus-visible:border-[#1e6650] focus-visible:ring-2 focus-visible:!ring-[rgba(30,102,80,.18)] data-[state=open]:border-[#1e6650] data-[state=open]:ring-2 data-[state=open]:ring-[rgba(30,102,80,.18)] data-[size=default]:h-[34px] [&_svg]:text-[#1e6650]",
+                )}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent
+                position="popper"
+                align="start"
+                className="rounded-md border border-[#bfdccf] bg-white p-1 shadow-md ring-0"
+              >
+                {ongletsVisibles.map((o) => (
+                  <SelectItem
+                    key={o.id}
+                    value={o.id}
+                    className="rounded-[5px] py-1.5 pl-2.5 text-[13px] text-[#0f172a] focus:!bg-[#e3f1ea] focus:!text-[#1e6650] focus:**:!text-[#1e6650] data-[highlighted]:!bg-[#e3f1ea] data-[highlighted]:!text-[#1e6650] data-[highlighted]:**:!text-[#1e6650] data-[state=checked]:text-[#1e6650] [&_svg]:text-[#1e6650]"
+                  >
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         ) : null}
-      </div>
 
-      <div className="flex flex-wrap gap-1.5">
-        {ONGLET.map((o) => (
-          <button
-            key={o.id}
-            type="button"
-            onClick={() => setOnglet(o.id)}
-            className={cn(
-              "h-[34px] rounded-md px-3 text-[12.5px] font-semibold",
-              onglet === o.id
-                ? "bg-[#1e6650] text-white"
-                : "border border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f8fafc]",
-            )}
-          >
-            {o.label}
-          </button>
-        ))}
+        <label className="flex min-w-[240px] flex-1 flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase">
+          Recherche
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#94a3b8]" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Compte ou libellé…"
+              className={cn(champCls, "w-full pl-8")}
+            />
+          </div>
+        </label>
+        <label className="mb-1 flex items-center gap-2 text-[13px] text-[#334155]">
+          <input
+            type="checkbox"
+            checked={actifsSeulement}
+            onChange={(e) => setActifsSeulement(e.target.checked)}
+            className="size-3.5 accent-[#1e6650]"
+          />
+          Actifs seulement
+        </label>
       </div>
 
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
         <div
-          className="border-b border-[#e2e8f0]"
+          className="flex items-center justify-between gap-3 border-b border-[#e2e8f0]"
           style={{ padding: "12px 16px" }}
         >
           <span className="text-[15px] font-semibold text-[#0f172a]">
             {titre}
           </span>
-          <p className="text-[12.5px] text-[#64748b]">
-            {onglet === "DOUANE"
-              ? "Comptes du RD Model › Douanes · cliquez une ligne pour le détail"
-              : onglet === "PETROLE"
-                ? "Couples compte × nature · cliquez une ligne pour le détail"
-                : onglet === "CODES_BEAC"
-                  ? "Codes BEAC · cliquez une ligne pour le détail"
-                  : `Référentiel ${titre.toLowerCase()} · cliquez une ligne pour le détail`}
-            {onglet !== "CODES_BEAC" && comptes.length > 0
-              ? ` · ${comptes.length} compte${comptes.length > 1 ? "s" : ""}`
-              : ""}
-          </p>
+          <span className="shrink-0 text-[12.5px] tabular-nums text-[#64748b]">
+            {comptes.length} compte{comptes.length > 1 ? "s" : ""}
+          </span>
         </div>
 
         {chargement ? (
           <SofChargement minHeight={200} />
-        ) : onglet === "CODES_BEAC" ? (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] border-collapse text-[13px]">
-              <thead>
-                <tr className="bg-[#1e6650] text-[11px] font-semibold uppercase tracking-[0.04em] text-white">
-                  <th className="border border-[#14533f] px-2 py-2 text-left">
-                    Code
-                  </th>
-                  <th className="border border-[#14533f] px-2 py-2 text-left">
-                    Type
-                  </th>
-                  <th className="border border-[#14533f] px-2 py-2 text-left">
-                    Libellé
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {codesBeac.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={3}
-                      className="px-4 py-10 text-center text-[#64748b]"
-                    >
-                      Aucun code BEAC (migration / seed à jouer).
-                    </td>
-                  </tr>
-                ) : (
-                  codesBeac.map((c) => (
-                    <tr
-                      key={c.code}
-                      className="cursor-pointer border-b border-dotted border-[#b7dccb] hover:bg-[#f0fdf4]"
-                      onClick={() => setCodeBeacDetail(c)}
-                    >
-                      <td
-                        className="px-2 py-1.5 text-[#0f172a]"
-                        style={{ fontFamily: MONO }}
-                      >
-                        {c.code}
-                      </td>
-                      <td className="px-2 py-1.5 font-medium text-[#0f172a]">
-                        {c.type}
-                      </td>
-                      <td className="px-2 py-1.5 text-[#64748b]">
-                        {c.libelle ?? "—"}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
         ) : estTableauGroupe ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] border-collapse text-[13px]">
@@ -875,28 +838,11 @@ export default function ComptesExtraction() {
                           </td>
                         </tr>
                       ))}
-                      {onglet === "DOUANE" ? (
-                        <tr className="border-y border-[#9ecfba] bg-[#e3f1ea] text-[13px] font-semibold text-[#1e6650]">
-                          <td className="px-2 py-2 text-center" colSpan={6}>
-                            {libelleSeparateurGroupe(g.type)}
-                          </td>
-                        </tr>
-                      ) : (
-                        <tr className="border-y border-[#9ecfba] bg-[#e3f1ea] text-[13px] font-semibold text-[#1e6650]">
-                          <td
-                            className="px-2 py-2"
-                            colSpan={onglet === "PETROLE" ? 5 : 4}
-                          >
-                            Total {g.type}
-                          </td>
-                          <td
-                            className="px-2 py-2 text-right"
-                            style={{ fontFamily: MONO }}
-                          >
-                            {g.comptes.length}
-                          </td>
-                        </tr>
-                      )}
+                      <tr className="border-y border-[#9ecfba] bg-[#e3f1ea] text-[13px] font-semibold text-[#1e6650]">
+                        <td className="px-2 py-2 text-center" colSpan={6}>
+                          {libelleSeparateurGroupe(g.type)}
+                        </td>
+                      </tr>
                     </Fragment>
                   ))
                 )}
@@ -1376,67 +1322,6 @@ export default function ComptesExtraction() {
         </div>
       ) : null}
 
-      {/* Détail code BEAC */}
-      {codeBeacDetail ? (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center p-5"
-          style={{ background: "rgba(15,23,42,.45)" }}
-          role="dialog"
-          aria-modal
-          onClick={() => setCodeBeacDetail(null)}
-        >
-          <div
-            className="flex w-full max-w-[480px] flex-col bg-white"
-            style={{
-              borderRadius: 10,
-              boxShadow: "0 24px 48px -12px rgba(15,23,42,.35)",
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3 border-b border-[#e2e8f0] px-5 py-4">
-              <div>
-                <h2
-                  className="m-0 text-[18px] font-semibold text-[#0f172a]"
-                  style={{ fontFamily: '"IBM Plex Serif", serif' }}
-                >
-                  Code BEAC · {codeBeacDetail.code}
-                </h2>
-                <p className="mt-1 text-[13px] text-[#64748b]">
-                  Qualification des transferts 1812-201
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCodeBeacDetail(null)}
-                className="inline-flex size-9 items-center justify-center rounded-md border border-[#e2e8f0] text-[#64748b]"
-                aria-label="Fermer"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <div className="grid gap-3 px-5 py-4">
-              <ChampLecture label="Code" value={codeBeacDetail.code} mono />
-              <ChampLecture label="Type" value={codeBeacDetail.type} />
-              <ChampLecture
-                label="Libellé"
-                value={codeBeacDetail.libelle ?? "—"}
-              />
-            </div>
-            <div
-              className="flex justify-end border-t border-[#e2e8f0] bg-[#f8fafc]"
-              style={{ padding: "14px 20px" }}
-            >
-              <button
-                type="button"
-                onClick={() => setCodeBeacDetail(null)}
-                className="h-[38px] rounded-md border border-[#cbd5e1] bg-white px-4 text-[13.5px] font-semibold text-[#334155]"
-              >
-                Fermer
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
 
       <DialogImportReferentiel
         ouvert={dialogImport}

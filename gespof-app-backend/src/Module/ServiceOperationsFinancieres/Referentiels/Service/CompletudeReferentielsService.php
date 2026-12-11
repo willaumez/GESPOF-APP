@@ -39,7 +39,11 @@ final class CompletudeReferentielsService
                 'Tables des recettes fiscales',
                 $this->compter('sof_table_fiscale_compte') + $this->compter('sof_table_fiscale_ligne'),
             ),
-            $this->item('sof-ref-societes', 'Sociétés pétrolières', $this->compter('sof_societe_petroliere')),
+            $this->item(
+                'sof-ref-recette-petrole',
+                'Recettes pétrolières',
+                $this->compter('sof_societe_petroliere') + $this->compterFamilleCompte('PETROLE'),
+            ),
             $this->item('sof-ref-comptes', 'Comptes d\'extraction', $this->compter('sof_compte_extraction')),
             $this->item('sof-ref-postes', 'Postes comptables', $this->compter('sof_poste_comptable')),
             // Exclusions RAP : peut être vide légitimement — pas d'alerte.
@@ -75,6 +79,18 @@ final class CompletudeReferentielsService
     {
         try {
             return (int) $this->connection->fetchOne(sprintf('SELECT COUNT(*) FROM %s', $table));
+        } catch (\Throwable) {
+            return 0;
+        }
+    }
+
+    private function compterFamilleCompte(string $famille): int
+    {
+        try {
+            return (int) $this->connection->fetchOne(
+                'SELECT COUNT(*) FROM sof_compte_extraction WHERE famille = :famille',
+                ['famille' => $famille],
+            );
         } catch (\Throwable) {
             return 0;
         }

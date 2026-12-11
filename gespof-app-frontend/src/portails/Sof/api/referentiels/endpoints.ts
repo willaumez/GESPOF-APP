@@ -10,6 +10,9 @@ export const ENDPOINTS_REFERENTIELS = {
   COMPTES_EXTRACTION: "/api/v1/sof/referentiel/comptes-extraction",
   CODES_BEAC: "/api/v1/sof/referentiel/codes-beac",
   SOCIETES_PETROLIERES: "/api/v1/sof/referentiel/societes-petrolieres",
+  RECETTE_PETROLE: "/api/v1/sof/referentiel/recette-petrole",
+  /** Référentiel des recettes pétrolières : /{types|comptes|societes|societes-types}, /options. */
+  REFERENTIEL_PETROLE: "/api/v1/sof/referentiel/petrole",
   POSTES_COMPTABLES: "/api/v1/sof/referentiel/postes-comptables",
   TABLES_FISCALES: "/api/v1/sof/referentiel/tables-fiscales",
   EXCLUSIONS_RAP: "/api/v1/sof/referentiel/exclusions-rap",

@@ -33,6 +33,17 @@ class SocietePetroliere
     #[ORM\Column(name: 'petrole', type: Types::BOOLEAN, options: ['default' => true])]
     private bool $petrole = true;
 
+    /** Société principale (ex. second matricule PERENCO rattaché au premier). */
+    #[ORM\ManyToOne(targetEntity: self::class)]
+    #[ORM\JoinColumn(name: 'societe_principale_matricule', referencedColumnName: 'matricule', nullable: true)]
+    private ?self $societePrincipale = null;
+
+    #[ORM\Column(name: 'liste_tva', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $listeTva = false;
+
+    #[ORM\Column(name: 'actif', type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $actif = true;
+
     public function __construct(
         string $matricule,
         string $nom,
@@ -108,6 +119,42 @@ class SocietePetroliere
     public function setPetrole(bool $petrole): static
     {
         $this->petrole = $petrole;
+
+        return $this;
+    }
+
+    public function getSocietePrincipale(): ?self
+    {
+        return $this->societePrincipale;
+    }
+
+    public function setSocietePrincipale(?self $societePrincipale): static
+    {
+        $this->societePrincipale = $societePrincipale;
+
+        return $this;
+    }
+
+    public function isListeTva(): bool
+    {
+        return $this->listeTva;
+    }
+
+    public function setListeTva(bool $listeTva): static
+    {
+        $this->listeTva = $listeTva;
+
+        return $this;
+    }
+
+    public function isActif(): bool
+    {
+        return $this->actif;
+    }
+
+    public function setActif(bool $actif): static
+    {
+        $this->actif = $actif;
 
         return $this;
     }

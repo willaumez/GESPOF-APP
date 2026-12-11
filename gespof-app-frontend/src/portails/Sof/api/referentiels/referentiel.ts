@@ -198,6 +198,24 @@ export function listerSocietesPetrolieres(): Promise<{
   return requeteApi(ENDPOINTS_REFERENTIELS.SOCIETES_PETROLIERES);
 }
 
+/** Page Recette-pétrole : comptes PETROLE + sociétés + alerte NIF. */
+export function chargerRecettePetrole(options?: {
+  actifs?: "oui" | "tous" | "non";
+  q?: string;
+}): Promise<{
+  comptes: Array<Record<string, unknown>>;
+  societes: SocietePetroliereSof[];
+  alerte_nif: { present: boolean; nif: string } | null;
+}> {
+  const params = new URLSearchParams();
+  if (options?.actifs) params.set("actifs", options.actifs);
+  if (options?.q?.trim()) params.set("q", options.q.trim());
+  const qs = params.toString();
+  return requeteApi(
+    `${ENDPOINTS_REFERENTIELS.RECETTE_PETROLE}${qs ? `?${qs}` : ""}`,
+  );
+}
+
 export function creerSocietePetroliere(
   donnees: SocietePetroliereSaisie,
 ): Promise<{ societe: SocietePetroliereSof }> {

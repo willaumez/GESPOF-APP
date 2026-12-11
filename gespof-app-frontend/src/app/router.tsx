@@ -36,7 +36,7 @@ const SofReglesFlechage = lazy(() => import("@/portails/Sof/pages/referentiels/R
 const SofComptesExtraction = lazy(
   () => import("@/portails/Sof/pages/referentiels/ComptesExtraction"),
 );
-const SofSocietesPetrolieres = lazy(() => import("@/portails/Sof/pages/referentiels/SocietesPetrolieres"));
+const SofReferentielPetrole = lazy(() => import("@/portails/Sof/pages/referentiels/ReferentielPetrole"));
 const SofPostesComptables = lazy(() => import("@/portails/Sof/pages/referentiels/PostesComptables"));
 const SofTablesFiscales = lazy(() => import("@/portails/Sof/pages/referentiels/TablesFiscales"));
 const SofExclusionsRap = lazy(() => import("@/portails/Sof/pages/referentiels/ExclusionsRap"));
@@ -303,7 +303,15 @@ export function AppRoutes() {
             path="referentiels/comptes-douanes-petrole"
             element={<Navigate to="/sof/referentiels/comptes-extraction" replace />}
           />
-          <Route path="referentiels/societes-petrolieres" element={<SofSocietesPetrolieres />} />
+          <Route path="referentiels/recettes-petrolieres" element={<SofReferentielPetrole />} />
+          <Route
+            path="referentiels/recette-petrole"
+            element={<Navigate to="/sof/referentiels/recettes-petrolieres" replace />}
+          />
+          <Route
+            path="referentiels/societes-petrolieres"
+            element={<Navigate to="/sof/referentiels/recettes-petrolieres?onglet=societes" replace />}
+          />
           <Route path="referentiels/postes-comptables" element={<SofPostesComptables />} />
           <Route path="referentiels/tables-fiscales" element={<SofTablesFiscales />} />
           <Route path="referentiels/exclusions-rap" element={<SofExclusionsRap />} />

@@ -160,9 +160,9 @@ function infererNatureDepense(libelle: string): NatureDepense {
 }
 
 const menuActionCls =
-  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-[#1e6650] hover:bg-[#e3f1ea] disabled:cursor-not-allowed disabled:opacity-45";
+  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-[#1e6650] outline-none hover:bg-[#e3f1ea] focus:bg-[#e3f1ea] focus-visible:bg-[#e3f1ea] disabled:cursor-not-allowed disabled:opacity-45";
 const menuActionDangerCls =
-  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-[#b91c1c] hover:bg-[#fef2f2] disabled:cursor-not-allowed disabled:opacity-45";
+  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-[#b91c1c] outline-none hover:bg-[#fef2f2] focus:bg-[#fef2f2] focus-visible:bg-[#fef2f2] disabled:cursor-not-allowed disabled:opacity-45";
 
 type Feuille = "Recettes" | "Dépenses" | "SROT";
 /** Liste = toutes les lignes, sans retrait · Arbre = libellés en retrait, parents repliables */

@@ -629,16 +629,16 @@ export const MENU_SOF: MenuPortal = {
               Table2,
               { roles: ["CHEF_SOF"] },
             ),
+            // Lecture pour tous les agents SOF ; modification réservée au chef SOF (dans la page).
             leaf(
-              "sof-ref-societes",
-              "Sociétés pétrolières",
-              "/sof/referentiels/societes-petrolieres",
+              "sof-ref-recette-petrole",
+              "Recettes pétrolières",
+              "/sof/referentiels/recettes-petrolieres",
               Fuel,
-              { roles: ["CHEF_SOF"] },
             ),
             leaf(
               "sof-ref-comptes",
-              "Comptes d'extraction",
+              "Comptes",
               "/sof/referentiels/comptes-extraction",
               HardDrive,
               { roles: ["CHEF_SOF"] },

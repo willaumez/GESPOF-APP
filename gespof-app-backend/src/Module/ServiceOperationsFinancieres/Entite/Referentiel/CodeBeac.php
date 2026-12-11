@@ -19,11 +19,17 @@ class CodeBeac
     #[ORM\Column(name: 'code', type: Types::STRING, length: 32)]
     private string $code;
 
+    /** Type de qualification historique (valeur de TypeRecetteTransfert), lu par les calculs existants. */
     #[ORM\Column(name: 'type', type: Types::STRING, length: 64)]
     private string $type;
 
     #[ORM\Column(name: 'libelle', type: Types::STRING, length: 255, nullable: true)]
     private ?string $libelle = null;
+
+    /** Type de recette du référentiel pétrolier auquel le code OP BEAC est rattaché. */
+    #[ORM\ManyToOne(targetEntity: TypeRecettePetroliere::class)]
+    #[ORM\JoinColumn(name: 'type_recette_code', referencedColumnName: 'code', nullable: true)]
+    private ?TypeRecettePetroliere $typeRecette = null;
 
     public function __construct(string $code, string $type, ?string $libelle = null)
     {
@@ -45,6 +51,18 @@ class CodeBeac
     public function setType(string $type): static
     {
         $this->type = $type;
+
+        return $this;
+    }
+
+    public function getTypeRecette(): ?TypeRecettePetroliere
+    {
+        return $this->typeRecette;
+    }
+
+    public function setTypeRecette(?TypeRecettePetroliere $typeRecette): static
+    {
+        $this->typeRecette = $typeRecette;
 
         return $this;
     }

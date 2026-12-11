@@ -10,6 +10,7 @@ Sources CSV : `gespof-app-backend/resources/sof/referentiel/`
 | `comptes-extraction.xlsx` | Comptes d'extraction | `comptes-douanes-petrole.csv` + `20-comptes-petrole-suivis.csv` + seed autres familles |
 | `comptes-suivi.xlsx` | Comptes de suivi | Douanes + pétrole (CSV 20) |
 | `societes-petrolieres.xlsx` | Sociétés pétrolières | `22-societes-petrolieres.csv` |
+| `recettes-petrolieres.xlsx` | Recettes pétrolières (4 feuilles) | Types · Comptes · Sociétés · Sociétés par type |
 | `postes-comptables.xlsx` | Postes comptables | `31-postes-comptables-oracle.csv` |
 | `codes-tofe.xlsx` | Codes TOFE | référentiel embarqué |
 | `exclusions-rap-ordos.xlsx` | Exclusions RAP (ORDOS) | vide (saisie manuelle) |

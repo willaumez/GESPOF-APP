@@ -24,6 +24,7 @@ export function SofPageHeader({
   synchroEnCours = false,
   extraitLe = null,
   messageSync = null,
+  onglets,
 }: {
   /** Fil mono ou lien de retour (optionnel — absent sur certaines pages SOF v2). */
   eyebrow?: ReactNode;
@@ -43,6 +44,8 @@ export function SofPageHeader({
   synchroEnCours?: boolean;
   extraitLe?: string | null;
   messageSync?: string | null;
+  /** Barre d'onglets affichée sous le titre (pages à plusieurs listes). */
+  onglets?: ReactNode;
 }) {
   const hasActions =
     Boolean(actions) || Boolean(onImporter) || Boolean(onRecharger);
@@ -109,6 +112,7 @@ export function SofPageHeader({
           {blocActions}
         </div>
       ) : null}
+      {onglets ? <div className="pt-1">{onglets}</div> : null}
       {remplace ? (
         <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[#64748b]">
           <span className="text-[10.5px] font-semibold tracking-[0.08em] uppercase">
