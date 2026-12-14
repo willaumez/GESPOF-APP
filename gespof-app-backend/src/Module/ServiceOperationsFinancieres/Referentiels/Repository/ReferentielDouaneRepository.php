@@ -215,15 +215,10 @@ final class ReferentielDouaneRepository
     public function usagesCompte(string $compte): array
     {
         $operations = (int) $this->connexion->fetchOne(
-            'SELECT count(*) FROM sof_ig_operation WHERE c_it = :compte',
+            'SELECT (SELECT count(*) FROM sof_ig_operation WHERE c_it = :compte)
+                  + (SELECT count(*) FROM sof_douane_operation WHERE compte = :compte)',
             ['compte' => $compte],
         );
-        if ($this->tableExiste('sof_douane_operation')) {
-            $operations += (int) $this->connexion->fetchOne(
-                'SELECT count(*) FROM sof_douane_operation WHERE compte = :compte',
-                ['compte' => $compte],
-            );
-        }
 
         // Une ligne créée à l'affichage (tout à zéro, sans commentaire ni validation) ne compte pas.
         $rapprochements = (int) $this->connexion->fetchOne(
@@ -294,6 +289,52 @@ final class ReferentielDouaneRepository
                  FROM sof_type_compte_douane WHERE actif = true ORDER BY ordre, code',
             ),
         );
+    }
+
+    /**
+     * Tout le référentiel, actif ou non, pour l'état RD Model : un montant retenu sur un compte
+     * désactivé depuis l'extraction reste porté sur son bloc.
+     *
+     * @return array{
+     *   types: array<string, array{code: string, libelle: string, libelle_total: string, nature: string, ligne_srot: ?string, ligne_srot_libelle: ?string, ordre: int, actif: bool}>,
+     *   comptes: array<string, array{compte: string, libelle: string, type: ?string, ordre: int, actif: bool}>
+     * }
+     */
+    public function referentielComplet(): array
+    {
+        $types = [];
+        foreach ($this->connexion->fetchAllAssociative(
+            'SELECT t.code, t.libelle, t.libelle_total, t.nature, t.ligne_srot_code, r.libelle AS ligne_srot_libelle, t.ordre, t.actif
+             FROM sof_type_compte_douane t LEFT JOIN sof_rubrique_recette r ON r.code = t.ligne_srot_code
+             ORDER BY t.ordre, t.code',
+        ) as $l) {
+            $types[(string) $l['code']] = [
+                'code' => (string) $l['code'],
+                'libelle' => (string) $l['libelle'],
+                'libelle_total' => (string) $l['libelle_total'],
+                'nature' => (string) $l['nature'],
+                'ligne_srot' => $l['ligne_srot_code'] !== null ? (string) $l['ligne_srot_code'] : null,
+                'ligne_srot_libelle' => $l['ligne_srot_code'] !== null ? self::libelleRubrique($l['ligne_srot_libelle']) : null,
+                'ordre' => (int) $l['ordre'],
+                'actif' => (bool) $l['actif'],
+            ];
+        }
+        $comptes = [];
+        foreach ($this->connexion->fetchAllAssociative(
+            'SELECT compte, libelle, type, ordre, actif FROM sof_compte_extraction
+             WHERE famille = :famille ORDER BY ordre, compte',
+            ['famille' => FamilleCompteExtraction::DOUANE->value],
+        ) as $l) {
+            $comptes[(string) $l['compte']] = [
+                'compte' => (string) $l['compte'],
+                'libelle' => (string) $l['libelle'],
+                'type' => $l['type'] !== null && $l['type'] !== '' ? (string) $l['type'] : null,
+                'ordre' => (int) $l['ordre'],
+                'actif' => (bool) $l['actif'],
+            ];
+        }
+
+        return ['types' => $types, 'comptes' => $comptes];
     }
 
     /**
@@ -493,14 +534,6 @@ final class ReferentielDouaneRepository
             ],
             default => $l,
         };
-    }
-
-    private function tableExiste(string $table): bool
-    {
-        return (bool) $this->connexion->fetchOne(
-            'SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = :t',
-            ['t' => $table],
-        );
     }
 
     /** Libellé de rubrique sans le point de niveau de la nomenclature (« . A. DOUANES »). */
