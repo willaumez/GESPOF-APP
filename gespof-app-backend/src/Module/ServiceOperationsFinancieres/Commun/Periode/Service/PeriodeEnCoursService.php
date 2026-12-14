@@ -448,7 +448,7 @@ class PeriodeEnCoursService
             [
                 'code' => 'pet',
                 'domaine' => DomaineRapprochement::PETROLE,
-                'label' => 'Pétrole · DOMF / DRPHP',
+                'label' => 'Pétrole · DOMF / SRP-DRAP',
                 'href' => '/sof/recettes/petrolieres/rapprochement',
             ],
             [

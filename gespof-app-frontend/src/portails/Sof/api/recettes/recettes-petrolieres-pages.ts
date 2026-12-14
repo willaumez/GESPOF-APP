@@ -1,45 +1,14 @@
-import { requeteApi } from "@/shared/lib/api";
+import { queryOptions } from "@tanstack/react-query";
+import { requeteApi, type OptionsLecture } from "@/shared/lib/api";
+import { CLE_RACINE_SOF, type ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
 import { ENDPOINTS_RECETTES } from "./endpoints";
 
+/**
+ * Recettes pétrolières › Rapprochement SRP/DRAP : un montant DOMF (montants retenus par
+ * « Traitement du mois ») et un montant SRP/DRAP saisi par type de recette.
+ */
+
 const BASE = ENDPOINTS_RECETTES.RECETTES_PETROLIERES_PAGES;
-
-export interface DetailSocieteEnfant {
-  matricule: string | null;
-  nom: string;
-  champ_nif: string | null;
-  montants: string[];
-}
-
-export interface DetailSocieteGroupe {
-  type: string;
-  type_libelle: string;
-  rubrique_code: string | null;
-  montants: string[];
-  societes: DetailSocieteEnfant[];
-}
-
-export interface DetailParSocietePage {
-  exercice_annee: number | null;
-  mois_courant: number | null;
-  mois_libelles: string[];
-  societes: Array<{ matricule: string; nom: string }>;
-  groupes: DetailSocieteGroupe[];
-  totaux: string[];
-  message: string | null;
-}
-
-export function obtenirDetailParSociete(params?: {
-  periodeId?: number;
-  societe?: string;
-}): Promise<DetailParSocietePage> {
-  const q = new URLSearchParams();
-  if (params?.periodeId != null) q.set("periode_id", String(params.periodeId));
-  if (params?.societe && params.societe !== "Toutes") {
-    q.set("societe", params.societe);
-  }
-  const qs = q.toString();
-  return requeteApi(`${BASE}/societes${qs ? `?${qs}` : ""}`);
-}
 
 export interface LigneRapprochement {
   id: number | null;
@@ -71,14 +40,31 @@ export interface RapprochementPage {
   message: string | null;
 }
 
-export function obtenirRapprochementDrphp(
+export function obtenirRapprochementPetrole(
   periodeId?: number,
+  options: OptionsLecture = {},
 ): Promise<RapprochementPage> {
   const q =
     periodeId != null
       ? `?periode_id=${encodeURIComponent(String(periodeId))}`
       : "";
-  return requeteApi(`${BASE}/rapprochement${q}`);
+  return requeteApi(`${BASE}/rapprochement${q}`, options);
+}
+
+/** Clé : `['sof', 'recettes', 'rapprochement-petrole', contexte]`. */
+export const clesRapprochementPetrole = {
+  racine: [...CLE_RACINE_SOF, "recettes", "rapprochement-petrole"] as const,
+  page: (contexte: ContexteRequetesSof) =>
+    [...CLE_RACINE_SOF, "recettes", "rapprochement-petrole", contexte] as const,
+};
+
+export function optionsRapprochementPetrole(contexte: ContexteRequetesSof) {
+  return queryOptions({
+    queryKey: clesRapprochementPetrole.page(contexte),
+    queryFn: ({ signal }) =>
+      obtenirRapprochementPetrole(contexte.periodeId ?? undefined, { signal }),
+    enabled: contexte.periodeId != null,
+  });
 }
 
 export function enregistrerLigneRapprochement(donnees: {
@@ -93,7 +79,7 @@ export function enregistrerLigneRapprochement(donnees: {
   });
 }
 
-export function validerRapprochementDrphp(
+export function validerRapprochementPetrole(
   periodeId?: number,
 ): Promise<RapprochementPage> {
   return requeteApi(`${BASE}/rapprochement/valider`, {

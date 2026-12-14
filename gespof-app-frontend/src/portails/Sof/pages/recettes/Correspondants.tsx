@@ -22,7 +22,7 @@ import {
 } from "@/portails/Sof/api/recettes/correspondants";
 import {
   formaterSelonUnite,
-  type UniteMontant,
+  UNITE_MONTANT_DEFAUT, type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
 import { ImportSource } from "@/portails/Sof/components/imports/ImportSource";
 import { useAuth } from "@/shared/hooks/use-auth";
@@ -70,7 +70,7 @@ export default function Correspondants() {
   const { periodes, periodeId, setPeriodeId, periode } = usePeriodesSof();
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
-  const [unite, setUnite] = useState<UniteMontant>("M");
+  const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [affichage, setAffichage] = useState<"mois" | "cumul">("mois");
   const [categorie, setCategorie] = useState("Toutes");
   const [data, setData] = useState<RecettesCorrespondantsPage | null>(null);

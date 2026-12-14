@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Referentiels\Repository;
 
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesPetroleReferentiel;
 use Doctrine\DBAL\Connection;
 
 /**
@@ -18,6 +19,7 @@ use Doctrine\DBAL\Connection;
  *   tri?: ?string,
  *   ordre?: string,
  *   type?: ?string,
+ *   role?: ?string,
  *   statut?: string,
  *   valide_au?: ?string,
  *   liste_tva?: ?bool,
@@ -74,7 +76,7 @@ final class ReferentielPetroleRepository
     /** Tri par défaut : ordre du type, puis compte, puis nature (ou équivalent). */
     private const TRIS_DEFAUT = [
         'types' => ['t.ordre ASC', 't.code ASC'],
-        // TRANSFERT (1812-201) en tête : compte à qualifier, distinct des blocs RD Model.
+        // TRANSFERT (comptes de transfert) en tête : à qualifier, distinct des blocs RD Model.
         'comptes' => [
             "CASE WHEN t.code = 'TRANSFERT' THEN 0 ELSE 1 END ASC",
             't.ordre ASC NULLS LAST',
@@ -339,6 +341,14 @@ final class ReferentielPetroleRepository
                 if (($criteres['type'] ?? null) !== null) {
                     $where[] = 'c.type_recette_code = :type';
                     $params['type'] = $criteres['type'];
+                }
+                // Rôle : comptes de transfert (type TRANSFERT) vs comptes de recettes (les autres).
+                if (($criteres['role'] ?? null) === 'transfert') {
+                    $where[] = 'c.type_recette_code = :role_transfert';
+                    $params['role_transfert'] = ComptesPetroleReferentiel::TYPE_TRANSFERT;
+                } elseif (($criteres['role'] ?? null) === 'recette') {
+                    $where[] = '(c.type_recette_code IS NULL OR c.type_recette_code <> :role_transfert)';
+                    $params['role_transfert'] = ComptesPetroleReferentiel::TYPE_TRANSFERT;
                 }
                 $this->filtreRecherche($where, $params, $criteres, [
                     'c.compte', 'c.nature', 'c.fichier', 'c.libelle', 't.code', 't.libelle',

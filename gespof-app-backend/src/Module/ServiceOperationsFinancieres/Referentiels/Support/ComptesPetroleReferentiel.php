@@ -107,24 +107,59 @@ final class ComptesPetroleReferentiel
         return $out;
     }
 
-    /** Feuille transferts 1812-201 uniquement. */
+    /** Code du type « compte de transfert » (à qualifier ; ex. 1812-201, d’autres possibles). */
+    public const TYPE_TRANSFERT = 'TRANSFERT';
+
+    public static function estCompteTransfert(string $type): bool
+    {
+        return mb_strtoupper(trim($type)) === self::TYPE_TRANSFERT;
+    }
+
+    /**
+     * Comptes de transfert (type TRANSFERT) — ex. 1812-201 ; d’autres comptes peuvent s’y ajouter.
+     *
+     * @return list<array{compte: string, nature: ?string, libelle: string}>
+     */
+    public static function comptesTransfert(): array
+    {
+        return self::feuillesParRole(true);
+    }
+
+    /** @deprecated Utiliser comptesTransfert() — le compte 1812-201 n’est plus le seul transfert possible. */
     /** @return list<array{compte: string, nature: ?string, libelle: string}> */
     public static function feuille1812201(): array
     {
-        return array_values(array_filter(
-            self::feuillesActives(),
-            static fn (array $f): bool => $f['compte'] === '1812-201' && $f['nature'] === null,
-        ));
+        return self::comptesTransfert();
     }
 
-    /** Couples compte×nature actifs hors 1812-201. */
-    /** @return list<array{compte: string, nature: ?string, libelle: string}> */
+    /**
+     * Comptes de recettes (tous les couples actifs hors type TRANSFERT).
+     *
+     * @return list<array{compte: string, nature: ?string, libelle: string}>
+     */
     public static function couplesAutresComptes(): array
     {
-        return array_values(array_filter(
-            self::feuillesActives(),
-            static fn (array $f): bool => !($f['compte'] === '1812-201' && $f['nature'] === null),
-        ));
+        return self::feuillesParRole(false);
+    }
+
+    /**
+     * @return list<array{compte: string, nature: ?string, libelle: string}>
+     */
+    private static function feuillesParRole(bool $transfert): array
+    {
+        $out = [];
+        foreach (self::FEUILLES as $f) {
+            if (!$f['actif'] || self::estCompteTransfert($f['type']) !== $transfert) {
+                continue;
+            }
+            $out[] = [
+                'compte' => $f['compte'],
+                'nature' => $f['nature'],
+                'libelle' => $f['libelle'],
+            ];
+        }
+
+        return $out;
     }
 
     /**
@@ -232,6 +267,45 @@ final class ComptesPetroleReferentiel
         }
 
         return $compte.'-'.$nature;
+    }
+
+    /**
+     * Clé de bloc RD Model = compte + « N » + nature sur 2 chiffres (ex. 4781-11 × 4 → 4781-11N04).
+     */
+    public static function cleBloc(string $compte, ?string $nature): string
+    {
+        if ($nature === null || trim($nature) === '') {
+            return $compte;
+        }
+
+        return $compte.'N'.str_pad(trim($nature), 2, '0', \STR_PAD_LEFT);
+    }
+
+    /**
+     * Clé de bloc d’un type : premier couple actif hors comptes 1812 (sinon premier couple du type).
+     *
+     * @param list<array{compte: string, nature: ?string, type: string, ...}> $couples
+     */
+    public static function cleBlocPourType(string $type, array $couples): ?string
+    {
+        $type = mb_strtoupper(trim($type));
+        $candidats = [];
+        foreach ($couples as $c) {
+            if (mb_strtoupper((string) ($c['type'] ?? '')) !== $type) {
+                continue;
+            }
+            $candidats[] = $c;
+        }
+        if ($candidats === []) {
+            return null;
+        }
+        foreach ($candidats as $c) {
+            if (!str_starts_with((string) $c['compte'], '1812')) {
+                return self::cleBloc((string) $c['compte'], $c['nature'] ?? null);
+            }
+        }
+
+        return self::cleBloc((string) $candidats[0]['compte'], $candidats[0]['nature'] ?? null);
     }
 
     /**

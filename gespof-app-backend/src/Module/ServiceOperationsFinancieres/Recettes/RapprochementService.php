@@ -7,44 +7,37 @@ namespace App\Module\ServiceOperationsFinancieres\Recettes;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
-use App\Module\ServiceOperationsFinancieres\Entite\Import\IgOperation;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\MontantSaisiCompte;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\CompteDouane;
-use App\Module\ServiceOperationsFinancieres\Entite\Recette\QualificationTransfert;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\Rapprochement;
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineRapprochement;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeCompteDouane;
-use App\Module\ServiceOperationsFinancieres\Enum\TypeRecetteTransfert;
-use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\MontantSaisiCompteRepository;
 use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\CompteDouaneLecteur;
 use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\RecettesDouanieresService;
-use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Repository\QualificationTransfertRepository;
+use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\TraitementPetroleRepository;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 
 /**
- * Rapprochement DOMF / DRPHP (Recettes › Pétrolières / Douanières).
+ * Rapprochements DOMF / externe : pétrole avec SRP/DRAP (un montant par type de recette),
+ * douanes avec DRPHP (un montant par compte).
+ *
+ * Pétrole : les types sont ceux du référentiel (actifs, avec une ligne SROT) et le montant
+ * DOMF est la somme des opérations retenues par « Traitement du mois » sur le mois de la
+ * période (date comptable), toujours à jour ; un rapprochement validé dont le DOMF change
+ * est à revalider.
  */
 class RapprochementService
 {
-    /** Types affichés côté pétrole (maquette pet-rapprochement). */
-    private const TYPES_PETROLE = [
-        TypeRecetteTransfert::IS,
-        TypeRecetteTransfert::DIVIDENDES,
-        TypeRecetteTransfert::RMP,
-        TypeRecetteTransfert::REDEVANCE_SUP,
-        TypeRecetteTransfert::PROFIT_OIL,
-        TypeRecetteTransfert::DISCOUNT_BONI,
-    ];
 
     private const SOURCE_DOUANE = 'ig-douanes';
     private const COMPTE_RUSID = '4663-218';
@@ -61,8 +54,7 @@ class RapprochementService
     public function __construct(
         private readonly PeriodeRepository $periodeRepository,
         private readonly LotImportRepository $lotImportRepository,
-        private readonly IgOperationRepository $igOperationRepository,
-        private readonly QualificationTransfertRepository $qualificationRepository,
+        private readonly TraitementPetroleRepository $traitementPetroleRepository,
         private readonly MontantSaisiCompteRepository $montantSaisiCompteRepository,
         private readonly RapprochementRepository $rapprochementRepository,
         private readonly CompteDouaneLecteur $compteDouaneLecteur,
@@ -170,7 +162,7 @@ class RapprochementService
             $prefererApercu,
             $plage,
             persister: true,
-            appliquerDomf: $rafraichirDomf,
+            appliquerDomf: $rafraichirDomf || $domaine === DomaineRapprochement::PETROLE,
         );
     }
 
@@ -254,8 +246,14 @@ class RapprochementService
                     $row = new Rapprochement($periode, $domaine, $cle, $domf, '0.00');
                     $this->em->persist($row);
                     $existants[$cle] = $row;
-                } elseif ($appliquerDomf && isset($domfParCle[$cle])) {
+                } elseif ($appliquerDomf && isset($domfParCle[$cle])
+                    && bccomp($row->getMontantDomf(), $domfParCle[$cle], 2) !== 0
+                ) {
                     $row->setMontantDomf($domfParCle[$cle]);
+                    if ($domaine === DomaineRapprochement::PETROLE) {
+                        // Le traitement du mois a changé les montants retenus : à revalider.
+                        $row->invalider();
+                    }
                 }
 
                 $ecart = $row->ecart();
@@ -408,12 +406,7 @@ class RapprochementService
     private function clesDomaine(DomaineRapprochement $domaine): array
     {
         if ($domaine === DomaineRapprochement::PETROLE) {
-            $out = [];
-            foreach (self::TYPES_PETROLE as $t) {
-                $out[$t->value] = $t->libelle();
-            }
-
-            return $out;
+            return $this->typesPetrole();
         }
 
         $out = [];
@@ -473,10 +466,35 @@ class RapprochementService
         if ($domaine !== DomaineRapprochement::PETROLE) {
             return [];
         }
+        $periode = $this->periodeRepository->find($periodeId);
+        if (!$periode instanceof Periode) {
+            return [];
+        }
+        $annee = $periode->getExercice()->getAnnee();
 
+        $out = array_fill_keys(array_keys($this->typesPetrole()), '0.00');
+        foreach ($this->traitementPetroleRepository->agregatsRetenus(null, $annee) as $a) {
+            if ($a['mois'] === $periode->getMois() && isset($out[$a['type']])) {
+                $out[$a['type']] = bcadd($out[$a['type']], $a['montant'], 2);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Types de recettes pétrolières rapprochés : actifs et portés par une ligne SROT, dans
+     * l'ordre du référentiel (les transferts à qualifier n'en font pas partie).
+     *
+     * @return array<string, string> code => libellé
+     */
+    private function typesPetrole(): array
+    {
         $out = [];
-        foreach (self::TYPES_PETROLE as $type) {
-            $out[$type->value] = $this->sommeLignesType($periodeId, $type);
+        foreach ($this->traitementPetroleRepository->chargerReferentiel()['types'] as $code => $type) {
+            if ($type['actif'] && $type['ligne_srot'] !== null) {
+                $out[$code] = $type['libelle'];
+            }
         }
 
         return $out;
@@ -653,63 +671,6 @@ class RapprochementService
                 ) {
                     return $lot;
                 }
-            }
-        }
-
-        return null;
-    }
-
-    private function sommeLignesType(int $periodeId, TypeRecetteTransfert $type): string
-    {
-        $lot = $this->trouverLot1812201($periodeId);
-        if (!$lot instanceof LotImport || $lot->getId() === null) {
-            return '0.00';
-        }
-        $ops = $this->igOperationRepository->listerParLot($lot->getId());
-        $ids = array_values(array_filter(array_map(
-            static fn (IgOperation $o): ?int => $o->getId(),
-            $ops,
-        )));
-        $qualifs = $this->qualificationRepository->indexerParOperations($ids);
-        $total = '0.00';
-        foreach ($ops as $op) {
-            $id = $op->getId();
-            if ($id === null) {
-                continue;
-            }
-            $q = $qualifs[$id] ?? null;
-            if (!$q instanceof QualificationTransfert || $q->isExclu()) {
-                continue;
-            }
-            if ($q->getTypeRecette() !== $type) {
-                continue;
-            }
-            $total = bcadd($total, $op->getMRegl() ?? '0.00', 2);
-        }
-
-        return $total;
-    }
-
-    private function trouverLot1812201(int $periodeId): ?LotImport
-    {
-        /** @var list<LotImport> $candidats */
-        $candidats = $this->lotImportRepository->createQueryBuilder('l')
-            ->andWhere('l.periode = :pid')
-            ->andWhere('l.format = :format')
-            ->andWhere('l.statut = :actif')
-            ->setParameter('pid', $periodeId)
-            ->setParameter('format', FormatImport::F1)
-            ->setParameter('actif', StatutLotImport::ACTIF)
-            ->orderBy('l.importeLe', 'DESC')
-            ->getQuery()
-            ->getResult();
-
-        foreach ($candidats as $lot) {
-            $p = $lot->getParametres();
-            if (($p['compte'] ?? null) === '1812-201'
-                && ($p['etape'] ?? null) === 'ig_operation'
-            ) {
-                return $lot;
             }
         }
 

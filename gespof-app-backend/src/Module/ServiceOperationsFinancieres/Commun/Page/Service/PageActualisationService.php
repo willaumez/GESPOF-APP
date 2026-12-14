@@ -118,7 +118,6 @@ final class PageActualisationService
         if (\in_array($pageCode, [
             SofPageOracleCatalogue::RECETTES_DOUANES_ANNUELLE,
             SofPageOracleCatalogue::RECETTES_DOUANES_RAPPROCHEMENT,
-            SofPageOracleCatalogue::RECETTES_PETROLE_DRPHP,
         ], true)) {
             $payload = $this->pageMetierBridge->calculer(
                 $pageCode,
@@ -1283,15 +1282,6 @@ final class PageActualisationService
             str_starts_with($pageCode, 'recettes.douanes') => [
                 'cle' => 'Compte',
                 'libelle' => 'Libellé',
-                'montant_domf' => 'DOMF',
-                'montant_externe' => 'DRPHP',
-                'ecart' => 'Écart',
-            ],
-            str_starts_with($pageCode, 'recettes.petrole') => [
-                'code' => 'Code',
-                'libelle' => 'Libellé',
-                'type_recette' => 'Type',
-                'montant' => 'Montant',
                 'montant_domf' => 'DOMF',
                 'montant_externe' => 'DRPHP',
                 'ecart' => 'Écart',

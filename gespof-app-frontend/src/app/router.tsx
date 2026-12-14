@@ -61,11 +61,11 @@ const SofBalanceGenerale = lazy(
 const SofTraitementPetrole = lazy(
   () => import("@/portails/Sof/pages/recettes/TraitementPetrole"),
 );
-const SofDetailParSociete = lazy(
-  () => import("@/portails/Sof/pages/recettes/DetailParSociete"),
+const SofRdModelPetrole = lazy(
+  () => import("@/portails/Sof/pages/recettes/RdModelPetrole"),
 );
-const SofRapprochementDrphp = lazy(
-  () => import("@/portails/Sof/pages/recettes/RapprochementDrphp"),
+const SofRapprochementSrpDrap = lazy(
+  () => import("@/portails/Sof/pages/recettes/RapprochementSrpDrap"),
 );
 const SofRapprochementDouanesMois = lazy(
   () => import("@/portails/Sof/pages/recettes/RapprochementDouanesMois"),
@@ -490,7 +490,7 @@ export function AppRoutes() {
           {/* Anciennes pages réunies dans « Traitement du mois ». */}
           <Route
             path="recettes/petrolieres/beac"
-            element={<Navigate to="/sof/recettes/petrolieres/traitement?onglet=controle-beac" replace />}
+            element={<Navigate to="/sof/recettes/petrolieres/rd-model?onglet=controle-beac" replace />}
           />
           <Route
             path="recettes/petrolieres/transferts"
@@ -500,13 +500,15 @@ export function AppRoutes() {
             path="recettes/petrolieres/consolidation"
             element={<Navigate to="/sof/recettes/petrolieres/traitement?onglet=synthese" replace />}
           />
+          <Route path="recettes/petrolieres/rd-model" element={<SofRdModelPetrole />} />
+          {/* « Détail par société » est remplacé par le RD Model (recettes par société et par type). */}
           <Route
             path="recettes/petrolieres/societes"
-            element={<SofDetailParSociete />}
+            element={<Navigate to="/sof/recettes/petrolieres/rd-model" replace />}
           />
           <Route
             path="recettes/petrolieres/rapprochement"
-            element={<SofRapprochementDrphp />}
+            element={<SofRapprochementSrpDrap />}
           />
           <Route
             path="recettes/douanieres/mois"

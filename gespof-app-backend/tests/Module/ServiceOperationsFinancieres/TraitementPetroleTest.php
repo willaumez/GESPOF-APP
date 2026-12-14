@@ -8,6 +8,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\OperationPetrole as Op;
 use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\TraitementPetroleService;
+use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementService;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
@@ -188,6 +189,18 @@ final class TraitementPetroleTest extends KernelTestCase
             "SELECT rubrique_code, sum(montant) FROM sof_ligne_flechee WHERE source_table = 'petrole_traitement' AND mois = 1 GROUP BY rubrique_code ORDER BY 1",
         );
         self::assertSame(['103' => '800000.00', '261' => '1200000.00', '263' => '300000.00', '266' => '500000.00'], $srot);
+
+        // Rapprochement SRP/DRAP : un montant DOMF par type du référentiel (ligne SROT), égal aux
+        // montants retenus du mois par la chaîne.
+        $periodeId = (int) $this->connexion->fetchOne('SELECT id FROM sof_periode WHERE exercice_annee = 2022 AND mois = 1');
+        /** @var RapprochementService $rapprochement */
+        $rapprochement = self::getContainer()->get(RapprochementService::class);
+        $domf = array_column($rapprochement->listerPetrole($periodeId)['lignes'], 'montant_domf', 'cle');
+        self::assertSame(['IS', 'RS', 'DIV', 'RMP', 'PO', 'PIPES', 'DISC'], array_keys($domf));
+        self::assertSame(
+            ['800000.00', '300000.00', '0.00', '1200000.00', '0.00', '500000.00', '0.00'],
+            array_values($domf),
+        );
 
         // Exécution clôturée : plus de décision ni de relance.
         $this->expectException(DonneesInvalidesException::class);

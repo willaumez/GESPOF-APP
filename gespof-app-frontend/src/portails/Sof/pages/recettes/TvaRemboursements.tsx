@@ -25,7 +25,7 @@ import {
 } from "@/portails/Sof/api/recettes/recettes-tva";
 import {
   formaterSelonUnite,
-  type UniteMontant,
+  UNITE_MONTANT_DEFAUT, type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
 import { useAuth } from "@/shared/hooks/use-auth";
 
@@ -84,7 +84,7 @@ export default function TvaRemboursements() {
   const { periodes, periodeId, periode } = usePeriodesSof();
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
-  const [unite, setUnite] = useState<UniteMontant>("M");
+  const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [affichage, setAffichage] = useState<"mois" | "cumul">("mois");
   const [perimetre, setPerimetre] = useState<PerimetreTva>("petrole");
   const [data, setData] = useState<RemboursementsTvaPage | null>(null);

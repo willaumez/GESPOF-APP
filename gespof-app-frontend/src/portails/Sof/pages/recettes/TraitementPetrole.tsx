@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Check,
@@ -8,7 +8,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleCheck,
-  Download,
   Loader2,
   Lock,
   Play,
@@ -17,6 +16,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import {
+  SofChargement,
+  SofChargementBadge,
+  SOF_CHARGEMENT_DONNEES,
+} from "@/portails/Sof/components/SofTableChargement";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import {
   Dialog,
@@ -30,11 +34,11 @@ import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetes
 import { useAuth } from "@/shared/hooks/use-auth";
 import { ErreurApi } from "@/shared/lib/api";
 import { cn } from "@/shared/lib/utils";
-import { formaterSelonUnite, type UniteMontant } from "@/portails/Sof/lib/unite-montant";
+import { formaterSelonUnite, libelleUniteCourt, UNITE_MONTANT_DEFAUT, type UniteMontant } from "@/portails/Sof/lib/unite-montant";
 import type { ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
 import {
+  clesTraitementPetrole,
   optionsOperationsPetrole,
-  optionsRdModelPetrole,
   optionsSynthesePetrole,
   useCloturerPetroleMutation,
   useDeciderPetroleMutation,
@@ -45,27 +49,32 @@ import {
   type OperationPetrole,
   type PageOperationsPetrole,
   type PaiementOpBeac,
-  type RdModelPetrole,
   type StatutOperationPetrole,
   type SynthesePetrole,
 } from "@/portails/Sof/api/recettes/traitement-petrole";
+import {
+  apiReferentielPetrole,
+  clesReferentielPetrole,
+} from "@/portails/Sof/api/referentiels/referentielPetrole";
 
 /**
  * Recettes pétrolières › Traitement du mois.
- * Réunit l'ancien « Récapitulatif BEAC » (onglet Contrôle OP BEAC), « Qualification des
- * transferts (1812-201) » (onglet Transferts à qualifier) et « Consolidation par type »
- * (onglets Synthèse et RD Model). Période = plage de la barre du haut.
+ * Réunit « Qualification des transferts (1812-201) » (onglet Transferts à qualifier) et
+ * « Consolidation par type » (onglet Synthèse). Le RD Model et le contrôle OP BEAC ont leur
+ * page (RdModelPetrole.tsx). Période = plage de la barre du haut.
  */
 
-type Onglet = "synthese" | "transferts" | "operations" | "doublons" | "rd-model" | "controle-beac";
+type Onglet = "synthese" | "transferts" | "operations" | "doublons";
+
+/** RD Model et Contrôle OP BEAC ont leur propre page (anciens onglets de celle-ci). */
+const CHEMIN_RD_MODEL = "/sof/recettes/petrolieres/rd-model";
+const ONGLETS_DEPLACES = ["rd-model", "controle-beac"];
 
 const ONGLETS: Array<{ id: Onglet; libelle: string }> = [
   { id: "synthese", libelle: "Synthèse" },
   { id: "transferts", libelle: "Transferts à qualifier" },
   { id: "operations", libelle: "Opérations" },
   { id: "doublons", libelle: "Doublons 18 / 47" },
-  { id: "rd-model", libelle: "RD Model" },
-  { id: "controle-beac", libelle: "Contrôle OP BEAC" },
 ];
 
 const PAR_PAGE = [10, 25, 50, 100] as const;
@@ -79,6 +88,13 @@ const PETIT_BOUTON =
 const CHAMP =
   "h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[13px] text-[#0f172a] outline-none focus:border-[#2a7f62]";
 const MONO = { fontFamily: '"IBM Plex Mono", ui-monospace, monospace', fontVariantNumeric: "tabular-nums" } as const;
+/** Contenu dialog : largeur adaptée (écrase le sm:max-w-sm du composant générique). */
+const DIALOG_CONTENU =
+  "flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(720px,calc(100vw-2rem))]";
+const DIALOG_CORPS = "min-h-0 flex-1 space-y-4 overflow-y-auto p-4";
+/** Pied : léger padding, sans le p-4 / fond muted du footer générique. */
+const DIALOG_PIED =
+  "m-0 gap-2 rounded-none border-t border-[#e2e8f0] bg-transparent px-4 py-3 sm:justify-end";
 
 const COULEURS_STATUT: Record<StatutOperationPetrole, { fond: string; texte: string }> = {
   RETENUE: { fond: "#ecfdf5", texte: "#047857" },
@@ -124,7 +140,7 @@ export default function TraitementPetrole() {
   const onglet: Onglet = ONGLETS.some((o) => o.id === parametres.get("onglet"))
     ? (parametres.get("onglet") as Onglet)
     : "synthese";
-  const [unite, setUnite] = useState<UniteMontant>("M");
+  const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [filtresOperations, setFiltresOperations] = useState<FiltresOperationsPetrole>(FILTRES_INITIAUX);
   const [progression, setProgression] = useState<string | null>(null);
   const [confirmerCloture, setConfirmerCloture] = useState(false);
@@ -232,12 +248,15 @@ export default function TraitementPetrole() {
           </button>
         ))}
       </div>
-      {onglet !== "rd-model" ? <SofUniteSeg value={unite} onChange={setUnite} /> : null}
+      <SofUniteSeg value={unite} onChange={setUnite} />
     </div>
   );
 
+  const ancienOnglet = parametres.get("onglet") ?? "";
+
   return (
     <div className="flex flex-col gap-[18px]">
+      {ONGLETS_DEPLACES.includes(ancienOnglet) ? <Navigate to={`${CHEMIN_RD_MODEL}?onglet=${ancienOnglet}`} replace /> : null}
       <SofPageHeader title="Traitement du mois" description={description} actions={actions} onglets={barreOnglets} />
 
       <BandeauExecution synthese={synthese.data} progression={progression} />
@@ -271,25 +290,23 @@ export default function TraitementPetrole() {
             filtres={filtresOperations}
             onFiltres={setFiltresOperations}
           />
-        ) : onglet === "doublons" ? (
-          <OngletDoublons contexte={contexte} unite={unite} modifiable={modifiable} />
-        ) : onglet === "rd-model" ? (
-          <OngletRdModel contexte={contexte} />
         ) : (
-          <OngletControleBeac synthese={synthese.data} unite={unite} />
+          <OngletDoublons contexte={contexte} unite={unite} modifiable={modifiable} />
         )}
       </div>
 
       <Dialog open={confirmerCloture} onOpenChange={setConfirmerCloture}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Clôturer la période ?</DialogTitle>
-            <DialogDescription>
-              Les transferts encore à qualifier seront écartés avec le motif « non qualifiée à la clôture ».
-              La période ne pourra plus être relancée ni modifiée.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
+        <DialogContent className={DIALOG_CONTENU}>
+          <div className={DIALOG_CORPS}>
+            <DialogHeader>
+              <DialogTitle>Clôturer la période ?</DialogTitle>
+              <DialogDescription>
+                Les transferts encore à qualifier seront écartés avec le motif « non qualifiée à la clôture ».
+                La période ne pourra plus être relancée ni modifiée.
+              </DialogDescription>
+            </DialogHeader>
+          </div>
+          <DialogFooter className={DIALOG_PIED}>
             <button type="button" className={BOUTON} onClick={() => setConfirmerCloture(false)}>
               Annuler
             </button>
@@ -312,11 +329,14 @@ export default function TraitementPetrole() {
 
 // ------------------------------------------------------------------ éléments communs
 
-function Chargement() {
+function Chargement({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="flex items-center justify-center gap-2 rounded-lg border border-[#e2e8f0] bg-white py-14 text-[13px] text-[#64748b]">
-      <Loader2 size={16} className="animate-spin" /> Chargement…
-    </div>
+    <SofChargement
+      message={SOF_CHARGEMENT_DONNEES}
+      compact={compact}
+      minHeight={compact ? 160 : undefined}
+      className="rounded-lg border border-[#e2e8f0] bg-white"
+    />
   );
 }
 
@@ -368,9 +388,11 @@ function BadgeScore({ score }: { score: number | null }) {
 function BandeauExecution({ synthese, progression }: { synthese: SynthesePetrole | undefined; progression: string | null }) {
   if (progression) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-[#bfdccf] bg-[#f0f7f4] px-4 py-3 text-[13px] text-[#1e6650]">
-        <Loader2 size={16} className="animate-spin" />
-        {progression} L’extraction de tous les comptes du référentiel peut prendre plusieurs minutes.
+      <div className="flex flex-col items-center gap-2 rounded-lg border border-[#bfdccf] bg-[#f0f7f4] px-4 py-4">
+        <SofChargementBadge
+          message={`${progression} L’extraction de tous les comptes du référentiel peut prendre plusieurs minutes.`}
+          className="border-[#bfdccf] bg-white shadow-none"
+        />
       </div>
     );
   }
@@ -405,6 +427,7 @@ function Pagination({
   chargement,
   onPage,
   onParPage,
+  libelleTotal = "opération(s)",
 }: {
   page: number;
   pages: number;
@@ -413,14 +436,17 @@ function Pagination({
   chargement: boolean;
   onPage: (p: number) => void;
   onParPage: (n: number) => void;
+  libelleTotal?: string;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5 text-[13px] text-[#475569]">
-      <span>{total.toLocaleString("fr-FR")} opération(s)</span>
+      <span>
+        {total.toLocaleString("fr-FR")} {libelleTotal}
+      </span>
       <div className="flex items-center gap-2.5">
         <label className="flex items-center gap-1.5">
           Par page
-          <select aria-label="Opérations par page" className={CHAMP} value={parPage} onChange={(e) => onParPage(Number(e.target.value))}>
+          <select aria-label={`${libelleTotal} par page`} className={CHAMP} value={parPage} onChange={(e) => onParPage(Number(e.target.value))}>
             {PAR_PAGE.map((n) => (
               <option key={n} value={n}>
                 {n}
@@ -442,9 +468,28 @@ function Pagination({
   );
 }
 
-type Colonne<T> = { titre: string; droite?: boolean; largeur: string; rendu: (l: T) => ReactNode };
+type Colonne<T> = {
+  titre: string;
+  droite?: boolean;
+  largeur: string;
+  /** Empêche le texte de la cellule d’être tronqué (retour à la ligne). */
+  wrap?: boolean;
+  rendu: (l: T) => ReactNode;
+};
 
-function Tableau<T extends { id: number }>({ colonnes, lignes, vide, largeurMin = 960 }: { colonnes: Colonne<T>[]; lignes: T[]; vide: string; largeurMin?: number }) {
+function Tableau<T extends { id: number }>({
+  colonnes,
+  lignes,
+  vide,
+  largeurMin = 960,
+  onLigne,
+}: {
+  colonnes: Colonne<T>[];
+  lignes: T[];
+  vide: string;
+  largeurMin?: number;
+  onLigne?: (l: T) => void;
+}) {
   const grille = colonnes.map((c) => c.largeur).join(" ");
   return (
     <div className="overflow-x-auto">
@@ -463,9 +508,36 @@ function Tableau<T extends { id: number }>({ colonnes, lignes, vide, largeurMin 
           <div className="px-4 py-8 text-center text-[13.5px] text-[#64748b]">{vide}</div>
         ) : (
           lignes.map((l) => (
-            <div key={l.id} className="grid min-h-[44px] border-b border-[#eef2f4] text-[13px]" style={{ gridTemplateColumns: grille }}>
+            <div
+              key={l.id}
+              role={onLigne ? "button" : undefined}
+              tabIndex={onLigne ? 0 : undefined}
+              className={cn(
+                "grid min-h-[44px] border-b border-[#eef2f4] text-[13px]",
+                onLigne && "cursor-pointer hover:bg-[#f8fafc] focus-visible:bg-[#f8fafc] focus-visible:outline-none",
+              )}
+              style={{ gridTemplateColumns: grille }}
+              onClick={onLigne ? () => onLigne(l) : undefined}
+              onKeyDown={
+                onLigne
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onLigne(l);
+                      }
+                    }
+                  : undefined
+              }
+            >
               {colonnes.map((c, i) => (
-                <div key={i} className={cn("flex min-w-0 items-center px-2.5 py-1.5", c.droite && "justify-end")}>
+                <div
+                  key={i}
+                  className={cn(
+                    "flex min-w-0 px-2.5 py-1.5",
+                    c.wrap ? "items-start" : "items-center",
+                    c.droite && "justify-end",
+                  )}
+                >
                   {c.rendu(l)}
                 </div>
               ))}
@@ -510,11 +582,13 @@ function Liste({ libelle, valeur, options, onChange, tous = "Tous" }: { libelle:
 }
 
 /** Tiers et société : la société pétrolière retenue si elle existe, sinon le tiers Oracle. */
-function TiersSociete({ l }: { l: OperationPetrole }) {
+function TiersSociete({ l, entier = false }: { l: OperationPetrole; entier?: boolean }) {
   return (
-    <div className="flex min-w-0 flex-col">
-      <span className="truncate font-medium">{l.societe ?? l.tiers ?? "—"}</span>
-      <span className="truncate text-[11.5px] text-[#64748b]">
+    <div className={cn("flex min-w-0 flex-col", entier && "gap-0.5")}>
+      <span className={cn("font-medium", entier ? "break-words whitespace-normal" : "truncate")}>
+        {l.societe ?? l.tiers ?? "—"}
+      </span>
+      <span className={cn("text-[11.5px] text-[#64748b]", entier ? "break-words whitespace-normal" : "truncate")}>
         {l.matricule ? `Matricule ${l.matricule}` : "Sans matricule"}
         {l.societe && l.tiers && l.tiers !== l.societe ? ` · ${l.tiers}` : ""}
       </span>
@@ -523,6 +597,222 @@ function TiersSociete({ l }: { l: OperationPetrole }) {
 }
 
 // ------------------------------------------------------------------ dialogues
+
+/** Création d’un couple compte × nature depuis une alerte hors couple (même formulaire que le référentiel). */
+function DialogAjouterCouple({ alerte, onFermer }: { alerte: AlertePetrole; onFermer: () => void }) {
+  const queryClient = useQueryClient();
+  const options = useQuery({
+    queryKey: clesReferentielPetrole.options(),
+    queryFn: ({ signal }) => apiReferentielPetrole.options(signal),
+  });
+  const [role, setRole] = useState<"transfert" | "recette">("recette");
+  const [compte, setCompte] = useState(alerte.compte ?? "");
+  const [nature, setNature] = useState(alerte.nature ?? "");
+  const [fichier, setFichier] = useState("");
+  const [libelle, setLibelle] = useState("");
+  const [type, setType] = useState("");
+  const [enCours, setEnCours] = useState(false);
+  const [erreurs, setErreurs] = useState<Record<string, string>>({});
+  const [erreurGenerale, setErreurGenerale] = useState<string | null>(null);
+
+  const typesRecettes = (options.data?.types ?? []).filter((t) => t.actif && t.code !== "TRANSFERT");
+
+  async function enregistrer() {
+    const manquants: Record<string, string> = {};
+    if (compte.trim() === "") manquants.compte = "Compte : champ obligatoire.";
+    if (libelle.trim() === "") manquants.libelle = "Libellé : champ obligatoire.";
+    if (role === "recette" && type.trim() === "") manquants.type = "Type de recette : champ obligatoire.";
+    if (Object.keys(manquants).length > 0) {
+      setErreurs(manquants);
+      return;
+    }
+    setEnCours(true);
+    setErreurs({});
+    setErreurGenerale(null);
+    try {
+      await apiReferentielPetrole.creer("comptes", {
+        compte: compte.trim(),
+        nature: nature.trim(),
+        fichier: fichier.trim(),
+        libelle: libelle.trim(),
+        type: role === "transfert" ? "TRANSFERT" : type,
+      });
+      toast.success("Compte ajouté. Relancez le traitement pour requalifier les opérations.");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: clesReferentielPetrole.racine }),
+        queryClient.invalidateQueries({ queryKey: clesTraitementPetrole.racine }),
+      ]);
+      onFermer();
+    } catch (e) {
+      const champs = erreursChamps(e);
+      setErreurs(champs);
+      if (Object.keys(champs).length === 0) setErreurGenerale(messageErreur(e));
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  const champ = (props: {
+    id: string;
+    libelle: string;
+    requis?: boolean;
+    aide?: string;
+    pleineLargeur?: boolean;
+    children: ReactNode;
+  }) => (
+    <label className={cn("flex flex-col gap-1 text-[13px] font-semibold text-[#334155]", props.pleineLargeur && "sm:col-span-2")}>
+      <span>
+        {props.libelle}
+        {props.requis ? " *" : ""}
+      </span>
+      {props.children}
+      {props.aide ? <span className="text-[12px] font-normal text-[#64748b]">{props.aide}</span> : null}
+      {erreurs[props.id] ? <span className="text-[12px] font-normal text-[#be123c]">{erreurs[props.id]}</span> : null}
+    </label>
+  );
+
+  return (
+    <Dialog open onOpenChange={(o) => (o || enCours ? null : onFermer())}>
+      <DialogContent className="gap-1.5 p-5 sm:max-w-[620px]">
+        <DialogHeader className="gap-0.5 space-y-0">
+          <DialogTitle>Nouveau compte</DialogTitle>
+          <DialogDescription className="text-[12.5px]">Les champs marqués * sont obligatoires.</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid grid-cols-1 gap-x-4 gap-y-2.5 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void enregistrer();
+          }}
+        >
+          {champ({
+            id: "compte",
+            libelle: "Compte",
+            requis: true,
+            children: (
+              <input
+                aria-label="Compte"
+                className={cn(CHAMP, "w-full font-normal", erreurs.compte && "border-[#dc2626]")}
+                style={MONO}
+                placeholder="9999-999"
+                value={compte}
+                onChange={(e) => setCompte(e.target.value)}
+              />
+            ),
+          })}
+          {champ({
+            id: "nature",
+            libelle: "Nature",
+            aide: "Vide = toutes les natures.",
+            children: (
+              <input
+                aria-label="Nature"
+                className={cn(CHAMP, "w-full font-normal", erreurs.nature && "border-[#dc2626]")}
+                style={MONO}
+                placeholder="Toutes"
+                value={nature}
+                onChange={(e) => setNature(e.target.value)}
+              />
+            ),
+          })}
+          {champ({
+            id: "fichier",
+            libelle: "Fichier",
+            aide: "Vide = compte[-nature] calculé automatiquement.",
+            children: (
+              <input
+                aria-label="Fichier"
+                className={cn(CHAMP, "w-full font-normal", erreurs.fichier && "border-[#dc2626]")}
+                style={MONO}
+                placeholder="compte-nature"
+                value={fichier}
+                onChange={(e) => setFichier(e.target.value)}
+              />
+            ),
+          })}
+          {champ({
+            id: "role",
+            libelle: "Type de compte",
+            requis: true,
+            aide: "Compte transfert = à qualifier. Autre compte = type SROT.",
+            children: (
+              <select
+                aria-label="Type de compte"
+                className={cn(CHAMP, "w-full font-normal", erreurs.role && "border-[#dc2626]")}
+                value={role}
+                onChange={(e) => {
+                  const r = e.target.value as "transfert" | "recette";
+                  setRole(r);
+                  if (r === "transfert") setType("TRANSFERT");
+                  else if (type === "TRANSFERT") setType("");
+                }}
+              >
+                <option value="recette">Autre compte</option>
+                <option value="transfert">Compte transfert</option>
+              </select>
+            ),
+          })}
+          {champ({
+            id: "libelle",
+            libelle: "Libellé",
+            requis: true,
+            pleineLargeur: true,
+            children: (
+              <input
+                aria-label="Libellé"
+                className={cn(CHAMP, "w-full font-normal", erreurs.libelle && "border-[#dc2626]")}
+                value={libelle}
+                onChange={(e) => setLibelle(e.target.value)}
+              />
+            ),
+          })}
+          {role === "recette"
+            ? champ({
+                id: "type",
+                libelle: "Type de recette",
+                requis: true,
+                pleineLargeur: true,
+                aide: "Le type donne la ligne SROT du compte.",
+                children: (
+                  <select
+                    aria-label="Type de recette"
+                    className={cn(CHAMP, "w-full font-normal", erreurs.type && "border-[#dc2626]")}
+                    value={type}
+                    onChange={(e) => setType(e.target.value)}
+                    disabled={options.isPending}
+                  >
+                    <option value="">Choisir…</option>
+                    {typesRecettes.map((t) => (
+                      <option key={t.code} value={t.code}>
+                        {t.libelle}
+                      </option>
+                    ))}
+                  </select>
+                ),
+              })
+            : null}
+          {erreurGenerale ? (
+            <p className="m-0 rounded-md border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#b91c1c] sm:col-span-2">{erreurGenerale}</p>
+          ) : null}
+          <DialogFooter className="col-span-full mt-0 gap-2 rounded-none border-t border-[#e2e8f0] bg-transparent p-0 pt-2 sm:justify-end">
+            <button type="button" className={BOUTON} onClick={onFermer} disabled={enCours}>
+              Annuler
+            </button>
+            <button
+              type="submit"
+              disabled={enCours || options.isPending}
+              className="inline-flex h-[38px] items-center gap-2 rounded-md px-4 text-[13.5px] font-semibold text-white hover:brightness-95 disabled:opacity-60"
+              style={{ background: SOF_VERT, border: `1px solid ${SOF_VERT}` }}
+            >
+              {enCours ? <Loader2 size={16} className="animate-spin" /> : null}
+              {enCours ? "Enregistrement…" : "Enregistrer"}
+            </button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function DialogMotif({
   titre,
@@ -544,23 +834,25 @@ function DialogMotif({
   const [motif, setMotif] = useState("");
   return (
     <Dialog open={ouvert} onOpenChange={(o) => (o ? null : onFermer())}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{titre}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-[#334155]">
-          Motif (obligatoire)
-          <textarea
-            aria-label="Motif"
-            className="min-h-[90px] rounded-md border border-[#cbd5e1] p-2.5 text-[13px] font-normal outline-none focus:border-[#2a7f62]"
-            maxLength={500}
-            value={motif}
-            onChange={(e) => setMotif(e.target.value)}
-          />
-        </label>
-        {erreur ? <p className="text-[12.5px] text-[#be123c]">{erreur}</p> : null}
-        <DialogFooter>
+      <DialogContent className={DIALOG_CONTENU}>
+        <div className={DIALOG_CORPS}>
+          <DialogHeader>
+            <DialogTitle>{titre}</DialogTitle>
+            <DialogDescription>{description}</DialogDescription>
+          </DialogHeader>
+          <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-[#334155]">
+            Motif (obligatoire)
+            <textarea
+              aria-label="Motif"
+              className="min-h-[90px] w-full rounded-md border border-[#cbd5e1] p-2.5 text-[13px] font-normal outline-none focus:border-[#2a7f62]"
+              maxLength={500}
+              value={motif}
+              onChange={(e) => setMotif(e.target.value)}
+            />
+          </label>
+          {erreur ? <p className="text-[12.5px] text-[#be123c]">{erreur}</p> : null}
+        </div>
+        <DialogFooter className={DIALOG_PIED}>
           <button type="button" className={BOUTON} onClick={onFermer}>
             Annuler
           </button>
@@ -573,6 +865,120 @@ function DialogMotif({
           >
             {enCours ? <Loader2 size={16} className="animate-spin" /> : null}
             Écarter
+          </button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DetailChamp({ libelle, children }: { libelle: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-[11px] font-semibold tracking-[0.05em] text-[#64748b] uppercase">{libelle}</span>
+      <div className="min-w-0 text-[13.5px] text-[#0f172a]">{children}</div>
+    </div>
+  );
+}
+
+/** Détail d’un transfert / opération (lecture seule). */
+function DialogDetailOperationPetrole({
+  ligne,
+  unite,
+  onFermer,
+}: {
+  ligne: OperationPetrole;
+  unite: UniteMontant;
+  onFermer: () => void;
+}) {
+  return (
+    <Dialog open onOpenChange={(o) => (o ? null : onFermer())}>
+      <DialogContent className={DIALOG_CONTENU}>
+        <div className={DIALOG_CORPS}>
+          <DialogHeader>
+            <DialogTitle>Détail de l’opération</DialogTitle>
+            <DialogDescription>
+              {dateFr(ligne.date)} · {ligne.n_regl ?? "Sans n°"} · {formaterSelonUnite(ligne.montant, unite)} {libelleUniteCourt(unite)}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-1 gap-x-5 gap-y-3.5 sm:grid-cols-2">
+            <DetailChamp libelle="Date">
+              <span style={MONO}>{dateFr(ligne.date)}</span>
+            </DetailChamp>
+            <DetailChamp libelle="N° règlement">
+              <span style={MONO}>{ligne.n_regl ?? "—"}</span>
+            </DetailChamp>
+            <DetailChamp libelle="Compte">
+              <span style={MONO}>{ligne.compte}</span>
+            </DetailChamp>
+            <DetailChamp libelle="Nature">
+              <span style={MONO}>{ligne.nature ?? "Toutes"}</span>
+            </DetailChamp>
+            <DetailChamp libelle="Couple">
+              <span style={MONO}>{ligne.couple}</span>
+            </DetailChamp>
+            <DetailChamp libelle="Mode">{ligne.mode ?? "—"}</DetailChamp>
+            <DetailChamp libelle="Société">{ligne.societe ?? "—"}</DetailChamp>
+            <DetailChamp libelle="Matricule">
+              <span style={MONO}>{ligne.matricule ?? "—"}</span>
+            </DetailChamp>
+            <DetailChamp libelle="Tiers Oracle">{ligne.tiers ?? "—"}</DetailChamp>
+            <DetailChamp libelle="Montant">
+              <span style={MONO}>{formaterSelonUnite(ligne.montant, unite)}</span>
+            </DetailChamp>
+            <DetailChamp libelle="Statut">
+              <BadgeStatut statut={ligne.statut} libelle={ligne.statut_libelle} />
+            </DetailChamp>
+            <DetailChamp libelle="Type">{ligne.type_libelle ?? ligne.type ?? "—"}</DetailChamp>
+            <DetailChamp libelle="Proposition OP BEAC">
+              {ligne.proposition?.paiement ? (
+                <span className="flex items-start gap-1.5">
+                  <BadgeScore score={ligne.proposition.score} />
+                  <span>{ligne.proposition.paiement.libelle}</span>
+                </span>
+              ) : (
+                <span className="text-[#b45309]">Aucun paiement OP BEAC</span>
+              )}
+            </DetailChamp>
+            <DetailChamp libelle="Type proposé">{ligne.proposition?.type_libelle ?? "—"}</DetailChamp>
+            <DetailChamp libelle="Preuve">
+              {ligne.preuve ? (
+                <span>
+                  {ligne.preuve.libelle}
+                  {ligne.preuve.genre === "BGFI" && ligne.preuve.reference ? ` · ${ligne.preuve.reference}` : ""}
+                  {ligne.preuve.detail ? (
+                    <span className="mt-0.5 block text-[12.5px] text-[#64748b]">{ligne.preuve.detail}</span>
+                  ) : null}
+                </span>
+              ) : (
+                "—"
+              )}
+            </DetailChamp>
+            <DetailChamp libelle="Motif">{ligne.motif ?? "—"}</DetailChamp>
+            {ligne.decide_par || ligne.decide_le ? (
+              <DetailChamp libelle="Décision">
+                {[ligne.decision, ligne.decide_par, dateHeureFr(ligne.decide_le)].filter(Boolean).join(" · ")}
+              </DetailChamp>
+            ) : null}
+            {ligne.exceptionnelle ? (
+              <DetailChamp libelle="Exceptionnelle">
+                <span className="text-[#b45309]">Oui</span>
+              </DetailChamp>
+            ) : null}
+            {ligne.doublon_de ? (
+              <DetailChamp libelle="Doublon de">
+                <span style={MONO}>
+                  {ligne.doublon_de.couple}
+                  {ligne.doublon_de.n_regl ? ` · ${ligne.doublon_de.n_regl}` : ""}
+                  {ligne.doublon_de.date ? ` · ${dateFr(ligne.doublon_de.date)}` : ""}
+                </span>
+              </DetailChamp>
+            ) : null}
+          </div>
+        </div>
+        <DialogFooter className={DIALOG_PIED}>
+          <button type="button" className={BOUTON} onClick={onFermer}>
+            Fermer
           </button>
         </DialogFooter>
       </DialogContent>
@@ -608,61 +1014,63 @@ function DialogQualifier({
 
   return (
     <Dialog open onOpenChange={(o) => (o ? null : onFermer())}>
-      <DialogContent className="max-w-[620px]">
-        <DialogHeader>
-          <DialogTitle>Qualifier le transfert {ligne.n_regl ?? ""}</DialogTitle>
-          <DialogDescription>
-            {dateFr(ligne.date)} · {ligne.societe ?? ligne.tiers ?? "—"} · {formaterSelonUnite(ligne.montant, "F")} FCFA
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-3.5 text-[13px]">
-          <label className="flex flex-col gap-1.5 font-semibold text-[#334155]">
-            Type de recette
-            <select aria-label="Type de recette" className={CHAMP} value={type} onChange={(e) => setType(e.target.value)}>
-              <option value="">Choisir…</option>
-              {types.map((t) => (
-                <option key={t.valeur} value={t.valeur}>
-                  {t.libelle}
-                </option>
-              ))}
-            </select>
-            {erreurs.type ? <span className="text-[12px] font-normal text-[#be123c]">{erreurs.type}</span> : null}
-          </label>
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 font-semibold text-[#334155]">Preuve (obligatoire)</legend>
-            <label className="flex items-center gap-2">
-              <input type="radio" name="preuve" checked={genre === "OP_BEAC"} onChange={() => setGenre("OP_BEAC")} />
-              Paiement OP BEAC
-            </label>
-            {genre === "OP_BEAC" ? (
-              <select aria-label="Paiement OP BEAC" className={CHAMP} value={paiement} onChange={(e) => setPaiement(e.target.value)}>
-                <option value="">Choisir un paiement…</option>
-                {choix.map((p) => (
-                  <option key={p.cle} value={p.cle}>
-                    {p.libelle}
-                    {p.type_libelle ? ` · ${p.type_libelle}` : ""}
+      <DialogContent className={DIALOG_CONTENU}>
+        <div className={DIALOG_CORPS}>
+          <DialogHeader>
+            <DialogTitle>Qualifier le transfert {ligne.n_regl ?? ""}</DialogTitle>
+            <DialogDescription>
+              {dateFr(ligne.date)} · {ligne.societe ?? ligne.tiers ?? "—"} · {formaterSelonUnite(ligne.montant, "F")} FCFA
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3.5 text-[13px]">
+            <label className="flex flex-col gap-1.5 font-semibold text-[#334155]">
+              Type de recette
+              <select aria-label="Type de recette" className={cn(CHAMP, "w-full")} value={type} onChange={(e) => setType(e.target.value)}>
+                <option value="">Choisir…</option>
+                {types.map((t) => (
+                  <option key={t.valeur} value={t.valeur}>
+                    {t.libelle}
                   </option>
                 ))}
               </select>
-            ) : null}
-            <label className="flex items-center gap-2">
-              <input type="radio" name="preuve" checked={genre === "BGFI"} onChange={() => setGenre("BGFI")} />
-              Relevé BGFI (paiement passé par une banque commerciale)
+              {erreurs.type ? <span className="text-[12px] font-normal text-[#be123c]">{erreurs.type}</span> : null}
             </label>
-            {genre === "BGFI" ? (
-              <input
-                aria-label="Référence du relevé BGFI"
-                className={CHAMP}
-                placeholder="Référence du relevé"
-                value={bgfi}
-                maxLength={255}
-                onChange={(e) => setBgfi(e.target.value)}
-              />
-            ) : null}
-            {erreurs.preuve ? <span className="text-[12px] text-[#be123c]">{erreurs.preuve}</span> : null}
-          </fieldset>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-1 font-semibold text-[#334155]">Preuve (obligatoire)</legend>
+              <label className="flex items-center gap-2">
+                <input type="radio" name="preuve" checked={genre === "OP_BEAC"} onChange={() => setGenre("OP_BEAC")} />
+                Paiement OP BEAC
+              </label>
+              {genre === "OP_BEAC" ? (
+                <select aria-label="Paiement OP BEAC" className={cn(CHAMP, "w-full")} value={paiement} onChange={(e) => setPaiement(e.target.value)}>
+                  <option value="">Choisir un paiement…</option>
+                  {choix.map((p) => (
+                    <option key={p.cle} value={p.cle}>
+                      {p.libelle}
+                      {p.type_libelle ? ` · ${p.type_libelle}` : ""}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              <label className="flex items-center gap-2">
+                <input type="radio" name="preuve" checked={genre === "BGFI"} onChange={() => setGenre("BGFI")} />
+                Relevé BGFI (paiement passé par une banque commerciale)
+              </label>
+              {genre === "BGFI" ? (
+                <input
+                  aria-label="Référence du relevé BGFI"
+                  className={cn(CHAMP, "w-full")}
+                  placeholder="Référence du relevé"
+                  value={bgfi}
+                  maxLength={255}
+                  onChange={(e) => setBgfi(e.target.value)}
+                />
+              ) : null}
+              {erreurs.preuve ? <span className="text-[12px] text-[#be123c]">{erreurs.preuve}</span> : null}
+            </fieldset>
+          </div>
         </div>
-        <DialogFooter>
+        <DialogFooter className={DIALOG_PIED}>
           <button type="button" className={BOUTON} onClick={onFermer}>
             Annuler
           </button>
@@ -721,6 +1129,16 @@ function OngletSynthese({
 }) {
   const decisions = useDecisions(contexte);
   const [groupe, setGroupe] = useState<AlertePetrole | null>(null);
+  const [couple, setCouple] = useState<AlertePetrole | null>(null);
+  const [pageAlertes, setPageAlertes] = useState(1);
+  const [parPageAlertes, setParPageAlertes] = useState(10);
+  const totalAlertes = synthese.alertes.length;
+  const pagesAlertes = Math.max(1, Math.ceil(totalAlertes / parPageAlertes));
+  const pageAlertesCourante = Math.min(pageAlertes, pagesAlertes);
+  const alertesPage = synthese.alertes.slice(
+    (pageAlertesCourante - 1) * parPageAlertes,
+    pageAlertesCourante * parPageAlertes,
+  );
   const c = synthese.conservation;
   const ligneConservation = (libelle: string, montant: string, signe: string, statut?: string) => (
     <div className="flex items-center justify-between gap-3 border-b border-[#eef2f4] py-2 text-[13px]">
@@ -740,7 +1158,7 @@ function OngletSynthese({
 
   return (
     <div className="flex flex-col gap-[18px]">
-      <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))" }}>
+      <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))" }}>
         {synthese.statuts.map((s) => {
           const couleur = COULEURS_STATUT[s.statut];
           return (
@@ -787,52 +1205,71 @@ function OngletSynthese({
           </div>
         </Section>
 
-        <Section titre="Alertes" sousTitre={synthese.alertes.length === 0 ? "Aucune alerte." : `${synthese.alertes.length} point(s) à traiter`}>
-          <ul className="divide-y divide-[#eef2f4]">
-            {synthese.alertes.map((a, i) => (
-              <li key={`${a.genre}-${i}`} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
-                <div className="flex min-w-0 items-start gap-2.5">
-                  <AlertTriangle size={16} className="mt-0.5 flex-none text-[#b45309]" />
-                  <div className="min-w-0">
-                    <div className="text-[13.5px] font-semibold text-[#0f172a]">{a.titre}</div>
-                    <div className="text-[12.5px] text-[#64748b]">
-                      {a.detail}
-                      {a.montant ? ` · ${formaterSelonUnite(a.montant, unite)}` : ""}
+        <Section titre="Alertes" sousTitre={totalAlertes === 0 ? "Aucune alerte." : `${totalAlertes} point(s) à traiter`}>
+          {totalAlertes === 0 ? (
+            <p className="m-0 px-4 py-3 text-[13px] text-[#64748b]">Rien à traiter pour cette période.</p>
+          ) : (
+            <>
+              <ul className="divide-y divide-[#eef2f4]">
+                {alertesPage.map((a, i) => (
+                  <li key={`${a.genre}-${a.compte ?? ""}-${a.nature ?? ""}-${(pageAlertesCourante - 1) * parPageAlertes + i}`} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <AlertTriangle size={16} className="mt-0.5 flex-none text-[#b45309]" />
+                      <div className="min-w-0">
+                        <div className="text-[13.5px] font-semibold text-[#0f172a]">{a.titre}</div>
+                        <div className="text-[12.5px] text-[#64748b]">
+                          {a.detail}
+                          {a.montant ? ` · ${formaterSelonUnite(a.montant, unite)}` : ""}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {a.genre === "hors_couple" ? (
-                    <>
-                      <button type="button" className={PETIT_BOUTON} onClick={() => onOperations({ statut: "HORS_COUPLE", compte: a.compte, nature: a.nature ?? "" })}>
-                        Voir les lignes
-                      </button>
-                      <Link className={PETIT_BOUTON} to="/sof/referentiels/recettes-petrolieres?onglet=comptes">
-                        Ajouter le couple
-                      </Link>
-                      {modifiable ? (
-                        <button type="button" className={PETIT_BOUTON} onClick={() => setGroupe(a)}>
-                          Écarter ces {a.nombre} ligne(s)
+                    <div className="flex flex-wrap gap-1.5">
+                      {a.genre === "hors_couple" ? (
+                        <>
+                          <button type="button" className={PETIT_BOUTON} onClick={() => onOperations({ statut: "HORS_COUPLE", compte: a.compte, nature: a.nature ?? "" })}>
+                            Voir les lignes
+                          </button>
+                          <button type="button" className={PETIT_BOUTON} onClick={() => setCouple(a)}>
+                            Ajouter le couple
+                          </button>
+                          {modifiable ? (
+                            <button type="button" className={PETIT_BOUTON} onClick={() => setGroupe(a)}>
+                              Écarter ces {a.nombre} ligne(s)
+                            </button>
+                          ) : null}
+                        </>
+                      ) : a.genre === "a_qualifier" ? (
+                        <button type="button" className={PETIT_BOUTON} onClick={() => onOnglet("transferts")}>
+                          Qualifier
                         </button>
+                      ) : a.genre === "societe_non_prevue" ? (
+                        <Link className={PETIT_BOUTON} to="/sof/referentiels/recettes-petrolieres?onglet=societes-types">
+                          Sociétés par type
+                        </Link>
+                      ) : a.genre === "ecart_beac" ? (
+                        <Link className={PETIT_BOUTON} to={`${CHEMIN_RD_MODEL}?onglet=controle-beac`}>
+                          Voir le contrôle
+                        </Link>
                       ) : null}
-                    </>
-                  ) : a.genre === "a_qualifier" ? (
-                    <button type="button" className={PETIT_BOUTON} onClick={() => onOnglet("transferts")}>
-                      Qualifier
-                    </button>
-                  ) : a.genre === "societe_non_prevue" ? (
-                    <Link className={PETIT_BOUTON} to="/sof/referentiels/recettes-petrolieres?onglet=societes-types">
-                      Sociétés par type
-                    </Link>
-                  ) : a.genre === "ecart_beac" ? (
-                    <button type="button" className={PETIT_BOUTON} onClick={() => onOnglet("controle-beac")}>
-                      Voir le contrôle
-                    </button>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <Pagination
+                page={pageAlertesCourante}
+                pages={pagesAlertes}
+                total={totalAlertes}
+                parPage={parPageAlertes}
+                chargement={false}
+                libelleTotal="alerte(s)"
+                onPage={setPageAlertes}
+                onParPage={(n) => {
+                  setParPageAlertes(n);
+                  setPageAlertes(1);
+                }}
+              />
+            </>
+          )}
         </Section>
       </div>
 
@@ -855,6 +1292,8 @@ function OngletSynthese({
           }}
         />
       ) : null}
+
+      {couple ? <DialogAjouterCouple alerte={couple} onFermer={() => setCouple(null)} /> : null}
     </div>
   );
 }
@@ -865,6 +1304,7 @@ function OngletTransferts({ contexte, unite, modifiable }: { contexte: ContexteR
   const [filtres, setFiltres] = useState<FiltresOperationsPetrole>({ vue: "transferts", statut: "A_QUALIFIER", page: 1, par_page: 25 });
   const page = useQuery(optionsOperationsPetrole(contexte, filtres));
   const decisions = useDecisions(contexte);
+  const [detail, setDetail] = useState<OperationPetrole | null>(null);
   const [aQualifier, setAQualifier] = useState<OperationPetrole | null>(null);
   const [aEcarter, setAEcarter] = useState<OperationPetrole | null>(null);
   const options = page.data?.options;
@@ -915,7 +1355,7 @@ function OngletTransferts({ contexte, unite, modifiable }: { contexte: ContexteR
       largeur: "220px",
       droite: true,
       rendu: (l) => (
-        <div className="flex flex-wrap justify-end gap-1.5">
+        <div className="flex flex-wrap justify-end gap-1.5" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           {l.statut === "A_QUALIFIER" && l.proposition?.type && l.proposition.paiement ? (
             <button
               type="button"
@@ -927,12 +1367,26 @@ function OngletTransferts({ contexte, unite, modifiable }: { contexte: ContexteR
             </button>
           ) : null}
           {l.statut === "A_QUALIFIER" || l.statut === "QUALIFIEE" ? (
-            <button type="button" className={PETIT_BOUTON} onClick={() => { decisions.effacer(); setAQualifier(l); }}>
+            <button
+              type="button"
+              className={PETIT_BOUTON}
+              onClick={() => {
+                decisions.effacer();
+                setAQualifier(l);
+              }}
+            >
               {l.statut === "QUALIFIEE" ? "Changer le type" : l.proposition?.type ? "Changer le type" : "Qualifier"}
             </button>
           ) : null}
           {l.statut === "A_QUALIFIER" ? (
-            <button type="button" className={PETIT_BOUTON} onClick={() => { decisions.effacer(); setAEcarter(l); }}>
+            <button
+              type="button"
+              className={PETIT_BOUTON}
+              onClick={() => {
+                decisions.effacer();
+                setAEcarter(l);
+              }}
+            >
               Écarter
             </button>
           ) : null}
@@ -994,10 +1448,16 @@ function OngletTransferts({ contexte, unite, modifiable }: { contexte: ContexteR
       }
     >
       {page.isPending ? (
-        <Chargement />
+        <Chargement compact />
       ) : (
         <>
-          <Tableau colonnes={colonnes} lignes={page.data?.lignes ?? []} vide="Aucun transfert pour ce filtre." largeurMin={modifiable ? 1260 : 1040} />
+          <Tableau
+            colonnes={colonnes}
+            lignes={page.data?.lignes ?? []}
+            vide="Aucun transfert pour ce filtre."
+            largeurMin={modifiable ? 1260 : 1040}
+            onLigne={setDetail}
+          />
           <Pagination
             page={page.data?.page ?? 1}
             pages={page.data?.pages ?? 0}
@@ -1010,6 +1470,7 @@ function OngletTransferts({ contexte, unite, modifiable }: { contexte: ContexteR
         </>
       )}
 
+      {detail ? <DialogDetailOperationPetrole ligne={detail} unite={unite} onFermer={() => setDetail(null)} /> : null}
       {aQualifier && options ? (
         <DialogQualifier
           ligne={aQualifier}
@@ -1027,8 +1488,8 @@ function OngletTransferts({ contexte, unite, modifiable }: { contexte: ContexteR
       {aEcarter ? (
         <DialogMotif
           ouvert
-          titre={`Écarter le transfert ${aEcarter.n_regl ?? ""}`}
-          description="Le transfert reste visible avec son motif et n’entre pas dans les totaux."
+          titre="Écarter ce transfert ?"
+          description={`Confirmez l’écartement de ${aEcarter.n_regl ?? "ce transfert"} (${dateFr(aEcarter.date)} · ${formaterSelonUnite(aEcarter.montant, unite)}${aEcarter.societe || aEcarter.tiers ? ` · ${aEcarter.societe ?? aEcarter.tiers}` : ""}). Il restera visible avec son motif et n’entrera pas dans les totaux.`}
           enCours={decisions.enCours}
           erreur={decisions.erreurs.motif}
           onFermer={() => setAEcarter(null)}
@@ -1061,6 +1522,7 @@ function OngletOperations({
   const decisions = useDecisions(contexte);
   const [selection, setSelection] = useState<number[]>([]);
   const [ecarterSelection, setEcarterSelection] = useState(false);
+  const [aEcarter, setAEcarter] = useState<OperationPetrole | null>(null);
   const options = page.data?.options;
   const lignes = page.data?.lignes ?? [];
   const changer = (f: Partial<FiltresOperationsPetrole>) => {
@@ -1076,14 +1538,26 @@ function OngletOperations({
     [options?.statuts],
   );
   const selectionnables = lignes.filter((l) => !l.statut.startsWith("ECARTEE")).map((l) => l.id);
+  const afficherSelection = modifiable && selectionnables.length > 0;
+  const afficherActions =
+    modifiable &&
+    lignes.some(
+      (l) =>
+        Boolean(l.decision) ||
+        l.statut === "RETENUE" ||
+        l.statut === "QUALIFIEE" ||
+        !l.statut.startsWith("ECARTEE"),
+    );
 
   const colonnes: Colonne<OperationPetrole>[] = [];
-  if (modifiable) {
+  if (afficherSelection) {
     colonnes.push({
-      titre: "",
-      largeur: "36px",
+      titre: "Sél.",
+      largeur: "44px",
       rendu: (l) =>
-        l.statut.startsWith("ECARTEE") ? null : (
+        l.statut.startsWith("ECARTEE") ? (
+          <span className="text-[#cbd5e1]">—</span>
+        ) : (
           <input
             type="checkbox"
             aria-label={`Sélectionner l’opération ${l.n_regl ?? l.id}`}
@@ -1096,15 +1570,21 @@ function OngletOperations({
   colonnes.push(
     { titre: "Date", largeur: "92px", rendu: (l) => <span style={MONO}>{dateFr(l.date)}</span> },
     { titre: "Compte", largeur: "120px", rendu: (l) => <span style={MONO}>{l.couple}</span> },
-    { titre: "Société / tiers", largeur: "minmax(180px,1.4fr)", rendu: (l) => <TiersSociete l={l} /> },
+    {
+      titre: "Société / tiers",
+      largeur: "minmax(260px,2fr)",
+      wrap: true,
+      rendu: (l) => <TiersSociete l={l} entier />,
+    },
     { titre: "N° règlement", largeur: "110px", rendu: (l) => <span style={MONO}>{l.n_regl ?? "—"}</span> },
     { titre: "Montant", droite: true, largeur: "130px", rendu: (l) => <span style={MONO}>{formaterSelonUnite(l.montant, unite)}</span> },
     { titre: "Mode", largeur: "92px", rendu: (l) => l.mode ?? "—" },
     {
       titre: "Type",
-      largeur: "140px",
+      largeur: "minmax(140px,1fr)",
+      wrap: true,
       rendu: (l) => (
-        <span className="truncate">
+        <span className="break-words whitespace-normal">
           {l.type_libelle ?? "—"}
           {l.exceptionnelle ? <span className="ml-1 text-[11px] font-semibold text-[#b45309]">· exceptionnelle</span> : null}
         </span>
@@ -1112,49 +1592,63 @@ function OngletOperations({
     },
     {
       titre: "Statut",
-      largeur: "minmax(190px,1.2fr)",
+      largeur: "minmax(220px,1.4fr)",
+      wrap: true,
       rendu: (l) => (
         <div className="flex min-w-0 flex-col gap-0.5">
           <BadgeStatut statut={l.statut} libelle={l.statut_libelle} />
-          {l.motif ? (
-            <span className="truncate text-[11.5px] text-[#64748b]" title={l.motif}>
-              {l.motif}
-            </span>
-          ) : null}
+          {l.motif ? <span className="break-words whitespace-normal text-[11.5px] text-[#64748b]">{l.motif}</span> : null}
         </div>
       ),
     },
   );
-  if (modifiable) {
+  if (afficherActions) {
     colonnes.push({
-      titre: "",
-      largeur: "170px",
+      titre: "Actions",
+      largeur: "200px",
       droite: true,
-      rendu: (l) => (
-        <div className="flex flex-wrap justify-end gap-1.5">
-          {l.decision ? (
-            <button type="button" className={PETIT_BOUTON} disabled={decisions.enCours} onClick={() => void decisions.decider({ action: "annuler", ids: [l.id] }, "Décision annulée.")}>
-              Annuler
-            </button>
-          ) : null}
-          {l.statut === "RETENUE" || l.statut === "QUALIFIEE" ? (
-            <button
-              type="button"
-              className={PETIT_BOUTON}
-              disabled={decisions.enCours}
-              title="Recette exceptionnelle : portée sur la ligne « Recettes exceptionnelles » de son bloc"
-              onClick={() =>
-                void decisions.decider(
-                  { action: "exceptionnelle", ids: [l.id], valeur: !l.exceptionnelle },
-                  l.exceptionnelle ? "Recette remise dans sa société." : "Recette marquée exceptionnelle.",
-                )
-              }
-            >
-              {l.exceptionnelle ? "Non exceptionnelle" : "Exceptionnelle"}
-            </button>
-          ) : null}
-        </div>
-      ),
+      wrap: true,
+      rendu: (l) => {
+        const ecartee = l.statut.startsWith("ECARTEE");
+        return (
+          <div className="flex flex-wrap justify-end gap-1.5">
+            {l.decision ? (
+              <button type="button" className={PETIT_BOUTON} disabled={decisions.enCours} onClick={() => void decisions.decider({ action: "annuler", ids: [l.id] }, "Décision annulée.")}>
+                Annuler
+              </button>
+            ) : null}
+            {!ecartee && !l.decision ? (
+              <button
+                type="button"
+                className={PETIT_BOUTON}
+                disabled={decisions.enCours}
+                onClick={() => {
+                  decisions.effacer();
+                  setAEcarter(l);
+                }}
+              >
+                Écarter
+              </button>
+            ) : null}
+            {l.statut === "RETENUE" || l.statut === "QUALIFIEE" ? (
+              <button
+                type="button"
+                className={PETIT_BOUTON}
+                disabled={decisions.enCours}
+                title="Recette exceptionnelle : portée sur la ligne « Recettes exceptionnelles » de son bloc"
+                onClick={() =>
+                  void decisions.decider(
+                    { action: "exceptionnelle", ids: [l.id], valeur: !l.exceptionnelle },
+                    l.exceptionnelle ? "Recette remise dans sa société." : "Recette marquée exceptionnelle.",
+                  )
+                }
+              >
+                {l.exceptionnelle ? "Non exceptionnelle" : "Exceptionnelle"}
+              </button>
+            ) : null}
+          </div>
+        );
+      },
     });
   }
 
@@ -1174,7 +1668,7 @@ function OngletOperations({
             onChange={(v) => changer({ compte: v || undefined, nature: undefined })}
           />
           <Recherche valeur={filtres.recherche ?? ""} placeholder="N° règlement, société, tiers…" onChange={(v) => changer({ recherche: v })} />
-          {modifiable ? (
+          {afficherSelection ? (
             <button type="button" className={BOUTON} disabled={selection.length === 0} onClick={() => { decisions.effacer(); setEcarterSelection(true); }}>
               Écarter la sélection ({selection.length})
             </button>
@@ -1193,7 +1687,7 @@ function OngletOperations({
           </button>
         </div>
       ) : null}
-      {modifiable && selectionnables.length > 0 ? (
+      {afficherSelection ? (
         <div className="border-b border-[#eef2f4] px-4 py-1.5 text-[12.5px]">
           <label className="flex items-center gap-2">
             <input
@@ -1206,10 +1700,15 @@ function OngletOperations({
         </div>
       ) : null}
       {page.isPending ? (
-        <Chargement />
+        <Chargement compact />
       ) : (
         <>
-          <Tableau colonnes={colonnes} lignes={lignes} vide="Aucune opération pour ces filtres." largeurMin={modifiable ? 1300 : 1100} />
+          <Tableau
+            colonnes={colonnes}
+            lignes={lignes}
+            vide="Aucune opération pour ces filtres."
+            largeurMin={afficherSelection || afficherActions ? 1480 : 1280}
+          />
           <PaginationOperations page={page.data} filtres={filtres} chargement={page.isFetching} onFiltres={(f) => { setSelection([]); onFiltres(f); }} />
         </>
       )}
@@ -1227,6 +1726,20 @@ function OngletOperations({
               setEcarterSelection(false);
               setSelection([]);
             }
+          }}
+        />
+      ) : null}
+      {aEcarter ? (
+        <DialogMotif
+          ouvert
+          titre="Écarter cette opération ?"
+          description={`Confirmez l’écartement de ${aEcarter.n_regl ?? aEcarter.couple} (${dateFr(aEcarter.date)} · ${formaterSelonUnite(aEcarter.montant, unite)}). Elle restera visible avec son motif et n’entrera pas dans les totaux.`}
+          enCours={decisions.enCours}
+          erreur={decisions.erreurs.motif}
+          onFermer={() => setAEcarter(null)}
+          onValider={async (motif) => {
+            const ok = await decisions.decider({ action: "ecarter", ids: [aEcarter.id], motif }, "Opération écartée.");
+            if (ok) setAEcarter(null);
           }}
         />
       ) : null}
@@ -1335,7 +1848,7 @@ function OngletDoublons({ contexte, unite, modifiable }: { contexte: ContexteReq
       sousTitre="Recette transférée (compte 18) reprise en prise en charge (compte 47) : même société, même montant. La ligne 18 est gardée."
     >
       {page.isPending ? (
-        <Chargement />
+        <Chargement compact />
       ) : (
         <>
           <Tableau colonnes={colonnes} lignes={page.data?.lignes ?? []} vide="Aucun doublon proposé." />
@@ -1343,233 +1856,5 @@ function OngletDoublons({ contexte, unite, modifiable }: { contexte: ContexteReq
         </>
       )}
     </Section>
-  );
-}
-
-// ------------------------------------------------------------------ RD Model
-
-function millions(v: string): number {
-  return Number(v) / 1e6;
-}
-
-function fmtM(v: string): string {
-  const n = millions(v);
-  return n === 0 ? "—" : n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-/** Export Excel au format RD Model : A code (type ou NIF), B libellé, un mois par colonne, ligne vide entre blocs. */
-async function exporterRdModel(rd: RdModelPetrole) {
-  const XLSX = await import("xlsx");
-  const lignes: Array<Array<string | number | null>> = [["Code", "Libellé", ...rd.mois, "Total"]];
-  const nombres = (montants: string[], total: string) => [...montants.map(millions), millions(total)];
-  for (const bloc of rd.blocs) {
-    lignes.push([bloc.type, bloc.libelle, ...nombres(bloc.montants, bloc.total)]);
-    for (const l of bloc.lignes) {
-      lignes.push([l.code, l.libelle, ...nombres(l.montants, l.total)]);
-    }
-    lignes.push([]);
-  }
-  lignes.push(["", rd.pied.total_net.libelle, ...nombres(rd.pied.total_net.montants, rd.pied.total_net.total)]);
-  const feuille = XLSX.utils.aoa_to_sheet(lignes);
-  for (const cle of Object.keys(feuille)) {
-    const cellule = feuille[cle] as { t?: string; z?: string } | undefined;
-    if (!cle.startsWith("!") && cellule?.t === "n") cellule.z = "#,##0.00";
-  }
-  feuille["!cols"] = [{ wch: 14 }, { wch: 44 }, ...rd.mois.map(() => ({ wch: 12 })), { wch: 13 }];
-  const classeur = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(classeur, feuille, "Pétrole");
-  XLSX.writeFile(classeur, `RD-Model-Petrole-${rd.annee}.xlsx`);
-}
-
-function OngletRdModel({ contexte }: { contexte: ContexteRequetesSof }) {
-  const rd = useQuery(optionsRdModelPetrole(contexte));
-  const [export_, setExport] = useState(false);
-  if (rd.isPending) return <Chargement />;
-  if (rd.isError) return <Vide>{messageErreur(rd.error)}</Vide>;
-  const d = rd.data;
-  const grille = `110px minmax(240px,2fr) repeat(13, 92px)`;
-  const ligne = (cle: string, code: string, libelle: ReactNode, montants: string[], total: string, classe?: string) => (
-    <div key={cle} className={cn("grid min-h-[34px] border-b border-[#eef2f4] text-[12.5px]", classe)} style={{ gridTemplateColumns: grille }}>
-      <div className="flex items-center px-2.5" style={MONO}>
-        {code}
-      </div>
-      <div className="flex min-w-0 items-center px-2.5">{libelle}</div>
-      {[...montants, total].map((m, i) => (
-        <div key={i} className="flex items-center justify-end px-2" style={MONO}>
-          {fmtM(m)}
-        </div>
-      ))}
-    </div>
-  );
-
-  return (
-    <div className="flex flex-col gap-[18px]">
-      <Section
-        titre={`RD Model › Pétrole ${d.annee}`}
-        sousTitre="Montants en millions de FCFA, toutes les exécutions de l’exercice. Un bloc par type, dans l’ordre du référentiel."
-        outils={
-          <button
-            type="button"
-            className={BOUTON}
-            disabled={export_}
-            onClick={async () => {
-              setExport(true);
-              try {
-                await exporterRdModel(d);
-              } catch (e) {
-                toast.error(messageErreur(e));
-              } finally {
-                setExport(false);
-              }
-            }}
-          >
-            {export_ ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-            Exporter (Excel)
-          </button>
-        }
-      >
-        <div className="overflow-x-auto">
-          <div style={{ minWidth: 1560 }}>
-            <div className="grid border-b border-[#e2e8f0] bg-[#f8fafc] text-[11px] font-semibold tracking-[0.05em] text-[#64748b] uppercase" style={{ gridTemplateColumns: grille }}>
-              <div className="px-2.5 py-[9px]">Code</div>
-              <div className="px-2.5 py-[9px]">Libellé</div>
-              {[...d.mois, "Total"].map((m) => (
-                <div key={m} className="px-2 py-[9px] text-right">
-                  {m}
-                </div>
-              ))}
-            </div>
-            {d.blocs.map((b) => (
-              <div key={b.type}>
-                {ligne(
-                  `${b.type}-tete`,
-                  b.type,
-                  <span>
-                    <span className="font-semibold">{b.libelle}</span>
-                    <span className="ml-1.5 text-[11.5px] text-[#64748b]">ligne SROT {b.ligne_srot}</span>
-                  </span>,
-                  b.montants,
-                  b.total,
-                  "bg-[#f0f7f4] font-semibold",
-                )}
-                {b.lignes.map((l, i) =>
-                  ligne(
-                    `${b.type}-${i}`,
-                    l.code,
-                    l.genre === "non_prevue" ? (
-                      <span className="text-[#b45309]" title={(l.societes ?? []).map((s) => s.nom).join(", ")}>
-                        {l.libelle} ({(l.societes ?? []).map((s) => s.nom).join(", ")})
-                      </span>
-                    ) : l.genre === "exceptionnelle" ? (
-                      <span className="italic">{l.libelle}</span>
-                    ) : (
-                      <span className="truncate pl-3">{l.libelle}</span>
-                    ),
-                    l.montants,
-                    l.total,
-                    l.genre === "non_prevue" ? "bg-[#fffbeb]" : undefined,
-                  ),
-                )}
-                <div className="h-3 border-b border-[#eef2f4]" />
-              </div>
-            ))}
-            {ligne("pied", "", <span className="font-semibold">{d.pied.total_net.libelle}</span>, d.pied.total_net.montants, d.pied.total_net.total, "bg-[#f8fafc] font-semibold")}
-          </div>
-        </div>
-      </Section>
-
-      <Section titre="Report SROT" sousTitre="Somme de chaque bloc, par mois, sur la ligne SROT de son type (millions de FCFA).">
-        <div className="overflow-x-auto">
-          <div style={{ minWidth: 1560 }}>
-            {d.srot.map((s) =>
-              ligne(
-                `srot-${s.ligne}`,
-                s.ligne,
-                <span>
-                  {s.libelle ?? "—"} <span className="text-[11.5px] text-[#64748b]">({s.types.join(" + ")})</span>
-                </span>,
-                s.montants,
-                s.total,
-              ),
-            )}
-          </div>
-        </div>
-      </Section>
-
-      {d.signalements.length > 0 ? (
-        <div className="rounded-lg border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-[12.5px] text-[#92400e]">
-          {d.signalements.map((s) => (
-            <p key={s} className="m-0">
-              {s}
-            </p>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ Contrôle OP BEAC
-
-function OngletControleBeac({ synthese, unite }: { synthese: SynthesePetrole; unite: UniteMontant }) {
-  const c = synthese.controle_beac;
-  const grille = "minmax(220px,2fr) 160px 160px 160px";
-  const ecart = (v: string) => (
-    <span style={{ ...MONO, color: Number(v) === 0 ? "#047857" : "#be123c" }}>{formaterSelonUnite(v, unite)}</span>
-  );
-  const paiements = c.non_rapproches.map((p, i) => ({ ...p, id: i }));
-
-  return (
-    <div className="flex flex-col gap-[18px]">
-      <Section
-        titre="Contrôle OP BEAC par type"
-        sousTitre="Paiements OP BEAC (code motif rattaché au type) comparés aux montants retenus dans GESPOF."
-      >
-        <div className="overflow-x-auto">
-          <div style={{ minWidth: 700 }}>
-            <div className="grid border-b border-[#e2e8f0] bg-[#f8fafc] text-[11px] font-semibold tracking-[0.05em] text-[#64748b] uppercase" style={{ gridTemplateColumns: grille }}>
-              <div className="px-2.5 py-[9px]">Type</div>
-              <div className="px-2.5 py-[9px] text-right">OP BEAC</div>
-              <div className="px-2.5 py-[9px] text-right">GESPOF</div>
-              <div className="px-2.5 py-[9px] text-right">Écart</div>
-            </div>
-            {[...c.types, { type: "total", libelle: "Total", op_beac: c.total_op_beac, gespof: c.total_gespof, ecart: c.ecart }].map((t) => (
-              <div
-                key={t.type}
-                className={cn("grid min-h-[40px] border-b border-[#eef2f4] text-[13px]", t.type === "total" && "bg-[#f8fafc] font-semibold")}
-                style={{ gridTemplateColumns: grille }}
-              >
-                <div className="flex items-center px-2.5">{t.libelle}</div>
-                <div className="flex items-center justify-end px-2.5" style={MONO}>
-                  {formaterSelonUnite(t.op_beac, unite)}
-                </div>
-                <div className="flex items-center justify-end px-2.5" style={MONO}>
-                  {formaterSelonUnite(t.gespof, unite)}
-                </div>
-                <div className="flex items-center justify-end px-2.5">{ecart(t.ecart)}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </Section>
-
-      <Section
-        titre={`Paiements OP BEAC non rapprochés (${c.non_rapproches.length})`}
-        sousTitre="Paiements qu’aucune opération retenue ou à qualifier ne justifie."
-      >
-        <Tableau
-          colonnes={[
-            { titre: "Date", largeur: "92px", rendu: (p) => <span style={MONO}>{dateFr(p.date)}</span> },
-            { titre: "N° règlement", largeur: "110px", rendu: (p) => <span style={MONO}>{p.n_regl ?? "—"}</span> },
-            { titre: "Tiers", largeur: "minmax(200px,1.5fr)", rendu: (p) => <span className="truncate">{p.tiers ?? p.matricule ?? "—"}</span> },
-            { titre: "Motif", largeur: "minmax(200px,1.3fr)", rendu: (p) => <span className="truncate">{p.motif}</span> },
-            { titre: "Type", largeur: "150px", rendu: (p) => p.type_libelle ?? "—" },
-            { titre: "Montant", droite: true, largeur: "140px", rendu: (p) => <span style={MONO}>{formaterSelonUnite(p.montant, unite)}</span> },
-          ]}
-          lignes={paiements}
-          vide="Tous les paiements OP BEAC sont rapprochés."
-        />
-      </Section>
-    </div>
   );
 }

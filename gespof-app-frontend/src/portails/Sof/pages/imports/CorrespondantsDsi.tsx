@@ -24,7 +24,7 @@ import {
 } from "@/portails/Sof/api/recettes/correspondants";
 import {
   formaterSelonUnite,
-  type UniteMontant,
+  UNITE_MONTANT_DEFAUT, type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { ModalModeleFichierImport } from "@/portails/Sof/components/imports/ModalModeleFichierImport";
@@ -83,7 +83,7 @@ export default function CorrespondantsDsi() {
   const { periodes, periodeId, setPeriodeId, periode } = usePeriodesSof();
 
   const [sens, setSens] = useState<SensCorrespondant>("DEPENSE");
-  const [unite, setUnite] = useState<UniteMontant>("M");
+  const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [statut, setStatut] = useState<StatutLot>("manquant");
   const [vue, setVue] = useState<"extraction" | "resultats">("extraction");
   const [etat, setEtat] = useState<EtatCorrespondantsImport | null>(null);

@@ -37,6 +37,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
+import {
+  ZoneDepotFichier,
+  type ZoneDepotFichierHandle,
+} from "@/portails/Sof/components/ZoneDepotFichier";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
 
@@ -128,20 +132,31 @@ function ChipsCodes({ codes }: { codes: string[] }) {
   );
 }
 
+/** Type TRANSFERT = comptes de transfert (ex. 1812-201) ; les autres types = comptes de recettes. */
+function estTypeTransfert(code: string | null | undefined): boolean {
+  return code === "TRANSFERT";
+}
+
+function BadgeCompteTransfert({ compact = false }: { compact?: boolean }) {
+  return (
+    <span className="rounded border border-[#d4a017] bg-[#fff8e6] px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#8a6d1a] uppercase">
+      {compact ? "Transfert" : "Compte de transfert"}
+    </span>
+  );
+}
+
 function BandeauType({
   type,
 }: {
   type: { code: string; libelle: string } | null;
 }) {
   if (!type) return <span>Sans type de recette (à rattacher)</span>;
-  if (type.code === "TRANSFERT") {
+  if (estTypeTransfert(type.code)) {
     return (
       <span className="inline-flex flex-wrap items-baseline gap-2 text-[#92400e]">
         <span style={{ fontFamily: MONO }}>{type.code}</span>
         <span>{type.libelle}</span>
-        <span className="rounded border border-[#d4a017] bg-[#fff8e6] px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#8a6d1a] uppercase">
-          1812-201 · à qualifier
-        </span>
+        <BadgeCompteTransfert />
       </span>
     );
   }
@@ -192,12 +207,10 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
         titre: "Code",
         tri: "code",
         rendu: (t) =>
-          t.code === "TRANSFERT" ? (
+          estTypeTransfert(t.code) ? (
             <span className="inline-flex flex-wrap items-center gap-1.5">
               <Mono className="font-semibold text-[#92400e]">{t.code}</Mono>
-              <span className="rounded border border-[#d4a017] bg-[#fff8e6] px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#8a6d1a] uppercase">
-                1812-201
-              </span>
+              <BadgeCompteTransfert compact />
             </span>
           ) : (
             <Mono className="font-semibold">{t.code}</Mono>
@@ -208,11 +221,11 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
         titre: "Libellé du bloc",
         tri: "libelle",
         rendu: (t) =>
-          t.code === "TRANSFERT" ? (
+          estTypeTransfert(t.code) ? (
             <span className="font-medium text-[#92400e]">
               {t.libelle}
               <span className="mt-0.5 block text-[11px] font-normal text-[#a16207]">
-                Compte unique · chaque opération est qualifiée
+                Comptes de transfert · chaque opération est qualifiée
               </span>
             </span>
           ) : (
@@ -293,7 +306,7 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
         options: lignesSrot,
         placeholder: "À confirmer",
         pleineLargeur: true,
-        aide: "Recherchez par code ou libellé, puis choisissez la ligne SROT.",
+        aide: "Vide pour le type TRANSFERT (comptes de transfert à qualifier). Sinon : code ou libellé de la ligne SROT.",
       },
       {
         cle: "codes_beac",
@@ -329,7 +342,7 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
     }),
     desactivation: "statut",
     classeLigne: (t) =>
-      t.code === "TRANSFERT"
+      estTypeTransfert(t.code)
         ? "bg-[#fffbeb] hover:bg-[#fef3c7] border-b border-[#f0d78c]"
         : undefined,
     colonnesImport: [
@@ -363,7 +376,15 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
         cle: "compte",
         titre: "Compte",
         tri: "compte",
-        rendu: (c) => <Mono>{c.compte}</Mono>,
+        rendu: (c) =>
+          estTypeTransfert(c.type?.code) ? (
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              <Mono className="font-semibold text-[#92400e]">{c.compte}</Mono>
+              <BadgeCompteTransfert compact />
+            </span>
+          ) : (
+            <Mono>{c.compte}</Mono>
+          ),
       },
       {
         cle: "nature",
@@ -399,7 +420,9 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
         tri: "type",
         rendu: (c) =>
           c.type ? (
-            <span className="font-medium text-[#1e6650]">{c.type.libelle}</span>
+            <span className={estTypeTransfert(c.type.code) ? "font-medium text-[#92400e]" : "font-medium text-[#1e6650]"}>
+              {c.type.libelle}
+            </span>
           ) : (
             <span className="text-[#b45309]">À rattacher</span>
           ),
@@ -419,6 +442,16 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
       },
     ],
     filtres: [
+      {
+        cle: "role",
+        libelle: "Rôle",
+        genre: "liste",
+        options: [
+          { valeur: "transfert", libelle: "Compte transfert" },
+          { valeur: "recette", libelle: "Autre compte" },
+        ],
+        libelleTous: "Tous les rôles",
+      },
       filtreType,
       { ...FILTRE_STATUT, defaut: "actifs" },
     ],
@@ -448,6 +481,22 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
         aide: "Vide = compte[-nature] calculé automatiquement.",
       },
       {
+        cle: "role",
+        libelle: "Type de compte",
+        genre: "liste",
+        requis: true,
+        options: [
+          { valeur: "recette", libelle: "Autre compte" },
+          { valeur: "transfert", libelle: "Compte transfert" },
+        ],
+        aide: "Compte transfert = à qualifier. Autre compte = type SROT.",
+        auChangement: (role, avant) => {
+          if (role === "transfert") return { type: "TRANSFERT" };
+          if (estTypeTransfert(avant.type)) return { type: "" };
+          return {};
+        },
+      },
+      {
         cle: "libelle",
         libelle: "Libellé",
         genre: "texte",
@@ -459,8 +508,9 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
         libelle: "Type de recette",
         genre: "liste",
         requis: true,
-        options: types,
         pleineLargeur: true,
+        visibleSi: (v) => v.role === "recette",
+        optionsDepuis: () => types.filter((t) => t.valeur !== "TRANSFERT"),
         aide: "Le type donne la ligne SROT du compte.",
       },
     ],
@@ -470,15 +520,23 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
       `${c.compte} · ${c.nature ? `nature ${c.nature}` : "toutes natures"}`,
     estActif: (c) => c.actif,
     versFormulaire: (c) => ({
+      role: c ? (estTypeTransfert(c.type?.code) ? "transfert" : "recette") : "recette",
       compte: c?.compte ?? "",
       nature: c?.nature ?? "",
       fichier: c?.fichier ?? "",
       libelle: c?.libelle ?? "",
       type: c?.type?.code ?? "",
     }),
+    versDonnees: (v) => ({
+      compte: v.compte,
+      nature: v.nature,
+      fichier: v.fichier,
+      libelle: v.libelle,
+      type: v.role === "transfert" ? "TRANSFERT" : v.type,
+    }),
     desactivation: "statut",
     classeLigne: (c) =>
-      c.type?.code === "TRANSFERT"
+      estTypeTransfert(c.type?.code)
         ? "bg-[#fffbeb] hover:bg-[#fef3c7] border-b border-[#f0d78c]"
         : undefined,
     colonnesImport: [
@@ -895,7 +953,6 @@ export default function ReferentielPetrole() {
     ressource: RessourcePetrole;
     tick: number;
   } | null>(null);
-  const fichierRef = useRef<HTMLInputElement>(null);
   const tickCreation = (ressource: RessourcePetrole) =>
     demandeCreation?.ressource === ressource ? demandeCreation.tick : 0;
 
@@ -1125,17 +1182,8 @@ export default function ReferentielPetrole() {
         onChange={setSelectionImport}
         onFermer={() => setSelectionImport(null)}
         enCours={importEnCours}
-        onConfirmer={() => fichierRef.current?.click()}
-      />
-
-      <input
-        ref={fichierRef}
-        type="file"
-        accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        className="hidden"
-        onChange={(e) => {
-          const fichier = e.target.files?.[0];
-          e.target.value = "";
+        onConfirmer={() => undefined}
+        onFichier={(fichier) => {
           const choisis = selectionImport;
           setSelectionImport(null);
           if (fichier && choisis && choisis.length > 0) {
@@ -1156,6 +1204,7 @@ function DialogSelectionRessources({
   onFermer,
   enCours,
   onConfirmer,
+  onFichier,
 }: {
   mode: "import" | "export";
   ouvert: boolean;
@@ -1165,10 +1214,13 @@ function DialogSelectionRessources({
   onFermer: () => void;
   enCours: boolean;
   onConfirmer: () => void;
+  /** Import : fichier déposé ou choisi (ferme le dialogue côté parent). */
+  onFichier?: (fichier: File) => void;
 }) {
   const tous = ONGLETS.map((o) => o.id);
   const toutCoche = selection.length === tous.length;
   const estImport = mode === "import";
+  const depotRef = useRef<ZoneDepotFichierHandle>(null);
   const feuillesChoisies = useMemo(
     () => ONGLETS.filter((o) => selection.includes(o.id)),
     [selection],
@@ -1353,6 +1405,15 @@ function DialogSelectionRessources({
               Cochez au moins une feuille pour prévisualiser le format.
             </p>
           )}
+
+          {estImport && selection.length > 0 && onFichier ? (
+            <ZoneDepotFichier
+              ref={depotRef}
+              disabled={enCours}
+              ariaLabel="Déposer le fichier recettes pétrolières"
+              onFichier={onFichier}
+            />
+          ) : null}
         </div>
 
         <DialogFooter className="shrink-0 gap-2 rounded-none border-t border-[#e2e8f0] bg-transparent px-5 py-3.5 sm:justify-end">
@@ -1362,7 +1423,10 @@ function DialogSelectionRessources({
           <button
             type="button"
             disabled={enCours || selection.length === 0}
-            onClick={onConfirmer}
+            onClick={() => {
+              if (estImport) depotRef.current?.ouvrir();
+              else onConfirmer();
+            }}
             className="inline-flex h-[38px] items-center gap-2 rounded-md px-3.5 text-[13.5px] font-semibold text-white hover:brightness-95 disabled:opacity-50"
             style={{ background: SOF_VERT, border: `1px solid ${SOF_VERT}` }}
           >

@@ -197,6 +197,8 @@ export interface LigneRdModel {
 
 export interface BlocRdModel {
   type: string;
+  /** Clé de bloc RD Model (compteNnature, ex. 4781-11N04). */
+  cle_bloc: string;
   libelle: string;
   ligne_srot: string;
   ligne_srot_libelle: string | null;

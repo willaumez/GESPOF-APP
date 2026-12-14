@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type {
   OperationPetrole,
   PageOperationsPetrole,
+  RdModelPetrole,
   SynthesePetrole,
 } from "@/portails/Sof/api/recettes/traitement-petrole";
+import type { RapprochementPage } from "@/portails/Sof/api/recettes/recettes-petrolieres-pages";
+import PageRdModelPetrole from "./RdModelPetrole";
+import RapprochementSrpDrap from "./RapprochementSrpDrap";
 import TraitementPetrole from "./TraitementPetrole";
 
 const etat = vi.hoisted(() => ({ chef: true, requete: vi.fn() }));
@@ -135,12 +139,72 @@ function pageOperations(url: string): PageOperationsPetrole {
   };
 }
 
-function rendre(onglet = "synthese") {
+const MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+const montants = (janvier: string) => [janvier, ...Array<string>(11).fill("0.00")];
+
+const rdModel: RdModelPetrole = {
+  annee: 2022,
+  mois: MOIS,
+  blocs: [
+    {
+      type: "IS",
+      cle_bloc: "4781-11N04",
+      libelle: "I.S. PETROLE",
+      ligne_srot: "103",
+      ligne_srot_libelle: ". I.S. PETROLE",
+      lignes: [
+        { genre: "societe", code: "790335E", libelle: "TOTAL GABON", matricule: "790335", montants: montants("800000.00"), total: "800000.00" },
+        { genre: "non_prevue", code: "", libelle: "Société non prévue", societes: [{ matricule: "783618", nom: "MAUREL & PROM", total: "1000.00" }], montants: montants("1000.00"), total: "1000.00" },
+      ],
+      montants: montants("801000.00"),
+      total: "801000.00",
+    },
+  ],
+  pied: { total_net: { libelle: "Total net", montants: montants("801000.00"), total: "801000.00" } },
+  srot: [{ ligne: "103", libelle: ". I.S. PETROLE", types: ["IS"], montants: montants("801000.00"), total: "801000.00" }],
+  alertes: [],
+  signalements: [],
+  executions: [],
+};
+
+const ligneRapprochement = (cle: string, libelle: string, domf: string, externe: string, commentaire: string | null = null) => ({
+  id: null,
+  cle,
+  libelle,
+  montant_domf: domf,
+  montant_externe: externe,
+  ecart: (Number(domf) - Number(externe)).toFixed(2),
+  commentaire,
+  valide: false,
+  valide_par: null,
+  valide_le: null,
+});
+
+const rapprochement: RapprochementPage = {
+  periode: { id: 4, mois: 1, exercice_annee: 2022, mois_libelle: "Janvier" },
+  domaine: "PETROLE",
+  lignes: [
+    ligneRapprochement("IS", "I.S. PETROLE", "800000.00", "0.00"),
+    ligneRapprochement("RMP", "RMP", "1200000.00", "1200000.00"),
+  ],
+  ecart_total: "800000.00",
+  ecarts_commentes: false,
+  valide: false,
+  mode: "enregistre",
+  message: null,
+};
+
+/** Traitement du mois et RD Model sont deux pages : les anciens onglets de l'une mènent à l'autre. */
+function rendre(onglet = "synthese", chemin = "/sof/recettes/petrolieres/traitement") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[`/sof/recettes/petrolieres/traitement?onglet=${onglet}`]}>
-        <TraitementPetrole />
+      <MemoryRouter initialEntries={[`${chemin}?onglet=${onglet}`]}>
+        <Routes>
+          <Route path="/sof/recettes/petrolieres/traitement" element={<TraitementPetrole />} />
+          <Route path="/sof/recettes/petrolieres/rd-model" element={<PageRdModelPetrole />} />
+          <Route path="/sof/recettes/petrolieres/rapprochement" element={<RapprochementSrpDrap />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -156,6 +220,9 @@ beforeEach(() => {
   etat.requete.mockImplementation(async (url: string) => {
     if (url.includes("/operations")) return pageOperations(url);
     if (url.includes("/decisions")) return { nombre: 1, message: "ok" };
+    if (url.includes("/rd-model")) return rdModel;
+    if (url.includes("/rapprochement/ligne")) return { ligne: rapprochement.lignes[0] };
+    if (url.includes("/rapprochement")) return rapprochement;
     return synthese;
   });
 });
@@ -166,7 +233,7 @@ afterEach(() => {
 });
 
 describe("Traitement du mois (recettes pétrolières)", () => {
-  it("affiche les six onglets et change de contenu", async () => {
+  it("affiche les quatre onglets du traitement et change de contenu", async () => {
     rendre();
     const onglets = within(screen.getByRole("tablist")).getAllByRole("tab");
     expect(onglets.map((o) => o.textContent)).toEqual([
@@ -174,14 +241,11 @@ describe("Traitement du mois (recettes pétrolières)", () => {
       "Transferts à qualifier",
       "Opérations",
       "Doublons 18 / 47",
-      "RD Model",
-      "Contrôle OP BEAC",
     ]);
     expect(await screen.findByText("Règle de conservation")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Contrôle OP BEAC" }));
-    expect(await screen.findByText("Contrôle OP BEAC par type")).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Contrôle OP BEAC" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("tab", { name: "Doublons 18 / 47" }));
+    expect(screen.getByRole("tab", { name: "Doublons 18 / 47" }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("filtre et pagine la liste des opérations côté serveur", async () => {
@@ -199,7 +263,7 @@ describe("Traitement du mois (recettes pétrolières)", () => {
     await waitFor(() => expect(appelsOperations().at(-1)).toContain("page=2"));
     expect(await screen.findByText("Page 2 / 2")).toBeTruthy();
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Opérations par page" }), { target: { value: "10" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "opération(s) par page" }), { target: { value: "10" } });
     await waitFor(() => expect(appelsOperations().at(-1)).toMatch(/page=1.*par_page=10|par_page=10.*page=1/));
     expect(await screen.findByText("Page 1 / 4")).toBeTruthy();
   });
@@ -230,3 +294,94 @@ describe("Traitement du mois (recettes pétrolières)", () => {
     expect(screen.queryByRole("button", { name: "Clôturer" })).toBeNull();
   });
 });
+
+describe("RD Model et contrôle OP BEAC (recettes pétrolières)", () => {
+  it("affiche le RD Model par blocs, avec la société non prévue", async () => {
+    rendre("rd-model", "/sof/recettes/petrolieres/rd-model");
+    expect(within(screen.getByRole("tablist")).getAllByRole("tab").map((o) => o.textContent)).toEqual([
+      "RD Model",
+      "Contrôle OP BEAC",
+    ]);
+    expect(await screen.findByText("RD Model › Pétrole 2022")).toBeTruthy();
+    expect(screen.getByText("4781-11N04")).toBeTruthy();
+    expect(screen.getByText("TOTAL GABON")).toBeTruthy();
+    expect(screen.getByText("Société non prévue")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Exporter \(Excel\)/ })).toBeTruthy();
+  });
+
+  it("affiche le contrôle OP BEAC de la période", async () => {
+    rendre("controle-beac", "/sof/recettes/petrolieres/rd-model");
+    expect(await screen.findByText("Contrôle OP BEAC par type")).toBeTruthy();
+    expect(screen.getByText("I.S. PETROLE")).toBeTruthy();
+    expect(screen.getByText("Paiements OP BEAC non rapprochés (0)")).toBeTruthy();
+  });
+
+  it("renvoie vers le traitement du mois quand la période n’est pas extraite", async () => {
+    etat.requete.mockImplementation(async (url: string) =>
+      url.includes("/rd-model") ? rdModel : { ...synthese, execution: null, message: "Aucune extraction." },
+    );
+    rendre("controle-beac", "/sof/recettes/petrolieres/rd-model");
+    const lien = await screen.findByRole("link", { name: /Traitement du mois/ });
+    expect(lien.getAttribute("href")).toBe("/sof/recettes/petrolieres/traitement");
+  });
+
+  it("mène les anciens onglets du traitement vers cette page", async () => {
+    rendre("controle-beac");
+    expect(await screen.findByText("Contrôle OP BEAC par type")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "RD Model et contrôle OP BEAC" })).toBeTruthy();
+  });
+});
+
+describe("Rapprochement SRP/DRAP (recettes pétrolières)", () => {
+  it("présente DOMF, SRP/DRAP et écart par type, avec l’écart à commenter", async () => {
+    rendre("", "/sof/recettes/petrolieres/rapprochement");
+    expect(await screen.findByText("I.S. PETROLE")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Rapprochement SRP/DRAP" })).toBeTruthy();
+    for (const titre of ["Type", "DOMF", "SRP/DRAP", "Écart", "Commentaire"]) {
+      expect(screen.getByRole("columnheader", { name: titre })).toBeTruthy();
+    }
+    expect(screen.getByText("Écart à commenter")).toBeTruthy();
+    expect(screen.getByText("Total")).toBeTruthy();
+    expect((screen.getByRole("button", { name: /Valider/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("enregistre le montant SRP/DRAP saisi en FCFA", async () => {
+    rendre("", "/sof/recettes/petrolieres/rapprochement");
+    const champ = await screen.findByRole("textbox", { name: "SRP/DRAP I.S. PETROLE" });
+    fireEvent.change(champ, { target: { value: "800000" } });
+    fireEvent.blur(champ);
+    await waitFor(() =>
+      expect(etat.requete).toHaveBeenCalledWith(
+        expect.stringContaining("/rapprochement/ligne"),
+        expect.objectContaining({
+          method: "PUT",
+          body: JSON.stringify({ periode_id: 4, cle: "IS", montant_externe: "800000.00" }),
+        }),
+      ),
+    );
+  });
+
+  it("n’offre ni saisie ni validation sans le rôle chef SOF", async () => {
+    etat.chef = false;
+    rendre("", "/sof/recettes/petrolieres/rapprochement");
+    expect(await screen.findByText("I.S. PETROLE")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "SRP/DRAP I.S. PETROLE" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Valider/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Importer" })).toBeNull();
+  });
+
+  it("ouvre le dialogue d’import SRP/DRAP pour le chef SOF", async () => {
+    rendre("", "/sof/recettes/petrolieres/rapprochement");
+    await screen.findByText("I.S. PETROLE");
+    const importer = screen.getByRole("button", { name: "Importer" }) as HTMLButtonElement;
+    expect(importer.disabled).toBe(false);
+    fireEvent.click(importer);
+    expect(await screen.findByText("Importer · SRP / DRAP")).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "SRP" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "DRAP" })).toBeTruthy();
+    expect((screen.getByRole("radio", { name: "SRP" }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole("button", { name: "Déposer le fichier SRP" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Choisir un fichier…" })).toBeTruthy();
+  });
+});
+

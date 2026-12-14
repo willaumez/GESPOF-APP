@@ -36,7 +36,7 @@ import {
 } from "@/portails/Sof/api/recettes/recettes-tva";
 import {
   formaterSelonUnite,
-  type UniteMontant,
+  UNITE_MONTANT_DEFAUT, type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
 import { cn } from "@/shared/lib/utils";
 
@@ -83,7 +83,7 @@ function exporterCsv(lignes: LigneRapTva[]) {
 export default function TvaRap() {
   const navigate = useNavigate();
   const { periodes, periodeId } = usePeriodesSof();
-  const [unite, setUnite] = useState<UniteMontant>("M");
+  const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [recherche, setRecherche] = useState("");
   const [rechercheAppliquee, setRechercheAppliquee] = useState("");
   const [page, setPage] = useState(1);

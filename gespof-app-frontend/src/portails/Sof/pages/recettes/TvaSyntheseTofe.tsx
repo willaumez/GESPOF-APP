@@ -27,7 +27,7 @@ import {
 import {
   formaterSelonUnite,
   parseMontant,
-  type UniteMontant,
+  UNITE_MONTANT_DEFAUT, type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
@@ -40,7 +40,7 @@ export default function TvaSyntheseTofe() {
   const estChef = hasAnyRole(["CHEF_SOF"]);
   const { periodes, periodeId, setPeriodeId, periode } = usePeriodesSof();
 
-  const [unite, setUnite] = useState<UniteMontant>("M");
+  const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [data, setData] = useState<TofeTvaPage | null>(null);
   const [chargement, setChargement] = useState(false);
   const [rmpUsd, setRmpUsd] = useState("");

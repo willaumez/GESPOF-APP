@@ -34,7 +34,7 @@ import {
   formaterSelonUnite,
   parseMontant,
   versFcfa,
-  type UniteMontant,
+  UNITE_MONTANT_DEFAUT, type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
@@ -98,7 +98,7 @@ export default function FiscalesMode() {
   const estChef = hasAnyRole(["CHEF_SOF"]);
   const { periodes, periodeId, setPeriodeId, periode } = usePeriodesSof();
 
-  const [unite, setUnite] = useState<UniteMontant>("M");
+  const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [affichage, setAffichage] = useState<"mois" | "cumul">("mois");
   const [data, setData] = useState<FiscalesModePage | null>(null);
   const [chargement, setChargement] = useState(false);

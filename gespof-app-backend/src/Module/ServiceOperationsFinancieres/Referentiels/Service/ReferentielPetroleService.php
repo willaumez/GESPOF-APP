@@ -383,6 +383,7 @@ final class ReferentielPetroleService
 
         $statut = (string) ($requete['statut'] ?? 'actifs');
         $type = trim((string) ($requete['type'] ?? ''));
+        $role = mb_strtolower(trim((string) ($requete['role'] ?? '')));
         $societe = trim((string) ($requete['societe'] ?? ''));
         $valideAu = trim((string) ($requete['valide_au'] ?? ''));
         $listeTva = $requete['liste_tva'] ?? null;
@@ -395,6 +396,7 @@ final class ReferentielPetroleService
             'ordre' => ($requete['ordre'] ?? 'asc') === 'desc' ? 'desc' : 'asc',
             'statut' => in_array($statut, self::STATUTS, true) ? $statut : 'actifs',
             'type' => $type !== '' ? mb_strtoupper($type) : null,
+            'role' => in_array($role, ['transfert', 'recette'], true) ? $role : null,
             'societe' => $societe !== '' ? $societe : null,
             'valide_au' => $valideAu !== '' ? $this->date($valideAu, 'valide_au')->format('Y-m-d') : null,
             'liste_tva' => $listeTva === null || $listeTva === '' ? null : $this->booleen($listeTva),

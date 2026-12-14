@@ -172,15 +172,16 @@ export const MENU_SOF: MenuPortal = {
               "/sof/recettes/petrolieres/traitement",
               Layers,
             ),
+            // À la place de « Détail par société » : RD Model › Pétrole et contrôle OP BEAC.
             leaf(
-              "sof-pet-societes",
-              "Détail par société",
-              "/sof/recettes/petrolieres/societes",
-              Users,
+              "sof-pet-rd-model",
+              "RD Model et contrôle OP BEAC",
+              "/sof/recettes/petrolieres/rd-model",
+              Table2,
             ),
             leaf(
               "sof-pet-rapprochement",
-              "Rapprochement DRPHP",
+              "Rapprochement SRP/DRAP",
               "/sof/recettes/petrolieres/rapprochement",
               GitCompare,
             ),

@@ -29,7 +29,7 @@ import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
   libelleUniteCourt,
-  type UniteMontant,
+  UNITE_MONTANT_DEFAUT, type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
@@ -104,7 +104,7 @@ export default function VueAnnuelleDouanes() {
   const { periodeSof } = usePeriode();
   const periodeId = periodeSof?.id ?? null;
 
-  const [unite, setUnite] = useState<UniteMontant>("M");
+  const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [affichage, setAffichage] = useState<"mois" | "cumul">("mois");
   const [data, setData] = useState<VueAnnuelleDouanePage | null>(null);
   const [chargement, setChargement] = useState(true);

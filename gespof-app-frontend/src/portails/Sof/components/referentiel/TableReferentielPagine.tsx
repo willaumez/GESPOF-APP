@@ -106,6 +106,10 @@ export type ChampConfig = {
   /** Non modifiable après création (code, matricule). */
   verrouilleEnModification?: boolean;
   options?: OptionListe[];
+  /** Options calculées selon les autres valeurs (ex. types filtrés par rôle). */
+  optionsDepuis?: (valeurs: Record<string, string>) => OptionListe[];
+  /** Masque le champ si la condition est fausse. */
+  visibleSi?: (valeurs: Record<string, string>) => boolean;
   aide?: string;
   placeholder?: string;
   pleineLargeur?: boolean;
@@ -422,6 +426,7 @@ export function TableReferentielPagine<R extends RessourcePetrole>({
     if (!formulaire) return;
     const manquants: Record<string, string> = {};
     for (const champ of config.champs) {
+      if (champ.visibleSi && !champ.visibleSi(formulaire.valeurs)) continue;
       if (champ.requis && (formulaire.valeurs[champ.cle] ?? "").trim() === "") {
         manquants[champ.cle] = `${champ.libelle} : champ obligatoire.`;
       }
@@ -865,16 +870,19 @@ export function TableReferentielPagine<R extends RessourcePetrole>({
             }}
           >
             {formulaire
-              ? config.champs.map((champ) => (
-                  <ChampFormulaire
-                    key={champ.cle}
-                    champ={champ}
-                    valeur={formulaire.valeurs[champ.cle] ?? ""}
-                    erreur={erreurs[champ.cle]}
-                    verrouille={champ.verrouilleEnModification === true && formulaire.ligne !== null}
-                    onChange={(v) => changerChamp(champ, v)}
-                  />
-                ))
+              ? config.champs
+                  .filter((champ) => !champ.visibleSi || champ.visibleSi(formulaire.valeurs))
+                  .map((champ) => (
+                    <ChampFormulaire
+                      key={champ.cle}
+                      champ={champ}
+                      valeurs={formulaire.valeurs}
+                      valeur={formulaire.valeurs[champ.cle] ?? ""}
+                      erreur={erreurs[champ.cle]}
+                      verrouille={champ.verrouilleEnModification === true && formulaire.ligne !== null}
+                      onChange={(v) => changerChamp(champ, v)}
+                    />
+                  ))
               : null}
             {erreurGenerale ? (
               <p className="m-0 rounded-md border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#b91c1c] sm:col-span-2">
@@ -1119,12 +1127,14 @@ function SelectAvecRecherche({
 
 function ChampFormulaire({
   champ,
+  valeurs,
   valeur,
   erreur,
   verrouille,
   onChange,
 }: {
   champ: ChampConfig;
+  valeurs?: Record<string, string>;
   valeur: string;
   erreur?: string;
   verrouille: boolean;
@@ -1133,6 +1143,7 @@ function ChampFormulaire({
   const id = `champ-${champ.cle}`;
   const style = champ.mono ? { fontFamily: MONO } : undefined;
   const classe = cn(champCls, "w-full", erreur && "border-[#dc2626]", champ.majuscules && "uppercase");
+  const optionsListe = champ.optionsDepuis && valeurs ? champ.optionsDepuis(valeurs) : (champ.options ?? []);
 
   let saisie: ReactNode;
   switch (champ.genre) {
@@ -1142,7 +1153,7 @@ function ChampFormulaire({
         <SelectAvecRecherche
           id={id}
           valeur={valeur}
-          options={champ.options ?? []}
+          options={optionsListe}
           placeholder={champ.placeholder ?? (champ.genre === "recherche" ? "Rechercher…" : undefined)}
           requis={champ.requis}
           disabled={verrouille}

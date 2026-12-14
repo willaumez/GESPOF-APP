@@ -73,7 +73,7 @@ final class TraitementPetroleService
     private const RETENUES = [Op::RETENUE, Op::QUALIFIEE];
     private const ECARTEES = [Op::ECARTEE_NON_PETROLIERE, Op::ECARTEE_NON_QUALIFIEE, Op::ECARTEE_DOUBLON, Op::ECARTEE_MOTIF];
 
-    private const MOIS = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.'];
+    private const MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
 
     public function __construct(
         private readonly TraitementPetroleRepository $repository,
@@ -630,7 +630,7 @@ final class TraitementPetroleService
                 unset($parSociete[$code][$matricule]);
                 $lignes[] = [
                     'genre' => 'societe',
-                    'code' => $societe['nif'] ?? $matricule,
+                    'code' => self::nifSociete($societe, $matricule),
                     'libelle' => $societe['nom'] ?? $matricule,
                     'matricule' => $matricule,
                     'montants' => $montants,
@@ -646,8 +646,15 @@ final class TraitementPetroleService
                     foreach ($m as $i => $v) {
                         $montants[$i] = self::somme($montants[$i], $v);
                     }
-                    $nom = $referentiel['societes'][$matricule]['nom'] ?? ($matricule !== '' ? $matricule : 'Sans société');
-                    $details[] = ['matricule' => $matricule, 'nom' => $nom, 'total' => self::total($m)];
+                    $soc = $referentiel['societes'][$matricule] ?? null;
+                    $nom = $soc['nom'] ?? ($matricule !== '' ? $matricule : 'Sans société');
+                    $nifAffiche = self::nifSociete($soc, $matricule);
+                    $details[] = [
+                        'matricule' => $matricule,
+                        'nif' => $nifAffiche !== '' ? $nifAffiche : null,
+                        'nom' => $nom,
+                        'total' => self::total($m),
+                    ];
                     $alertes[] = [
                         'genre' => 'societe_non_prevue',
                         'titre' => sprintf('Société non prévue : %s', $nom),
@@ -692,8 +699,10 @@ final class TraitementPetroleService
                 $srot[$ligneSrot]['montants'][$i] = self::somme($srot[$ligneSrot]['montants'][$i], $v);
             }
 
+            $cleBloc = ComptesPetroleReferentiel::cleBlocPourType($code, $referentiel['couples']) ?? $code;
             $blocs[] = [
                 'type' => $code,
+                'cle_bloc' => $cleBloc,
                 'libelle' => $type['libelle'],
                 'ligne_srot' => $ligneSrot,
                 'ligne_srot_libelle' => $type['ligne_srot_libelle'],
@@ -718,7 +727,6 @@ final class TraitementPetroleService
             'alertes' => $alertes,
             'signalements' => [
                 'Déduction TVA Perenco, RMP y.c. compensations et « Total y/c compensations » : le référentiel « Sociétés par type » n’a pas de genre de ligne pour les porter ; ces lignes ne sont pas calculées.',
-                'Colonne A de l’export : le référentiel n’a pas de clé de bloc (ex. 4783-1N01), le code du type est utilisé.',
             ],
         ];
     }
@@ -1624,6 +1632,27 @@ final class TraitementPetroleService
     private static function classe(string $compte): string
     {
         return substr(trim($compte), 0, 2);
+    }
+
+    /**
+     * NIF affiché dans le RD Model = matricule + clé_NIF (ex. 790335 + E → 790335E).
+     *
+     * @param array{nif?: ?string, nom?: string}|null $societe
+     */
+    private static function nifSociete(?array $societe, string $matricule): string
+    {
+        $cleNif = trim((string) ($societe['nif'] ?? ''));
+        $base = trim($matricule);
+        if ($base !== '' && $cleNif !== '') {
+            // Évite un doublon si le matricule contient déjà la clé (ex. import « 790335E »).
+            if (str_ends_with(mb_strtoupper($base), mb_strtoupper($cleNif))) {
+                return $base;
+            }
+
+            return $base.$cleNif;
+        }
+
+        return $base !== '' ? $base : $cleNif;
     }
 
     private static function couple(string $compte, ?string $nature): string

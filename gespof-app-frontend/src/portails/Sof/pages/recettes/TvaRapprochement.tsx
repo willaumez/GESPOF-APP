@@ -36,7 +36,7 @@ import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useD
 import {
   formaterSelonUnite,
   libelleUniteCourt,
-  type UniteMontant,
+  UNITE_MONTANT_DEFAUT, type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { PAGINATION } from "@/shared/config/app";
@@ -52,7 +52,7 @@ export default function TvaRapprochement() {
   const navigate = useNavigate();
   const { periodes, periodeId } = usePeriodesSof();
 
-  const [unite, setUnite] = useState<UniteMontant>("M");
+  const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [afficher, setAfficher] = useState<Afficher>("tous");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE_DEFAUT);

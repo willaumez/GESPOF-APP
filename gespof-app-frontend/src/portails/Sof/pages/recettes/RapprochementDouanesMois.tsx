@@ -33,7 +33,7 @@ import { sofPageEnChargement, useDonneesOracle } from "@/portails/Sof/hooks/useD
 import { usePeriode } from "@/portails/Sof/hooks/PeriodeContext";
 import {
   formaterSelonUnite,
-  type UniteMontant,
+  UNITE_MONTANT_DEFAUT, type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { formatMontant } from "@/shared/lib/format";
@@ -94,7 +94,7 @@ export default function RapprochementDouanesMois() {
   const { periodeSof } = usePeriode();
   const periodeId = periodeSof?.id ?? null;
 
-  const [unite, setUnite] = useState<UniteMontant>("M");
+  const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [data, setData] = useState<RapprochementDouanePage | null>(null);
   const [chargement, setChargement] = useState(true);
   const [enCours, setEnCours] = useState(false);

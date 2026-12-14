@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -18,13 +18,28 @@ import { formatMontant } from "@/shared/lib/format";
 import { cn } from "@/shared/lib/utils";
 
 const RETRAIT = 20;
-const POLICE_MONO = '"IBM Plex Mono", ui-monospace, monospace';
-/** Padding horizontal px-2.5 (10+10) + petit jeu pour mono. */
-const PADDING_CODE_PX = 24;
+const POLICE_MONO = { fontFamily: '"IBM Plex Mono", ui-monospace, monospace', fontVariantNumeric: "tabular-nums" } as const;
 
-function grilleColonnes(largeurCodePx: number): string {
-  return `${largeurCodePx}px minmax(220px, 1.6fr) 140px 140px`;
-}
+/** Style grille type RD Model / Excel SOF. */
+const RD_ENTETE = "#1e6650";
+const RD_ENTETE_BORDURE = "#165340";
+const RD_COLONNES = "#f1f5f9";
+const RD_LIGNE = "#ffffff";
+const RD_LIGNE_HOVER = "#f8fafc";
+const RD_TEXTE = "#0f172a";
+const RD_TYPE = "#e3f1ea";
+const RD_TYPE_HOVER = "#d4ebe0";
+const RD_TYPE_TEXTE = "#1e6650";
+const RD_BORDURE = "#cbd5e1";
+const RD_STICKY_SHADOW = "inset -8px 0 8px -8px rgba(15, 23, 42, 0.12)";
+const RD_W_CODE = 110;
+const RD_W_LIB = 280;
+const RD_LEFT_LIB = RD_W_CODE;
+const RD_LIGNE_HOVER_CLS =
+  "[&>td]:bg-[var(--rd-fond)] hover:[&>td]:bg-[var(--rd-hover)] transition-colors [&>td]:transition-colors";
+
+const BOUTON_BANDEAU =
+  "inline-flex h-7 items-center gap-1.5 rounded-md border border-white/35 bg-white/10 px-2.5 text-[12.5px] font-semibold text-white hover:bg-white/20";
 
 type ModeVue = "liste" | "arbre";
 
@@ -135,10 +150,22 @@ function aplatirArbre(
   return out;
 }
 
+function montantCellule(valeur: number): string {
+  if (!Number.isFinite(valeur) || valeur === 0) return "-";
+  return formatMontant(valeur);
+}
+
+function styleLigne(fond: string, hover: string, couleur: string = RD_TEXTE): CSSProperties {
+  return {
+    ["--rd-fond" as string]: fond,
+    ["--rd-hover" as string]: hover,
+    color: couleur,
+  };
+}
+
 type Props = {
   titre: string;
   description: string;
-  remplace: string;
   etat: EtatRdModel | null;
   chargement: boolean;
   mode: ModeRdModel;
@@ -153,7 +180,6 @@ type Props = {
 export function SofRdModelArbre({
   titre,
   description,
-  remplace,
   etat,
   chargement,
   mode,
@@ -171,26 +197,6 @@ export function SofRdModelArbre({
     if (!etat?.lignes?.length) return [];
     return aplatirArbre(construireArbre(etat.lignes));
   }, [etat]);
-
-  /** Une largeur unique (code le plus long) → colonnes alignées entre toutes les lignes. */
-  const grille = useMemo(() => {
-    let maxChars = 4; // en-tête « CODE »
-    for (const l of lignesPlates) {
-      if (l.code.length > maxChars) maxChars = l.code.length;
-    }
-    // IBM Plex Mono ≈ 0.6em/ch à 13px → mesure via canvas si dispo, sinon ~7.8px/ch
-    let largeurTexte = maxChars * 7.8;
-    if (typeof document !== "undefined") {
-      const canvas = document.createElement("canvas");
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.font = `13px ${POLICE_MONO}`;
-        largeurTexte = ctx.measureText("M".repeat(maxChars)).width;
-      }
-    }
-    const largeurCodePx = Math.ceil(largeurTexte + PADDING_CODE_PX);
-    return grilleColonnes(Math.max(largeurCodePx, 56));
-  }, [lignesPlates]);
 
   const lignesVisibles = useMemo(() => {
     if (modeVue === "liste") return lignesPlates;
@@ -225,7 +231,6 @@ export function SofRdModelArbre({
         <SofPageHeader
           title={titre}
           description={description}
-          remplace={remplace}
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex h-10 overflow-hidden rounded-[10px] border border-[#e2e8f0]">
@@ -273,15 +278,13 @@ export function SofRdModelArbre({
 
         <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
           <div
-            className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#e2e8f0]"
-            style={{ padding: "12px 16px" }}
+            className="flex flex-wrap items-start justify-between gap-3 px-3 py-2.5"
+            style={{ background: RD_ENTETE, borderBottom: `1px solid ${RD_ENTETE_BORDURE}` }}
           >
-            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-              <span className="text-[15px] font-semibold text-[#0f172a]">
-                {titre}
-              </span>
+            <div className="min-w-0">
+              <span className="block text-[14px] font-semibold tracking-wide text-white">{titre}</span>
               {sousTitre ? (
-                <span className="text-[12.5px] text-[#64748b]">{sousTitre}</span>
+                <span className="mt-0.5 block text-[12px] font-normal text-white/80">{sousTitre}</span>
               ) : null}
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -294,7 +297,7 @@ export function SofRdModelArbre({
                       ? "Déplier toutes les rubriques"
                       : "Replier toutes les rubriques"
                   }
-                  className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[12.5px] font-semibold text-[#475569] hover:bg-[#f8fafc]"
+                  className={BOUTON_BANDEAU}
                 >
                   {arbreToutReplie ? (
                     <ChevronsUpDown size={14} />
@@ -304,7 +307,7 @@ export function SofRdModelArbre({
                   {arbreToutReplie ? "Déplier" : "Replier"}
                 </button>
               ) : null}
-              <div className="flex rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-0.5">
+              <div className="flex rounded-md border border-white/35 bg-white/10 p-0.5">
                 {(
                   [
                     { id: "liste" as const, label: "Liste" },
@@ -325,10 +328,8 @@ export function SofRdModelArbre({
                       className="h-7 rounded px-2.5 text-[12.5px] font-semibold"
                       style={{
                         background: on ? "#fff" : "transparent",
-                        color: on ? "#1e6650" : "#475569",
-                        boxShadow: on
-                          ? "0 1px 2px rgba(15,23,42,.15)"
-                          : "none",
+                        color: on ? RD_TYPE_TEXTE : "#fff",
+                        boxShadow: on ? "0 1px 2px rgba(15,23,42,.15)" : "none",
                       }}
                     >
                       {opt.label}
@@ -343,180 +344,204 @@ export function SofRdModelArbre({
             <SofChargement minHeight={240} />
           ) : (
             <div className="overflow-x-auto">
-              <div style={{ minWidth: 720 }}>
-                <div
-                  className="grid border-b border-[#e2e8f0] bg-[#f8fafc]"
-                  style={{ gridTemplateColumns: grille }}
-                >
-                  {(
-                    [
-                      ["Code", "flex-start"],
-                      ["Libellé", "flex-start"],
-                      ["Mois", "flex-end"],
-                      ["Cumul", "flex-end"],
-                    ] as const
-                  ).map(([l, jc]) => (
-                    <div
-                      key={l}
-                      className="whitespace-nowrap px-2.5 py-[9px] text-[11px] font-semibold tracking-[0.05em] text-[#64748b] uppercase"
+              <table
+                className="w-full min-w-[720px] border-separate text-[12px] text-[#0f172a]"
+                style={{ borderSpacing: 0 }}
+              >
+                <thead>
+                  <tr className="text-[11px] font-semibold text-[#0f172a]">
+                    <th
+                      className="sticky z-[3] border px-2 py-1.5 text-left"
                       style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: jc,
+                        left: 0,
+                        width: RD_W_CODE,
+                        minWidth: RD_W_CODE,
+                        background: RD_COLONNES,
+                        borderColor: RD_BORDURE,
                       }}
                     >
-                      {l}
-                    </div>
-                  ))}
-                </div>
-
-                {lignesVisibles.length === 0 ? (
-                  <div className="px-4 py-6 text-center text-[13.5px] text-[#64748b]">
-                    Aucune donnée pour la période — imports et calculs à
-                    brancher.
-                  </div>
-                ) : (
-                  lignesVisibles.map((ligne) => {
-                    const profondeur = ligne.chemin_parents.length;
-                    const racine = profondeur === 0;
-                    const arbre = modeVue === "arbre";
-                    const retrait = arbre ? profondeur * RETRAIT : 0;
-                    const replie = !!replies[ligne.cle];
-                    const cliquable = !!ligne.code_drill;
-
-                    return (
-                      <div
-                        key={ligne.cle}
-                        role={cliquable ? "button" : undefined}
-                        tabIndex={cliquable ? 0 : undefined}
-                        onClick={() => {
-                          if (ligne.code_drill) onDrill(ligne.code_drill);
-                        }}
-                        onKeyDown={(e) => {
-                          if (!cliquable) return;
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            onDrill(ligne.code_drill);
-                          }
-                        }}
-                        className={cn(
-                          "relative grid min-h-[40px] border-b text-[13px]",
-                          racine ? "border-[#dfe7e3]" : "border-[#eef2f4]",
-                          cliquable ? "cursor-pointer" : "cursor-default",
-                          racine
-                            ? "bg-[#f3f7f5] hover:bg-[#eaf2ee]"
-                            : ligne.titre
-                              ? "bg-[#fafbfc] hover:bg-[#f4f8f6]"
-                              : "bg-white hover:bg-[#f4f8f6]",
-                        )}
-                        style={{ gridTemplateColumns: grille }}
+                      Code
+                    </th>
+                    <th
+                      className="sticky z-[3] border px-2 py-1.5 text-left"
+                      style={{
+                        left: RD_LEFT_LIB,
+                        width: RD_W_LIB,
+                        minWidth: RD_W_LIB,
+                        background: RD_COLONNES,
+                        borderColor: RD_BORDURE,
+                        boxShadow: RD_STICKY_SHADOW,
+                      }}
+                    >
+                      Libellé
+                    </th>
+                    <th
+                      className="border px-2 py-1.5 text-center font-semibold whitespace-nowrap"
+                      style={{ background: RD_COLONNES, borderColor: RD_BORDURE, minWidth: 120 }}
+                    >
+                      Mois
+                    </th>
+                    <th
+                      className="border px-2 py-1.5 text-center font-semibold whitespace-nowrap"
+                      style={{ background: RD_COLONNES, borderColor: RD_BORDURE, minWidth: 120 }}
+                    >
+                      Cumul
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lignesVisibles.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={4}
+                        className="border px-4 py-6 text-center text-[13.5px] text-[#64748b]"
+                        style={{ borderColor: RD_BORDURE }}
                       >
-                        <div
-                          className="flex min-w-0 items-center gap-1.5 px-2.5 py-1.5"
-                          style={{ fontFamily: POLICE_MONO }}
+                        Aucune donnée pour la période — imports et calculs à brancher.
+                      </td>
+                    </tr>
+                  ) : (
+                    lignesVisibles.map((ligne) => {
+                      const profondeur = ligne.chemin_parents.length;
+                      const racine = profondeur === 0;
+                      const arbre = modeVue === "arbre";
+                      const retrait = arbre ? profondeur * RETRAIT : 0;
+                      const replie = !!replies[ligne.cle];
+                      const cliquable = !!ligne.code_drill;
+                      const miseEnAvant = racine || ligne.titre;
+
+                      return (
+                        <tr
+                          key={ligne.cle}
+                          role={cliquable ? "button" : undefined}
+                          tabIndex={cliquable ? 0 : undefined}
+                          onClick={() => {
+                            if (ligne.code_drill) onDrill(ligne.code_drill);
+                          }}
+                          onKeyDown={(e) => {
+                            if (!cliquable) return;
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              onDrill(ligne.code_drill);
+                            }
+                          }}
+                          className={cn(
+                            RD_LIGNE_HOVER_CLS,
+                            cliquable ? "cursor-pointer" : "cursor-default",
+                          )}
+                          style={styleLigne(
+                            miseEnAvant ? RD_TYPE : RD_LIGNE,
+                            miseEnAvant ? RD_TYPE_HOVER : RD_LIGNE_HOVER,
+                            miseEnAvant ? RD_TYPE_TEXTE : RD_TEXTE,
+                          )}
                         >
-                          <span
+                          <td
                             className={cn(
-                              "whitespace-nowrap",
-                              ligne.titre
-                                ? "text-[12px] text-[#94a3b8]"
-                                : racine
-                                  ? "font-semibold text-[#0f172a]"
-                                  : "text-[#0f172a]",
+                              "sticky z-[2] border px-2 py-1.5 whitespace-nowrap",
+                              miseEnAvant && "font-semibold",
                             )}
+                            style={{
+                              left: 0,
+                              width: RD_W_CODE,
+                              minWidth: RD_W_CODE,
+                              borderColor: RD_BORDURE,
+                              ...POLICE_MONO,
+                            }}
                             title={
                               ligne.titre
                                 ? "Code de regroupement (sans code officiel dans la nomenclature source)"
                                 : undefined
                             }
                           >
-                            {ligne.code}
-                          </span>
-                        </div>
-
-                        <div
-                          className="relative flex min-w-0 items-center gap-1.5 py-1.5 pr-2.5"
-                          style={{ paddingLeft: 10 + retrait }}
-                        >
-                          {arbre
-                            ? ligne.chemin_parents.map((ancetre, i) => (
-                                <span
-                                  key={ancetre}
-                                  aria-hidden
-                                  className="pointer-events-none absolute top-0 bottom-0 w-px bg-[#e2e8f0]"
-                                  style={{ left: 10 + i * RETRAIT + 7 }}
-                                />
-                              ))
-                            : null}
-                          {arbre && ligne.nb_enfants > 0 ? (
-                            <button
-                              type="button"
-                              className="flex shrink-0 rounded text-[#64748b] hover:bg-[#e2e8f0]"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setReplies((s) => ({
-                                  ...s,
-                                  [ligne.cle]: !s[ligne.cle],
-                                }));
-                              }}
-                              aria-label={replie ? "Déplier" : "Replier"}
-                              aria-expanded={!replie}
-                            >
-                              {replie ? (
-                                <ChevronRight size={14} />
-                              ) : (
-                                <ChevronDown size={14} />
-                              )}
-                            </button>
-                          ) : arbre ? (
-                            <span
-                              className="inline-block w-[14px] shrink-0"
-                              aria-hidden
-                            />
-                          ) : null}
-                          <span
-                            className={cn(
-                              "min-w-0 truncate",
-                              racine
-                                ? "font-semibold tracking-[0.01em] text-[#0f3d2e]"
-                                : ligne.titre
-                                  ? "font-semibold text-[#1e293b]"
-                                  : "text-[#334155]",
-                            )}
-                            title={ligne.libelle}
+                            {ligne.code || "\u00A0"}
+                          </td>
+                          <td
+                            className="sticky z-[2] min-w-0 border px-2 py-1.5"
+                            style={{
+                              left: RD_LEFT_LIB,
+                              width: RD_W_LIB,
+                              minWidth: RD_W_LIB,
+                              borderColor: RD_BORDURE,
+                              boxShadow: RD_STICKY_SHADOW,
+                            }}
                           >
-                            {ligne.libelle}
-                          </span>
-                          {arbre && replie ? (
-                            <span
-                              className="shrink-0 rounded bg-[#eef2f4] px-1.5 text-[11px] tabular-nums text-[#64748b]"
-                              title={`${ligne.nb_enfants} sous-rubrique${ligne.nb_enfants > 1 ? "s" : ""} repliée${ligne.nb_enfants > 1 ? "s" : ""}`}
+                            <div
+                              className="relative flex min-w-0 items-center gap-1.5"
+                              style={{ paddingLeft: retrait }}
                             >
-                              {ligne.nb_enfants}
-                            </span>
-                          ) : null}
-                        </div>
-
-                        <div
-                          className="flex items-center justify-end whitespace-nowrap px-2.5 py-1.5 tabular-nums text-[#334155]"
-                          style={{ fontFamily: POLICE_MONO }}
-                        >
-                          {formatMontant(ligne.mois)}
-                        </div>
-                        <div
-                          className="flex items-center justify-end whitespace-nowrap px-2.5 py-1.5 tabular-nums text-[#334155]"
-                          style={{
-                            fontFamily: POLICE_MONO,
-                            fontWeight: ligne.titre || racine ? 600 : undefined,
-                          }}
-                        >
-                          {formatMontant(ligne.cumul)}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+                              {arbre
+                                ? ligne.chemin_parents.map((ancetre, i) => (
+                                    <span
+                                      key={ancetre}
+                                      aria-hidden
+                                      className="pointer-events-none absolute top-0 bottom-0 w-px bg-[#cbd5e1]"
+                                      style={{ left: i * RETRAIT + 7 }}
+                                    />
+                                  ))
+                                : null}
+                              {arbre && ligne.nb_enfants > 0 ? (
+                                <button
+                                  type="button"
+                                  className="flex shrink-0 rounded text-current/70 hover:bg-black/5"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setReplies((s) => ({
+                                      ...s,
+                                      [ligne.cle]: !s[ligne.cle],
+                                    }));
+                                  }}
+                                  aria-label={replie ? "Déplier" : "Replier"}
+                                  aria-expanded={!replie}
+                                >
+                                  {replie ? (
+                                    <ChevronRight size={14} />
+                                  ) : (
+                                    <ChevronDown size={14} />
+                                  )}
+                                </button>
+                              ) : arbre ? (
+                                <span className="inline-block w-[14px] shrink-0" aria-hidden />
+                              ) : null}
+                              <span
+                                className={cn(
+                                  "min-w-0 truncate",
+                                  miseEnAvant && "font-semibold",
+                                )}
+                                title={ligne.libelle}
+                              >
+                                {ligne.libelle}
+                              </span>
+                              {arbre && replie ? (
+                                <span
+                                  className="shrink-0 rounded bg-black/5 px-1.5 text-[11px] tabular-nums opacity-70"
+                                  title={`${ligne.nb_enfants} sous-rubrique${ligne.nb_enfants > 1 ? "s" : ""} repliée${ligne.nb_enfants > 1 ? "s" : ""}`}
+                                >
+                                  {ligne.nb_enfants}
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td
+                            className="border px-2 py-1.5 text-center tabular-nums whitespace-nowrap"
+                            style={{ borderColor: RD_BORDURE, ...POLICE_MONO }}
+                          >
+                            {montantCellule(ligne.mois)}
+                          </td>
+                          <td
+                            className={cn(
+                              "border px-2 py-1.5 text-center tabular-nums whitespace-nowrap",
+                              miseEnAvant && "font-semibold",
+                            )}
+                            style={{ borderColor: RD_BORDURE, ...POLICE_MONO }}
+                          >
+                            {montantCellule(ligne.cumul)}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
             </div>
           )}
         </section>
