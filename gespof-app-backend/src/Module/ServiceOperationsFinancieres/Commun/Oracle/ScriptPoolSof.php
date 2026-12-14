@@ -23,9 +23,11 @@ class ScriptPoolSof
     }
 
     /**
-     * Extraction hors RUSID pour une liste de comptes (triés, 4663-218 exclu).
+     * Recettes douanières Hors RUSID (requête 1) pour les comptes du référentiel.
+     * Disponibilité B pour tous ; N aussi pour les comptes sans « opérations bancaires seulement ».
      *
-     * @param list<string> $comptes
+     * @param list<string> $comptes           comptes actifs des types Hors RUSID
+     * @param list<string> $bancaireSeulement ceux qui ne prennent que les disponibilités B
      *
      * @return list<array<string, mixed>>
      */
@@ -33,45 +35,117 @@ class ScriptPoolSof
         string $dateDebut,
         string $dateFin,
         array $comptes,
+        array $bancaireSeulement = [],
     ): array {
-        $comptes = array_values(array_unique(array_filter(
-            array_map(static fn (mixed $c): string => trim((string) $c), $comptes),
-            static fn (string $c): bool => $c !== '' && $c !== '4663-218',
-        )));
-        sort($comptes, \SORT_STRING);
-
+        $comptes = $this->listeComptes($comptes);
         if ($comptes === []) {
             return [];
         }
+        $numeraire = array_values(array_diff($comptes, $this->listeComptes($bancaireSeulement)));
 
         [$horsRusid] = $this->chargerRequetesRecettesDouanieres();
-
-        $params = [
-            'date_deb' => $dateDebut,
-            'date_fin' => $dateFin,
-        ];
-        $placeholders = [];
-        foreach ($comptes as $i => $compte) {
-            $placeholders[] = ':compte_'.$i;
-            $params['compte_'.$i] = $compte;
-        }
-
-        $sql = str_replace('{{comptes_list}}', implode(', ', $placeholders), $horsRusid);
+        $params = ['date_deb' => $dateDebut, 'date_fin' => $dateFin];
+        $sql = str_replace(
+            ['{{comptes_list}}', '{{comptes_numeraire}}'],
+            [$this->variablesListe('compte', $comptes, $params), $this->variablesListe('numeraire', $numeraire, $params)],
+            $horsRusid,
+        );
 
         return $this->databaseReader->executeQuery($sql, $params);
     }
 
     /**
+     * Recettes douanières RUSID (requête 2, vue MCPT GTR.V_FMI) : montants en FCFA par mois,
+     * poste comptable et compte.
+     *
+     * @param list<string> $comptes comptes actifs des types RUSID
+     *
      * @return list<array<string, mixed>>
      */
-    public function extraireRecettesDouanieresRusid(string $dateDebut, string $dateFin): array
+    public function extraireRecettesDouanieresRusid(string $dateDebut, string $dateFin, array $comptes): array
     {
+        $comptes = $this->listeComptes($comptes);
+        if ($comptes === []) {
+            return [];
+        }
         [, $rusid] = $this->chargerRequetesRecettesDouanieres();
+        $params = ['date_deb' => $dateDebut, 'date_fin' => $dateFin];
+        $sql = str_replace('{{comptes_list}}', $this->variablesListe('compte', $comptes, $params), $rusid);
 
-        return $this->databaseReader->executeQuery($rusid, [
-            'date_deb' => $dateDebut,
-            'date_fin' => $dateFin,
-        ]);
+        return $this->databaseReader->executeQuery($sql, $params);
+    }
+
+    /**
+     * Contrôle (requête 3) : comptes qui commencent par un préfixe de type, ont des opérations
+     * sur la période et ne sont pas dans le référentiel.
+     *
+     * @param list<string> $prefixes          préfixes de contrôle des types (ex. 4784-1)
+     * @param list<string> $comptesReferences tous les comptes du référentiel
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireRecettesDouanieresNonReferences(
+        string $dateDebut,
+        string $dateFin,
+        array $prefixes,
+        array $comptesReferences,
+    ): array {
+        $prefixes = $this->listeComptes($prefixes);
+        if ($prefixes === []) {
+            return [];
+        }
+        [, , $controle] = $this->chargerRequetesRecettesDouanieres();
+        $params = ['date_deb' => $dateDebut, 'date_fin' => $dateFin];
+        $conditions = [];
+        foreach ($prefixes as $i => $prefixe) {
+            $conditions[] = 'dope.c_it LIKE :prefixe_'.$i;
+            $params['prefixe_'.$i] = addcslashes($prefixe, '%_').'%';
+        }
+        // Référentiel vide : une valeur impossible (NOT IN (NULL) ne renverrait rien).
+        $references = $this->listeComptes($comptesReferences) ?: ['-'];
+        $sql = str_replace(
+            ['{{prefixes}}', '{{comptes_list}}'],
+            [implode(' OR ', $conditions), $this->variablesListe('compte', $references, $params)],
+            $controle,
+        );
+
+        return $this->databaseReader->executeQuery($sql, $params);
+    }
+
+    /**
+     * @param list<mixed> $comptes
+     *
+     * @return list<string> sans doublon, triés, sans valeur vide
+     */
+    private function listeComptes(array $comptes): array
+    {
+        $liste = array_values(array_unique(array_filter(
+            array_map(static fn (mixed $c): string => trim((string) $c), $comptes),
+            static fn (string $c): bool => $c !== '',
+        )));
+        sort($liste, \SORT_STRING);
+
+        return $liste;
+    }
+
+    /**
+     * Variables :{prefixe}_0, :{prefixe}_1… ajoutées aux paramètres ; « NULL » pour une liste vide.
+     *
+     * @param list<string>         $valeurs
+     * @param array<string, mixed> $params
+     */
+    private function variablesListe(string $prefixe, array $valeurs, array &$params): string
+    {
+        if ($valeurs === []) {
+            return 'NULL';
+        }
+        $variables = [];
+        foreach ($valeurs as $i => $valeur) {
+            $variables[] = ':'.$prefixe.'_'.$i;
+            $params[$prefixe.'_'.$i] = $valeur;
+        }
+
+        return implode(', ', $variables);
     }
 
     /**
@@ -615,14 +689,19 @@ class ScriptPoolSof
     }
 
     /**
-     * @return array{0: string, 1: string}
+     * Hors RUSID, RUSID, contrôle des comptes non référencés.
+     *
+     * @return array{0: string, 1: string, 2: string}
      */
     private function chargerRequetesRecettesDouanieres(): array
     {
-        return $this->chargerRequetesMultiples(
+        /** @var array{0: string, 1: string, 2: string} $requetes */
+        $requetes = $this->chargerRequetesMultiples(
             'model-automatise-recettes-douanieres.sql',
-            2,
+            3,
         );
+
+        return $requetes;
     }
 
     /**

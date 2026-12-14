@@ -19,6 +19,7 @@ use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportReposito
 use App\Module\ServiceOperationsFinancieres\Recettes\Beac\RecapBeacRepository;
 use App\Module\ServiceOperationsFinancieres\Recettes\Correspondants\CorrespondantMouvementRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Exception\RubriqueIntrouvableException;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielDouaneRepository;
 
 /**
  * Aperçu des lignes métier d'un lot (colonnes attendues du format).
@@ -68,6 +69,7 @@ class LotLignesApercuService
         private readonly DcMandatRepository $dcMandatRepository,
         private readonly RecapBeacRepository $recapBeacRepository,
         private readonly CorrespondantMouvementRepository $correspondantMouvementRepository,
+        private readonly ReferentielDouaneRepository $referentielDouane,
     ) {
     }
 
@@ -198,6 +200,9 @@ class LotLignesApercuService
             ->getQuery()
             ->getResult();
 
+        // Type de chaque compte : référentiel « Recettes douanes ».
+        $typesParCompte = array_column($this->referentielDouane->comptesActifs(), 'type_libelle', 'compte');
+
         $out = [];
         foreach ($lots as $l) {
             if ($l->getId() === null) {
@@ -213,7 +218,7 @@ class LotLignesApercuService
             $out[] = [
                 'compte' => $compte,
                 'libelle' => $libelle,
-                'type' => $this->typeCompteDouaneDepuisNumero($compte),
+                'type' => $typesParCompte[$compte] ?? 'AUTRE',
                 'nb_lignes' => $l->getNbLignes(),
                 'montant_domf' => $l->getMontantTotal(),
                 'lot_id' => $l->getId(),
@@ -226,27 +231,6 @@ class LotLignesApercuService
         );
 
         return $out;
-    }
-
-    private function typeCompteDouaneDepuisNumero(string $compte): string
-    {
-        if (str_starts_with($compte, '4784-1')) {
-            return 'DOUANE A CRÉDIT';
-        }
-        if (str_starts_with($compte, '4784-2')) {
-            return 'DOUANE AU COMPTANT';
-        }
-        if (str_starts_with($compte, '4784-3')) {
-            return 'DOUANE MANUELLE';
-        }
-        if ($compte === '4663-218') {
-            return 'RUSID';
-        }
-        if (str_starts_with($compte, '1812')) {
-            return 'COMPTE DE TRANSFERT';
-        }
-
-        return 'AUTRE';
     }
 
     /**

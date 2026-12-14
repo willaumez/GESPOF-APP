@@ -243,6 +243,73 @@ final class ReferentielDouaneRepository
         return ['operations' => $operations, 'rapprochements' => $rapprochements, 'valeurs' => $valeurs];
     }
 
+    /**
+     * Comptes extraits : actifs, d'un type actif, dans l'ordre du RD Model (blocs puis comptes).
+     *
+     * @return list<CompteActif>
+     */
+    public function comptesActifs(): array
+    {
+        return array_map(
+            static fn (array $l): array => [
+                'compte' => (string) $l['compte'],
+                'libelle' => (string) $l['libelle'],
+                'type' => (string) $l['type'],
+                'type_libelle' => (string) $l['type_libelle'],
+                'libelle_total' => (string) $l['libelle_total'],
+                'nature' => (string) $l['nature'],
+                'bancaire_seulement' => (bool) $l['bancaire_seulement'],
+                'ligne_srot' => $l['ligne_srot_code'] !== null ? (string) $l['ligne_srot_code'] : null,
+            ],
+            $this->connexion->fetchAllAssociative(
+                'SELECT c.compte, c.libelle, c.type, c.bancaire_seulement,
+                        t.libelle AS type_libelle, t.libelle_total, t.nature, t.ligne_srot_code
+                 FROM sof_compte_extraction c
+                 JOIN sof_type_compte_douane t ON t.code = c.type
+                 WHERE c.famille = :famille AND c.actif = true AND t.actif = true
+                 ORDER BY t.ordre, t.code, c.ordre, c.compte',
+                ['famille' => FamilleCompteExtraction::DOUANE->value],
+            ),
+        );
+    }
+
+    /**
+     * Types actifs dans l'ordre des blocs du RD Model.
+     *
+     * @return list<array{code: string, libelle: string, libelle_total: string, nature: string, ligne_srot: ?string, prefixe_controle: ?string}>
+     */
+    public function typesActifs(): array
+    {
+        return array_map(
+            static fn (array $l): array => [
+                'code' => (string) $l['code'],
+                'libelle' => (string) $l['libelle'],
+                'libelle_total' => (string) $l['libelle_total'],
+                'nature' => (string) $l['nature'],
+                'ligne_srot' => $l['ligne_srot_code'] !== null ? (string) $l['ligne_srot_code'] : null,
+                'prefixe_controle' => $l['prefixe_controle'] !== null ? (string) $l['prefixe_controle'] : null,
+            ],
+            $this->connexion->fetchAllAssociative(
+                'SELECT code, libelle, libelle_total, nature, ligne_srot_code, prefixe_controle
+                 FROM sof_type_compte_douane WHERE actif = true ORDER BY ordre, code',
+            ),
+        );
+    }
+
+    /**
+     * Numéros de tous les comptes du référentiel, actifs ou non : un compte désactivé est connu,
+     * il n'est pas signalé comme « non référencé ».
+     *
+     * @return list<string>
+     */
+    public function comptesReferences(): array
+    {
+        return array_map('strval', $this->connexion->fetchFirstColumn(
+            'SELECT compte FROM sof_compte_extraction WHERE famille = :famille ORDER BY compte',
+            ['famille' => FamilleCompteExtraction::DOUANE->value],
+        ));
+    }
+
     public function compteExiste(string $compte): bool
     {
         return (bool) $this->connexion->fetchOne(

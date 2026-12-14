@@ -1,28 +1,27 @@
--- A VERIFIER PAR WILLIAMS
 -- Connexion: Oracle (lecture seule) — Service des Opérations Financières
 --
--- Recettes douanières (modèle automatisé).
--- Deux requêtes distinctes : (1) comptes hors RUSID  (2) RUSID 4663-218.
+-- Recettes douanières (modèle automatisé). Trois requêtes, dans cet ordre :
+--   (1) comptes Hors RUSID  (2) comptes RUSID  (3) contrôle des comptes non référencés.
+-- Aucun compte, préfixe ni valeur métier ici : les listes viennent du référentiel
+-- « Recettes douanes » (types de comptes et comptes) et sont générées par le PHP
+-- (une variable par compte : oci8 ne bind pas un tableau IN).
 --CREATE INDEX GTR.IDX_DOPE_CIT_DCPTA
 --ON GTR.DOPE (c_it, d_cpta);
 -- =====================================================================
--- 1. Comptes hors RUSID
+-- 1. Comptes Hors RUSID (nature « Hors RUSID » du type)
 --    Tables: GTR.DOPE, GTR.LREG, GTR.REGL, GTR.OPER, GTR.GUIC, GTR.CAIS, GTR.CONT
 --
---    L'extraction accepte une liste de comptes (placeholder {{comptes_list}}).
---    Le PHP génère :compte_0, :compte_1, … (oci8 ne bind pas un tableau IN).
 --    CTE dope_f : filtre DOPE (compte + période) avant les jointures coûteuses.
---    Résultat trié par compte (dope.c_it).
 --
 --    Données d'entrée :
---      :date_deb       — date de début (borne inclusive)
---      :date_fin       — date de fin (borne inclusive)
---      {{comptes_list}} — liste de comptes hors RUSID (ex. :compte_0, :compte_1)
+--      :date_deb              — date de début (borne inclusive)
+--      :date_fin              — date de fin (borne inclusive)
+--      {{comptes_list}}       — comptes actifs des types Hors RUSID
+--      {{comptes_numeraire}}  — ceux sans le drapeau « opérations bancaires seulement »
+--                               (NULL si aucun : seules les disponibilités B passent)
 --
---    Remarques :
---      i.  Comptes 4784-1* : opérations bancaires uniquement (c_nop = 'B').
---      ii. RUSID (4663-218) : exclue ici (filtre explicite) — voir requête 2.
---          Tous les autres comptes : numéraire et bancaire (c_nop IN ('N', 'B')).
+--    Disponibilité : B (bancaire) pour tous ; N (numéraire) seulement pour les comptes
+--    sans le drapeau « opérations bancaires seulement ».
 -- =====================================================================
 WITH param AS (
     SELECT TO_DATE(:date_deb, 'DD/MM/YYYY') AS date_deb,
@@ -44,7 +43,6 @@ dope_f AS (
     CROSS JOIN param p
     WHERE  dope.c_typ_det IN ('X', 'S')
     AND    dope.c_it IN ({{comptes_list}})
-    AND    dope.c_it <> '4663-218'
     AND    dope.d_cpta >= p.date_deb
     AND    dope.d_cpta <  p.date_fin + 1
 )
@@ -86,35 +84,34 @@ JOIN   GTR.GUIC guic ON guic.c_pca     = oper.c_pca
 JOIN   GTR.CAIS cais ON cais.c_pca     = regl.c_pca
                     AND cais.n_sess    = regl.n_sess
                     AND cais.d_cpta    = regl.d_cpta
-JOIN   GTR.CONT cont ON cont.n_mattir  = oper.n_mattir
-WHERE  (
-          (dope.c_it LIKE '4784-1%' AND regl.c_nop = 'B')
-       OR (dope.c_it NOT LIKE '4784-1%' AND regl.c_nop IN ('N', 'B'))
-       )
+LEFT JOIN GTR.CONT cont ON cont.n_mattir = oper.n_mattir
+WHERE  regl.c_nop IN ('N', 'B')
+AND    (regl.c_nop = 'B' OR dope.c_it IN ({{comptes_numeraire}}))
 ORDER  BY dope.c_it, regl.c_pca, dope.d_cpta, regl.n_regl, lreg.n_lig;
 
 
 -- =====================================================================
--- 2. RUSID (compte 4663-218)
+-- 2. Comptes RUSID (nature « RUSID » du type)
 --    Tables: GTR.V_FMI, GTR.PCAG, GTR.VBAL
---            (schémas V_FMI / PCAG à confirmer via ALL_OBJECTS)
 --
 --    Données d'entrée :
---      :date_deb  — date de début (borne inclusive, comme la requête 1)
---      :date_fin  — date de fin (borne inclusive, comme la requête 1)
---      Compte     — 4663-218 (figé)
+--      :date_deb        — date de début (borne inclusive, comme la requête 1)
+--      :date_fin        — date de fin (borne inclusive, comme la requête 1)
+--      {{comptes_list}} — comptes actifs des types RUSID
 --
---    Montants exprimés en millions (sum(m_regl) / 1000000).
---    Type d'opération figé sur RECETTES.
+--    Montants en FCFA (la conversion en millions se fait à l'affichage).
+--    C_TYP_REGL vaut 'R' (recettes) ou 'D' (dépenses) : seules les recettes sont lues.
 -- =====================================================================
 
 SELECT to_number(to_char(v.d_cpta, 'MM'))                             AS mm,
+       to_number(to_char(v.d_cpta, 'YYYY'))                           AS aaaa,
        decode(to_char(v.d_cpta, 'MM'),
               '01', 'Janvier', '02', 'Février', '03', 'Mars', '04', 'Avril',
               '05', 'Mai', '06', 'Juin', '07', 'Juillet', '08', 'Août',
               '09', 'Septembre', '10', 'Octobre', '11', 'Novembre', '12', 'Décembre',
               to_char(v.d_cpta, 'MM'))                                 AS mois,
        lpad(v.c_pc, 3, '0')                                           AS c_pca,
+       v.c_pc                                                         AS c_pc,
        decode(substr(p.l_pca, 1, 4),
               'TP. ', replace(p.l_pca, 'TP. ', ''),
               'T.P.', replace(p.l_pca, 'T.P.', ''),
@@ -123,16 +120,42 @@ SELECT to_number(to_char(v.d_cpta, 'MM'))                             AS mm,
               p.l_pca)                                                AS libelle,
        v.c_it,
        c.l_it || c.l_it_l                                             AS l_compte,
-       sum(v.m_regl) / 1000000                                        AS m_oper,
+       sum(v.m_regl)                                                  AS m_oper,
+       count(*)                                                       AS nb_lignes,
        decode(v.c_typ_regl, 'D', 'DEPENSES', 'RECETTES')              AS operation
 FROM   GTR.V_FMI v,
        GTR.PCAG  p,
        GTR.VBAL  c
 WHERE  v.c_pc = p.c_pca
 AND    v.c_it = c.c_it
-AND    v.c_typ_regl = 'RECETTES'
+AND    v.c_typ_regl = 'R'
 AND    v.d_cpta >= TO_DATE(:date_deb, 'DD/MM/YYYY')
 AND    v.d_cpta <  TO_DATE(:date_fin, 'DD/MM/YYYY') + 1
-AND    v.c_it = '4663-218'
-GROUP BY to_char(v.d_cpta, 'MM'), v.c_pc, p.l_pca, c.l_it || c.l_it_l, v.c_typ_regl, v.c_it
-ORDER BY to_number(to_char(v.d_cpta, 'MM')), v.c_pc, p.l_pca;
+AND    v.c_it IN ({{comptes_list}})
+GROUP BY to_char(v.d_cpta, 'YYYY'), to_char(v.d_cpta, 'MM'), v.c_pc, p.l_pca, c.l_it || c.l_it_l, v.c_typ_regl, v.c_it
+ORDER BY to_number(to_char(v.d_cpta, 'YYYY')), to_number(to_char(v.d_cpta, 'MM')), v.c_it, v.c_pc, p.l_pca;
+
+
+-- =====================================================================
+-- 3. Contrôle : comptes douaniers non référencés
+--    Table: GTR.DOPE
+--
+--    Comptes qui commencent par le préfixe de contrôle d'un type, ont des opérations sur la
+--    période et ne sont pas dans le référentiel : signalés, jamais comptés.
+--
+--    Données d'entrée :
+--      :date_deb, :date_fin — comme la requête 1
+--      {{prefixes}}         — une condition « dope.c_it LIKE préfixe% » par type, reliées par OR
+--      {{comptes_list}}     — tous les comptes du référentiel (actifs ou non)
+-- =====================================================================
+SELECT dope.c_it,
+       count(*)          AS nb_lignes,
+       sum(dope.m_oper)  AS m_oper
+FROM   GTR.DOPE dope
+WHERE  dope.c_typ_det IN ('X', 'S')
+AND    ({{prefixes}})
+AND    dope.c_it NOT IN ({{comptes_list}})
+AND    dope.d_cpta >= TO_DATE(:date_deb, 'DD/MM/YYYY')
+AND    dope.d_cpta <  TO_DATE(:date_fin, 'DD/MM/YYYY') + 1
+GROUP BY dope.c_it
+ORDER BY dope.c_it;

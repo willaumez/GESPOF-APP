@@ -278,7 +278,7 @@ final class OracleLectureDirecteService
             'ig-douanes' => $this->aplatirDouanes(
                 $this->recettesDouanieresService->extraireLot($debut, $fin, $relireOracle),
             ),
-            'ig-rusid' => $this->scriptPoolSof->extraireRecettesDouanieresRusid($debutFr, $finFr),
+            'ig-rusid' => $this->recettesDouanieresService->lireRusidBrut($debutFr, $finFr),
             'ig-beac' => (array) ($this->recettesPetrolieresService->extraireOpBeac($debut, $fin, $relireOracle)['lignes'] ?? []),
             'ig-petrole-1812-201' => $this->scriptPoolSof->extraireRecettesPetrolieres1812201($debutFr, $finFr),
             'ig-petrole-comptes' => $this->scriptPoolSof->extraireRecettesPetrolieresEtatParCompte($debutFr, $finFr),

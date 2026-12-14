@@ -13,39 +13,39 @@ use App\Module\ServiceOperationsFinancieres\Entite\Import\IgOperation;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\MontantSaisiCompte;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
-use App\Module\ServiceOperationsFinancieres\Entite\Recette\CompteDouane;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\Rapprochement;
+use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\TypeCompteDouanier;
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineRapprochement;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
-use App\Module\ServiceOperationsFinancieres\Enum\TypeCompteDouane;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\MontantSaisiCompteRepository;
-use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\CompteDouaneLecteur;
 use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\RecettesDouanieresService;
 use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielDouaneRepository;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 
 /**
- * Imports › Extractions IG › Comptes douanes.
- * — F1 : opérations VIDR → ig_operation (4784-*, 1812-*, hors RUSID)
- * — F8 : RUSID 4663-218 → montant_saisi_compte
+ * Imports › Extractions IG › Comptes douanes (comptes du référentiel « Recettes douanes »).
+ * — F1 : opérations VIDR des comptes Hors RUSID → ig_operation
+ * — F8 : comptes RUSID → montant_saisi_compte
+ *
+ * @phpstan-import-type CompteActif from ReferentielDouaneRepository
  */
 class IgOperationDouanesService
 {
     private const SOURCE = 'ig-douanes';
     private const ETAPE = 'ig_operation';
-    private const COMPTE_RUSID = '4663-218';
 
     public function __construct(
         private readonly ScriptPoolSof $scriptPoolSof,
-        private readonly CompteDouaneLecteur $compteDouaneLecteur,
+        private readonly ReferentielDouaneRepository $referentielDouane,
         private readonly PeriodeRepository $periodeRepository,
         private readonly LotImportRepository $lotImportRepository,
         private readonly IgOperationRepository $igOperationRepository,
@@ -84,6 +84,7 @@ class IgOperationDouanesService
         $montants = [];
         $nombres = [];
         $rusidMontant = '0.00';
+        $comptesRusid = array_column($this->comptesRusid(), 'compte');
         try {
             // Import : toujours une lecture Oracle fraîche (pas le cache de la page).
             $extraction = $this->recettesDouanieresService->extraireLot($debut, $fin, relireOracle: true);
@@ -102,8 +103,8 @@ class IgOperationDouanesService
                     $somme = bcadd($somme, (string) ($op['m_oper'] ?? '0'), 2);
                     ++$nb;
                 }
-                if ($cp === self::COMPTE_RUSID) {
-                    $rusidMontant = $somme;
+                if (in_array($cp, $comptesRusid, true)) {
+                    $rusidMontant = bcadd($rusidMontant, $somme, 2);
                 } else {
                     $montants[$cp] = $somme;
                     $nombres[$cp] = $nb;
@@ -117,12 +118,12 @@ class IgOperationDouanesService
         foreach ($this->comptesHorsRusid() as $c) {
             $bancaireSeulement = $this->estBancaireSeulement($c);
             $lignes[] = [
-                'compte' => $c->getCompte(),
-                'libelle' => $c->getLibelleCompte(),
-                'type' => $c->getType()->value,
-                'type_libelle' => $c->getType()->libelle(),
-                'montant' => $montants[$c->getCompte()] ?? '0.00',
-                'nb_lignes' => $nombres[$c->getCompte()] ?? 0,
+                'compte' => $c['compte'],
+                'libelle' => $c['libelle'],
+                'type' => $c['type'],
+                'type_libelle' => $c['type_libelle'],
+                'montant' => $montants[$c['compte']] ?? '0.00',
+                'nb_lignes' => $nombres[$c['compte']] ?? 0,
                 'operations' => $bancaireSeulement ? 'Bancaires seulement' : 'Toutes',
                 'bancaire_seulement' => $bancaireSeulement,
                 'lot' => null,
@@ -133,8 +134,8 @@ class IgOperationDouanesService
             'periode' => $this->serialiserPeriode($periode),
             'lignes' => $lignes,
             'rusid' => [
-                'compte' => self::COMPTE_RUSID,
-                'libelle' => 'RUSID',
+                'compte' => implode(', ', $comptesRusid),
+                'libelle' => implode(', ', array_column($this->comptesRusid(), 'libelle')),
                 'montant' => $rusidMontant,
                 'sens' => SensMontantCompte::RECETTE->value,
                 'source' => 'oracle_live',
@@ -251,7 +252,7 @@ class IgOperationDouanesService
         return [
             'periode' => $this->serialiserPeriode($periode),
             'compte' => $compte,
-            'libelle' => $def->getLibelleCompte(),
+            'libelle' => $def['libelle'],
             'lot' => null,
             'lignes' => $lignes,
             'nombre' => $nombre,
@@ -262,7 +263,7 @@ class IgOperationDouanesService
             'message' => $message,
             'source' => $source,
             'plage' => ['debut' => $debutIso, 'fin' => $finIso],
-            'rapprochement' => $this->serialiserRapprochementDetail($rappro, $compte, $def->getLibelleCompte()),
+            'rapprochement' => $this->serialiserRapprochementDetail($rappro, $compte, $def['libelle']),
         ];
     }
 
@@ -367,10 +368,11 @@ class IgOperationDouanesService
 
         $apercu = (bool) ($options['apercu'] ?? false);
 
-        $comptes = array_map(
-            static fn (CompteDouane $c): string => $c->getCompte(),
+        $comptes = array_column($this->comptesHorsRusid(), 'compte');
+        $bancaires = array_column(array_filter(
             $this->comptesHorsRusid(),
-        );
+            static fn (array $c): bool => $c['bancaire_seulement'],
+        ), 'compte');
 
         $dateDeb = $debut->format('d/m/Y');
         $dateFinFmt = $fin->format('d/m/Y');
@@ -380,6 +382,7 @@ class IgOperationDouanesService
                 $dateDeb,
                 $dateFinFmt,
                 $comptes,
+                $bancaires,
             );
         } catch (\Throwable $e) {
             throw new DonneesInvalidesException(
@@ -398,8 +401,8 @@ class IgOperationDouanesService
             if ($cp === '' || !isset($parCompte[$cp])) {
                 continue;
             }
-            // 4784-1* : bancaire seulement (déjà filtré SQL, filet de sécurité)
-            if (str_starts_with($cp, '4784-1') && strtoupper((string) ($n['c_nop'] ?? '')) !== 'B') {
+            // Bancaire seulement (déjà filtré SQL, filet de sécurité)
+            if (in_array($cp, $bancaires, true) && strtoupper((string) ($n['c_nop'] ?? '')) !== 'B') {
                 continue;
             }
             $parCompte[$cp][] = $n;
@@ -408,12 +411,12 @@ class IgOperationDouanesService
         $acteur = $this->acteur();
         $resultats = [];
         foreach ($this->comptesHorsRusid() as $def) {
-            $cp = $def->getCompte();
+            $cp = $def['compte'];
             $lignes = $parCompte[$cp] ?? [];
             $lot = $this->creerLotCompte($periode, $def, $lignes, $debut, $fin, $acteur, $apercu);
             $resultats[] = [
                 'compte' => $cp,
-                'libelle' => $def->getLibelleCompte(),
+                'libelle' => $def['libelle'],
                 'lot_id' => $lot->getId(),
                 'nb_lignes' => $lot->getNbLignes(),
                 'montant_total' => $lot->getMontantTotal(),
@@ -458,8 +461,12 @@ class IgOperationDouanesService
         ?\DateTimeImmutable $fin = null,
         bool $apercu = false,
     ): array {
+        $compteRusid = $this->comptesRusid()[0]['compte'] ?? null;
+        if ($compteRusid === null) {
+            throw new DonneesInvalidesException('Aucun compte RUSID actif dans le référentiel.');
+        }
         try {
-            $lignes = $this->scriptPoolSof->extraireRecettesDouanieresRusid($dateDeb, $dateFinFmt);
+            $lignes = $this->scriptPoolSof->extraireRecettesDouanieresRusid($dateDeb, $dateFinFmt, [$compteRusid]);
         } catch (\Throwable $e) {
             throw new DonneesInvalidesException(
                 'Extraction RUSID (F8) impossible : '.$e->getMessage(),
@@ -467,17 +474,15 @@ class IgOperationDouanesService
         }
 
         $moisPeriode = $periode->getMois();
-        $totalMillions = '0.00';
+        // Montants MCPT en FCFA.
+        $totalFcfa = '0.00';
         foreach ($lignes as $ligne) {
             $mm = (int) ($this->cellule($ligne, 'MM') ?? 0);
             if ($mm !== 0 && $mm !== $moisPeriode) {
                 continue;
             }
-            $m = $this->montant($this->cellule($ligne, 'M_OPER'));
-            $totalMillions = bcadd($totalMillions, $m, 2);
+            $totalFcfa = bcadd($totalFcfa, $this->montant($this->cellule($ligne, 'M_OPER')), 2);
         }
-        // MCPT renvoie des millions → FCFA
-        $totalFcfa = bcmul($totalMillions, '1000000', 2);
 
         $pid = $periode->getId() ?? 0;
 
@@ -485,13 +490,13 @@ class IgOperationDouanesService
         if (!$apercu) {
             $row = $this->montantSaisiCompteRepository->trouver(
                 $pid,
-                self::COMPTE_RUSID,
+                $compteRusid,
                 SensMontantCompte::RECETTE,
             );
             if (!$row instanceof MontantSaisiCompte) {
                 $row = new MontantSaisiCompte(
                     $periode,
-                    self::COMPTE_RUSID,
+                    $compteRusid,
                     SensMontantCompte::RECETTE,
                     $totalFcfa,
                     'F8',
@@ -506,7 +511,7 @@ class IgOperationDouanesService
         // Lot F8 pour historique (ne remplace que les lots du même mode aperçu/enregistré).
         foreach ($this->listerLotsActifsFormat($pid, FormatImport::F8) as $ancien) {
             $p = $ancien->getParametres();
-            if (($p['compte'] ?? null) !== self::COMPTE_RUSID
+            if (($p['compte'] ?? null) !== $compteRusid
                 && ($p['etape'] ?? null) !== 'montant_saisi_compte'
             ) {
                 continue;
@@ -520,8 +525,8 @@ class IgOperationDouanesService
 
         $params = [
             'source' => self::SOURCE,
-            'source_libelle' => 'RUSID 4663-218',
-            'compte' => self::COMPTE_RUSID,
+            'source_libelle' => 'RUSID '.$compteRusid,
+            'compte' => $compteRusid,
             'etape' => 'montant_saisi_compte',
             'mode' => 'oracle',
             'date_debut' => $debut?->format('Y-m-d'),
@@ -545,7 +550,7 @@ class IgOperationDouanesService
         $this->em->flush();
 
         return [
-            'compte' => self::COMPTE_RUSID,
+            'compte' => $compteRusid,
             'montant' => $totalFcfa,
             'sens' => SensMontantCompte::RECETTE->value,
             'source' => 'F8',
@@ -553,11 +558,12 @@ class IgOperationDouanesService
     }
 
     /**
+     * @param CompteActif                $def
      * @param list<array<string, mixed>> $lignes
      */
     private function creerLotCompte(
         Periode $periode,
-        CompteDouane $def,
+        array $def,
         array $lignes,
         \DateTimeImmutable $debut,
         \DateTimeImmutable $fin,
@@ -566,9 +572,9 @@ class IgOperationDouanesService
     ): LotImport {
         $params = [
             'source' => self::SOURCE,
-            'source_libelle' => 'Comptes douanes · '.$def->getLibelleCompte(),
+            'source_libelle' => 'Comptes douanes · '.$def['libelle'],
             'etape' => self::ETAPE,
-            'compte' => $def->getCompte(),
+            'compte' => $def['compte'],
             'mode' => 'oracle',
             'date_debut' => $debut->format('Y-m-d'),
             'date_fin' => $fin->format('Y-m-d'),
@@ -579,7 +585,7 @@ class IgOperationDouanesService
             $params['plage_fin'] = $fin->format('Y-m-d');
         }
 
-        $anciens = $this->listerLotsActifsCompte($periode->getId() ?? 0, $def->getCompte());
+        $anciens = $this->listerLotsActifsCompte($periode->getId() ?? 0, $def['compte']);
         // Ne jamais remplacer un lot enregistré par un lot vide.
         if ($lignes === [] && !$apercu && $anciens !== []) {
             foreach ($anciens as $a) {
@@ -613,7 +619,7 @@ class IgOperationDouanesService
         $lot->setMontantTotal($total);
         $lot->setFichierNom(sprintf(
             'ig_dou_%s_%s_%s',
-            str_replace('-', '', $def->getCompte()),
+            str_replace('-', '', $def['compte']),
             $debut->format('Ymd'),
             $fin->format('Ymd'),
         ));
@@ -632,26 +638,47 @@ class IgOperationDouanesService
     }
 
     /**
-     * @return list<CompteDouane>
+     * @return list<CompteActif>
      */
     private function comptesHorsRusid(): array
     {
-        return $this->compteDouaneLecteur->horsRusid();
+        return array_values(array_filter(
+            $this->referentielDouane->comptesActifs(),
+            static fn (array $c): bool => $c['nature'] === TypeCompteDouanier::NATURE_HORS_RUSID,
+        ));
     }
 
-    private function estBancaireSeulement(CompteDouane $c): bool
+    /**
+     * @return list<CompteActif>
+     */
+    private function comptesRusid(): array
     {
-        return $this->compteDouaneLecteur->bancaireSeulement($c);
+        return array_values(array_filter(
+            $this->referentielDouane->comptesActifs(),
+            static fn (array $c): bool => $c['nature'] === TypeCompteDouanier::NATURE_RUSID,
+        ));
     }
 
-    private function exigerCompteHorsRusid(string $compte): CompteDouane
+    /**
+     * @param CompteActif $c
+     */
+    private function estBancaireSeulement(array $c): bool
     {
-        $c = $this->compteDouaneLecteur->trouver($compte);
-        if (!$c instanceof CompteDouane || $c->getType() === TypeCompteDouane::RUSID) {
-            throw new DonneesInvalidesException(sprintf('Compte douane inconnu : %s.', $compte));
+        return $c['bancaire_seulement'];
+    }
+
+    /**
+     * @return CompteActif
+     */
+    private function exigerCompteHorsRusid(string $compte): array
+    {
+        foreach ($this->comptesHorsRusid() as $c) {
+            if ($c['compte'] === $compte) {
+                return $c;
+            }
         }
 
-        return $c;
+        throw new DonneesInvalidesException(sprintf('Compte douane inconnu : %s.', $compte));
     }
 
     private function trouverLotActif(int $periodeId, string $compte): ?LotImport
