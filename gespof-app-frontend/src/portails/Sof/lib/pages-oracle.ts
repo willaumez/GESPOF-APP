@@ -12,8 +12,6 @@ export const PAGES_ORACLE_PAR_CHEMIN: Readonly<Record<string, string>> = {
   "/sof/execution/depenses": "execution.depenses",
   "/sof/execution/rap": "execution.rap",
   "/sof/recettes/fiscales/appariement": "recettes.fiscales.appariement",
-  "/sof/recettes/douanieres/mois": "recettes.douanes.rapprochement",
-  "/sof/recettes/douanieres/annuelle": "recettes.douanes.annuelle",
   "/sof/recettes/tva/rap": "recettes.tva.rap",
   "/sof/recettes/tva/rapprochement": "recettes.tva.rapprochement",
   "/sof/recettes/tva/remboursements": "recettes.tva.remboursements",

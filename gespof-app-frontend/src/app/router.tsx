@@ -68,12 +68,9 @@ const SofRdModelPetrole = lazy(
 const SofRapprochementSrpDrap = lazy(
   () => import("@/portails/Sof/pages/recettes/RapprochementSrpDrap"),
 );
-const SofRapprochementDouanesMois = lazy(
-  () => import("@/portails/Sof/pages/recettes/RapprochementDouanesMois"),
-);
-const SofVueAnnuelleDouanes = lazy(
-  () => import("@/portails/Sof/pages/recettes/VueAnnuelleDouanes"),
-);
+const SofTraitementDouane = lazy(() => import("@/portails/Sof/pages/recettes/TraitementDouane"));
+const SofRdModelDouane = lazy(() => import("@/portails/Sof/pages/recettes/RdModelDouane"));
+const SofRapprochementSrdDrhp = lazy(() => import("@/portails/Sof/pages/recettes/RapprochementSrdDrhp"));
 const SofCorrespondantsDsi = lazy(
   () => import("@/portails/Sof/pages/imports/CorrespondantsDsi"),
 );
@@ -512,17 +509,21 @@ export function AppRoutes() {
             path="recettes/petrolieres/rapprochement"
             element={<SofRapprochementSrpDrap />}
           />
+          <Route path="recettes/douanieres/traitement" element={<SofTraitementDouane />} />
+          <Route path="recettes/douanieres/rd-model" element={<SofRdModelDouane />} />
+          <Route path="recettes/douanieres/rapprochement" element={<SofRapprochementSrdDrhp />} />
+          {/* Anciennes pages, absorbées : le rapprochement du mois et la vue annuelle. */}
           <Route
             path="recettes/douanieres/mois"
-            element={<SofRapprochementDouanesMois />}
+            element={<Navigate to="/sof/recettes/douanieres/rapprochement" replace />}
           />
           <Route
             path="recettes/douanieres/annuelle"
-            element={<SofVueAnnuelleDouanes />}
+            element={<Navigate to="/sof/recettes/douanieres/rd-model?onglet=annuelle" replace />}
           />
           <Route
             path="recettes/douanieres"
-            element={<Navigate to="/sof/recettes/douanieres/mois" replace />}
+            element={<Navigate to="/sof/recettes/douanieres/traitement" replace />}
           />
           <Route path="parametrage/exercice" element={<SofExercice />} />
           <Route path="parametrage/ouverture" element={<SofAssistantOuverture />} />

@@ -9,7 +9,6 @@ import {
   Building2,
   Calendar,
   CalendarClock,
-  CalendarRange,
   ClipboardCheck,
   ClipboardList,
   Coins,
@@ -187,17 +186,26 @@ export const MENU_SOF: MenuPortal = {
             ),
           ]),
           group("sof-rec-douanes", "Douanières", "/sof/recettes/douanieres", Ship, [
+            // Réunit l'extraction, les corrections et le report SROT (comptes du référentiel « Recettes douanes »).
             leaf(
-              "sof-dou-mois",
-              "Rapprochement du mois",
-              "/sof/recettes/douanieres/mois",
-              Calendar,
+              "sof-dou-traitement",
+              "Traitement du mois",
+              "/sof/recettes/douanieres/traitement",
+              Layers,
             ),
+            // À la place de « Vue annuelle » : RD Model › Douanes et vue annuelle.
             leaf(
-              "sof-dou-annuelle",
-              "Vue annuelle",
-              "/sof/recettes/douanieres/annuelle",
-              CalendarRange,
+              "sof-dou-rd-model",
+              "RD Model et vue annuelle",
+              "/sof/recettes/douanieres/rd-model",
+              Table2,
+            ),
+            // À la place de « Rapprochement du mois ».
+            leaf(
+              "sof-dou-rapprochement",
+              "Rapprochement SRD/DRHP",
+              "/sof/recettes/douanieres/rapprochement",
+              GitCompare,
             ),
           ]),
           group("sof-rec-fiscales", "Fiscales (DGI)", "/sof/recettes/fiscales", Receipt, [
