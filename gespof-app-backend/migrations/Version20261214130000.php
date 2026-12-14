@@ -8,8 +8,8 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * Comptes pétrole : ne conserve que les 14 couples de la référence métier + 1812-201.
- * Les autres couples PETROLE sont désactivés (historique).
+ * Comptes pétrole : aligne les 15 couples de la référence métier (dont 1812-201).
+ * La désactivation des autres couples est neutralisée (voir Version20261214150000).
  *
  * Idempotente.
  */
@@ -36,7 +36,7 @@ final class Version20261214130000 extends AbstractMigration
 
     public function getDescription(): string
     {
-        return 'Comptes pétrole : 15 couples (référence + 1812-201), désactivation des autres.';
+        return 'Comptes pétrole : alignement des 15 couples de référence (désactivation des autres neutralisée).';
     }
 
     public function up(Schema $schema): void
@@ -46,9 +46,7 @@ final class Version20261214130000 extends AbstractMigration
             'Migration PostgreSQL uniquement.'
         );
 
-        $cles = [];
         foreach (self::CONSERVER as [$compte, $nature, $libelle, $fichier, $type, $ordre]) {
-            $cles[] = sprintf('(%s, %s)', $this->q($compte), $this->q($nature));
             $this->addSql(sprintf(
                 "UPDATE sof_compte_extraction
                  SET libelle = %s,
@@ -81,16 +79,8 @@ final class Version20261214130000 extends AbstractMigration
             ));
         }
 
-        // Désactive tout couple PETROLE hors liste (conservé pour l'historique).
-        $this->addSql(sprintf(
-            "UPDATE sof_compte_extraction
-             SET actif = false,
-                 valide_au = coalesce(valide_au, DATE '2025-12-31')
-             WHERE famille = 'PETROLE'
-               AND actif = true
-               AND (compte, coalesce(nature, '')) NOT IN (%s)",
-            implode(', ', $cles),
-        ));
+        // La désactivation des autres couples (valide_au 2025-12-31) est neutralisée (2026-12-14) :
+        // les 39 couples du Suivi restent actifs pour toutes les périodes (Version20261214150000).
     }
 
     public function down(Schema $schema): void

@@ -14,3 +14,27 @@ ordre;compte;nature;cle_fichier;libelle;type;actif
 13;4751-101;3;4751-101-3;Discount et Boni;Discount et Boni;oui
 14;4751-101;7;4751-101-7;Discount et Boni;Discount et Boni;oui
 15;4751-227;27;4751-227-27;Autres recettes pétrolières;PIPES;oui
+16;4781-51;4;4781-51-4;IS Régularisé;IS;oui
+17;4781-52;4;4781-52-4;IS Contentieux Courant;IS;oui
+18;4781-53;4;4781-53-4;IS Contentieux Antérieur;IS;oui
+19;4781-54;4;4781-54-4;IS Pénalités Courant;IS;oui
+20;4781-55;4;4781-55-4;IS Pénalités Antérieur;IS;oui
+21;4783-51;1;4783-51-1;RMP;RMP;oui
+22;4783-51;6;4783-51-6;Redevance Superficiaire;Redevance Superficiaire;oui
+23;4783-51;23;4783-51-23;Dividendes;Dividendes;oui
+24;4783-51;21;4783-51-21;Dividendes;Dividendes;oui
+25;4783-52;1;4783-52-1;RMP Contentieux Courant;RMP;oui
+26;4783-53;1;4783-53-1;RMP Contentieux Antérieur;RMP;oui
+27;4783-54;1;4783-54-1;RMP Pénalités Courant;RMP;oui
+28;4783-55;1;4783-55-1;RMP Pénalites Antérieur;RMP;oui
+29;4783-52;6;4783-52-6;Redevance Superficiaire Contentieux Courant;Redevance Superficiaire;oui
+30;4783-53;6;4783-53-6;Redevance Superficiaire Contentieux Antérieur;Redevance Superficiaire;oui
+31;4783-54;6;4783-54-6;Redevance Superficiaire Pénalités Courant;Redevance Superficiaire;oui
+32;4783-55;6;4783-55-6;Redevance Superficiaire Pénalites Antérieur;Redevance Superficiaire;oui
+33;4783-52;23;4783-52-23;Dividendes Contentieux Courant;Dividendes;oui
+34;4783-53;23;4783-53-23;Dividendes Contentieux Antérieur;Dividendes;oui
+35;4783-54;23;4783-54-23;Dividendes Pénalités Courant;Dividendes;oui
+36;4783-55;23;4783-55-23;Dividendes Pénalites Antérieur;Dividendes;oui
+37;4751-227;2;4751-227-2;Controle RMP;RMP;oui
+38;4751-101;48;4751-101-48;Autres recettes pétrolières;PIPES;oui
+39;4751-101;83;4751-101-83;Vente Etat Gaz;PIPES;oui

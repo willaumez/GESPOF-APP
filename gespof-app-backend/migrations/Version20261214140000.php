@@ -8,8 +8,8 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * Supprime les couples PETROLE hors référence (14 de l'image + 1812-201).
- * Idempotente.
+ * Neutralisée : supprimait les couples PETROLE hors référence (14 de l'image + 1812-201).
+ * Les 39 couples du Suivi sont rétablis par Version20261214150000.
  */
 final class Version20261214140000 extends AbstractMigration
 {
@@ -33,27 +33,15 @@ final class Version20261214140000 extends AbstractMigration
 
     public function getDescription(): string
     {
-        return 'Supprime les comptes pétrole hors référence (15 couples conservés).';
+        return 'Neutralisée : ne supprime plus les comptes pétrole hors référence.';
     }
 
     public function up(Schema $schema): void
     {
-        $this->abortIf(
-            !$this->connection->getDatabasePlatform() instanceof \Doctrine\DBAL\Platforms\PostgreSQLPlatform,
-            'Migration PostgreSQL uniquement.'
-        );
-
-        $cles = [];
-        foreach (self::CONSERVER as [$compte, $nature]) {
-            $cles[] = sprintf('(%s, %s)', $this->connection->quote($compte), $this->connection->quote($nature));
-        }
-
-        $this->addSql(sprintf(
-            "DELETE FROM sof_compte_extraction
-             WHERE famille = 'PETROLE'
-               AND (compte, coalesce(nature, '')) NOT IN (%s)",
-            implode(', ', $cles),
-        ));
+        // Neutralisée (2026-12-14) : elle supprimait les couples 4781-5x / 4783-5x qui portent
+        // les recettes depuis 2022. Jouée seulement sur un poste de développement ; les 39
+        // couples sont rétablis par Version20261214150000. Rien à exécuter.
+        $this->write('Migration neutralisée : les couples pétrole ne sont plus supprimés.');
     }
 
     public function down(Schema $schema): void

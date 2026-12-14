@@ -8,7 +8,8 @@ use App\Module\ServiceOperationsFinancieres\Enum\TypeRecetteTransfert;
 
 /**
  * Source unique des couples compte×nature pétrole (Suivi Recettes Pétrole › COMPTES).
- * 15 couples : image de référence + compte 1812-201 — fichier `20-comptes-petrole-suivis.csv`.
+ * 39 couples, tous actifs (Suivi Recettes Pétrole › COMPTES) — fichier `20-comptes-petrole-suivis.csv`.
+ * « Actif » vaut pour toutes les périodes : pas de dates de validité.
  *
  * Huit types de recettes : IS, RS, DIV, RMP, PO, PIPES, DISC (Discount et Boni), TRANSFERT.
  *
@@ -25,7 +26,8 @@ use App\Module\ServiceOperationsFinancieres\Enum\TypeRecetteTransfert;
 final class ComptesPetroleReferentiel
 {
     /**
-     * 15 couples compte × nature (référence métier + 1812-201).
+     * 39 couples compte × nature : les 15 de la référence métier (dont 1812-201), puis les 24
+     * comptes 4781-5x / 4783-5x / 4751 qui portent les recettes depuis 2022.
      *
      * @var list<Feuille>
      */
@@ -45,6 +47,30 @@ final class ComptesPetroleReferentiel
         ['ordre' => 13, 'compte' => '4751-101', 'nature' => '3', 'libelle' => 'Discount et Boni', 'type' => 'Discount et Boni', 'fichier' => '4751-101-3', 'actif' => true],
         ['ordre' => 14, 'compte' => '4751-101', 'nature' => '7', 'libelle' => 'Discount et Boni', 'type' => 'Discount et Boni', 'fichier' => '4751-101-7', 'actif' => true],
         ['ordre' => 15, 'compte' => '4751-227', 'nature' => '27', 'libelle' => 'Autres recettes pétrolières', 'type' => 'PIPES', 'fichier' => '4751-227-27', 'actif' => true],
+        ['ordre' => 16, 'compte' => '4781-51', 'nature' => '4', 'libelle' => 'IS Régularisé', 'type' => 'IS', 'fichier' => '4781-51-4', 'actif' => true],
+        ['ordre' => 17, 'compte' => '4781-52', 'nature' => '4', 'libelle' => 'IS Contentieux Courant', 'type' => 'IS', 'fichier' => '4781-52-4', 'actif' => true],
+        ['ordre' => 18, 'compte' => '4781-53', 'nature' => '4', 'libelle' => 'IS Contentieux Antérieur', 'type' => 'IS', 'fichier' => '4781-53-4', 'actif' => true],
+        ['ordre' => 19, 'compte' => '4781-54', 'nature' => '4', 'libelle' => 'IS Pénalités Courant', 'type' => 'IS', 'fichier' => '4781-54-4', 'actif' => true],
+        ['ordre' => 20, 'compte' => '4781-55', 'nature' => '4', 'libelle' => 'IS Pénalités Antérieur', 'type' => 'IS', 'fichier' => '4781-55-4', 'actif' => true],
+        ['ordre' => 21, 'compte' => '4783-51', 'nature' => '1', 'libelle' => 'RMP', 'type' => 'RMP', 'fichier' => '4783-51-1', 'actif' => true],
+        ['ordre' => 22, 'compte' => '4783-51', 'nature' => '6', 'libelle' => 'Redevance Superficiaire', 'type' => 'Redevance Superficiaire', 'fichier' => '4783-51-6', 'actif' => true],
+        ['ordre' => 23, 'compte' => '4783-51', 'nature' => '23', 'libelle' => 'Dividendes', 'type' => 'Dividendes', 'fichier' => '4783-51-23', 'actif' => true],
+        ['ordre' => 24, 'compte' => '4783-51', 'nature' => '21', 'libelle' => 'Dividendes', 'type' => 'Dividendes', 'fichier' => '4783-51-21', 'actif' => true],
+        ['ordre' => 25, 'compte' => '4783-52', 'nature' => '1', 'libelle' => 'RMP Contentieux Courant', 'type' => 'RMP', 'fichier' => '4783-52-1', 'actif' => true],
+        ['ordre' => 26, 'compte' => '4783-53', 'nature' => '1', 'libelle' => 'RMP Contentieux Antérieur', 'type' => 'RMP', 'fichier' => '4783-53-1', 'actif' => true],
+        ['ordre' => 27, 'compte' => '4783-54', 'nature' => '1', 'libelle' => 'RMP Pénalités Courant', 'type' => 'RMP', 'fichier' => '4783-54-1', 'actif' => true],
+        ['ordre' => 28, 'compte' => '4783-55', 'nature' => '1', 'libelle' => 'RMP Pénalites Antérieur', 'type' => 'RMP', 'fichier' => '4783-55-1', 'actif' => true],
+        ['ordre' => 29, 'compte' => '4783-52', 'nature' => '6', 'libelle' => 'Redevance Superficiaire Contentieux Courant', 'type' => 'Redevance Superficiaire', 'fichier' => '4783-52-6', 'actif' => true],
+        ['ordre' => 30, 'compte' => '4783-53', 'nature' => '6', 'libelle' => 'Redevance Superficiaire Contentieux Antérieur', 'type' => 'Redevance Superficiaire', 'fichier' => '4783-53-6', 'actif' => true],
+        ['ordre' => 31, 'compte' => '4783-54', 'nature' => '6', 'libelle' => 'Redevance Superficiaire Pénalités Courant', 'type' => 'Redevance Superficiaire', 'fichier' => '4783-54-6', 'actif' => true],
+        ['ordre' => 32, 'compte' => '4783-55', 'nature' => '6', 'libelle' => 'Redevance Superficiaire Pénalites Antérieur', 'type' => 'Redevance Superficiaire', 'fichier' => '4783-55-6', 'actif' => true],
+        ['ordre' => 33, 'compte' => '4783-52', 'nature' => '23', 'libelle' => 'Dividendes Contentieux Courant', 'type' => 'Dividendes', 'fichier' => '4783-52-23', 'actif' => true],
+        ['ordre' => 34, 'compte' => '4783-53', 'nature' => '23', 'libelle' => 'Dividendes Contentieux Antérieur', 'type' => 'Dividendes', 'fichier' => '4783-53-23', 'actif' => true],
+        ['ordre' => 35, 'compte' => '4783-54', 'nature' => '23', 'libelle' => 'Dividendes Pénalités Courant', 'type' => 'Dividendes', 'fichier' => '4783-54-23', 'actif' => true],
+        ['ordre' => 36, 'compte' => '4783-55', 'nature' => '23', 'libelle' => 'Dividendes Pénalites Antérieur', 'type' => 'Dividendes', 'fichier' => '4783-55-23', 'actif' => true],
+        ['ordre' => 37, 'compte' => '4751-227', 'nature' => '2', 'libelle' => 'Controle RMP', 'type' => 'RMP', 'fichier' => '4751-227-2', 'actif' => true],
+        ['ordre' => 38, 'compte' => '4751-101', 'nature' => '48', 'libelle' => 'Autres recettes pétrolières', 'type' => 'PIPES', 'fichier' => '4751-101-48', 'actif' => true],
+        ['ordre' => 39, 'compte' => '4751-101', 'nature' => '83', 'libelle' => 'Vente Etat Gaz', 'type' => 'PIPES', 'fichier' => '4751-101-83', 'actif' => true],
     ];
 
     /** @return list<array{compte: string, nature: ?string, libelle: string}> */

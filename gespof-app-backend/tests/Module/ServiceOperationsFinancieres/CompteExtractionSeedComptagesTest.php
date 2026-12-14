@@ -13,12 +13,12 @@ use PHPUnit\Framework\TestCase;
 /** Comptages seed référentiel comptes d'extraction (SPEC §6). */
 final class CompteExtractionSeedComptagesTest extends TestCase
 {
-    public function testDouanes34Petrole15EtCode300(): void
+    public function testDouanes34Petrole39EtCode300(): void
     {
         self::assertCount(34, CompteDouaneFixtures::listerDefaut());
-        self::assertCount(15, ComptesExtractionSeed::petrole());
-        self::assertCount(15, ComptesPetroleReferentiel::FEUILLES);
-        self::assertCount(15, ComptesPetroleReferentiel::feuillesActives());
+        self::assertCount(39, ComptesExtractionSeed::petrole());
+        self::assertCount(39, ComptesPetroleReferentiel::FEUILLES);
+        self::assertCount(39, ComptesPetroleReferentiel::feuillesActives());
         self::assertSame(['300'], SrotAgregats::codesDouanes());
     }
 
