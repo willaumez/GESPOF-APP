@@ -626,6 +626,13 @@ export const MENU_SOF: MenuPortal = {
               "/sof/referentiels/recettes-petrolieres",
               Fuel,
             ),
+            // Lecture pour tous les agents SOF ; modification réservée au chef SOF (dans la page).
+            leaf(
+              "sof-ref-recette-douane",
+              "Recettes douanes",
+              "/sof/referentiels/recettes-douanes",
+              Ship,
+            ),
             leaf(
               "sof-ref-comptes",
               "Comptes",

@@ -6,3 +6,4 @@ export * from "./referentiel";
 export * from "./referentiels-parametrables";
 export * from "./regles-flechage";
 export * from "./referentielPetrole";
+export * from "./referentielDouane";

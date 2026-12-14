@@ -17,6 +17,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
@@ -24,9 +25,11 @@ import { toast } from "sonner";
 import {
   apiReferentielPetrole,
   clesReferentielPetrole,
+  type ApercuImportPetrole,
   type CriteresListe,
   type LigneParRessource,
-  type RessourcePetrole,
+  type ListePaginee,
+  type ResultatImportPetrole,
 } from "@/portails/Sof/api/referentiels/referentielPetrole";
 import { invaliderCompletudeReferentiels } from "@/portails/Sof/api/referentiels/queries";
 import {
@@ -99,7 +102,10 @@ export type ColonneConfig<T> = {
 export type ChampConfig = {
   cle: string;
   libelle: string;
-  genre: "texte" | "nombre" | "date" | "liste" | "booleen" | "codes" | "recherche";
+  /** « lecture » : valeur affichée, non saisie (calculée par `valeurDepuis`). */
+  genre: "texte" | "nombre" | "date" | "liste" | "booleen" | "codes" | "recherche" | "lecture";
+  /** Champ « lecture » : texte affiché selon les autres valeurs (ex. nature du type choisi). */
+  valeurDepuis?: (valeurs: Record<string, string>) => string;
   requis?: boolean;
   mono?: boolean;
   majuscules?: boolean;
@@ -121,7 +127,51 @@ export type ChampConfig = {
   ) => Record<string, string>;
 };
 
-export type ConfigOnglet<R extends RessourcePetrole> = {
+/**
+ * Ce qu'appelle le tableau : chaque référentiel (pétrole, douanes) fournit ses fonctions d'API
+ * et ses clés TanStack. `M` associe chaque ressource (onglet) au type de ses lignes.
+ */
+export type ApiReferentiel<M extends Record<string, unknown>> = {
+  /** Clé TanStack invalidée après une écriture. */
+  racine: readonly unknown[];
+  cleListe: (ressource: keyof M & string, criteres: CriteresListe) => readonly unknown[];
+  lister: <R extends keyof M & string>(
+    ressource: R,
+    criteres: CriteresListe,
+    signal?: AbortSignal,
+  ) => Promise<ListePaginee<M[R]>>;
+  creer: (ressource: keyof M & string, donnees: Record<string, unknown>) => Promise<unknown>;
+  modifier: (ressource: keyof M & string, cle: string, donnees: Record<string, unknown>) => Promise<unknown>;
+  desactiver: (ressource: keyof M & string, cle: string, valideAu?: string) => Promise<unknown>;
+  reactiver: (ressource: keyof M & string, cle: string) => Promise<unknown>;
+  /** Suppression d'une ligne jamais utilisée (mode de désactivation « suppression »). */
+  supprimer?: (ressource: keyof M & string, cle: string) => Promise<unknown>;
+  exporter: (ressource: keyof M & string, criteres: CriteresListe) => Promise<Blob>;
+  apercuImport: (ressource: keyof M & string, lignes: Array<Record<string, string>>) => Promise<ApercuImportPetrole>;
+  importer: (ressource: keyof M & string, lignes: Array<Record<string, string>>) => Promise<ResultatImportPetrole>;
+  /** Début du nom du fichier exporté (ex. recettes-petrolieres). */
+  prefixeFichier: string;
+};
+
+/** Référentiel des recettes pétrolières : API par défaut du tableau. */
+const API_PETROLE: ApiReferentiel<LigneParRessource> = {
+  racine: clesReferentielPetrole.racine,
+  cleListe: (ressource, criteres) => clesReferentielPetrole.liste(ressource, criteres),
+  lister: apiReferentielPetrole.lister,
+  creer: apiReferentielPetrole.creer,
+  modifier: apiReferentielPetrole.modifier,
+  desactiver: apiReferentielPetrole.desactiver,
+  reactiver: apiReferentielPetrole.reactiver,
+  exporter: apiReferentielPetrole.exporter,
+  apercuImport: apiReferentielPetrole.apercuImport,
+  importer: apiReferentielPetrole.importer,
+  prefixeFichier: "recettes-petrolieres",
+};
+
+export type ConfigOnglet<
+  R extends keyof M & string,
+  M extends Record<string, unknown> = LigneParRessource,
+> = {
   ressource: R;
   /** Titre du tableau et compteur : « 31 comptes ». */
   titre: string;
@@ -129,30 +179,35 @@ export type ConfigOnglet<R extends RessourcePetrole> = {
   /** Texte de l'état vide quand une recherche ou un filtre est actif. */
   messageVide: string;
   placeholderRecherche: string;
-  colonnes: ColonneConfig<LigneParRessource[R]>[];
+  colonnes: ColonneConfig<M[R]>[];
   filtres: FiltreConfig[];
   champs: ChampConfig[];
   titreFormulaire: { creation: string; modification: string };
-  cle: (ligne: LigneParRessource[R]) => string;
-  libelleLigne: (ligne: LigneParRessource[R]) => string;
-  estActif: (ligne: LigneParRessource[R]) => boolean;
+  cle: (ligne: M[R]) => string;
+  libelleLigne: (ligne: M[R]) => string;
+  estActif: (ligne: M[R]) => boolean;
   /** Valeurs du formulaire (texte) depuis une ligne, ou valeurs initiales d'une création. */
-  versFormulaire: (ligne: LigneParRessource[R] | null) => Record<string, string>;
+  versFormulaire: (ligne: M[R] | null) => Record<string, string>;
   /** Corps envoyé à l'API (ex. listes de codes). Par défaut : les valeurs du formulaire. */
   versDonnees?: (valeurs: Record<string, string>) => Record<string, unknown>;
-  /** « statut » : passe inactif ; « date » : fin de validité (dernier jour inclus). */
-  desactivation: "statut" | "date";
+  /**
+   * « statut » : passe inactif ; « date » : fin de validité (dernier jour inclus) ;
+   * « suppression » : supprime une ligne jamais utilisée, sinon propose de la désactiver.
+   */
+  desactivation: "statut" | "date" | "suppression";
+  /** Conséquence d'une désactivation, affichée dans la confirmation (mode « suppression »). */
+  messageDesactivation?: string;
   /** Bandeau de groupe (ex. par type) sur les lignes de la page affichée. */
   regroupement?: {
-    cle: (ligne: LigneParRessource[R]) => string;
-    rendu: (ligne: LigneParRessource[R]) => ReactNode;
+    cle: (ligne: M[R]) => string;
+    rendu: (ligne: M[R]) => ReactNode;
     /** Tris qui gardent les groupes contigus (sinon pas de bandeau). */
     tris: Array<string | null>;
     /** Classes CSS du bandeau (ex. type TRANSFERT). */
-    classeBandeau?: (ligne: LigneParRessource[R]) => string | undefined;
+    classeBandeau?: (ligne: M[R]) => string | undefined;
   };
   /** Classes CSS additionnelles sur une ligne (ex. type TRANSFERT). */
-  classeLigne?: (ligne: LigneParRessource[R]) => string | undefined;
+  classeLigne?: (ligne: M[R]) => string | undefined;
   colonnesImport: ColonneImportReferentiel[];
   nomFichierImport: string;
 };
@@ -172,7 +227,11 @@ const PARAMETRES_LISTE = ["q", "page", "par_page", "tri", "ordre"];
  * Liste paginée d'une ressource : critères lus dans l'URL (lien partageable, « Retour »),
  * recherche différée de 300 ms, requête précédente annulée au changement de critères.
  */
-export function useListePaginee<R extends RessourcePetrole>(ressource: R, filtres: FiltreConfig[]) {
+export function useListePaginee<M extends Record<string, unknown>, R extends keyof M & string>(
+  ressource: R,
+  filtres: FiltreConfig[],
+  api: ApiReferentiel<M>,
+) {
   const [parametres, setParametres] = useSearchParams();
   const qUrl = parametres.get("q") ?? "";
   const [recherche, setRechercheLocale] = useState(qUrl);
@@ -231,8 +290,8 @@ export function useListePaginee<R extends RessourcePetrole>(ressource: R, filtre
   );
 
   const requete = useQuery({
-    queryKey: clesReferentielPetrole.liste(ressource, criteres),
-    queryFn: ({ signal }) => apiReferentielPetrole.lister(ressource, criteres, signal),
+    queryKey: api.cleListe(ressource, criteres),
+    queryFn: ({ signal }) => api.lister(ressource, criteres, signal),
     placeholderData: keepPreviousData,
   });
 
@@ -355,8 +414,10 @@ function telecharger(blob: Blob, nom: string) {
   URL.revokeObjectURL(url);
 }
 
-type Props<R extends RessourcePetrole> = {
-  config: ConfigOnglet<R>;
+type Props<R extends keyof M & string, M extends Record<string, unknown>> = {
+  config: ConfigOnglet<R, M>;
+  /** API du référentiel ; par défaut celle des recettes pétrolières. */
+  api?: ApiReferentiel<M>;
   /** Chef SOF : ajout, modification, désactivation, import. */
   peutModifier: boolean;
   /** Masque Exporter / Importer / Ajouter (actions remontées dans l'en-tête de page). */
@@ -365,14 +426,18 @@ type Props<R extends RessourcePetrole> = {
   demandeCreation?: number;
 };
 
-export function TableReferentielPagine<R extends RessourcePetrole>({
+export function TableReferentielPagine<
+  R extends keyof M & string,
+  M extends Record<string, unknown> = LigneParRessource,
+>({
   config,
+  api = API_PETROLE as unknown as ApiReferentiel<M>,
   peutModifier,
   masquerActionsGlobales = false,
   demandeCreation = 0,
-}: Props<R>) {
+}: Props<R, M>) {
   const queryClient = useQueryClient();
-  const liste = useListePaginee(config.ressource, config.filtres);
+  const liste = useListePaginee(config.ressource, config.filtres, api);
   const { requete } = liste;
   const donnees = requete.data;
   const lignes = donnees?.items ?? [];
@@ -381,13 +446,16 @@ export function TableReferentielPagine<R extends RessourcePetrole>({
   const pageAffichee = donnees?.page ?? liste.page;
 
   const [formulaire, setFormulaire] = useState<{
-    ligne: LigneParRessource[R] | null;
+    ligne: M[R] | null;
     valeurs: Record<string, string>;
   } | null>(null);
   const [erreurs, setErreurs] = useState<Record<string, string>>({});
   const [erreurGenerale, setErreurGenerale] = useState<string | null>(null);
   const [enregistrement, setEnregistrement] = useState(false);
-  const [aDesactiver, setADesactiver] = useState<LigneParRessource[R] | null>(null);
+  const [aDesactiver, setADesactiver] = useState<M[R] | null>(null);
+  /** Mode « suppression » : ligne à supprimer, puis motif du refus (on propose alors de désactiver). */
+  const [aSupprimer, setASupprimer] = useState<M[R] | null>(null);
+  const [refusSuppression, setRefusSuppression] = useState<string | null>(null);
   const [dateFin, setDateFin] = useState(aujourdhuiIso());
   const [importOuvert, setImportOuvert] = useState(false);
   const [exportEnCours, setExportEnCours] = useState(false);
@@ -397,11 +465,11 @@ export function TableReferentielPagine<R extends RessourcePetrole>({
     config.regroupement !== undefined && config.regroupement.tris.includes(liste.tri);
 
   const rafraichir = async () => {
-    await queryClient.invalidateQueries({ queryKey: clesReferentielPetrole.racine });
+    await queryClient.invalidateQueries({ queryKey: api.racine });
     invaliderCompletudeReferentiels(queryClient);
   };
 
-  const ouvrirFormulaire = (ligne: LigneParRessource[R] | null) => {
+  const ouvrirFormulaire = (ligne: M[R] | null) => {
     setErreurs({});
     setErreurGenerale(null);
     setFormulaire({ ligne, valeurs: config.versFormulaire(ligne) });
@@ -440,10 +508,10 @@ export function TableReferentielPagine<R extends RessourcePetrole>({
     setErreurGenerale(null);
     try {
       if (formulaire.ligne) {
-        await apiReferentielPetrole.modifier(config.ressource, config.cle(formulaire.ligne), corps);
+        await api.modifier(config.ressource, config.cle(formulaire.ligne), corps);
         toast.success("Modification enregistrée.");
       } else {
-        await apiReferentielPetrole.creer(config.ressource, corps);
+        await api.creer(config.ressource, corps);
         toast.success(`${config.unite.singulier.charAt(0).toUpperCase()}${config.unite.singulier.slice(1)} ajouté(e).`);
       }
       setFormulaire(null);
@@ -473,7 +541,7 @@ export function TableReferentielPagine<R extends RessourcePetrole>({
   const desactiver = async () => {
     if (!aDesactiver) return;
     try {
-      await apiReferentielPetrole.desactiver(
+      await api.desactiver(
         config.ressource,
         config.cle(aDesactiver),
         config.desactivation === "date" ? dateFin : undefined,
@@ -490,9 +558,38 @@ export function TableReferentielPagine<R extends RessourcePetrole>({
     }
   };
 
-  const reactiver = async (ligne: LigneParRessource[R]) => {
+  /** Mode « suppression » : supprime ; un refus (409) affiche son motif et propose de désactiver. */
+  const supprimer = async () => {
+    if (!aSupprimer || !api.supprimer) return;
     try {
-      await apiReferentielPetrole.reactiver(config.ressource, config.cle(ligne));
+      await api.supprimer(config.ressource, config.cle(aSupprimer));
+      toast.success("Suppression enregistrée.");
+      setASupprimer(null);
+      await rafraichir();
+    } catch (e) {
+      if (e instanceof ErreurApi && e.status === 409) {
+        setRefusSuppression(e.message);
+        return;
+      }
+      toast.error(e instanceof Error ? e.message : "Suppression impossible.");
+    }
+  };
+
+  const desactiverApresRefus = async () => {
+    if (!aSupprimer) return;
+    try {
+      await api.desactiver(config.ressource, config.cle(aSupprimer));
+      toast.success("Désactivation enregistrée.");
+      setASupprimer(null);
+      await rafraichir();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Désactivation impossible.");
+    }
+  };
+
+  const reactiver = async (ligne: M[R]) => {
+    try {
+      await api.reactiver(config.ressource, config.cle(ligne));
       toast.success("Réactivation enregistrée.");
       await rafraichir();
     } catch (e) {
@@ -503,8 +600,8 @@ export function TableReferentielPagine<R extends RessourcePetrole>({
   const exporter = async () => {
     setExportEnCours(true);
     try {
-      const blob = await apiReferentielPetrole.exporter(config.ressource, liste.criteres);
-      telecharger(blob, `recettes-petrolieres-${config.ressource}.xlsx`);
+      const blob = await api.exporter(config.ressource, liste.criteres);
+      telecharger(blob, `${api.prefixeFichier}-${config.ressource}.xlsx`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Export impossible.");
     } finally {
@@ -748,7 +845,21 @@ export function TableReferentielPagine<R extends RessourcePetrole>({
                             >
                               <Pencil size={14} />
                             </button>
-                            {config.estActif(ligne) ? (
+                            {config.estActif(ligne) && config.desactivation === "suppression" ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setRefusSuppression(null);
+                                  setASupprimer(ligne);
+                                }}
+                                className="inline-grid size-7 place-items-center rounded text-[#b91c1c] hover:bg-[#fef2f2]"
+                                aria-label={`Supprimer ${config.libelleLigne(ligne)}`}
+                                title="Supprimer"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            ) : config.estActif(ligne) ? (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -943,6 +1054,44 @@ export function TableReferentielPagine<R extends RessourcePetrole>({
         </AlertDialogContent>
       </AlertDialog>
 
+      {/* Suppression (ligne jamais utilisée) ; refus → proposition de désactiver. */}
+      <AlertDialog open={aSupprimer !== null} onOpenChange={(o) => (!o ? setASupprimer(null) : undefined)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {refusSuppression ? "Désactiver" : "Supprimer"} « {aSupprimer ? config.libelleLigne(aSupprimer) : ""} » ?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {refusSuppression
+                ? "La suppression est refusée : cette ligne a déjà servi."
+                : "La suppression n'est possible que si la ligne n'a jamais servi. Sinon, vous pourrez la désactiver."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {refusSuppression ? (
+            <div className="flex flex-col gap-2 text-[13px]">
+              <p className="m-0 rounded-md border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[#b91c1c]" role="alert">
+                {refusSuppression}
+              </p>
+              {config.messageDesactivation ? (
+                <p className="m-0 text-[#475569]">{config.messageDesactivation}</p>
+              ) : null}
+            </div>
+          ) : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Annuler</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                void (refusSuppression ? desactiverApresRefus() : supprimer());
+              }}
+              className="bg-[#b91c1c] text-white hover:bg-[#991b1b]"
+            >
+              {refusSuppression ? "Désactiver" : "Supprimer"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Import Excel avec aperçu (sauf si l'en-tête de page gère l'import multi-onglets). */}
       {peutModifier && !masquerActionsGlobales ? (
         <DialogImportReferentiel
@@ -953,7 +1102,7 @@ export function TableReferentielPagine<R extends RessourcePetrole>({
           colonnes={config.colonnesImport}
           exempleNomFichier={config.nomFichierImport}
           preparerApercu={async (lignes) => {
-            const apercu = await apiReferentielPetrole.apercuImport(config.ressource, lignes);
+            const apercu = await api.apercuImport(config.ressource, lignes);
             return {
               lignes,
               resume: `${apercu.crees} à créer, ${apercu.modifies} à modifier, ${apercu.ignores} en erreur (ignorée${apercu.ignores > 1 ? "s" : ""}).`,
@@ -961,7 +1110,7 @@ export function TableReferentielPagine<R extends RessourcePetrole>({
             };
           }}
           onValider={async (lignes) => {
-            const resultat = await apiReferentielPetrole.importer(config.ressource, lignes);
+            const resultat = await api.importer(config.ressource, lignes);
             const message = `${resultat.crees} créé(s), ${resultat.modifies} modifié(s)`;
             if (resultat.ignores > 0) {
               toast.warning(`${message}, ${resultat.ignores} ligne(s) ignorée(s) : ${resultat.erreurs
@@ -1161,6 +1310,17 @@ function ChampFormulaire({
           mono={champ.mono}
           onChange={onChange}
         />
+      );
+      break;
+    case "lecture":
+      saisie = (
+        <output
+          id={id}
+          className="flex h-[34px] items-center rounded-md border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-2.5 text-[13px] text-[#334155]"
+          style={style}
+        >
+          {(champ.valeurDepuis && valeurs ? champ.valeurDepuis(valeurs) : valeur) || "—"}
+        </output>
       );
       break;
     case "booleen":

@@ -13,6 +13,8 @@ export const ENDPOINTS_REFERENTIELS = {
   RECETTE_PETROLE: "/api/v1/sof/referentiel/recette-petrole",
   /** Référentiel des recettes pétrolières : /{types|comptes|societes|societes-types}, /options. */
   REFERENTIEL_PETROLE: "/api/v1/sof/referentiel/petrole",
+  /** Référentiel des recettes douanes : /{types|comptes}, /options. */
+  REFERENTIEL_DOUANE: "/api/v1/sof/referentiel/douane",
   POSTES_COMPTABLES: "/api/v1/sof/referentiel/postes-comptables",
   TABLES_FISCALES: "/api/v1/sof/referentiel/tables-fiscales",
   EXCLUSIONS_RAP: "/api/v1/sof/referentiel/exclusions-rap",
