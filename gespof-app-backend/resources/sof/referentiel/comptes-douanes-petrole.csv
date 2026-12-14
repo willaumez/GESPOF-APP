@@ -33,7 +33,7 @@ compte;nature;libelle;famille;type;bancaire_seulement;ordre;fichier
 1812-106;;Transfert de Recettes douanes Moanda;DOUANE;COMPTE_DE_TRANSFERT;non;32;
 1812-107;;Transfert de Recettes douane New Owendo Port;DOUANE;COMPTE_DE_TRANSFERT;non;33;
 1812-111;;Transfert de Recettes douanes Nouveau Port Owendo;DOUANE;COMPTE_DE_TRANSFERT;non;34;
-1812-201;;Transferts pétroliers (à qualifier par type);PETROLE;TRANSFERT_A_QUALIFIER;non;1;1812-201
+1812-201;;Transferts pétroliers;PETROLE;TRANSFERT;oui;1;1812-201
 1812-219;1;IS Transferts;PETROLE;IS;non;2;1812-219-1
 4781-11;4;IS Régularisé;PETROLE;IS;non;3;4781-11-4
 4781-12;4;IS Contentieux;PETROLE;IS;non;4;4781-12-4

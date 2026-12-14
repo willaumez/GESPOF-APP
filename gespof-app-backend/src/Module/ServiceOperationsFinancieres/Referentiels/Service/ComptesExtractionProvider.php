@@ -37,7 +37,7 @@ class ComptesExtractionProvider
     }
 
     /**
-     * Couples pétrole actifs — repli sur les 31 couples actifs 2025 si table vide.
+     * Couples pétrole actifs — repli sur les 15 couples référence si table vide.
      *
      * @return list<array{compte: string, nature: ?string, libelle: string}>
      */

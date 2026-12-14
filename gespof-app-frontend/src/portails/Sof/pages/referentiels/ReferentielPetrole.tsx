@@ -134,6 +134,17 @@ function BandeauType({
   type: { code: string; libelle: string } | null;
 }) {
   if (!type) return <span>Sans type de recette (à rattacher)</span>;
+  if (type.code === "TRANSFERT") {
+    return (
+      <span className="inline-flex flex-wrap items-baseline gap-2 text-[#92400e]">
+        <span style={{ fontFamily: MONO }}>{type.code}</span>
+        <span>{type.libelle}</span>
+        <span className="rounded border border-[#d4a017] bg-[#fff8e6] px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#8a6d1a] uppercase">
+          1812-201 · à qualifier
+        </span>
+      </span>
+    );
+  }
   return (
     <span className="inline-flex items-baseline gap-2">
       <span style={{ fontFamily: MONO }}>{type.code}</span>
@@ -152,7 +163,7 @@ function optionsTypes(
 }
 
 function configurations(options: OptionsReferentielPetrole | undefined) {
-  const types = optionsTypes(options);
+  const types = optionsTypes(options, true);
   const lignesSrot = (options?.lignes_srot ?? []).map((l) => ({
     valeur: l.code,
     libelle: `${l.code} · ${l.libelle}`,
@@ -180,13 +191,33 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
         cle: "code",
         titre: "Code",
         tri: "code",
-        rendu: (t) => <Mono className="font-semibold">{t.code}</Mono>,
+        rendu: (t) =>
+          t.code === "TRANSFERT" ? (
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              <Mono className="font-semibold text-[#92400e]">{t.code}</Mono>
+              <span className="rounded border border-[#d4a017] bg-[#fff8e6] px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#8a6d1a] uppercase">
+                1812-201
+              </span>
+            </span>
+          ) : (
+            <Mono className="font-semibold">{t.code}</Mono>
+          ),
       },
       {
         cle: "libelle",
         titre: "Libellé du bloc",
         tri: "libelle",
-        rendu: (t) => <span className="font-medium">{t.libelle}</span>,
+        rendu: (t) =>
+          t.code === "TRANSFERT" ? (
+            <span className="font-medium text-[#92400e]">
+              {t.libelle}
+              <span className="mt-0.5 block text-[11px] font-normal text-[#a16207]">
+                Compte unique · chaque opération est qualifiée
+              </span>
+            </span>
+          ) : (
+            <span className="font-medium">{t.libelle}</span>
+          ),
       },
       {
         cle: "ligne_srot",
@@ -253,7 +284,7 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
         genre: "texte",
         requis: true,
         pleineLargeur: true,
-        placeholder: "ex. REDEVANCE SUPERFICIAIRE (RS)",
+        placeholder: "ex. REDEVANCE superficiaire",
       },
       {
         cle: "ligne_srot",
@@ -297,6 +328,10 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
       actif: v.actif === "oui",
     }),
     desactivation: "statut",
+    classeLigne: (t) =>
+      t.code === "TRANSFERT"
+        ? "bg-[#fffbeb] hover:bg-[#fef3c7] border-b border-[#f0d78c]"
+        : undefined,
     colonnesImport: [
       {
         cle: "Code",
@@ -308,7 +343,7 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
         cle: "Libellé du bloc",
         libelle: "Libellé du type",
         obligatoire: true,
-        exemple: "REDEVANCE SUPERFICIAIRE (RS)",
+        exemple: "REDEVANCE superficiaire",
       },
       { cle: "Ligne SROT", libelle: "Code de la ligne SROT", exemple: "263" },
       { cle: "Ordre", libelle: "Ordre d'affichage", exemple: "3" },
@@ -322,19 +357,8 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
     titre: "Comptes",
     unite: { singulier: "compte", pluriel: "comptes" },
     messageVide: "Aucun compte ne correspond à la recherche.",
-    placeholderRecherche: "Compte, nature, libellé ou type…",
+    placeholderRecherche: "Compte, nature, fichier, libellé ou type…",
     colonnes: [
-      {
-        cle: "type",
-        titre: "Type",
-        tri: "type",
-        rendu: (c) =>
-          c.type ? (
-            <Mono className="font-semibold text-[#1e6650]">{c.type.code}</Mono>
-          ) : (
-            <span className="text-[#b45309]">À rattacher</span>
-          ),
-      },
       {
         cle: "compte",
         titre: "Compte",
@@ -353,10 +377,32 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
           ),
       },
       {
+        cle: "fichier",
+        titre: "Fichier",
+        tri: "fichier",
+        rendu: (c) =>
+          c.fichier ? (
+            <Mono>{c.fichier}</Mono>
+          ) : (
+            <span className="text-[#94a3b8]">—</span>
+          ),
+      },
+      {
         cle: "libelle",
         titre: "Libellé",
         tri: "libelle",
         rendu: (c) => <span className="font-medium">{c.libelle}</span>,
+      },
+      {
+        cle: "type",
+        titre: "Type",
+        tri: "type",
+        rendu: (c) =>
+          c.type ? (
+            <span className="font-medium text-[#1e6650]">{c.type.libelle}</span>
+          ) : (
+            <span className="text-[#b45309]">À rattacher</span>
+          ),
       },
       {
         cle: "ligne_srot",
@@ -374,18 +420,9 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
     ],
     filtres: [
       filtreType,
-      { ...FILTRE_STATUT, defaut: "tous" },
+      { ...FILTRE_STATUT, defaut: "actifs" },
     ],
     champs: [
-      {
-        cle: "type",
-        libelle: "Type de recette",
-        genre: "liste",
-        requis: true,
-        options: types,
-        pleineLargeur: true,
-        aide: "Le type donne la ligne SROT du compte.",
-      },
       {
         cle: "compte",
         libelle: "Compte",
@@ -403,11 +440,28 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
         aide: "Vide = toutes les natures.",
       },
       {
+        cle: "fichier",
+        libelle: "Fichier",
+        genre: "texte",
+        mono: true,
+        placeholder: "compte-nature",
+        aide: "Vide = compte[-nature] calculé automatiquement.",
+      },
+      {
         cle: "libelle",
         libelle: "Libellé",
         genre: "texte",
         requis: true,
         pleineLargeur: true,
+      },
+      {
+        cle: "type",
+        libelle: "Type de recette",
+        genre: "liste",
+        requis: true,
+        options: types,
+        pleineLargeur: true,
+        aide: "Le type donne la ligne SROT du compte.",
       },
     ],
     titreFormulaire: { creation: "Nouveau compte", modification: "Compte" },
@@ -416,36 +470,41 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
       `${c.compte} · ${c.nature ? `nature ${c.nature}` : "toutes natures"}`,
     estActif: (c) => c.actif,
     versFormulaire: (c) => ({
-      type: c?.type?.code ?? "",
       compte: c?.compte ?? "",
       nature: c?.nature ?? "",
+      fichier: c?.fichier ?? "",
       libelle: c?.libelle ?? "",
+      type: c?.type?.code ?? "",
     }),
     desactivation: "statut",
-    regroupement: {
-      cle: (c) => c.type?.code ?? "",
-      rendu: (c) => <BandeauType type={c.type} />,
-      tris: [null, "type"],
-    },
+    classeLigne: (c) =>
+      c.type?.code === "TRANSFERT"
+        ? "bg-[#fffbeb] hover:bg-[#fef3c7] border-b border-[#f0d78c]"
+        : undefined,
     colonnesImport: [
-      {
-        cle: "Type",
-        libelle: "Code du type",
-        obligatoire: true,
-        exemple: "RS",
-      },
       {
         cle: "Compte",
         libelle: "Format 9999-999",
         obligatoire: true,
-        exemple: "4783-51",
+        exemple: "4783-1",
       },
       { cle: "Nature", libelle: "Vide ou « Toutes » = toutes", exemple: "6" },
+      {
+        cle: "Fichier",
+        libelle: "Clé fichier (vide = compte-nature)",
+        exemple: "4783-1-6",
+      },
       {
         cle: "Libellé",
         libelle: "Libellé du compte",
         obligatoire: true,
         exemple: "Redevance Superficiaire",
+      },
+      {
+        cle: "Type",
+        libelle: "Code du type",
+        obligatoire: true,
+        exemple: "RS",
       },
       { cle: "Actif", libelle: "Oui / Non", exemple: "Oui" },
     ],

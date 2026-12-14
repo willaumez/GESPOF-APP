@@ -11,6 +11,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\CompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\CompteSuivi;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\PosteComptable;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RubriqueDepense;
+use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\TypeRecettePetroliere;
 use App\Module\ServiceOperationsFinancieres\Enum\CategoriePosteComptable;
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteSuivi;
@@ -576,7 +577,7 @@ class ReprendreReferentielService
     }
 
     /**
-     * 39 couples pétrole (20-comptes-petrole-suivis) → sof_compte_extraction.
+     * 15 couples pétrole (20-comptes-petrole-suivis) → sof_compte_extraction.
      *
      * @param array{crees: int, modifies: int, ignores: int, details: list<string>, warnings: list<string>} $rapport
      */
@@ -599,6 +600,11 @@ class ReprendreReferentielService
             $typeEnum = ComptesPetroleReferentiel::typePourTypeCsv($typeCsv);
             $type = $typeEnum?->value ?? ($typeCsv !== '' ? $typeCsv : null);
             $codeSrot = ComptesPetroleReferentiel::codeSrotPourTypeCsv($typeCsv);
+            $fichierCsv = trim((string) ($ligne['cle_fichier'] ?? $ligne['fichier'] ?? ''));
+            $fichier = $fichierCsv !== ''
+                ? $fichierCsv
+                : ComptesPetroleReferentiel::cleFichier($compte, $nature);
+            $codeTypeRecette = ComptesPetroleReferentiel::codeTypeRecettePourTypeCsv($typeCsv);
             $cle = $compte.'|'.($nature ?? '');
             $vus[$cle] = true;
 
@@ -608,9 +614,12 @@ class ReprendreReferentielService
                 $nature,
             );
             if ($existant instanceof CompteExtraction) {
+                $typeRecetteActuel = $existant->getTypeRecette()?->getCode();
                 $identique = $existant->getLibelle() === $libelle
                     && $existant->getType() === $type
                     && $existant->getCodeSrot() === $codeSrot
+                    && $existant->getFichier() === $fichier
+                    && $typeRecetteActuel === $codeTypeRecette
                     && $existant->isActif() === $actif
                     && $existant->getOrdre() === $ordre;
                 if ($identique) {
@@ -623,8 +632,15 @@ class ReprendreReferentielService
                     $existant->setLibelle($libelle);
                     $existant->setType($type);
                     $existant->setCodeSrot($codeSrot);
+                    $existant->setFichier($fichier);
                     $existant->setActif($actif);
                     $existant->setOrdre($ordre);
+                    if ($codeTypeRecette !== null) {
+                        $typeRecette = $this->em->find(TypeRecettePetroliere::class, $codeTypeRecette);
+                        if ($typeRecette instanceof TypeRecettePetroliere) {
+                            $existant->setTypeRecette($typeRecette);
+                        }
+                    }
                 }
                 continue;
             }
@@ -635,14 +651,21 @@ class ReprendreReferentielService
                 $entite = new CompteExtraction(FamilleCompteExtraction::PETROLE, $compte, $libelle, $nature);
                 $entite->setType($type);
                 $entite->setCodeSrot($codeSrot);
+                $entite->setFichier($fichier);
                 $entite->setActif($actif);
                 $entite->setOrdre($ordre);
+                if ($codeTypeRecette !== null) {
+                    $typeRecette = $this->em->find(TypeRecettePetroliere::class, $codeTypeRecette);
+                    if ($typeRecette instanceof TypeRecettePetroliere) {
+                        $entite->setTypeRecette($typeRecette);
+                    }
+                }
                 $this->em->persist($entite);
             }
         }
 
-        if (count($vus) !== 39) {
-            $rapport['warnings'][] = sprintf('Attendu 39 couples pétrole, lu %d', count($vus));
+        if (count($vus) !== 15) {
+            $rapport['warnings'][] = sprintf('Attendu 15 couples pétrole, lu %d', count($vus));
         }
     }
 

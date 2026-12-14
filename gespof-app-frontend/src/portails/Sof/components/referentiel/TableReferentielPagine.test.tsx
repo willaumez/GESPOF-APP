@@ -20,13 +20,16 @@ vi.mock("@/portails/Sof/api/referentiels/referentielPetrole", async (original) =
 const TOTAL = 31;
 
 function compte(i: number): ComptePetroleRef {
+  const nature = i % 2 === 0 ? String(i) : null;
+  const numero = `4783-${i}`;
   return {
     id: i,
-    type: { code: i < 10 ? "IS" : "RMP", libelle: i < 10 ? "IS PÉTROLE" : "RMP", ordre: i < 10 ? 1 : 2 },
-    compte: `4783-${i}`,
-    nature: i % 2 === 0 ? String(i) : null,
+    compte: numero,
+    nature,
+    fichier: nature ? `${numero}-${nature}` : numero,
     libelle: `Compte ${i}`,
     ligne_srot: { code: "263", libelle: "REDEVANCE superficiaire" },
+    type: { code: i < 10 ? "IS" : "RMP", libelle: i < 10 ? "I.S. PETROLE" : "RMP", ordre: i < 10 ? 1 : 2 },
     valide_du: null,
     valide_au: null,
     actif: true,

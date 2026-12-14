@@ -8,7 +8,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 
 /**
  * Valeurs de départ du référentiel comptes d'extraction (constantes migrées).
- * Non-régression : 39 couples pétrole = ComptesPetroleReferentiel::FEUILLES (CSV 20).
+ * Non-régression : 15 couples pétrole = ComptesPetroleReferentiel::FEUILLES (CSV 20).
  *
  * @phpstan-type LigneSeed array{
  *   famille: FamilleCompteExtraction,
@@ -17,6 +17,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
  *   libelle: string,
  *   type: ?string,
  *   code_srot: ?string,
+ *   fichier?: ?string,
  *   bancaire_seulement?: bool,
  *   regroupement?: ?string,
  *   actif?: bool,
@@ -43,7 +44,7 @@ final class ComptesExtractionSeed
     }
 
     /**
-     * 39 couples — miroir exact de ComptesPetroleReferentiel::FEUILLES (31 actifs 2025).
+     * 15 couples — miroir exact de ComptesPetroleReferentiel::FEUILLES.
      *
      * @return list<LigneSeed>
      */
@@ -59,6 +60,7 @@ final class ComptesExtractionSeed
                 'libelle' => $f['libelle'],
                 'type' => $type?->value ?? ($f['type'] !== '' ? $f['type'] : null),
                 'code_srot' => ComptesPetroleReferentiel::codeSrotPourTypeCsv($f['type']),
+                'fichier' => $f['fichier'],
                 'actif' => $f['actif'],
                 'ordre' => $f['ordre'],
             ];

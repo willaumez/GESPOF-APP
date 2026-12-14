@@ -9,7 +9,8 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Type de recette pétrolière : un bloc du RD Model › Pétrole.
+ * Type de recette pétrolière (8 actifs) : I.S. PETROLE, REDEVANCE superficiaire,
+ * DIVIDENDES, RMP, PROFIT OIL, PIPES, DISCOUNT ET BONI, TRANSFERTS.
  * Le couple compte × nature donne le type ; le type donne la ligne SROT.
  */
 #[ORM\Entity]

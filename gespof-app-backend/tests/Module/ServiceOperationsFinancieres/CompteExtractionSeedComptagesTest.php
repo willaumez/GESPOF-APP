@@ -13,12 +13,12 @@ use PHPUnit\Framework\TestCase;
 /** Comptages seed référentiel comptes d'extraction (SPEC §6). */
 final class CompteExtractionSeedComptagesTest extends TestCase
 {
-    public function testDouanes34Petrole39EtCode300(): void
+    public function testDouanes34Petrole15EtCode300(): void
     {
         self::assertCount(34, CompteDouaneFixtures::listerDefaut());
-        self::assertCount(39, ComptesExtractionSeed::petrole());
-        self::assertCount(39, ComptesPetroleReferentiel::FEUILLES);
-        self::assertCount(31, ComptesPetroleReferentiel::feuillesActives());
+        self::assertCount(15, ComptesExtractionSeed::petrole());
+        self::assertCount(15, ComptesPetroleReferentiel::FEUILLES);
+        self::assertCount(15, ComptesPetroleReferentiel::feuillesActives());
         self::assertSame(['300'], SrotAgregats::codesDouanes());
     }
 
@@ -29,8 +29,10 @@ final class CompteExtractionSeedComptagesTest extends TestCase
 
     public function testRmpGazEtVenteGazCodesSrot(): void
     {
-        self::assertSame('265', ComptesPetroleReferentiel::codeSrotPourTypeCsv('RMP Gaz'));
+        // RMP Gaz rattache au type RMP (261) ; Vente État gaz → PIPES (266).
+        self::assertSame('261', ComptesPetroleReferentiel::codeSrotPourTypeCsv('RMP Gaz'));
         self::assertSame('266', ComptesPetroleReferentiel::codeSrotPourTypeCsv('Vente Gaz'));
-        self::assertNull(ComptesPetroleReferentiel::codeSrotPourTypeCsv('Controle RMP'));
+        self::assertSame('261', ComptesPetroleReferentiel::codeSrotPourTypeCsv('RMP'));
+        self::assertSame('264', ComptesPetroleReferentiel::codeSrotPourTypeCsv('Discount et Boni'));
     }
 }

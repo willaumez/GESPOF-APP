@@ -14,6 +14,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\TypeRecettePetrol
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeRecetteTransfert;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielPetroleRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesPetroleReferentiel;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -53,6 +54,7 @@ final class ReferentielPetroleService
             'type' => 'type',
             'compte' => 'compte',
             'nature' => 'nature',
+            'fichier' => 'fichier', 'cle_fichier' => 'fichier',
             'libelle' => 'libelle',
             'valide_du' => 'valide_du',
             'valide_au' => 'valide_au',
@@ -590,6 +592,19 @@ final class ReferentielPetroleService
             }
         }
 
+        $fichier = $entite?->getFichier();
+        if ($entite === null || array_key_exists('fichier', $d) || array_key_exists('compte', $d) || array_key_exists('nature', $d)) {
+            $fichierSaisi = array_key_exists('fichier', $d) ? trim((string) ($d['fichier'] ?? '')) : null;
+            if ($fichierSaisi !== null && $fichierSaisi !== '') {
+                $fichier = $fichierSaisi;
+            } elseif (!isset($erreurs['compte']) && !isset($erreurs['nature'])) {
+                $fichier = ComptesPetroleReferentiel::cleFichier($compte, $nature);
+            }
+            if ($fichier !== null && mb_strlen($fichier) > 128) {
+                $erreurs['fichier'] = 'Le fichier ne doit pas dépasser 128 caractères.';
+            }
+        }
+
         [$valideDu, $valideAu] = $this->periode($d, $entite?->getValideDu(), $entite?->getValideAu(), $erreurs);
 
         if (!isset($erreurs['compte']) && !isset($erreurs['nature'])) {
@@ -624,6 +639,7 @@ final class ReferentielPetroleService
             : ($valideAu === null || $valideAu >= new \DateTimeImmutable('today'));
         $entite->setCompte($compte)
             ->setNature($nature)
+            ->setFichier($fichier)
             ->setLibelle($libelle)
             ->setTypeRecette($type)
             ->setValideDu($valideDu)
@@ -886,7 +902,7 @@ final class ReferentielPetroleService
         // Clés = en-têtes du fichier (ceux de l'export), affichés tels quels dans l'aperçu.
         $champs = match ($ressource) {
             'types' => ['code' => 'Code', 'libelle' => 'Libellé du bloc', 'ligne_srot' => 'Ligne SROT', 'codes_beac' => 'Codes OP BEAC'],
-            'comptes' => ['type' => 'Type', 'compte' => 'Compte', 'nature' => 'Nature', 'libelle' => 'Libellé'],
+            'comptes' => ['compte' => 'Compte', 'nature' => 'Nature', 'fichier' => 'Fichier', 'libelle' => 'Libellé', 'type' => 'Type'],
             'societes' => ['matricule' => 'Matricule', 'nif' => 'clé_NIF', 'nom' => 'Nom'],
             default => ['type' => 'Type', 'societe' => 'Matricule'],
         };
@@ -925,10 +941,11 @@ final class ReferentielPetroleService
             ],
             'comptes' => [
                 'Comptes',
-                ['Type', 'Libellé du type', 'Compte', 'Nature', 'Libellé', 'Ligne SROT', 'Valide du', 'Valide au', 'Statut'],
+                ['Compte', 'Nature', 'Fichier', 'Libellé', 'Ligne SROT', 'Type', 'Libellé du type', 'Valide du', 'Valide au', 'Statut'],
                 array_map(static fn (array $i): array => [
-                    $i['type']['code'] ?? '', $i['type']['libelle'] ?? '', $i['compte'], $i['nature'] ?? 'Toutes', $i['libelle'],
+                    $i['compte'], $i['nature'] ?? 'Toutes', $i['fichier'] ?? '', $i['libelle'],
                     $i['ligne_srot'] !== null ? $i['ligne_srot']['code'].' · '.$i['ligne_srot']['libelle'] : '',
+                    $i['type']['code'] ?? '', $i['type']['libelle'] ?? '',
                     $date($i['valide_du']), $date($i['valide_au']), $statut($i['actif']),
                 ], $items),
             ],

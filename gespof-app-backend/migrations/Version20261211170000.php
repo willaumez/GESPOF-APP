@@ -33,8 +33,8 @@ final class Version20261211170000 extends AbstractMigration
         ['PIPES', 'AUTRES RECETTES PÉTROLIÈRES (PIPES 12" ET 18")', '266', 9],
         ['VGAZ', 'VENTE ÉTAT GAZ', '266', 10],
         ['AUTRES', 'AUTRES RECETTES PÉTROLIÈRES', '266', 11],
-        ['CTRL_RMP', 'CONTRÔLE RMP', null, 12],
-        ['A_QUALIFIER', 'TRANSFERTS À QUALIFIER', null, 13],
+        ['TRANSFERT', 'TRANSFERTS PÉTROLIERS', null, 12],
+        ['CTRL_RMP', 'CONTRÔLE RMP', null, 13],
     ];
 
     /** Ancien libellé (texte de sof_compte_extraction.type, en minuscules) → code du type. */
@@ -52,8 +52,8 @@ final class Version20261211170000 extends AbstractMigration
         'controle rmp' => 'CTRL_RMP',
     ];
 
-    /** Compte sans type fixe : chaque transfert est qualifié. */
-    private const COMPTE_A_QUALIFIER = '1812-201';
+    /** Compte sans type fixe : chaque transfert est qualifié (type TRANSFERT). */
+    private const COMPTE_TRANSFERT = '1812-201';
 
     /** Codes OP BEAC : code, ancien type de qualification (colonne type), code du type. */
     private const CODES_BEAC = [
@@ -173,12 +173,12 @@ final class Version20261211170000 extends AbstractMigration
              WHERE c.famille = 'PETROLE' AND c.type_recette_code IS NULL
                AND c.compte <> %s AND lower(trim(c.type)) = v.ancien",
             implode(', ', $correspondances),
-            $this->q(self::COMPTE_A_QUALIFIER),
+            $this->q(self::COMPTE_TRANSFERT),
         ));
         $this->addSql(sprintf(
-            "UPDATE sof_compte_extraction SET type_recette_code = 'A_QUALIFIER'
+            "UPDATE sof_compte_extraction SET type_recette_code = 'TRANSFERT'
              WHERE famille = 'PETROLE' AND type_recette_code IS NULL AND compte = %s",
-            $this->q(self::COMPTE_A_QUALIFIER),
+            $this->q(self::COMPTE_TRANSFERT),
         ));
 
         // 4. Fin de validité des couples inactifs (ancienne nomenclature).
@@ -286,7 +286,7 @@ final class Version20261211170000 extends AbstractMigration
             $lignes = $this->connection->fetchAllAssociative(
                 "SELECT id, compte, nature, type FROM sof_compte_extraction
                  WHERE famille = 'PETROLE' AND type IS NOT NULL AND trim(type) <> '' AND compte <> :compte".$dejaRattache,
-                ['compte' => self::COMPTE_A_QUALIFIER],
+                ['compte' => self::COMPTE_TRANSFERT],
             );
             foreach ($lignes as $l) {
                 $ancien = mb_strtolower(trim((string) $l['type']));

@@ -93,17 +93,17 @@ final class ReferentielCsvComptagesTest extends TestCase
         self::assertCount(9, $sansCode, '9 feuilles sans code (codes proposés G1…AR1)');
     }
 
-    public function testComptesPetrole39Dont31Actifs(): void
+    public function testComptesPetrole15Actifs(): void
     {
         $lignes = self::lireCsv('20-comptes-petrole-suivis.csv');
-        self::assertCount(39, $lignes);
+        self::assertCount(15, $lignes);
         $actifs = 0;
         foreach ($lignes as $l) {
             if (in_array(strtolower(trim($l['actif'] ?? '')), ['oui', '1', 'true'], true)) {
                 ++$actifs;
             }
         }
-        self::assertSame(31, $actifs, '31 couples pétrole actifs 2025');
+        self::assertSame(15, $actifs, '15 couples pétrole (référence + 1812-201)');
     }
 
     public function testComptesDouanes34(): void

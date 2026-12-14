@@ -256,7 +256,8 @@ final class ReferentielPetroleServiceTest extends KernelTestCase
     public function testUnCodeBeacSansLigneSrotPetroliereEstRefuse(): void
     {
         try {
-            $this->service->modifier('types', 'CTRL_RMP', ['codes_beac' => ['CRMP']]);
+            // TRANSFERTS : pas de ligne SROT (qualification opération par opération).
+            $this->service->modifier('types', 'TRANSFERT', ['codes_beac' => ['CRMP']]);
             self::fail('Le code BEAC aurait dû être refusé.');
         } catch (DonneesInvalidesException $e) {
             self::assertArrayHasKey('codes_beac', $e->getErreurs());
@@ -306,7 +307,7 @@ final class ReferentielPetroleServiceTest extends KernelTestCase
             "SELECT compte || '|' || coalesce(nature, ''), type_recette_code FROM sof_compte_extraction WHERE famille = 'PETROLE'",
         );
 
-        self::assertSame('A_QUALIFIER', $types['1812-201|']);
+        self::assertSame('TRANSFERT', $types['1812-201|']);
         self::assertSame('IS', $types['4781-11|4']);
         self::assertSame('RS', $types['4783-51|6']);
         self::assertSame('DISC', $types['4751-101|3']);
@@ -334,7 +335,7 @@ final class ReferentielPetroleServiceTest extends KernelTestCase
         );
         $comptes = [
             ['1812-219', '1', 'IS Transferts BGFI', 'IS', true],
-            ['1812-201', null, 'IS Tansferts', 'IS', true],
+            ['1812-201', null, 'Transferts pétroliers', 'TRANSFERT', true],
             ['4781-11', '4', 'IS Régularisé', 'IS', false],
             ['4783-1', '1', 'RMP', 'RMP', false],
             ['4783-51', '1', 'RMP', 'RMP', true],

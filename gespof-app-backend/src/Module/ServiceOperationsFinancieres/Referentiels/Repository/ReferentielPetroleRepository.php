@@ -41,11 +41,12 @@ final class ReferentielPetroleRepository
             'statut' => 't.actif',
         ],
         'comptes' => [
-            'type' => 't.ordre',
             'compte' => 'c.compte',
             'nature' => "lpad(coalesce(c.nature, ''), 6, '0')",
+            'fichier' => 'c.fichier',
             'libelle' => 'c.libelle',
             'ligne_srot' => 't.ligne_srot_code',
+            'type' => 't.ordre',
             'valide_du' => 'c.valide_du',
             'valide_au' => 'c.valide_au',
             'statut' => 'en_vigueur',
@@ -73,7 +74,13 @@ final class ReferentielPetroleRepository
     /** Tri par défaut : ordre du type, puis compte, puis nature (ou équivalent). */
     private const TRIS_DEFAUT = [
         'types' => ['t.ordre ASC', 't.code ASC'],
-        'comptes' => ['t.ordre ASC NULLS LAST', 'c.compte ASC', "lpad(coalesce(c.nature, ''), 6, '0') ASC"],
+        // TRANSFERT (1812-201) en tête : compte à qualifier, distinct des blocs RD Model.
+        'comptes' => [
+            "CASE WHEN t.code = 'TRANSFERT' THEN 0 ELSE 1 END ASC",
+            't.ordre ASC NULLS LAST',
+            'c.compte ASC',
+            "lpad(coalesce(c.nature, ''), 6, '0') ASC",
+        ],
         'societes' => ['s.nom ASC', "lpad(s.matricule, 16, '0') ASC"],
         'societes-types' => ['t.ordre ASC', 'st.ordre ASC', "lpad(s.matricule, 16, '0') ASC"],
     ];
@@ -317,7 +324,7 @@ final class ReferentielPetroleRepository
 
             case 'comptes':
                 $select = sprintf(
-                    'c.id, c.compte, c.nature, c.libelle, c.valide_du, c.valide_au,
+                    'c.id, c.compte, c.nature, c.fichier, c.libelle, c.valide_du, c.valide_au,
                      t.code AS type_code, t.libelle AS type_libelle, t.ordre AS type_ordre,
                      t.ligne_srot_code, r.libelle AS ligne_srot_libelle,
                      (%s) AS en_vigueur',
@@ -334,7 +341,7 @@ final class ReferentielPetroleRepository
                     $params['type'] = $criteres['type'];
                 }
                 $this->filtreRecherche($where, $params, $criteres, [
-                    'c.compte', 'c.nature', 'c.libelle', 't.code', 't.libelle',
+                    'c.compte', 'c.nature', 'c.fichier', 'c.libelle', 't.code', 't.libelle',
                 ]);
                 if ($cle !== null) {
                     $where[] = 'c.id = :cle';
@@ -523,13 +530,14 @@ final class ReferentielPetroleRepository
             ],
             'comptes' => [
                 'id' => (int) $l['id'],
+                'compte' => (string) $l['compte'],
+                'nature' => $l['nature'] !== null && $l['nature'] !== '' ? (string) $l['nature'] : null,
+                'fichier' => $l['fichier'] !== null && $l['fichier'] !== '' ? (string) $l['fichier'] : null,
+                'libelle' => (string) $l['libelle'],
+                'ligne_srot' => $ligneSrot,
                 'type' => $l['type_code'] !== null
                     ? ['code' => (string) $l['type_code'], 'libelle' => (string) $l['type_libelle'], 'ordre' => (int) $l['type_ordre']]
                     : null,
-                'compte' => (string) $l['compte'],
-                'nature' => $l['nature'] !== null && $l['nature'] !== '' ? (string) $l['nature'] : null,
-                'libelle' => (string) $l['libelle'],
-                'ligne_srot' => $ligneSrot,
                 'valide_du' => $l['valide_du'] !== null ? (string) $l['valide_du'] : null,
                 'valide_au' => $l['valide_au'] !== null ? (string) $l['valide_au'] : null,
                 'actif' => (bool) $l['en_vigueur'],

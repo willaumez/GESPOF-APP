@@ -144,7 +144,11 @@ export type ConfigOnglet<R extends RessourcePetrole> = {
     rendu: (ligne: LigneParRessource[R]) => ReactNode;
     /** Tris qui gardent les groupes contigus (sinon pas de bandeau). */
     tris: Array<string | null>;
+    /** Classes CSS du bandeau (ex. type TRANSFERT). */
+    classeBandeau?: (ligne: LigneParRessource[R]) => string | undefined;
   };
+  /** Classes CSS additionnelles sur une ligne (ex. type TRANSFERT). */
+  classeLigne?: (ligne: LigneParRessource[R]) => string | undefined;
   colonnesImport: ColonneImportReferentiel[];
   nomFichierImport: string;
 };
@@ -692,7 +696,13 @@ export function TableReferentielPagine<R extends RessourcePetrole>({
                   return (
                     <Fragment key={config.cle(ligne)}>
                       {nouveauGroupe && config.regroupement ? (
-                        <tr className="border-y border-[#9ecfba] bg-[#e3f1ea] text-[12.5px] font-semibold text-[#1e6650]">
+                        <tr
+                          className={cn(
+                            "border-y text-[12.5px] font-semibold",
+                            config.regroupement.classeBandeau?.(ligne) ??
+                              "border-[#9ecfba] bg-[#e3f1ea] text-[#1e6650]",
+                          )}
+                        >
                           <td colSpan={nbColonnes} className="px-3 py-1.5">
                             {config.regroupement.rendu(ligne)}
                           </td>
@@ -703,6 +713,7 @@ export function TableReferentielPagine<R extends RessourcePetrole>({
                           "border-b border-dotted border-[#b7dccb]",
                           peutModifier && "cursor-pointer hover:bg-[#f0fdf4]",
                           !config.estActif(ligne) && "text-[#64748b]",
+                          config.classeLigne?.(ligne),
                         )}
                         onClick={peutModifier ? () => ouvrirFormulaire(ligne) : undefined}
                       >

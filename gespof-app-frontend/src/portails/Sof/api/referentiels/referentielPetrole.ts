@@ -25,12 +25,14 @@ export type TypeRecettePetroliereRef = {
 
 export type ComptePetroleRef = {
   id: number;
-  type: TypeResumeRef | null;
   compte: string;
   /** Vide = toutes les natures. */
   nature: string | null;
+  /** Clé fichier = compte[-nature]. */
+  fichier: string | null;
   libelle: string;
   ligne_srot: LigneSrotRef | null;
+  type: TypeResumeRef | null;
   valide_du: string | null;
   valide_au: string | null;
   actif: boolean;
