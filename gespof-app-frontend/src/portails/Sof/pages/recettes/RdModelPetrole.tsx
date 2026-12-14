@@ -33,8 +33,6 @@ const ONGLETS: Array<{ id: Onglet; libelle: string }> = [
 ];
 
 const CHEMIN_TRAITEMENT = "/sof/recettes/petrolieres/traitement";
-const BOUTON =
-  "inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50";
 const MONO = { fontFamily: '"IBM Plex Mono", ui-monospace, monospace', fontVariantNumeric: "tabular-nums" } as const;
 
 function dateFr(iso: string | null | undefined): string {

@@ -490,7 +490,7 @@ function configurations(options: OptionsReferentielPetrole | undefined) {
           { valeur: "transfert", libelle: "Compte transfert" },
         ],
         aide: "Compte transfert = à qualifier. Autre compte = type SROT.",
-        auChangement: (role, avant) => {
+        auChangement: (role, avant): Record<string, string> => {
           if (role === "transfert") return { type: "TRANSFERT" };
           if (estTypeTransfert(avant.type)) return { type: "" };
           return {};
