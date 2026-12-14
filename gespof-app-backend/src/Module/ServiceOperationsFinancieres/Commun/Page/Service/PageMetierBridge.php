@@ -8,11 +8,9 @@ use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesAutomatisee
 use App\Module\ServiceOperationsFinancieres\Execution\Service\ExecutionDepensesService;
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Service\IgMouvementsFondsService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
-use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementService;
 use App\Module\ServiceOperationsFinancieres\Execution\Service\RapExtractionsApercuService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Service\RecettesFiscalesAppariementService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TvaRecettesService;
-use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\VueAnnuelleDouanesService;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
 use App\Shared\Exception\DonneesInvalidesException;
@@ -26,8 +24,6 @@ final class PageMetierBridge
         private readonly ExecutionDepensesService $executionDepensesService,
         private readonly RapExtractionsApercuService $rapExtractionsApercuService,
         private readonly DepensesAutomatiseesService $depensesAutomatiseesService,
-        private readonly RapprochementService $rapprochementService,
-        private readonly VueAnnuelleDouanesService $vueAnnuelleDouanesService,
         private readonly RecettesFiscalesAppariementService $recettesFiscalesAppariementService,
         private readonly TvaRecettesService $tvaRecettesService,
         private readonly IgMouvementsFondsService $igMouvementsFondsService,
@@ -79,10 +75,6 @@ final class PageMetierBridge
                 'correspondants', $periodeId, 'agregee', 'mois', [], false,
             ),
             SofPageOracleCatalogue::DEPENSES_PERSONNEL_RCDD => $this->oracleLecture->lireToutes('ig-rcdd', $plage, false),
-            SofPageOracleCatalogue::RECETTES_DOUANES_RAPPROCHEMENT => $apresOracle
-                ? $this->rapprochementService->apercuDouaneDepuisSnapshot($periodeId, $plage)
-                : $this->rapprochementService->listerDouane($periodeId, $plage, false),
-            SofPageOracleCatalogue::RECETTES_DOUANES_ANNUELLE => $this->vueAnnuelleDouanesService->synthetiser($periodeId),
             SofPageOracleCatalogue::RECETTES_FISCALES => $this->recettesFiscalesAppariementService->obtenir($periodeId, 1, 200, null),
             SofPageOracleCatalogue::RECETTES_TVA_RAP => $this->tvaRecettesService->obtenirRap($periodeId, 1, 200, null, $plage, false),
             SofPageOracleCatalogue::RECETTES_TVA_RAPPROCHEMENT => $this->tvaRecettesService->obtenirRapprochement($periodeId, 1, 50, null),
@@ -107,12 +99,6 @@ final class PageMetierBridge
         }
 
         return match ($pageCode) {
-            SofPageOracleCatalogue::RECETTES_DOUANES_RAPPROCHEMENT => $this->rapprochementService->listerDouane(
-                $periodeId,
-                $plage,
-                true,
-            ),
-            SofPageOracleCatalogue::RECETTES_DOUANES_ANNUELLE => $this->vueAnnuelleDouanesService->recalculer($periodeId),
             SofPageOracleCatalogue::RECETTES_FISCALES => $this->recettesFiscalesAppariementService->obtenir($periodeId, 1, 200, null),
             SofPageOracleCatalogue::RECETTES_TVA_RAP => $this->tvaRecettesService->obtenirRap($periodeId, 1, 200, null, $plage, false),
             SofPageOracleCatalogue::RECETTES_TVA_RAPPROCHEMENT => $this->tvaRecettesService->recalculerRapprochement($periodeId),

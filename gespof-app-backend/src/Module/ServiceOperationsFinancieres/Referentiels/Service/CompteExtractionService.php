@@ -430,13 +430,19 @@ class CompteExtractionService
     }
 
     /**
-     * Les comptes PETROLE ont un type de recette (référentiel pétrolier) que cet écran ne gère pas.
+     * Les comptes PETROLE et DOUANE ont un type de leur référentiel (recettes pétrolières,
+     * recettes douanes) que cet écran ne gère pas.
      */
     private function refuserPetrole(FamilleCompteExtraction $famille): void
     {
         if ($famille === FamilleCompteExtraction::PETROLE) {
             throw new DonneesInvalidesException(
                 'Les comptes pétroliers se gèrent dans Configuration › Référentiels › Recettes pétrolières.',
+            );
+        }
+        if ($famille === FamilleCompteExtraction::DOUANE) {
+            throw new DonneesInvalidesException(
+                'Les comptes douaniers se gèrent dans Configuration › Référentiels › Recettes douanes.',
             );
         }
     }

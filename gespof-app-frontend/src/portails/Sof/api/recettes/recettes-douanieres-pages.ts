@@ -1,5 +1,4 @@
 import { queryOptions } from "@tanstack/react-query";
-import { API_CONFIG } from "@/shared/config/app";
 import { requeteApi, type OptionsLecture } from "@/shared/lib/api";
 import { CLE_RACINE_SOF, type ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
 import { ENDPOINTS_RECETTES } from "./endpoints";
@@ -77,54 +76,5 @@ export function validerRapprochementDouane(
     body: JSON.stringify(
       periodeId != null ? { periode_id: periodeId } : {},
     ),
-  });
-}
-
-export interface LigneVueAnnuelleDouane {
-  compte: string;
-  libelle: string;
-  type: string;
-  type_libelle: string;
-  montants: string[];
-}
-
-export interface GroupeVueAnnuelleDouane {
-  type: string;
-  type_libelle: string;
-  libelle_total: string;
-  lignes: LigneVueAnnuelleDouane[];
-}
-
-export interface VueAnnuelleDouanePage {
-  exercice_annee: number | null;
-  mois_courant: number | null;
-  /** Libellés alignés sur mois_enregistres (sinon 12 mois). */
-  mois_libelles: string[];
-  /** Numéros de mois 1–12 déjà enregistrés (rapprochement / lots). */
-  mois_enregistres?: number[];
-  /** mois (string) → periode_id pour ouvrir le détail. */
-  periodes_par_mois?: Record<string, number>;
-  lignes: LigneVueAnnuelleDouane[];
-  groupes: GroupeVueAnnuelleDouane[];
-  totaux: string[];
-  message: string | null;
-}
-
-export function obtenirVueAnnuelleDouane(params?: {
-  periodeId?: number;
-}): Promise<VueAnnuelleDouanePage> {
-  const q = new URLSearchParams();
-  if (params?.periodeId != null) q.set("periode_id", String(params.periodeId));
-  const qs = q.toString();
-  return requeteApi(`${BASE}/annuelle${qs ? `?${qs}` : ""}`);
-}
-
-export function recalculerVueAnnuelleDouane(
-  periodeId?: number,
-): Promise<VueAnnuelleDouanePage> {
-  return requeteApi(`${BASE}/annuelle/recalculer`, {
-    method: "POST",
-    body: JSON.stringify(periodeId != null ? { periode_id: periodeId } : {}),
-    timeoutMs: API_CONFIG.TIMEOUT_ORACLE,
   });
 }

@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Entite\Recette;
 
-use App\Module\ServiceOperationsFinancieres\Enum\TypeCompteDouane;
 use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\CompteDouaneRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Compte douanier du modèle automatisé (référentiel SOF).
- * Clé primaire = numéro de compte métier (4784-101, 4784-31, 4663-218...).
+ * Ancienne table des comptes douaniers (sof_compte_douane), conservée pour RecetteDouaniere
+ * (DiscriminatorMap de Recette) : elle n'est plus lue ni écrite. Les comptes douane sont dans
+ * sof_compte_extraction (famille DOUANE), référentiel « Recettes douanes ».
+ * Clé primaire = numéro de compte métier.
  */
 #[ORM\Entity(repositoryClass: CompteDouaneRepository::class)]
 #[ORM\Table(name: 'sof_compte_douane')]
@@ -22,8 +23,9 @@ class CompteDouane
     #[ORM\Column(name: 'compte', type: Types::STRING, length: 20)]
     private string $compte;
 
-    #[ORM\Column(name: 'type', length: 40, enumType: TypeCompteDouane::class)]
-    private TypeCompteDouane $type;
+    /** Code du type de compte (sof_type_compte_douane). */
+    #[ORM\Column(name: 'type', type: Types::STRING, length: 40)]
+    private string $type;
 
     #[ORM\Column(name: 'libelle_compte', type: Types::STRING, length: 255)]
     private string $libelleCompte;
@@ -32,7 +34,7 @@ class CompteDouane
     #[ORM\Column(name: 'actif', type: Types::BOOLEAN, options: ['default' => true])]
     private bool $actif = true;
 
-    public function __construct(TypeCompteDouane $type, string $compte, string $libelleCompte)
+    public function __construct(string $type, string $compte, string $libelleCompte)
     {
         $this->type = $type;
         $this->compte = $compte;
@@ -44,12 +46,12 @@ class CompteDouane
         return $this->compte;
     }
 
-    public function getType(): TypeCompteDouane
+    public function getType(): string
     {
         return $this->type;
     }
 
-    public function setType(TypeCompteDouane $type): static
+    public function setType(string $type): static
     {
         $this->type = $type;
 

@@ -114,54 +114,6 @@ final class PageActualisationService
 
         $blocageComptes = $this->comptesExtractionPrerequis->messagePourPage($pageCode);
 
-        // Pages métier Postgres : lecture directe (pas sof_page_snapshot — réservé au cache Oracle).
-        if (\in_array($pageCode, [
-            SofPageOracleCatalogue::RECETTES_DOUANES_ANNUELLE,
-            SofPageOracleCatalogue::RECETTES_DOUANES_RAPPROCHEMENT,
-        ], true)) {
-            $payload = $this->pageMetierBridge->calculer(
-                $pageCode,
-                $plage,
-                $plage->periode?->getId(),
-            );
-
-            if ($pageCode === SofPageOracleCatalogue::RECETTES_DOUANES_ANNUELLE) {
-                $mois = $payload['mois_enregistres'] ?? [];
-                $ok = \is_array($mois) && $mois !== [];
-                $message = $ok
-                    ? null
-                    : (string) ($payload['message'] ?? 'Aucun mois enregistré pour cet exercice.');
-            } else {
-                $lignes = $payload['lignes'] ?? [];
-                $ok = \is_array($lignes) && $lignes !== [];
-                $message = $ok
-                    ? null
-                    : match ($pageCode) {
-                        SofPageOracleCatalogue::RECETTES_DOUANES_RAPPROCHEMENT => 'Aucun rapprochement enregistré pour cette période — Actualiser pour charger Oracle.',
-                        default => (string) ($payload['message'] ?? 'Aucune donnée enregistrée — Actualiser puis Valider.'),
-                    };
-            }
-
-            if ($blocageComptes !== null) {
-                $message = $blocageComptes;
-                if (!$ok) {
-                    // Sans comptes, Actualiser échouerait : ne pas pousser vers cette action.
-                    $ok = false;
-                }
-            }
-
-            return [
-                'statut' => $ok ? 'ok' : 'vide',
-                'page_code' => $pageCode,
-                'plage' => ['debut' => $plage->debutIso(), 'fin' => $plage->finIso()],
-                'periode_id' => $plage->periode?->getId(),
-                'extrait_le' => $ok ? (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM) : null,
-                'presets' => SofPageOracleCatalogue::presets($pageCode),
-                'message' => $message,
-                'payload' => $ok ? $payload : null,
-            ];
-        }
-
         $res = $this->pageSnapshotLecteur->lire($pageCode, $plage);
         if ($blocageComptes !== null && ($res['statut'] ?? '') === 'vide') {
             $res['message'] = $blocageComptes;
@@ -382,9 +334,7 @@ final class PageActualisationService
                 $job->progresser(
                     'agregation',
                     25,
-                    $pageCode === SofPageOracleCatalogue::RECETTES_DOUANES_ANNUELLE
-                        ? 'Agrégation des mois enregistrés…'
-                        : 'Préparation des données…',
+                    'Préparation des données…',
                     'en_cours',
                 );
                 $this->em->flush();
@@ -1139,20 +1089,9 @@ final class PageActualisationService
         sort($cles, \SORT_STRING);
 
         $refs = array_values($mapNouv !== [] ? $mapNouv : $mapAct);
-        $estDouane = str_starts_with($pageCode, 'recettes.douanes');
         $colsBase = $colonnesImposees ?? array_values(array_filter(
             $this->colonnesTableau($pageCode, $refs),
-            static function (array $c) use ($cleMontant, $estDouane): bool {
-                if ($c['cle'] === $cleMontant) {
-                    return false;
-                }
-                // Douanes : comparaison DOMF uniquement (pas DRPHP / écart page).
-                if ($estDouane && \in_array($c['cle'], ['montant_externe', 'ecart'], true)) {
-                    return false;
-                }
-
-                return true;
-            },
+            static fn (array $c): bool => $c['cle'] !== $cleMontant,
         ));
         if ($colsBase === []) {
             $colsBase = [['cle' => $cleId, 'libelle' => 'Clé']];
@@ -1238,12 +1177,16 @@ final class PageActualisationService
 
     private function cleIdentifiant(string $pageCode): string
     {
-        return str_starts_with($pageCode, 'recettes.douanes') ? 'cle' : 'code';
+        unset($pageCode);
+
+        return 'code';
     }
 
     private function cleMontant(string $pageCode): string
     {
-        return str_starts_with($pageCode, 'recettes.douanes') ? 'montant_domf' : 'montant';
+        unset($pageCode);
+
+        return 'montant';
     }
 
     /**
@@ -1278,13 +1221,6 @@ final class PageActualisationService
                 'code' => 'Clé',
                 'libelle' => 'Libellé',
                 'montant' => 'RAP',
-            ],
-            str_starts_with($pageCode, 'recettes.douanes') => [
-                'cle' => 'Compte',
-                'libelle' => 'Libellé',
-                'montant_domf' => 'DOMF',
-                'montant_externe' => 'DRPHP',
-                'ecart' => 'Écart',
             ],
             default => [
                 'code' => 'Code',

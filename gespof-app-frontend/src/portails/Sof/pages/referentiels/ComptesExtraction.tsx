@@ -105,8 +105,8 @@ const MONO = '"IBM Plex Mono", ui-monospace, monospace';
 const champCls =
   "h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[13px] text-[#0f172a] outline-none";
 
+// Les comptes douane se gèrent dans Référentiels › Recettes douanes (types de comptes, nature, préfixes).
 const ONGLET: Array<{ id: Famille; label: string }> = [
-  { id: "DOUANE", label: "Douanes" },
   { id: "PETROLE", label: "Pétrole" },
   { id: "TVA", label: "TVA" },
   { id: "AVANCES", label: "Avances" },
@@ -119,14 +119,6 @@ const ONGLET: Array<{ id: Famille; label: string }> = [
 
 // Les comptes pétroliers se gèrent dans Référentiels › Recettes pétrolières (les codes OP BEAC aussi).
 const FAMILLES_EDITABLES = ONGLET.filter((o) => o.id !== "PETROLE");
-
-const ORDRE_TYPES_DOUANE = [
-  "DOUANE A CRÉDIT",
-  "DOUANE AU COMPTANT",
-  "DOUANE MANUELLE",
-  "RUSID",
-  "COMPTE DE TRANSFERT",
-] as const;
 
 const TYPES_PETROLE = [
   "IS",
@@ -142,82 +134,18 @@ const TYPES_PETROLE = [
 const TYPE_NOUVEAU = "__nouveau__";
 
 function typesConnusPourFamille(famille: string): readonly string[] {
-  if (famille === "DOUANE") return ORDRE_TYPES_DOUANE;
   if (famille === "PETROLE") return TYPES_PETROLE;
   return [];
 }
 
-function typeDepuisCompteDouane(
-  compte: string,
-  typeBrut: string | null,
-): string {
-  if (compte.startsWith("4784-1")) return "DOUANE A CRÉDIT";
-  if (compte.startsWith("4784-2")) return "DOUANE AU COMPTANT";
-  if (compte.startsWith("4784-3")) return "DOUANE MANUELLE";
-  if (compte === "4663-218") return "RUSID";
-  if (compte.startsWith("1812")) return "COMPTE DE TRANSFERT";
-  const t = (typeBrut ?? "").trim().toUpperCase();
-  if (t.includes("CREDIT") || t.includes("CRÉDIT")) return "DOUANE A CRÉDIT";
-  if (t.includes("COMPTANT")) return "DOUANE AU COMPTANT";
-  if (t.includes("MANUELLE")) return "DOUANE MANUELLE";
-  if (t.includes("RUSID")) return "RUSID";
-  if (t.includes("TRANSFERT")) return "COMPTE DE TRANSFERT";
-  return t || "AUTRES";
-}
-
 /** Libellé de séparateur de section (pas un total calculé). */
 function libelleSeparateurGroupe(type: string): string {
-  switch (type) {
-    case "DOUANE A CRÉDIT":
-      return "Douane à Crédit";
-    case "DOUANE AU COMPTANT":
-      return "Douane au Comptant";
-    case "DOUANE MANUELLE":
-      return "Douane Manuelle";
-    case "RUSID":
-      return "RUSID";
-    case "COMPTE DE TRANSFERT":
-      return "Compte de Transfert";
-    default:
-      return type;
-  }
+  return type;
 }
 
-/** Affichage vertical complet (comme DOUANE MANUELLE) : coupe sur espace / underscore. */
+/** Affichage vertical complet : coupe sur espace / underscore. */
 function libelleTypeVertical(type: string): string {
   return type.trim().replace(/[_\s]+/g, "\n");
-}
-
-function grouperDouanes(comptes: CompteExtraction[]): GroupeComptes[] {
-  const map = new Map<string, CompteExtraction[]>();
-  for (const c of comptes) {
-    const type = typeDepuisCompteDouane(c.compte, c.type);
-    const liste = map.get(type) ?? [];
-    liste.push(c);
-    map.set(type, liste);
-  }
-  const groupes: GroupeComptes[] = [];
-  for (const type of ORDRE_TYPES_DOUANE) {
-    const liste = map.get(type);
-    if (liste && liste.length > 0) {
-      groupes.push({
-        type,
-        comptes: [...liste].sort(
-          (a, b) => a.ordre - b.ordre || a.compte.localeCompare(b.compte),
-        ),
-      });
-      map.delete(type);
-    }
-  }
-  for (const [type, liste] of map) {
-    groupes.push({
-      type,
-      comptes: [...liste].sort(
-        (a, b) => a.ordre - b.ordre || a.compte.localeCompare(b.compte),
-      ),
-    });
-  }
-  return groupes;
 }
 
 function grouperParType(comptes: CompteExtraction[]): GroupeComptes[] {
@@ -325,7 +253,7 @@ export default function ComptesExtraction({
   const { hasRole } = useAuth();
   const queryClient = useQueryClient();
   const estChef = hasRole("CHEF_SOF");
-  const [onglet, setOnglet] = useState<Famille>(familleFixe ?? "DOUANE");
+  const [onglet, setOnglet] = useState<Famille>(familleFixe ?? "TVA");
   const [q, setQ] = useState("");
   const [actifsSeulement, setActifsSeulement] = useState(true);
   const [comptes, setComptes] = useState<CompteExtraction[]>([]);
@@ -384,12 +312,11 @@ export default function ComptesExtraction({
   );
 
   const groupes = useMemo(() => {
-    if (onglet === "DOUANE") return grouperDouanes(comptes);
     if (onglet === "PETROLE") return grouperParType(comptes);
     return [{ type: titre, comptes }];
   }, [onglet, comptes, titre]);
 
-  const estTableauGroupe = onglet === "DOUANE" || onglet === "PETROLE";
+  const estTableauGroupe = onglet === "PETROLE";
 
   const typesProposes = useMemo(() => {
     const famille = form?.famille ?? onglet;
@@ -636,7 +563,7 @@ export default function ComptesExtraction({
       ) : (
         <SofPageHeader
           title="Comptes"
-          description="Référentiel unique utilisé pour les extractions des données sur IG/DC(Douanes, Pétrole, TVA…)."
+          description="Comptes utilisés pour les extractions IG/DC (TVA, avances, crédits délégués…). Les comptes pétroliers et douaniers ont leur propre référentiel."
           actions={actionsComptes}
         />
       )}
@@ -739,11 +666,6 @@ export default function ComptesExtraction({
                   <th className="border border-[#14533f] px-2 py-2 text-left">
                     Code SROT
                   </th>
-                  {onglet === "DOUANE" ? (
-                    <th className="border border-[#14533f] px-2 py-2 text-center">
-                      Bancaire
-                    </th>
-                  ) : null}
                   <th className="border border-[#14533f] px-2 py-2 text-center">
                     Actif
                   </th>
@@ -753,7 +675,7 @@ export default function ComptesExtraction({
                 {groupes.length === 0 || comptes.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={onglet === "DOUANE" || onglet === "PETROLE" ? 6 : 5}
+                      colSpan={onglet === "PETROLE" ? 6 : 5}
                       className="px-4 py-10 text-center text-[#64748b]"
                     >
                       Aucun compte « {titre} » — jouez la reprise / seed.
@@ -819,11 +741,6 @@ export default function ComptesExtraction({
                           >
                             {c.code_srot ?? "—"}
                           </td>
-                          {onglet === "DOUANE" ? (
-                            <td className="px-2 py-1.5 text-center text-[#334155]">
-                              {c.bancaire_seulement ? "Oui" : "—"}
-                            </td>
-                          ) : null}
                           <td className="px-2 py-1.5 text-center">
                             <span
                               className={cn(
@@ -847,21 +764,6 @@ export default function ComptesExtraction({
                   ))
                 )}
               </tbody>
-              {onglet === "DOUANE" && comptes.length > 0 ? (
-                <tfoot>
-                  <tr className="bg-[#d8eee4] text-[13px] font-bold text-[#14533f]">
-                    <td className="px-2 py-2.5" colSpan={5}>
-                      Total général
-                    </td>
-                    <td
-                      className="px-2 py-2.5 text-right"
-                      style={{ fontFamily: MONO }}
-                    >
-                      {comptes.length}
-                    </td>
-                  </tr>
-                </tfoot>
-              ) : null}
             </table>
           </div>
         ) : (
@@ -1123,9 +1025,7 @@ export default function ComptesExtraction({
                             placeholder={
                               form.famille === "PETROLE"
                                 ? "ex. Bonus signature"
-                                : form.famille === "DOUANE"
-                                  ? "ex. DOUANE SPÉCIAL"
-                                  : "Libellé du type"
+                                : "Libellé du type"
                             }
                             className={cn(champCls, "min-w-0 flex-1")}
                             autoFocus
@@ -1335,25 +1235,25 @@ export default function ComptesExtraction({
         colonnes={[
           {
             cle: "famille",
-            libelle: "DOUANE, PETROLE, TVA…",
+            libelle: "TVA, AVANCES, CREDITS_DELEGUES…",
             obligatoire: true,
-            exemple: "DOUANE",
+            exemple: "TVA",
           },
           {
             cle: "compte",
             libelle: "Numéro de compte",
             obligatoire: true,
-            exemple: "4784-101",
+            exemple: "4781-31",
           },
           { cle: "nature", libelle: "Nature (pétrole)", exemple: "" },
           {
             cle: "libelle",
             libelle: "Libellé",
             obligatoire: true,
-            exemple: "REC DOUANE A CRD OWENDO",
+            exemple: "Règlements TVA IG",
           },
-          { cle: "type", libelle: "Type métier", exemple: "DOUANE_A_CREDIT" },
-          { cle: "code_srot", libelle: "Code SROT", exemple: "300" },
+          { cle: "type", libelle: "Type métier", exemple: "" },
+          { cle: "code_srot", libelle: "Code SROT", exemple: "" },
           { cle: "bancaire_seulement", libelle: "oui / non", exemple: "oui" },
           { cle: "actif", libelle: "oui / non", exemple: "oui" },
           { cle: "ordre", libelle: "Ordre d'affichage", exemple: "1" },

@@ -16,8 +16,6 @@ final class SofPageOracleCatalogue
     public const DEPENSES_CDEL = 'depenses.credits-delegues';
     public const DEPENSES_CORRESPONDANTS = 'depenses.correspondants';
     public const DEPENSES_PERSONNEL_RCDD = 'depenses.personnel-rcdd';
-    public const RECETTES_DOUANES_RAPPROCHEMENT = 'recettes.douanes.rapprochement';
-    public const RECETTES_DOUANES_ANNUELLE = 'recettes.douanes.annuelle';
     public const RECETTES_FISCALES = 'recettes.fiscales.appariement';
     public const RECETTES_TVA_RAP = 'recettes.tva.rap';
     public const RECETTES_TVA_RAPPROCHEMENT = 'recettes.tva.rapprochement';
@@ -37,9 +35,6 @@ final class SofPageOracleCatalogue
             self::DEPENSES_CDEL => ['ig-cdel-4742', 'dc-cdel'],
             self::DEPENSES_CORRESPONDANTS => [],
             self::DEPENSES_PERSONNEL_RCDD => ['ig-rcdd'],
-            self::RECETTES_DOUANES_RAPPROCHEMENT => ['ig-douanes', 'ig-rusid'],
-            // Pas d’Oracle : agrège rapprochement / lots déjà enregistrés.
-            self::RECETTES_DOUANES_ANNUELLE => [],
             self::RECETTES_FISCALES => ['ig-recettes-fiscales'],
             self::RECETTES_TVA_RAP => ['dc-xrgm-tva', 'dc-xram-tva'],
             self::RECETTES_TVA_RAPPROCHEMENT => ['ig-tva', 'dc-xrgm-tva'],
@@ -99,9 +94,7 @@ final class SofPageOracleCatalogue
         if ($presets === []) {
             $etapes[] = [
                 'code' => 'agregation',
-                'libelle' => $pageCode === self::RECETTES_DOUANES_ANNUELLE
-                    ? 'Agrégation des mois enregistrés'
-                    : 'Préparation des données',
+                'libelle' => 'Préparation des données',
                 'pourcentage' => 0,
                 'statut' => 'attente',
             ];
@@ -119,7 +112,6 @@ final class SofPageOracleCatalogue
         $etapes[] = [
             'code' => 'synthese',
             'libelle' => match (true) {
-                str_starts_with($pageCode, 'recettes.douanes') => 'Synthèse rapprochement DOMF / DRPHP',
                 str_starts_with($pageCode, 'recettes.petrole') => 'Synthèse pétrole',
                 str_starts_with($pageCode, 'recettes.tva') => 'Synthèse TVA',
                 str_starts_with($pageCode, 'recettes.fiscales') => 'Synthèse recettes fiscales',

@@ -141,17 +141,6 @@ class RapprochementService
     }
 
     /**
-     * Ancien aperçu « après Actualiser » (code de page recettes.douanes.rapprochement) : le DOMF
-     * vient désormais du traitement du mois, la liste suffit.
-     *
-     * @return array<string, mixed>
-     */
-    public function apercuDouaneDepuisSnapshot(?int $periodeId = null, ?PlageDates $plage = null): array
-    {
-        return $this->listerDouane($periodeId, $plage);
-    }
-
-    /**
      * @param array<string, string>              $cles
      * @param array<string, Rapprochement>       $existants
      * @param array<string, string>              $domfParCle

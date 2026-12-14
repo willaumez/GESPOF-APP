@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Referentiels;
 
-use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\CompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\CodeBeacRepository;
@@ -23,7 +22,7 @@ final class ComptesExtractionPrerequisTest extends TestCase
             new ComptesExtractionProvider($repo, $this->createMock(CodeBeacRepository::class)),
         );
 
-        $msg = $prerequis->messagePourPage(SofPageOracleCatalogue::RECETTES_DOUANES_RAPPROCHEMENT);
+        $msg = $prerequis->messagePourPreset('ig-douanes');
         self::assertNotNull($msg);
         self::assertStringContainsString('Douanes', $msg);
         self::assertStringContainsString('Comptes d’extraction', $msg);
@@ -42,7 +41,7 @@ final class ComptesExtractionPrerequisTest extends TestCase
             new ComptesExtractionProvider($repo, $this->createMock(CodeBeacRepository::class)),
         );
 
-        self::assertNull($prerequis->messagePourPage(SofPageOracleCatalogue::RECETTES_DOUANES_RAPPROCHEMENT));
+        self::assertNull($prerequis->messagePourPreset('ig-douanes'));
         self::assertNull($prerequis->messagePourPreset('ig-douanes'));
         self::assertNotNull($prerequis->messagePourPreset('ig-tva'));
     }
