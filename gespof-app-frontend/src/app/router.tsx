@@ -58,12 +58,8 @@ const SofFichesComptesImport = lazy(
 const SofBalanceGenerale = lazy(
   () => import("@/portails/Sof/pages/imports/BalanceGenerale"),
 );
-const SofRecapBeac = lazy(() => import("@/portails/Sof/pages/recettes/RecapBeac"));
-const SofQualificationTransferts = lazy(
-  () => import("@/portails/Sof/pages/recettes/QualificationTransferts"),
-);
-const SofConsolidationPetrole = lazy(
-  () => import("@/portails/Sof/pages/recettes/ConsolidationPetrole"),
+const SofTraitementPetrole = lazy(
+  () => import("@/portails/Sof/pages/recettes/TraitementPetrole"),
 );
 const SofDetailParSociete = lazy(
   () => import("@/portails/Sof/pages/recettes/DetailParSociete"),
@@ -490,14 +486,19 @@ export function AppRoutes() {
             element={<SofAppuisAvancesEmprunts />}
           />
           <Route path="recettes/retenues" element={<SofManRetenues />} />
-          <Route path="recettes/petrolieres/beac" element={<SofRecapBeac />} />
+          <Route path="recettes/petrolieres/traitement" element={<SofTraitementPetrole />} />
+          {/* Anciennes pages réunies dans « Traitement du mois ». */}
+          <Route
+            path="recettes/petrolieres/beac"
+            element={<Navigate to="/sof/recettes/petrolieres/traitement?onglet=controle-beac" replace />}
+          />
           <Route
             path="recettes/petrolieres/transferts"
-            element={<SofQualificationTransferts />}
+            element={<Navigate to="/sof/recettes/petrolieres/traitement?onglet=transferts" replace />}
           />
           <Route
             path="recettes/petrolieres/consolidation"
-            element={<SofConsolidationPetrole />}
+            element={<Navigate to="/sof/recettes/petrolieres/traitement?onglet=synthese" replace />}
           />
           <Route
             path="recettes/petrolieres/societes"

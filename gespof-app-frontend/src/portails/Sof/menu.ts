@@ -165,22 +165,11 @@ export const MENU_SOF: MenuPortal = {
         ),
         group("sof-recettes", "Recettes", "/sof/recettes", Landmark, [
           group("sof-rec-petrole", "Pétrolières", "/sof/recettes/petrolieres", Fuel, [
+            // Réunit Récapitulatif BEAC, Qualification des transferts et Consolidation par type.
             leaf(
-              "sof-pet-beac",
-              "Récapitulatif BEAC",
-              "/sof/recettes/petrolieres/beac",
-              Building2,
-            ),
-            leaf(
-              "sof-pet-transferts",
-              "Qualification des transferts (1812-201)",
-              "/sof/recettes/petrolieres/transferts",
-              ArrowLeftRight,
-            ),
-            leaf(
-              "sof-pet-consolidation",
-              "Consolidation par type",
-              "/sof/recettes/petrolieres/consolidation",
+              "sof-pet-traitement",
+              "Traitement du mois",
+              "/sof/recettes/petrolieres/traitement",
               Layers,
             ),
             leaf(

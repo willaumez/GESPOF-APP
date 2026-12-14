@@ -10,6 +10,7 @@ export const ENDPOINTS_RECETTES = {
   RECETTES_DOUANIERES: "/api/v1/sof/recettes-douanieres",
   RECETTES_PETROLIERES: "/api/v1/sof/recettes-petrolieres",
   RECETTES_PETROLIERES_PAGES: "/api/v1/sof/recettes/petrolieres",
+  TRAITEMENT_PETROLE: "/api/v1/sof/recettes/petrolieres/traitement",
   RECETTES_DOUANIERES_PAGES: "/api/v1/sof/recettes/douanieres",
   TVA: "/api/v1/sof/tva",
 } as const;

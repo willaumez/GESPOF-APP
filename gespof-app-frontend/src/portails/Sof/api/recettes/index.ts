@@ -10,4 +10,5 @@ export * from "./recettes-impots";
 export * from "./recettes-petrolieres";
 export * from "./recettes-petrolieres-pages";
 export * from "./recettes-tva";
+export * from "./traitement-petrole";
 export * from "./tva";
