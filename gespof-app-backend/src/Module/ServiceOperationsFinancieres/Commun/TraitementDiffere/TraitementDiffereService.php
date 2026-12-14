@@ -41,10 +41,9 @@ final class TraitementDiffereService
     public const ERREUR = 'ERREUR';
 
     /**
-     * Imports et extractions Oracle synchrones (mesurés jusqu'à 158 s), et trois lectures de
-     * page qui relisent Oracle (grille IG douanes 83–234 s, opérations IG pétrole 118–242 s,
-     * qualification des transferts 11–33 s : au-delà des 30 s de max_execution_time et du
-     * délai de lecture du front). Le détail E-TAX (sof_recettes_petrolieres_detail_etax)
+     * Imports et extractions Oracle synchrones (mesurés jusqu'à 158 s), et deux lectures de
+     * page qui relisent Oracle (grille IG douanes 83–234 s, opérations IG pétrole 118–242 s :
+     * au-delà des 30 s de max_execution_time et du délai de lecture du front). Le détail E-TAX (sof_recettes_petrolieres_detail_etax)
      * reste en appel direct : consultation par ligne déclenchée au survol, qu'un cycle de
      * suivi (≈ 2,5 s) ralentirait.
      */
@@ -63,7 +62,6 @@ final class TraitementDiffereService
         'sof_recettes_petrolieres_op_beac',
         'sof_ig_douanes_grille',
         'sof_ig_op_petrole_lister',
-        'sof_pages_pet_transferts',
         // Recettes pétrolières › Traitement du mois : extraction IG (≈ 25 000 lignes) et OP BEAC,
         // codage et report SROT.
         'sof_pet_traitement_extraire',

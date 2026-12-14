@@ -5,16 +5,13 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Commun\Page\Service;
 
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineRapprochement;
-use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Service\ConsolidationPetroleService;
 use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesAutomatiseesService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Service\DetailParSocieteService;
 use App\Module\ServiceOperationsFinancieres\Execution\Service\ExecutionDepensesService;
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Service\IgMouvementsFondsService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
-use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Service\QualificationTransfertService;
 use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementService;
 use App\Module\ServiceOperationsFinancieres\Execution\Service\RapExtractionsApercuService;
-use App\Module\ServiceOperationsFinancieres\Recettes\Beac\RecapBeacService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Service\RecettesFiscalesAppariementService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TvaRecettesService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\VueAnnuelleDouanesService;
@@ -33,10 +30,7 @@ final class PageMetierBridge
         private readonly DepensesAutomatiseesService $depensesAutomatiseesService,
         private readonly RapprochementService $rapprochementService,
         private readonly VueAnnuelleDouanesService $vueAnnuelleDouanesService,
-        private readonly ConsolidationPetroleService $consolidationPetroleService,
         private readonly DetailParSocieteService $detailParSocieteService,
-        private readonly RecapBeacService $recapBeacService,
-        private readonly QualificationTransfertService $qualificationTransfertService,
         private readonly RecettesFiscalesAppariementService $recettesFiscalesAppariementService,
         private readonly TvaRecettesService $tvaRecettesService,
         private readonly IgMouvementsFondsService $igMouvementsFondsService,
@@ -92,12 +86,8 @@ final class PageMetierBridge
                 ? $this->rapprochementService->apercuDouaneDepuisSnapshot($periodeId, $plage)
                 : $this->rapprochementService->listerDouane($periodeId, $plage, false),
             SofPageOracleCatalogue::RECETTES_DOUANES_ANNUELLE => $this->vueAnnuelleDouanesService->synthetiser($periodeId),
-            // Lecture seule ici — la persistance passe par persisterApresActualiser (bouton Valider).
-            SofPageOracleCatalogue::RECETTES_PETROLE_CONSOLIDATION => $this->consolidationPetroleService->synthetiser($periodeId),
             SofPageOracleCatalogue::RECETTES_PETROLE_DETAIL => $this->detailParSocieteService->synthetiser($periodeId, null),
             SofPageOracleCatalogue::RECETTES_PETROLE_DRPHP => $this->rapprochementService->listerPetrole($periodeId),
-            SofPageOracleCatalogue::RECETTES_PETROLE_BEAC => $this->recapBeacService->obtenirActif($periodeId),
-            SofPageOracleCatalogue::RECETTES_PETROLE_1812 => $this->qualificationTransfertService->lister($periodeId, false, 1, 500),
             SofPageOracleCatalogue::RECETTES_FISCALES => $this->recettesFiscalesAppariementService->obtenir($periodeId, 1, 200, null),
             SofPageOracleCatalogue::RECETTES_TVA_RAP => $this->tvaRecettesService->obtenirRap($periodeId, 1, 200, null, $plage, false),
             SofPageOracleCatalogue::RECETTES_TVA_RAPPROCHEMENT => $this->tvaRecettesService->obtenirRapprochement($periodeId, 1, 50, null),
@@ -128,19 +118,13 @@ final class PageMetierBridge
                 true,
             ),
             SofPageOracleCatalogue::RECETTES_DOUANES_ANNUELLE => $this->vueAnnuelleDouanesService->recalculer($periodeId),
-            SofPageOracleCatalogue::RECETTES_PETROLE_BEAC => $this->recapBeacService->enregistrerDepuisSnapshot(
-                $plage,
-                $periodeId,
-            ),
             SofPageOracleCatalogue::RECETTES_PETROLE_DRPHP => $this->rapprochementService->lister(
                 DomaineRapprochement::PETROLE,
                 $periodeId,
                 $plage,
                 true,
             ),
-            SofPageOracleCatalogue::RECETTES_PETROLE_CONSOLIDATION => $this->consolidationPetroleService->recalculer($periodeId),
             SofPageOracleCatalogue::RECETTES_PETROLE_DETAIL => $this->detailParSocieteService->synthetiser($periodeId, null),
-            SofPageOracleCatalogue::RECETTES_PETROLE_1812 => $this->qualificationTransfertService->lister($periodeId, false, 1, 500),
             SofPageOracleCatalogue::RECETTES_FISCALES => $this->recettesFiscalesAppariementService->obtenir($periodeId, 1, 200, null),
             SofPageOracleCatalogue::RECETTES_TVA_RAP => $this->tvaRecettesService->obtenirRap($periodeId, 1, 200, null, $plage, false),
             SofPageOracleCatalogue::RECETTES_TVA_RAPPROCHEMENT => $this->tvaRecettesService->recalculerRapprochement($periodeId),

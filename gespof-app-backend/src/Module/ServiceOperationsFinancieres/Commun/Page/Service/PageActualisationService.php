@@ -118,7 +118,6 @@ final class PageActualisationService
         if (\in_array($pageCode, [
             SofPageOracleCatalogue::RECETTES_DOUANES_ANNUELLE,
             SofPageOracleCatalogue::RECETTES_DOUANES_RAPPROCHEMENT,
-            SofPageOracleCatalogue::RECETTES_PETROLE_BEAC,
             SofPageOracleCatalogue::RECETTES_PETROLE_DRPHP,
         ], true)) {
             $payload = $this->pageMetierBridge->calculer(
@@ -139,9 +138,6 @@ final class PageActualisationService
                 $message = $ok
                     ? null
                     : match ($pageCode) {
-                        SofPageOracleCatalogue::RECETTES_PETROLE_BEAC => (string) (
-                            $payload['message'] ?? 'Aucun récapitulatif BEAC — Actualiser puis Valider.'
-                        ),
                         SofPageOracleCatalogue::RECETTES_DOUANES_RAPPROCHEMENT => 'Aucun rapprochement enregistré pour cette période — Actualiser pour charger Oracle.',
                         default => (string) ($payload['message'] ?? 'Aucune donnée enregistrée — Actualiser puis Valider.'),
                     };
@@ -1283,11 +1279,6 @@ final class PageActualisationService
                 'code' => 'Clé',
                 'libelle' => 'Libellé',
                 'montant' => 'RAP',
-            ],
-            str_starts_with($pageCode, 'recettes.petrole.beac') => [
-                'code' => 'Code',
-                'type_recette' => 'Type de recette',
-                'montant' => 'Montant',
             ],
             str_starts_with($pageCode, 'recettes.douanes') => [
                 'cle' => 'Compte',
