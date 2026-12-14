@@ -187,6 +187,42 @@ class ScriptPoolSof
     }
 
     /**
+     * Recettes pétrolières — paiements OP BEAC ligne par ligne (détail de STAT.VM_REC_BEAC),
+     * limités aux codes motif donnés.
+     *
+     * @param list<string> $codesMotif
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireRecettesPetrolieresPaiementsOpBeac(
+        string $dateDebut,
+        string $dateFin,
+        array $codesMotif,
+    ): array {
+        $codesMotif = array_values(array_unique(array_filter(
+            array_map(static fn (mixed $c): string => trim((string) $c), $codesMotif),
+            static fn (string $c): bool => $c !== '',
+        )));
+        if ($codesMotif === []) {
+            return [];
+        }
+
+        $sql = $this->chargerSql('petrole-op-beac-paiements.sql');
+        $params = [
+            'date_debut' => $dateDebut,
+            'date_fin' => $dateFin,
+        ];
+        $placeholders = [];
+        foreach ($codesMotif as $i => $code) {
+            $placeholders[] = ':code_'.$i;
+            $params['code_'.$i] = $code;
+        }
+        $sql = str_replace('{{codes_list}}', implode(', ', $placeholders), $sql);
+
+        return $this->databaseReader->executeQuery($sql, $params);
+    }
+
+    /**
      * Avances au budget — compte 4701-5* (État).
      *
      * @return list<array<string, mixed>>

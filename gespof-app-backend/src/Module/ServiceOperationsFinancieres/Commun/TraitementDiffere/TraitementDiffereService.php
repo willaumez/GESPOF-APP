@@ -64,6 +64,9 @@ final class TraitementDiffereService
         'sof_ig_douanes_grille',
         'sof_ig_op_petrole_lister',
         'sof_pages_pet_transferts',
+        // Recettes pétrolières › Traitement du mois : extraction IG (≈ 25 000 lignes) et OP BEAC,
+        // codage et report SROT.
+        'sof_pet_traitement_extraire',
         // Couverture des règles de fléchage : fléchage de toutes les lignes de la période.
         'sof_regles_flechage_couverture',
         // « Recalculer » après publication de règles : relecture Oracle de la page.

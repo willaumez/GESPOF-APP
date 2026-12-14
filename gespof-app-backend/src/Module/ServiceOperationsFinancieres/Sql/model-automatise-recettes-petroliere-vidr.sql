@@ -15,6 +15,8 @@
 --   {{comptes_list}} — ex. :compte_0, :compte_1 (bind oci8)
 --
 -- Numéraire et bancaire (c_nop IN ('N','B')).
+-- GTR.CONT en jointure externe : une opération sans fiche contribuable reste extraite
+-- (règle de conservation de la chaîne pétrole : aucune ligne extraite n'est perdue).
 -- Compte 1812-201 : les lignes N/A sont importées, marquées N/A (affichage manuel,
 -- sans rapprochement BEAC).
 
@@ -79,6 +81,6 @@ JOIN   GTR.GUIC guic ON guic.c_pca     = oper.c_pca
 JOIN   GTR.CAIS cais ON cais.c_pca     = regl.c_pca
                     AND cais.n_sess    = regl.n_sess
                     AND cais.d_cpta    = regl.d_cpta
-JOIN   GTR.CONT cont ON cont.n_mattir  = oper.n_mattir
+LEFT JOIN GTR.CONT cont ON cont.n_mattir = oper.n_mattir
 WHERE  regl.c_nop IN ('N', 'B')
 ORDER  BY dope.c_it, dope.c_nat, regl.d_cpta, regl.n_regl, lreg.n_lig;
