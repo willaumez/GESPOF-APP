@@ -182,6 +182,62 @@ final class TraitementDouaneRepository
      */
     public function paginerOperations(int $executionId, array $filtres, int $page, int $parPage): array
     {
+        ['depuis' => $depuis, 'params' => $params, 'types' => $types] = $this->conditionsOperations($executionId, $filtres);
+        $resume = $this->connexion->fetchAssociative('SELECT count(*) AS total, coalesce(sum(o.montant), 0) AS montant '.$depuis, $params, $types);
+        $lignes = $this->connexion->fetchAllAssociative(
+            'SELECT o.id, o.cle, o.nature, o.compte, o.d_cpta, o.poste, o.n_regl, o.n_op, o.c_nat, o.matricule,
+                    o.libelle, o.disponibilite, o.nb_lignes, o.montant, o.statut, o.date_encaissement, o.motif,
+                    o.decide_par, o.decide_le '.$depuis.'
+             ORDER BY o.d_cpta, o.compte, o.poste, o.n_regl, o.cle
+             LIMIT '.max(1, $parPage).' OFFSET '.max(0, ($page - 1) * $parPage),
+            $params,
+            $types,
+        );
+
+        return [
+            'lignes' => $lignes,
+            'total' => (int) ($resume['total'] ?? 0),
+            'montant' => (string) ($resume['montant'] ?? '0'),
+        ];
+    }
+
+    /**
+     * Totaux par compte (même filtres que la pagination) — pour la vue synthèse Hors RUSID.
+     *
+     * @param array<string, mixed> $filtres
+     *
+     * @return array{lignes: list<array{compte: string, nombre: int, montant: string}>, total_operations: int, montant: string}
+     */
+    public function agregerParCompte(int $executionId, array $filtres): array
+    {
+        ['depuis' => $depuis, 'params' => $params, 'types' => $types] = $this->conditionsOperations($executionId, $filtres);
+        $resume = $this->connexion->fetchAssociative('SELECT count(*) AS total, coalesce(sum(o.montant), 0) AS montant '.$depuis, $params, $types);
+        $lignes = $this->connexion->fetchAllAssociative(
+            'SELECT o.compte, count(*) AS nombre, coalesce(sum(o.montant), 0) AS montant '.$depuis.'
+             GROUP BY o.compte
+             ORDER BY o.compte',
+            $params,
+            $types,
+        );
+
+        return [
+            'lignes' => array_map(static fn (array $l): array => [
+                'compte' => (string) $l['compte'],
+                'nombre' => (int) $l['nombre'],
+                'montant' => (string) $l['montant'],
+            ], $lignes),
+            'total_operations' => (int) ($resume['total'] ?? 0),
+            'montant' => (string) ($resume['montant'] ?? '0'),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $filtres
+     *
+     * @return array{depuis: string, params: array<string, mixed>, types: array<string, mixed>}
+     */
+    private function conditionsOperations(int $executionId, array $filtres): array
+    {
         $conditions = ['o.execution_id = :id'];
         $params = ['id' => $executionId];
         $types = [];
@@ -208,22 +264,10 @@ final class TraitementDouaneRepository
             $params['montant'] = '%'.preg_replace('/[\s\x{00A0}\x{202F}]/u', '', str_replace(',', '.', $recherche)).'%';
         }
 
-        $depuis = 'FROM sof_douane_operation o WHERE '.implode(' AND ', $conditions);
-        $resume = $this->connexion->fetchAssociative('SELECT count(*) AS total, coalesce(sum(o.montant), 0) AS montant '.$depuis, $params, $types);
-        $lignes = $this->connexion->fetchAllAssociative(
-            'SELECT o.id, o.cle, o.nature, o.compte, o.d_cpta, o.poste, o.n_regl, o.n_op, o.c_nat, o.matricule,
-                    o.libelle, o.disponibilite, o.nb_lignes, o.montant, o.statut, o.date_encaissement, o.motif,
-                    o.decide_par, o.decide_le '.$depuis.'
-             ORDER BY o.d_cpta, o.compte, o.poste, o.n_regl, o.cle
-             LIMIT '.max(1, $parPage).' OFFSET '.max(0, ($page - 1) * $parPage),
-            $params,
-            $types,
-        );
-
         return [
-            'lignes' => $lignes,
-            'total' => (int) ($resume['total'] ?? 0),
-            'montant' => (string) ($resume['montant'] ?? '0'),
+            'depuis' => 'FROM sof_douane_operation o WHERE '.implode(' AND ', $conditions),
+            'params' => $params,
+            'types' => $types,
         ];
     }
 

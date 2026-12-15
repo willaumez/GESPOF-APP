@@ -74,7 +74,7 @@ const operation = (id: number, nature: "HORS_RUSID" | "RUSID", compte: string, m
   nature,
   nature_libelle: nature === "RUSID" ? "RUSID" : "Hors RUSID",
   compte,
-  compte_libelle: null,
+  compte_libelle: nature === "RUSID" ? "RUSID" : "REC DOUANE A CRD OWENDO",
   type: nature === "RUSID" ? "RUSID" : "DOUANE_A_CREDIT",
   type_libelle: nature === "RUSID" ? "RUSID" : "DOUANE A CRÉDIT",
   d_cpta: "2022-01-05",
@@ -100,11 +100,46 @@ const operation = (id: number, nature: "HORS_RUSID" | "RUSID", compte: string, m
 
 function pageOperations(url: string): PageOperationsDouane {
   const rusid = url.includes("nature=RUSID");
+  const resumeComptes = url.includes("resume_comptes=true");
   const lignes = url.includes("corrigees=true")
     ? []
     : rusid
       ? [operation(11, "RUSID", "4663-218", "35415000.00")]
-      : [operation(1, "HORS_RUSID", "4784-101", "1000000.00")];
+      : resumeComptes
+        ? []
+        : [operation(1, "HORS_RUSID", "4784-101", "1000000.00")];
+  const options = {
+    natures: [{ valeur: "HORS_RUSID", libelle: "Hors RUSID" }, { valeur: "RUSID", libelle: "RUSID" }],
+    types: [{ valeur: "DOUANE_A_CREDIT", libelle: "DOUANE A CRÉDIT" }, { valeur: "RUSID", libelle: "RUSID" }],
+    comptes: [
+      { valeur: "4784-101", libelle: "4784-101 · REC DOUANE A CRD OWENDO" },
+      { valeur: "4663-218", libelle: "4663-218 · RUSID" },
+    ],
+    statuts: [{ valeur: "RETENUE", libelle: "Retenue" }, { valeur: "ECARTEE", libelle: "Écartée" }],
+    disponibilites: [{ valeur: "N", libelle: "Numéraire" }, { valeur: "B", libelle: "Bancaire" }],
+  };
+  if (resumeComptes && !rusid) {
+    return {
+      execution,
+      lignes: [],
+      comptes: [
+        {
+          compte: "4784-101",
+          libelle: "REC DOUANE A CRD OWENDO",
+          type: "DOUANE_A_CREDIT",
+          type_libelle: "DOUANE A CRÉDIT",
+          nombre: 1,
+          montant: "1000000.00",
+        },
+      ],
+      total: 1,
+      montant: "1000000.00",
+      page: 1,
+      par_page: 1,
+      pages: 1,
+      options,
+    };
+  }
   return {
     execution,
     lignes,
@@ -113,13 +148,7 @@ function pageOperations(url: string): PageOperationsDouane {
     page: 1,
     par_page: 25,
     pages: lignes.length > 0 ? 1 : 0,
-    options: {
-      natures: [{ valeur: "HORS_RUSID", libelle: "Hors RUSID" }, { valeur: "RUSID", libelle: "RUSID" }],
-      types: [{ valeur: "DOUANE_A_CREDIT", libelle: "DOUANE A CRÉDIT" }, { valeur: "RUSID", libelle: "RUSID" }],
-      comptes: [{ valeur: "4784-101", libelle: "4784-101 · REC DOUANE A CRD OWENDO" }],
-      statuts: [{ valeur: "RETENUE", libelle: "Retenue" }, { valeur: "ECARTEE", libelle: "Écartée" }],
-      disponibilites: [{ valeur: "N", libelle: "Numéraire" }, { valeur: "B", libelle: "Bancaire" }],
-    },
+    options,
   };
 }
 
@@ -233,14 +262,28 @@ describe("Traitement du mois (recettes douanières)", () => {
 
     expect(await screen.findByText("RECETTE PERCEPTION D'OWENDO")).toBeTruthy();
     expect(screen.getByText("2103")).toBeTruthy();
+    const type = await screen.findByLabelText("Type");
+    expect((type as HTMLSelectElement).disabled).toBe(true);
+    expect((type as HTMLSelectElement).value).toBe("RUSID");
+    const compte = screen.getByLabelText("Compte");
+    expect((compte as HTMLSelectElement).disabled).toBe(true);
+    expect((compte as HTMLSelectElement).value).toBe("4663-218");
     await waitFor(() =>
-      expect(etat.requete.mock.calls.some(([u]) => String(u).includes("/operations") && String(u).includes("nature=RUSID"))).toBe(true),
+      expect(
+        etat.requete.mock.calls.some(
+          ([u]) =>
+            String(u).includes("/operations") &&
+            String(u).includes("nature=RUSID") &&
+            String(u).includes("type=RUSID"),
+        ),
+      ).toBe(true),
     );
   });
 
   it("corrige la date d’encaissement d’une opération avec un motif", async () => {
     rendre("/sof/recettes/douanieres/traitement?onglet=operations");
 
+    fireEvent.click(await screen.findByRole("button", { name: "Compte 4784-101" }));
     fireEvent.click(await screen.findByRole("button", { name: "Détail 4784-101 1000000.00" }));
     fireEvent.click(await screen.findByRole("button", { name: /Corriger la date/ }));
     fireEvent.change(screen.getByLabelText("Date d’encaissement retenue"), { target: { value: "2022-02-03" } });
@@ -264,6 +307,7 @@ describe("Traitement du mois (recettes douanières)", () => {
     etat.chef = false;
     rendre("/sof/recettes/douanieres/traitement?onglet=operations");
 
+    fireEvent.click(await screen.findByRole("button", { name: "Compte 4784-101" }));
     fireEvent.click(await screen.findByRole("button", { name: "Détail 4784-101 1000000.00" }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Corriger la date/ })).toBeNull();
@@ -275,23 +319,23 @@ describe("RD Model et vue annuelle (recettes douanières)", () => {
   it("affiche les blocs par type, le total du type et TOTAL DOUANE", async () => {
     rendre("/sof/recettes/douanieres/rd-model");
 
-    expect(await screen.findByText("RD Model › Douanes 2022")).toBeTruthy();
+    expect(await screen.findByText("RD Model › Douanes Janvier 2022")).toBeTruthy();
     expect(screen.getByText("REC DOUANE A CRD OWENDO")).toBeTruthy();
     expect(screen.getByText("Total Douane à Crédit")).toBeTruthy();
     expect(screen.getByText("TOTAL DOUANE")).toBeTruthy();
-    // Janvier seulement (mois de la période), puis le total.
+    // Janvier seulement (mois de la période), sans colonne TOTAL.
     const entetes = screen.getAllByRole("columnheader").map((th) => th.textContent?.trim());
-    expect(entetes).toEqual(["Compte", "Libellé", "janvier", "TOTAL"]);
+    expect(entetes).toEqual(["Types", "Compte", "Libellé", "janvier"]);
   });
 
-  it("vue annuelle : douze mois, état des extractions et cumul", async () => {
+  it("vue annuelle : douze mois", async () => {
     rendre("/sof/recettes/douanieres/rd-model?onglet=annuelle");
 
     expect(await screen.findByText("Vue annuelle 2022")).toBeTruthy();
-    expect(screen.getByText("extrait")).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Décembre" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Cumul" }));
-    expect(screen.queryByRole("columnheader", { name: "Total" })).toBeNull();
+    expect(screen.getByRole("columnheader", { name: "Total" })).toBeTruthy();
+    expect(screen.queryByText("Extraction")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Affichage" })).toBeNull();
   });
 });
 
@@ -300,7 +344,8 @@ describe("Rapprochement SRD/DRHP", () => {
     rendre("/sof/recettes/douanieres/rapprochement");
 
     expect(await screen.findByText("Rapprochement par compte")).toBeTruthy();
-    expect(screen.getAllByRole("columnheader").map((th) => th.textContent?.trim()).slice(1)).toEqual([
+    expect(screen.getAllByRole("columnheader").map((th) => th.textContent?.trim())).toEqual([
+      "Types",
       "Compte",
       "Libellé",
       "DOMF",
@@ -311,7 +356,8 @@ describe("Rapprochement SRD/DRHP", () => {
     expect(screen.getByText("Total Douane à Crédit")).toBeTruthy();
     expect(screen.getByText("Total RUSID")).toBeTruthy();
     expect(screen.getByText("TOTAL DOUANE")).toBeTruthy();
-    expect(screen.getByText("Écart à commenter")).toBeTruthy();
+    expect(screen.queryByText("Écart à commenter")).toBeNull();
+    expect(screen.getByRole("button", { name: "Commenter 4784-101" })).toBeTruthy();
     expect(screen.getByLabelText("DRHP 4784-101")).toBeTruthy();
     expect((screen.getByRole("button", { name: /Valider/ }) as HTMLButtonElement).disabled).toBe(true);
   });

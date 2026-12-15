@@ -38,7 +38,14 @@ export type CompteDouaneRef = {
   id: number;
   compte: string;
   libelle: string;
-  type: { code: string; libelle: string; ordre: number; actif: boolean } | null;
+  type: {
+    code: string;
+    libelle: string;
+    /** Libellé de la ligne de total du type (ex. « Total Douane à Crédit »). */
+    libelle_total?: string;
+    ordre: number;
+    actif: boolean;
+  } | null;
   nature: NatureDouaneRef | null;
   ligne_srot: LigneSrotRef | null;
   bancaire_seulement: boolean;

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -18,7 +18,6 @@ import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
   SofChargement,
-  SofChargementBadge,
   SOF_CHARGEMENT_DONNEES,
 } from "@/portails/Sof/components/SofTableChargement";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
@@ -30,6 +29,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
+import { GespofLoader } from "@/shared/components/GespofLoader";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { ErreurApi } from "@/shared/lib/api";
@@ -95,6 +95,18 @@ const DIALOG_CORPS = "min-h-0 flex-1 space-y-4 overflow-y-auto p-4";
 /** Pied : léger padding, sans le p-4 / fond muted du footer générique. */
 const DIALOG_PIED =
   "m-0 gap-2 rounded-none border-t border-[#e2e8f0] bg-transparent px-4 py-3 sm:justify-end";
+/** Norme tableaux SOF : en-tête sidebar, bordures, hover. */
+const TABLE_CLS = "w-full border-separate text-[13px] text-[#0f172a]";
+const TABLE_STYLE = { borderSpacing: 0 } as const;
+const THEAD_TR = "bg-[#1e6650] text-[11px] font-semibold tracking-[0.04em] text-white uppercase";
+const TH_CLS = "border border-[#14533f] bg-[#1e6650] px-2.5 py-2";
+const TD_CLS = "border border-[#cbd5e1] px-2.5 py-1.5 align-middle";
+const LIGNE_HOVER_CLS =
+  "[&>td]:bg-[var(--rd-fond)] hover:[&>td]:bg-[var(--rd-hover)] [&>td]:transition-colors";
+const LIGNE_HOVER_STYLE = {
+  ["--rd-fond" as string]: "#ffffff",
+  ["--rd-hover" as string]: "#f8fafc",
+} as CSSProperties;
 
 const COULEURS_STATUT: Record<StatutOperationPetrole, { fond: string; texte: string }> = {
   RETENUE: { fond: "#ecfdf5", texte: "#047857" },
@@ -124,7 +136,11 @@ function dateHeureFr(iso: string | null | undefined): string {
 }
 
 function messageErreur(e: unknown): string {
-  return e instanceof Error ? e.message : "Opération impossible.";
+  const brut = e instanceof Error ? e.message : "Opération impossible.";
+  if (/ORA-12170|TCP connect timeout|Cannot connect/i.test(brut)) {
+    return "Connexion à Oracle impossible (délai dépassé). Vérifiez le réseau vers l’esclave SGP, puis relancez l’extraction.";
+  }
+  return brut;
 }
 
 function erreursChamps(e: unknown): Record<string, string> {
@@ -143,6 +159,7 @@ export default function TraitementPetrole() {
   const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [filtresOperations, setFiltresOperations] = useState<FiltresOperationsPetrole>(FILTRES_INITIAUX);
   const [progression, setProgression] = useState<string | null>(null);
+  const [erreurExtraction, setErreurExtraction] = useState<string | null>(null);
   const [confirmerCloture, setConfirmerCloture] = useState(false);
 
   const synthese = useQuery(optionsSynthesePetrole(contexte));
@@ -150,8 +167,8 @@ export default function TraitementPetrole() {
   const modifiable = estChef && execution !== null && execution.statut === "OUVERTE";
 
   const extraire = useExtrairePetroleMutation((t) => {
-    const etat = t.etat === "EN_ATTENTE" ? "en file d’attente" : "en cours";
-    setProgression(`Extraction Oracle ${etat}…`);
+    if (t.etat !== "EN_ATTENTE" && t.etat !== "EN_COURS") return;
+    setProgression(`Extraction Oracle ${t.etat === "EN_ATTENTE" ? "en file d’attente" : "en cours"}…`);
   });
   const cloturer = useCloturerPetroleMutation(contexte);
 
@@ -167,6 +184,7 @@ export default function TraitementPetrole() {
   }
 
   async function lancerExtraction() {
+    setErreurExtraction(null);
     setProgression("Extraction Oracle demandée…");
     try {
       const res = await extraire.mutateAsync();
@@ -177,7 +195,9 @@ export default function TraitementPetrole() {
           : "Extraction terminée.",
       );
     } catch (e) {
-      toast.error(messageErreur(e));
+      const msg = messageErreur(e);
+      setErreurExtraction(msg);
+      toast.error(msg);
     } finally {
       setProgression(null);
     }
@@ -259,7 +279,7 @@ export default function TraitementPetrole() {
       {ONGLETS_DEPLACES.includes(ancienOnglet) ? <Navigate to={`${CHEMIN_RD_MODEL}?onglet=${ancienOnglet}`} replace /> : null}
       <SofPageHeader title="Traitement du mois" description={description} actions={actions} onglets={barreOnglets} />
 
-      <BandeauExecution synthese={synthese.data} progression={progression} />
+      <BandeauExecution synthese={synthese.data} progression={progression} erreur={erreurExtraction} />
 
       <div role="tabpanel">
         {synthese.isPending ? (
@@ -385,14 +405,34 @@ function BadgeScore({ score }: { score: number | null }) {
   );
 }
 
-function BandeauExecution({ synthese, progression }: { synthese: SynthesePetrole | undefined; progression: string | null }) {
+function BandeauExecution({
+  synthese,
+  progression,
+  erreur,
+}: {
+  synthese: SynthesePetrole | undefined;
+  progression: string | null;
+  erreur: string | null;
+}) {
   if (progression) {
     return (
-      <div className="flex flex-col items-center gap-2 rounded-lg border border-[#bfdccf] bg-[#f0f7f4] px-4 py-4">
-        <SofChargementBadge
-          message={`${progression} L’extraction de tous les comptes du référentiel peut prendre plusieurs minutes.`}
-          className="border-[#bfdccf] bg-white shadow-none"
-        />
+      <div
+        className="flex flex-col items-center gap-2 rounded-lg border border-[#bfdccf] bg-[#f0f7f4] px-4 py-4"
+        aria-busy="true"
+        aria-live="polite"
+      >
+        <GespofLoader taille="sm" message={progression} />
+        <p className="max-w-[min(100%,420px)] text-center text-[12.5px] text-[#475569]">
+          L’extraction de tous les comptes du référentiel peut prendre plusieurs minutes.
+        </p>
+      </div>
+    );
+  }
+  if (erreur) {
+    return (
+      <div role="alert" className="rounded-lg border border-[#fca5a5] bg-[#fef2f2] px-4 py-3">
+        <p className="text-[13.5px] font-semibold text-[#991b1b]">Extraction impossible</p>
+        <p className="mt-1 text-[12.5px] leading-relaxed text-[#b91c1c]">{erreur}</p>
       </div>
     );
   }
@@ -490,61 +530,71 @@ function Tableau<T extends { id: number }>({
   largeurMin?: number;
   onLigne?: (l: T) => void;
 }) {
-  const grille = colonnes.map((c) => c.largeur).join(" ");
   return (
     <div className="overflow-x-auto">
-      <div style={{ minWidth: largeurMin }}>
-        <div className="grid border-b border-[#e2e8f0] bg-[#f8fafc]" style={{ gridTemplateColumns: grille }}>
-          {colonnes.map((c, i) => (
-            <div
-              key={`${c.titre}-${i}`}
-              className={cn("px-2.5 py-[9px] text-[11px] font-semibold tracking-[0.05em] text-[#64748b] uppercase", c.droite && "text-right")}
-            >
-              {c.titre}
-            </div>
-          ))}
-        </div>
-        {lignes.length === 0 ? (
-          <div className="px-4 py-8 text-center text-[13.5px] text-[#64748b]">{vide}</div>
-        ) : (
-          lignes.map((l) => (
-            <div
-              key={l.id}
-              role={onLigne ? "button" : undefined}
-              tabIndex={onLigne ? 0 : undefined}
-              className={cn(
-                "grid min-h-[44px] border-b border-[#eef2f4] text-[13px]",
-                onLigne && "cursor-pointer hover:bg-[#f8fafc] focus-visible:bg-[#f8fafc] focus-visible:outline-none",
-              )}
-              style={{ gridTemplateColumns: grille }}
-              onClick={onLigne ? () => onLigne(l) : undefined}
-              onKeyDown={
-                onLigne
-                  ? (e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        onLigne(l);
+      <table className={TABLE_CLS} style={{ ...TABLE_STYLE, minWidth: largeurMin }}>
+        <thead>
+          <tr className={THEAD_TR}>
+            {colonnes.map((c, i) => (
+              <th
+                key={`${c.titre}-${i}`}
+                className={cn(TH_CLS, c.droite ? "text-right" : "text-left")}
+                style={c.largeur.includes("minmax") ? undefined : { width: c.largeur, minWidth: c.largeur }}
+              >
+                {c.titre}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {lignes.length === 0 ? (
+            <tr>
+              <td colSpan={colonnes.length} className={cn(TD_CLS, "px-4 py-8 text-center text-[13.5px] text-[#64748b]")}>
+                {vide}
+              </td>
+            </tr>
+          ) : (
+            lignes.map((l) => (
+              <tr
+                key={l.id}
+                role={onLigne ? "button" : undefined}
+                tabIndex={onLigne ? 0 : undefined}
+                className={cn(
+                  LIGNE_HOVER_CLS,
+                  "min-h-[44px]",
+                  onLigne && "cursor-pointer focus-visible:outline-none focus-visible:[&>td]:bg-[#f8fafc]",
+                )}
+                style={LIGNE_HOVER_STYLE}
+                onClick={onLigne ? () => onLigne(l) : undefined}
+                onKeyDown={
+                  onLigne
+                    ? (e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onLigne(l);
+                        }
                       }
-                    }
-                  : undefined
-              }
-            >
-              {colonnes.map((c, i) => (
-                <div
-                  key={i}
-                  className={cn(
-                    "flex min-w-0 px-2.5 py-1.5",
-                    c.wrap ? "items-start" : "items-center",
-                    c.droite && "justify-end",
-                  )}
-                >
-                  {c.rendu(l)}
-                </div>
-              ))}
-            </div>
-          ))
-        )}
-      </div>
+                    : undefined
+                }
+              >
+                {colonnes.map((c, i) => (
+                  <td
+                    key={i}
+                    className={cn(
+                      TD_CLS,
+                      "min-w-0",
+                      c.wrap ? "whitespace-normal" : null,
+                      c.droite && "text-right",
+                    )}
+                  >
+                    {c.rendu(l)}
+                  </td>
+                ))}
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -1179,7 +1229,7 @@ function OngletSynthese({
         })}
       </div>
 
-      <div className="grid gap-[18px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+      <div className="grid items-start gap-[18px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <Section
           titre="Règle de conservation"
           sousTitre="Aucune opération n’est supprimée : le total extrait se répartit entre les statuts."

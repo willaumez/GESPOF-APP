@@ -50,20 +50,18 @@ const DIALOG_CONTENU =
   "flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(560px,calc(100vw-2rem))]";
 const DIALOG_PIED = "m-0 gap-2 rounded-none border-t border-[#e2e8f0] bg-transparent px-4 py-3 sm:justify-end";
 
-/** Couleurs du tableau : mêmes que « Contrôle OP BEAC par type » (RD Model). */
+/** Norme tableaux SOF (comme RD Model Douanes / Rapprochement SRD). */
 const RD_STICKY_SHADOW = "inset -8px 0 8px -8px rgba(15, 23, 42, 0.12)";
+const RD_TH = "#1e6650";
+const RD_TH_BORDURE = "#14533f";
 const RD_ENTETE = "#1e6650";
-const RD_ENTETE_BORDURE = "#165340";
-const RD_COLONNES = "#f1f5f9";
 const RD_LIGNE = "#ffffff";
 const RD_LIGNE_HOVER = "#f8fafc";
 const RD_TEXTE = "#0f172a";
-const RD_TYPE = "#e3f1ea";
-const RD_TYPE_HOVER = "#d4ebe0";
-const RD_TYPE_TEXTE = "#1e6650";
 const RD_BORDURE = "#cbd5e1";
 const RD_LIGNE_HOVER_CLS =
   "[&>td]:bg-[var(--rd-fond)] hover:[&>td]:bg-[var(--rd-hover)] transition-colors [&>td]:transition-colors";
+const styleTh = { background: RD_TH, borderColor: RD_TH_BORDURE, color: "#ffffff" } as const;
 
 const styleLigne = (fond: string, hover: string, couleur: string = RD_TEXTE): CSSProperties => ({
   ["--rd-fond" as string]: fond,
@@ -179,13 +177,19 @@ export default function RapprochementSrpDrap() {
   const totalExterne = lignes.reduce((s, l) => s + parseMontant(externeFcfa(l)), 0);
   const aucunDomf = lignes.length > 0 && totalDomf === 0;
 
-  const montant = (valeur: string | number, options?: { gras?: boolean; ecart?: boolean }) => {
+  const montant = (valeur: string | number, options?: { gras?: boolean; ecart?: boolean; fond?: string }) => {
     const n = typeof valeur === "number" ? valeur : parseMontant(valeur);
     const zero = Math.abs(n) < 0.005;
+    const fond = options?.fond;
     return (
       <td
         className={cn("border px-2 py-1.5 text-center tabular-nums whitespace-nowrap", options?.gras && "font-semibold")}
-        style={{ borderColor: RD_BORDURE, color: options?.ecart ? (zero ? "#047857" : "#be123c") : undefined, ...MONO }}
+        style={{
+          borderColor: fond ? RD_TH_BORDURE : RD_BORDURE,
+          background: fond,
+          color: fond ? "#ffffff" : options?.ecart ? (zero ? "#047857" : "#be123c") : undefined,
+          ...MONO,
+        }}
       >
         {zero ? "-" : formaterSelonUnite(n.toFixed(2), unite)}
       </td>
@@ -233,13 +237,7 @@ export default function RapprochementSrpDrap() {
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
         title="Rapprochement SRP/DRAP"
-        description={
-          <>
-            Montants DOMF (opérations retenues dans « Traitement du mois ») et SRP/DRAP par type de recette.
-            <br />
-            Tout écart non nul doit être commenté avant validation.
-          </>
-        }
+        description="DOMF vs SRP/DRAP par type — écarts à commenter avant validation."
         actions={actions}
         onglets={
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -263,35 +261,38 @@ export default function RapprochementSrpDrap() {
         </div>
       ) : (
         <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-b border-[#e2e8f0] bg-white px-4 py-3">
+            <div className="flex min-w-0 flex-col gap-0.5 pb-0.5">
+              <span className="text-[15px] font-semibold text-[#0f172a]">Rapprochement par type</span>
+              <span className="text-[12.5px] text-[#64748b]">
+                DOMF : opérations retenues du mois · SRP/DRAP : montant communiqué, saisi par le chef SOF · écart = DOMF −
+                SRP/DRAP ({libelleUniteCourt(unite)}).
+              </span>
+            </div>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px] border-separate text-[12px] text-[#0f172a]" style={{ borderSpacing: 0 }}>
               <thead>
-                <tr>
-                  <th colSpan={5} className="border-b px-3 py-2.5 text-left" style={{ background: RD_ENTETE, borderColor: RD_ENTETE_BORDURE }}>
-                    <span className="block text-[14px] font-semibold tracking-wide text-white">Rapprochement par type</span>
-                    <span className="mt-0.5 block text-[12px] font-normal text-white/80">
-                      DOMF : opérations retenues du mois · SRP/DRAP : montant communiqué, saisi par le chef SOF ·
-                      écart = DOMF − SRP/DRAP ({libelleUniteCourt(unite)}).
-                    </span>
-                  </th>
-                </tr>
-                <tr className="text-[11px] font-semibold text-[#0f172a]">
+                <tr className="text-[11px] font-semibold uppercase tracking-[0.04em] text-white">
                   <th
-                    className="sticky z-[3] border px-2 py-1.5 text-left"
-                    style={{ left: 0, minWidth: 220, background: RD_COLONNES, borderColor: RD_BORDURE, boxShadow: RD_STICKY_SHADOW }}
+                    className="sticky z-[3] border px-2 py-2 text-left"
+                    style={{ left: 0, minWidth: 220, boxShadow: RD_STICKY_SHADOW, ...styleTh }}
                   >
                     Type
                   </th>
                   {["DOMF", "SRP/DRAP", "Écart"].map((titre) => (
                     <th
                       key={titre}
-                      className="border px-2 py-1.5 text-center font-semibold whitespace-nowrap"
-                      style={{ background: RD_COLONNES, borderColor: RD_BORDURE, minWidth: 130 }}
+                      className="border px-2 py-2 text-center font-semibold whitespace-nowrap"
+                      style={{ ...styleTh, minWidth: 130 }}
                     >
                       {titre}
                     </th>
                   ))}
-                  <th className="border px-2 py-1.5 text-left font-semibold" style={{ background: RD_COLONNES, borderColor: RD_BORDURE, minWidth: 220 }}>
+                  <th
+                    className="border px-2 py-2 text-center font-semibold whitespace-nowrap"
+                    style={{ ...styleTh, width: 56, minWidth: 56, maxWidth: 160 }}
+                  >
                     Commentaire
                   </th>
                 </tr>
@@ -331,24 +332,31 @@ export default function RapprochementSrpDrap() {
                           montant(l.montant_externe)
                         )}
                         {montant(e, { ecart: true })}
-                        <td className="border px-2 py-1" style={{ borderColor: RD_BORDURE }}>
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span
-                              className={cn("min-w-0 flex-1 truncate", aCommenter ? "font-semibold text-[#be123c]" : "text-[#475569]")}
-                              title={l.commentaire ?? undefined}
-                            >
-                              {l.commentaire || (aCommenter ? "Écart à commenter" : "—")}
-                            </span>
+                        <td
+                          className="border px-1.5 py-1 whitespace-nowrap"
+                          style={{ borderColor: RD_BORDURE, width: 56, minWidth: 56, maxWidth: 160 }}
+                        >
+                          <div className="flex items-center justify-center gap-1.5">
+                            {l.commentaire ? (
+                              <span className="max-w-[96px] truncate text-[12px] text-[#475569]" title={l.commentaire}>
+                                {l.commentaire}
+                              </span>
+                            ) : null}
                             {estChef ? (
                               <button
                                 type="button"
                                 aria-label={`Commenter ${l.libelle}`}
-                                className="grid size-7 flex-none place-items-center rounded border border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f1f5f9]"
+                                className={cn(
+                                  "grid size-7 flex-none place-items-center rounded border bg-white text-[#334155] hover:bg-[#f1f5f9]",
+                                  aCommenter ? "border-[#fca5a5] text-[#be123c]" : "border-[#cbd5e1]",
+                                )}
                                 onClick={() => setCommentaire({ ligne: l, texte: l.commentaire ?? "" })}
                               >
                                 <MessageSquare size={14} />
                               </button>
-                            ) : null}
+                            ) : l.commentaire ? null : (
+                              <span className="text-[#94a3b8]">—</span>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -356,14 +364,27 @@ export default function RapprochementSrpDrap() {
                   })
                 )}
                 {lignes.length > 0 ? (
-                  <tr className={RD_LIGNE_HOVER_CLS} style={styleLigne(RD_TYPE, RD_TYPE_HOVER, RD_TYPE_TEXTE)}>
-                    <td className="sticky z-[2] border px-2 py-1.5 font-semibold" style={{ left: 0, minWidth: 220, borderColor: RD_BORDURE, boxShadow: RD_STICKY_SHADOW }}>
+                  <tr className={RD_LIGNE_HOVER_CLS} style={styleLigne(RD_ENTETE, RD_ENTETE, "#ffffff")}>
+                    <td
+                      className="sticky z-[2] border px-2 py-1.5 font-semibold"
+                      style={{
+                        left: 0,
+                        minWidth: 220,
+                        borderColor: RD_TH_BORDURE,
+                        background: RD_ENTETE,
+                        color: "#ffffff",
+                        boxShadow: RD_STICKY_SHADOW,
+                      }}
+                    >
                       Total
                     </td>
-                    {montant(totalDomf, { gras: true })}
-                    {montant(totalExterne, { gras: true })}
-                    {montant(totalDomf - totalExterne, { gras: true, ecart: true })}
-                    <td className="border px-2 py-1.5 font-semibold" style={{ borderColor: RD_BORDURE }}>
+                    {montant(totalDomf, { gras: true, fond: RD_ENTETE })}
+                    {montant(totalExterne, { gras: true, fond: RD_ENTETE })}
+                    {montant(totalDomf - totalExterne, { gras: true, fond: RD_ENTETE })}
+                    <td
+                      className="border px-2 py-1.5 font-semibold"
+                      style={{ borderColor: RD_TH_BORDURE, background: RD_ENTETE, color: "#ffffff" }}
+                    >
                       {data?.valide ? "Validé" : ""}
                     </td>
                   </tr>

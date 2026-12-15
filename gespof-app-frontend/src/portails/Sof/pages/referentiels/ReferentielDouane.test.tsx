@@ -58,7 +58,13 @@ const comptes = [
     id: 1,
     compte: "4784-101",
     libelle: "REC DOUANE A CRD OWENDO",
-    type: { code: "DOUANE_A_CREDIT", libelle: "DOUANE A CRÉDIT", ordre: 1, actif: true },
+    type: {
+      code: "DOUANE_A_CREDIT",
+      libelle: "DOUANE A CRÉDIT",
+      libelle_total: "Total Douane à Crédit",
+      ordre: 1,
+      actif: true,
+    },
     nature: { code: "HORS_RUSID", libelle: "Hors RUSID" },
     ligne_srot: { code: "300", libelle: "A. DOUANES" },
     bancaire_seulement: true,
@@ -69,7 +75,7 @@ const comptes = [
     id: 26,
     compte: "4663-218",
     libelle: "RUSID",
-    type: { code: "RUSID", libelle: "RUSID", ordre: 4, actif: true },
+    type: { code: "RUSID", libelle: "RUSID", libelle_total: "Total RUSID", ordre: 4, actif: true },
     nature: { code: "RUSID", libelle: "RUSID" },
     ligne_srot: { code: "300", libelle: "A. DOUANES" },
     bancaire_seulement: false,
@@ -162,6 +168,16 @@ describe("Référentiel Recettes douanes", () => {
     expect(screen.queryByRole("button", { name: /Supprimer 4784-101/ })).toBeNull();
     expect(screen.getByRole("button", { name: /Exporter/ })).toBeTruthy();
     expect(screen.getAllByRole("columnheader").map((th) => th.textContent?.trim())).not.toContain("Actions");
+  });
+
+  it("ouvre le dialogue d'export multi-feuilles", async () => {
+    afficher();
+    await screen.findByText("Total Douane à Crédit");
+    fireEvent.click(screen.getByRole("button", { name: /^Exporter$/ }));
+    expect(await screen.findByText("Exporter · Recettes douanes")).toBeTruthy();
+    expect(screen.getByText("Tout sélectionner")).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Types de comptes" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Comptes" })).toBeTruthy();
   });
 
   it("affiche la nature du compte en lecture seule, donnée par le type", async () => {

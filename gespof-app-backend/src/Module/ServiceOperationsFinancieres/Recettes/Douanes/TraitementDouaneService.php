@@ -232,7 +232,7 @@ final class TraitementDouaneService
             ),
         ];
         if ($execution === null) {
-            return [
+            $vide = [
                 'execution' => null,
                 'lignes' => [],
                 'total' => 0,
@@ -242,10 +242,59 @@ final class TraitementDouaneService
                 'pages' => 0,
                 'options' => $options,
             ];
+            if (filter_var($requete['resume_comptes'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                $vide['comptes'] = [];
+            }
+
+            return $vide;
         }
 
         $filtres = $this->filtres($requete, $referentiel);
         $id = (int) $execution->getId();
+
+        /** Vue synthèse par compte (Hors RUSID) : un GROUP BY SQL, sans charger toutes les lignes. */
+        if (filter_var($requete['resume_comptes'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $agregats = $this->repository->agregerParCompte($id, $filtres);
+            $ordreTypes = array_keys(array_filter($referentiel['types'], static fn (array $t): bool => $t['actif']));
+            $comptes = [];
+            foreach ($agregats['lignes'] as $a) {
+                $ref = $referentiel['comptes'][$a['compte']] ?? null;
+                $codeType = $ref['type'] ?? '';
+                $type = $referentiel['types'][$codeType] ?? null;
+                $comptes[] = [
+                    'compte' => $a['compte'],
+                    'libelle' => $ref['libelle'] ?? '',
+                    'type' => $codeType,
+                    'type_libelle' => $type['libelle'] ?? 'Sans type',
+                    'nombre' => $a['nombre'],
+                    'montant' => self::somme('0', $a['montant']),
+                ];
+            }
+            usort($comptes, static function (array $a, array $b) use ($ordreTypes): int {
+                $ia = array_search($a['type'], $ordreTypes, true);
+                $ib = array_search($b['type'], $ordreTypes, true);
+                $oa = $ia === false ? 999 : $ia;
+                $ob = $ib === false ? 999 : $ib;
+                if ($oa !== $ob) {
+                    return $oa <=> $ob;
+                }
+
+                return strcmp($a['compte'], $b['compte']);
+            });
+
+            return [
+                'execution' => $this->serialiserExecution($execution),
+                'lignes' => [],
+                'comptes' => $comptes,
+                'total' => \count($comptes),
+                'montant' => self::somme('0', $agregats['montant']),
+                'page' => 1,
+                'par_page' => \count($comptes),
+                'pages' => $comptes === [] ? 0 : 1,
+                'options' => $options,
+            ];
+        }
+
         $resultat = $this->repository->paginerOperations($id, $filtres, $page, $parPage);
         $pages = $resultat['total'] > 0 ? (int) ceil($resultat['total'] / $parPage) : 0;
         if ($pages > 0 && $page > $pages) {

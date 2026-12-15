@@ -53,18 +53,18 @@ final class ReferentielDouaneServiceTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testLaMigrationRejoueeDeuxFoisDonneCinqTypesEt34ComptesSansRienCreer(): void
+    public function testLaMigrationRejoueeDeuxFoisDonneCinqTypesEt30ComptesSansRienCreer(): void
     {
         self::assertSame(5, (int) $this->connexion->fetchOne('SELECT count(*) FROM sof_type_compte_douane'));
-        self::assertSame(34, (int) $this->connexion->fetchOne("SELECT count(*) FROM sof_compte_extraction WHERE famille = 'DOUANE'"));
+        self::assertSame(30, (int) $this->connexion->fetchOne("SELECT count(*) FROM sof_compte_extraction WHERE famille = 'DOUANE' AND actif = true"));
 
         self::assertSame(0, $this->executerMigration(), 'rejouée, la migration ne crée ni ne modifie rien');
         self::assertSame(5, (int) $this->connexion->fetchOne('SELECT count(*) FROM sof_type_compte_douane'));
-        self::assertSame(34, (int) $this->connexion->fetchOne("SELECT count(*) FROM sof_compte_extraction WHERE famille = 'DOUANE'"));
+        self::assertSame(30, (int) $this->connexion->fetchOne("SELECT count(*) FROM sof_compte_extraction WHERE famille = 'DOUANE' AND actif = true"));
 
-        // 12 comptes 4784-1xx en bancaire seulement, RUSID seul type de nature RUSID.
-        self::assertSame(12, (int) $this->connexion->fetchOne(
-            "SELECT count(*) FROM sof_compte_extraction WHERE famille = 'DOUANE' AND bancaire_seulement = true",
+        // 10 comptes 4784-1xx en bancaire seulement, RUSID seul type de nature RUSID.
+        self::assertSame(10, (int) $this->connexion->fetchOne(
+            "SELECT count(*) FROM sof_compte_extraction WHERE famille = 'DOUANE' AND actif = true AND bancaire_seulement = true",
         ));
         self::assertSame(['RUSID'], $this->connexion->fetchFirstColumn("SELECT code FROM sof_type_compte_douane WHERE nature = 'RUSID'"));
     }
@@ -79,7 +79,7 @@ final class ReferentielDouaneServiceTest extends KernelTestCase
         self::assertSame('4784-114', $cree['compte']);
         self::assertTrue($cree['bancaire_seulement'], 'Proposé depuis le type.');
         self::assertSame('HORS_RUSID', $cree['nature']['code'], 'La nature vient du type.');
-        self::assertSame(13, $cree['ordre'], 'Dernier du bloc Douane à crédit.');
+        self::assertSame(11, $cree['ordre'], 'Dernier du bloc Douane à crédit.');
 
         $modifie = $this->service->modifier('comptes', '4784-114', ['libelle' => 'DOUANE A CRD BUREAU X', 'bancaire_seulement' => 'non']);
         self::assertSame('DOUANE A CRD BUREAU X', $modifie['libelle']);
@@ -137,7 +137,7 @@ final class ReferentielDouaneServiceTest extends KernelTestCase
             $this->service->supprimer('types', 'DOUANE_AU_COMPTANT');
             self::fail('La suppression d’un type avec comptes doit être refusée.');
         } catch (ConflitMetierException $e) {
-            self::assertStringContainsString('12 comptes', $e->getMessage());
+            self::assertStringContainsString('10 comptes', $e->getMessage());
         }
 
         $this->service->creer('types', [
@@ -189,10 +189,10 @@ final class ReferentielDouaneServiceTest extends KernelTestCase
         $recherche = $this->service->lister('comptes', ['q' => 'tri postal']);
         self::assertSame(['4784-107', '4784-207'], array_column($recherche['items'], 'compte'));
         $credit = $this->service->lister('comptes', ['q' => 'CREDIT']);
-        self::assertSame(12, $credit['total'], 'Sans accents ni casse, sur le libellé du type aussi (DOUANE A CRÉDIT).');
+        self::assertSame(10, $credit['total'], 'Sans accents ni casse, sur le libellé du type aussi (DOUANE A CRÉDIT).');
 
         $premiere = $this->service->lister('comptes', ['par_page' => 10]);
-        self::assertSame(34, $premiere['total']);
+        self::assertSame(30, $premiere['total']);
         self::assertSame('4784-101', $premiere['items'][0]['compte'], 'Ordre des blocs puis ordre dans le bloc.');
     }
 

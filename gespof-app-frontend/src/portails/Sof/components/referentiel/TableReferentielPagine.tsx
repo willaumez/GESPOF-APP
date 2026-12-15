@@ -1,4 +1,12 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -197,14 +205,25 @@ export type ConfigOnglet<
   desactivation: "statut" | "date" | "suppression";
   /** Conséquence d'une désactivation, affichée dans la confirmation (mode « suppression »). */
   messageDesactivation?: string;
-  /** Bandeau de groupe (ex. par type) sur les lignes de la page affichée. */
+  /** Regroupement des lignes de la page affichée (bandeau ou colonne Types façon Excel). */
   regroupement?: {
     cle: (ligne: M[R]) => string;
     rendu: (ligne: M[R]) => ReactNode;
-    /** Tris qui gardent les groupes contigus (sinon pas de bandeau). */
+    /** Tris qui gardent les groupes contigus (sinon pas de regroupement). */
     tris: Array<string | null>;
-    /** Classes CSS du bandeau (ex. type TRANSFERT). */
+    /** Classes CSS du bandeau (ex. type TRANSFERT). Ignoré si colonneVerticale. */
     classeBandeau?: (ligne: M[R]) => string | undefined;
+    /**
+     * Colonne « Types » à gauche, texte vertical, rowspan sur le groupe
+     * (présentation RD Model / Excel, sans bandeau coloré).
+     */
+    colonneVerticale?: {
+      titre: string;
+      /** Classes de la cellule Types (fond neutre par défaut). */
+      classeCellule?: string;
+    };
+    /** Ligne de total après chaque groupe (ex. « Total Douane à Crédit »). */
+    ligneTotal?: (ligne: M[R]) => ReactNode | null;
   };
   /** Classes CSS additionnelles sur une ligne (ex. type TRANSFERT). */
   classeLigne?: (ligne: M[R]) => string | undefined;
@@ -366,6 +385,8 @@ const etiquetteCls =
   "flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase";
 const boutonCls =
   "inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95 disabled:opacity-50";
+const boutonEnteteCls =
+  "inline-flex h-[34px] shrink-0 items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3 text-[13px] font-semibold text-[#0f172a] hover:bg-[#f8fafc] disabled:cursor-not-allowed disabled:opacity-50";
 const boutonPagerCls =
   "grid size-8 place-items-center rounded-md border border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f0fdf4] disabled:opacity-40 disabled:hover:bg-white";
 
@@ -424,6 +445,10 @@ type Props<R extends keyof M & string, M extends Record<string, unknown>> = {
   masquerActionsGlobales?: boolean;
   /** Incrémenter pour ouvrir le formulaire de création depuis l'extérieur. */
   demandeCreation?: number;
+  /** Incrémenter pour ouvrir le dialogue d'import depuis l'extérieur. */
+  demandeImport?: number;
+  /** Incrémenter pour lancer l'export depuis l'extérieur. */
+  demandeExport?: number;
 };
 
 export function TableReferentielPagine<
@@ -435,6 +460,8 @@ export function TableReferentielPagine<
   peutModifier,
   masquerActionsGlobales = false,
   demandeCreation = 0,
+  demandeImport = 0,
+  demandeExport = 0,
 }: Props<R, M>) {
   const queryClient = useQueryClient();
   const liste = useListePaginee(config.ressource, config.filtres, api);
@@ -460,7 +487,9 @@ export function TableReferentielPagine<
   const [importOuvert, setImportOuvert] = useState(false);
   const [exportEnCours, setExportEnCours] = useState(false);
 
-  const nbColonnes = config.colonnes.length + (peutModifier ? 1 : 0);
+  const colonneVerticale = config.regroupement?.colonneVerticale;
+  const nbColonnes =
+    config.colonnes.length + (peutModifier ? 1 : 0) + (colonneVerticale ? 1 : 0);
   const groupesVisibles =
     config.regroupement !== undefined && config.regroupement.tris.includes(liste.tri);
 
@@ -538,6 +567,20 @@ export function TableReferentielPagine<
     // eslint-disable-next-line react-hooks/exhaustive-deps -- demandeCreation
   }, [demandeCreation]);
 
+  useEffect(() => {
+    if (demandeImport > 0 && peutModifier) {
+      setImportOuvert(true);
+    }
+  }, [demandeImport, peutModifier]);
+
+  useEffect(() => {
+    if (demandeExport > 0) {
+      void exporter();
+    }
+    // Intentionnel : ne réagir qu'au tick externe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- demandeExport
+  }, [demandeExport]);
+
   const desactiver = async () => {
     if (!aDesactiver) return;
     try {
@@ -614,122 +657,125 @@ export function TableReferentielPagine<
 
   return (
     <div className="flex flex-col gap-[14px]">
-      {/* Recherche et filtres — une ligne si la largeur le permet, wrap ensuite */}
-      <div
-        className="flex flex-wrap items-end gap-x-3.5 gap-y-3 rounded-lg border border-[#e2e8f0] bg-white"
-        style={{ padding: "12px 14px" }}
-      >
-        <label className={cn(etiquetteCls, "min-w-[200px] flex-1 basis-[240px]")}>
-          Recherche
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[#94a3b8]" />
-            <input
-              value={liste.recherche}
-              onChange={(e) => liste.setRecherche(e.target.value)}
-              placeholder={config.placeholderRecherche}
-              className={cn(champCls, "w-full pl-8 normal-case tracking-normal")}
-              aria-label="Recherche"
-            />
-          </div>
-        </label>
-        {config.filtres.map((f) => (
-          <label key={f.cle} className={cn(etiquetteCls, "shrink-0")}>
-            {f.libelle}
-            {f.genre === "date" ? (
-              <input
-                type="date"
-                value={liste.valeursFiltres[f.cle] ?? ""}
-                onChange={(e) => liste.definir({ [f.cle]: e.target.value || null })}
-                className={cn(champCls, "w-[150px] normal-case tracking-normal")}
-                aria-label={f.libelle}
-              />
-            ) : (
-              <select
-                value={liste.valeursFiltres[f.cle] ?? ""}
-                onChange={(e) =>
-                  liste.definir({ [f.cle]: e.target.value === (f.defaut ?? "") ? null : e.target.value })
-                }
-                className={cn(champCls, "w-[160px] max-w-[160px] normal-case tracking-normal")}
-                aria-label={f.libelle}
-                title={
-                  (f.options ?? []).find((o) => o.valeur === (liste.valeursFiltres[f.cle] ?? f.defaut ?? ""))
-                    ?.libelle
-                }
-              >
-                {f.defaut === undefined ? <option value="">{f.libelleTous ?? "Tous"}</option> : null}
-                {(f.options ?? []).map((o) => (
-                  <option key={o.valeur} value={o.valeur}>
-                    {o.libelle}
-                  </option>
-                ))}
-              </select>
-            )}
-          </label>
-        ))}
-        {liste.filtresActifs ? (
-          <button
-            type="button"
-            onClick={liste.effacerFiltres}
-            className="mb-0.5 inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-[#1e6650] hover:bg-[#e3f1ea]"
-          >
-            <X size={14} />
-            Effacer les filtres
-          </button>
-        ) : null}
-      </div>
-
-      {/* Tableau */}
+      {/* Titre + filtres + tableau — une seule carte */}
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
-        <div
-          className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2e8f0]"
-          style={{ padding: "10px 16px" }}
-        >
-          <div className="flex items-baseline gap-3">
-            <span className="text-[15px] font-semibold text-[#0f172a]">{config.titre}</span>
-            <span className="text-[12.5px] tabular-nums text-[#64748b]" data-testid="compteur">
-              {requete.isPending
-                ? "…"
-                : `${total} ${total > 1 ? config.unite.pluriel : config.unite.singulier}`}
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-b border-[#e2e8f0] bg-white px-4 py-3">
+          <label className={cn(etiquetteCls, "shrink-0 text-center")}>
+            {config.titre}
+            <span
+              className={cn(champCls, "inline-flex min-w-[72px] items-center justify-center text-center font-semibold tabular-nums")}
+              data-testid="compteur"
+            >
+              {requete.isPending ? "…" : total}
             </span>
-          </div>
-          {!masquerActionsGlobales ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={exporter} disabled={exportEnCours || total === 0} className={boutonCls}>
-                <Download size={16} />
-                Exporter
-              </button>
-              {peutModifier ? (
-                <>
-                  <button type="button" onClick={() => setImportOuvert(true)} className={boutonCls}>
-                    <Upload size={16} />
-                    Importer
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => ouvrirFormulaire(null)}
-                    className="inline-flex h-[38px] items-center gap-2 rounded-md px-3.5 text-[13.5px] font-semibold text-white hover:brightness-95"
-                    style={{ background: SOF_VERT, border: `1px solid ${SOF_VERT}` }}
+          </label>
+
+          <div className="flex min-w-0 flex-1 flex-wrap items-end justify-end gap-x-3.5 gap-y-3">
+            <label className={cn(etiquetteCls, "min-w-[180px] flex-1 basis-[200px]")}>
+              Recherche
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[#94a3b8]" />
+                <input
+                  value={liste.recherche}
+                  onChange={(e) => liste.setRecherche(e.target.value)}
+                  placeholder={config.placeholderRecherche}
+                  className={cn(champCls, "w-full pl-8 normal-case tracking-normal")}
+                  aria-label="Recherche"
+                />
+              </div>
+            </label>
+            {config.filtres.map((f) => (
+              <label key={f.cle} className={cn(etiquetteCls, "shrink-0")}>
+                {f.libelle}
+                {f.genre === "date" ? (
+                  <input
+                    type="date"
+                    value={liste.valeursFiltres[f.cle] ?? ""}
+                    onChange={(e) => liste.definir({ [f.cle]: e.target.value || null })}
+                    className={cn(champCls, "w-[150px] normal-case tracking-normal")}
+                    aria-label={f.libelle}
+                  />
+                ) : (
+                  <select
+                    value={liste.valeursFiltres[f.cle] ?? ""}
+                    onChange={(e) =>
+                      liste.definir({
+                        [f.cle]: e.target.value === (f.defaut ?? "") ? null : e.target.value,
+                      })
+                    }
+                    className={cn(champCls, "w-[160px] max-w-[160px] normal-case tracking-normal")}
+                    aria-label={f.libelle}
+                    title={
+                      (f.options ?? []).find(
+                        (o) => o.valeur === (liste.valeursFiltres[f.cle] ?? f.defaut ?? ""),
+                      )?.libelle
+                    }
                   >
-                    <Plus size={16} />
-                    Ajouter
-                  </button>
-                </>
-              ) : null}
-            </div>
-          ) : null}
+                    {f.defaut === undefined ? (
+                      <option value="">{f.libelleTous ?? "Tous"}</option>
+                    ) : null}
+                    {(f.options ?? []).map((o) => (
+                      <option key={o.valeur} value={o.valeur}>
+                        {o.libelle}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </label>
+            ))}
+            {liste.filtresActifs ? (
+              <button
+                type="button"
+                onClick={liste.effacerFiltres}
+                className="mb-0.5 inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-[#1e6650] hover:bg-[#e3f1ea]"
+              >
+                <X size={14} />
+                Effacer les filtres
+              </button>
+            ) : null}
+            {!masquerActionsGlobales ? (
+              <div className="mb-0.5 flex flex-wrap items-center gap-2">
+                <button type="button" onClick={exporter} disabled={exportEnCours || total === 0} className={boutonEnteteCls}>
+                  <Download size={16} />
+                  Exporter
+                </button>
+                {peutModifier ? (
+                  <>
+                    <button type="button" onClick={() => setImportOuvert(true)} className={boutonEnteteCls}>
+                      <Upload size={16} />
+                      Importer
+                    </button>
+                    <button type="button" onClick={() => ouvrirFormulaire(null)} className={boutonEnteteCls}>
+                      <Plus size={16} />
+                      Ajouter
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
 
         <div className={cn("overflow-x-auto transition-opacity", requete.isPlaceholderData && "opacity-60")}>
-          <table className="w-full min-w-[760px] border-collapse text-[13px]">
+          {/* Style unifié : en-tête colonnes = vert sidebar #1e6650, bordures #cbd5e1, hover #f8fafc */}
+          <table
+            className="w-full min-w-[760px] border-separate text-[13px] text-[#0f172a]"
+            style={{ borderSpacing: 0 }}
+          >
             <thead>
               <tr className="bg-[#1e6650] text-[11px] font-semibold tracking-[0.04em] text-white uppercase">
+                {colonneVerticale && groupesVisibles ? (
+                  <th className="w-16 min-w-[64px] border border-[#14533f] bg-[#1e6650] px-1 py-2 text-center text-[11px] font-semibold tracking-[0.04em] text-white">
+                    {colonneVerticale.titre}
+                  </th>
+                ) : null}
                 {config.colonnes.map((c) => {
                   const triee = c.tri !== undefined && liste.tri === c.tri;
                   return (
                     <th
                       key={c.cle}
                       className={cn(
-                        "border border-[#14533f] px-2 py-2",
+                        "border border-[#14533f] bg-[#1e6650] px-2 py-2 text-white",
                         c.aligne === "droite" ? "text-right" : c.aligne === "centre" ? "text-center" : "text-left",
                       )}
                       aria-sort={triee ? (liste.ordre === "asc" ? "ascending" : "descending") : undefined}
@@ -755,24 +801,26 @@ export function TableReferentielPagine<
                   );
                 })}
                 {peutModifier ? (
-                  <th className="w-[76px] border border-[#14533f] px-2 py-2 text-center">Actions</th>
+                  <th className="w-[76px] border border-[#14533f] bg-[#1e6650] px-2 py-2 text-center text-white">
+                    Actions
+                  </th>
                 ) : null}
               </tr>
             </thead>
             <tbody>
               {requete.isPending ? (
                 Array.from({ length: 6 }, (_, i) => (
-                  <tr key={i} className="border-b border-dotted border-[#b7dccb]" data-testid="squelette">
+                  <tr key={i} data-testid="squelette">
                     {Array.from({ length: nbColonnes }, (_, j) => (
-                      <td key={j} className="px-2 py-2">
-                        <Skeleton className="h-3.5 w-full bg-[#e2ece7]" />
+                      <td key={j} className="border border-[#cbd5e1] px-2 py-2">
+                        <Skeleton className="h-3.5 w-full bg-[#e2e8f0]" />
                       </td>
                     ))}
                   </tr>
                 ))
               ) : requete.isError ? (
                 <tr>
-                  <td colSpan={nbColonnes} className="px-4 py-10 text-center text-[#b91c1c]">
+                  <td colSpan={nbColonnes} className="border border-[#cbd5e1] px-4 py-10 text-center text-[#b91c1c]">
                     <p className="m-0 mb-3">
                       {requete.error instanceof Error ? requete.error.message : "Chargement impossible."}
                     </p>
@@ -784,7 +832,7 @@ export function TableReferentielPagine<
                 </tr>
               ) : lignes.length === 0 ? (
                 <tr>
-                  <td colSpan={nbColonnes} className="px-4 py-10 text-center text-[#64748b]">
+                  <td colSpan={nbColonnes} className="border border-[#cbd5e1] px-4 py-10 text-center text-[#64748b]">
                     {liste.filtresActifs
                       ? config.messageVide
                       : `Aucun(e) ${config.unite.singulier} pour le moment.`}
@@ -795,35 +843,104 @@ export function TableReferentielPagine<
                   const groupe = groupesVisibles ? config.regroupement?.cle(ligne) : undefined;
                   const nouveauGroupe =
                     groupesVisibles && (index === 0 || config.regroupement?.cle(lignes[index - 1]) !== groupe);
+                  const finGroupe =
+                    groupesVisibles &&
+                    (index === lignes.length - 1 || config.regroupement?.cle(lignes[index + 1]!) !== groupe);
+                  let tailleGroupe = 1;
+                  if (nouveauGroupe && groupesVisibles && config.regroupement) {
+                    while (
+                      index + tailleGroupe < lignes.length &&
+                      config.regroupement.cle(lignes[index + tailleGroupe]!) === groupe
+                    ) {
+                      tailleGroupe += 1;
+                    }
+                  }
+                  const totalNoeud =
+                    finGroupe && config.regroupement?.ligneTotal
+                      ? config.regroupement.ligneTotal(ligne)
+                      : null;
+                  const rowspanType =
+                    nouveauGroupe && colonneVerticale && groupesVisibles
+                      ? tailleGroupe + (totalNoeud ? 1 : 0)
+                      : 0;
+                  const avecColonneType = Boolean(colonneVerticale && groupesVisibles);
+                  /** Séparation nette entre blocs de type (sans ligne « Total … »). */
+                  const separateurBloc =
+                    finGroupe && avecColonneType && !totalNoeud && index < lignes.length - 1;
+
                   return (
                     <Fragment key={config.cle(ligne)}>
-                      {nouveauGroupe && config.regroupement ? (
-                        <tr
-                          className={cn(
-                            "border-y text-[12.5px] font-semibold",
-                            config.regroupement.classeBandeau?.(ligne) ??
-                              "border-[#9ecfba] bg-[#e3f1ea] text-[#1e6650]",
-                          )}
-                        >
-                          <td colSpan={nbColonnes} className="px-3 py-1.5">
+                      {nouveauGroupe && config.regroupement && !colonneVerticale ? (
+                        <tr className="text-[12.5px] font-semibold text-[#1e6650]">
+                          <td
+                            colSpan={nbColonnes}
+                            className={cn(
+                              "border border-[#cbd5e1] bg-[#e3f1ea] px-3 py-1.5",
+                              config.regroupement.classeBandeau?.(ligne),
+                            )}
+                          >
                             {config.regroupement.rendu(ligne)}
                           </td>
                         </tr>
                       ) : null}
                       <tr
                         className={cn(
-                          "border-b border-dotted border-[#b7dccb]",
-                          peutModifier && "cursor-pointer hover:bg-[#f0fdf4]",
+                          "[&>td:not(.rd-type)]:bg-[var(--rd-fond)] hover:[&>td:not(.rd-type)]:bg-[var(--rd-hover)] [&>td:not(.rd-type)]:transition-colors",
+                          separateurBloc && "[&>td]:border-b-2 [&>td]:border-b-[#94a3b8]",
+                          peutModifier && "cursor-pointer",
                           !config.estActif(ligne) && "text-[#64748b]",
                           config.classeLigne?.(ligne),
                         )}
+                        style={
+                          {
+                            ["--rd-fond" as string]: "#ffffff",
+                            ["--rd-hover" as string]: "#f8fafc",
+                          } as CSSProperties
+                        }
                         onClick={peutModifier ? () => ouvrirFormulaire(ligne) : undefined}
                       >
+                        {avecColonneType && nouveauGroupe && config.regroupement ? (
+                          <td
+                            rowSpan={rowspanType}
+                            className={cn(
+                              "rd-type border border-[#cbd5e1] bg-[#e3f1ea] px-1.5 py-2.5 text-center align-middle",
+                              rowspanType <= 3 ? "min-w-[72px] w-[72px]" : "min-w-[64px] w-16",
+                              colonneVerticale?.classeCellule,
+                            )}
+                          >
+                            {(() => {
+                              const libelleType = config.regroupement.rendu(ligne);
+                              const libelleStr =
+                                typeof libelleType === "string" ? libelleType : undefined;
+                              /** Peu de lignes : coupe aux espaces pour tenir dans la hauteur. */
+                              const peuDeLignes = rowspanType <= 3;
+                              const texte =
+                                peuDeLignes && libelleStr
+                                  ? libelleStr.trim().split(/\s+/).join("\n")
+                                  : libelleType;
+                              return (
+                                <span
+                                  className={cn(
+                                    "inline-block text-[14px] font-bold leading-tight tracking-[0.06em] text-[#1e6650]",
+                                    peuDeLignes ? "whitespace-pre-line" : "whitespace-nowrap",
+                                  )}
+                                  style={{
+                                    writingMode: "vertical-rl",
+                                    transform: "rotate(180deg)",
+                                  }}
+                                  title={libelleStr}
+                                >
+                                  {texte}
+                                </span>
+                              );
+                            })()}
+                          </td>
+                        ) : null}
                         {config.colonnes.map((c) => (
                           <td
                             key={c.cle}
                             className={cn(
-                              "px-2 py-1.5 align-middle",
+                              "border border-[#cbd5e1] px-2 py-1.5 align-middle",
                               c.aligne === "droite" ? "text-right" : c.aligne === "centre" ? "text-center" : "text-left",
                               c.className,
                             )}
@@ -832,7 +949,7 @@ export function TableReferentielPagine<
                           </td>
                         ))}
                         {peutModifier ? (
-                          <td className="px-1 py-1 text-center whitespace-nowrap">
+                          <td className="border border-[#cbd5e1] px-1 py-1 text-center whitespace-nowrap">
                             <button
                               type="button"
                               onClick={(e) => {
@@ -890,6 +1007,16 @@ export function TableReferentielPagine<
                           </td>
                         ) : null}
                       </tr>
+                      {totalNoeud ? (
+                        <tr className="text-[12.5px] font-semibold text-[#0f172a]">
+                          <td
+                            colSpan={config.colonnes.length + (peutModifier ? 1 : 0)}
+                            className="border border-[#cbd5e1] bg-[#f1f5f9] px-3 py-1.5"
+                          >
+                            {totalNoeud}
+                          </td>
+                        </tr>
+                      ) : null}
                     </Fragment>
                   );
                 })
@@ -1092,8 +1219,8 @@ export function TableReferentielPagine<
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Import Excel avec aperçu (sauf si l'en-tête de page gère l'import multi-onglets). */}
-      {peutModifier && !masquerActionsGlobales ? (
+      {/* Import Excel avec aperçu (boutons en carte, ou déclenché depuis l'en-tête de page). */}
+      {peutModifier ? (
         <DialogImportReferentiel
           ouvert={importOuvert}
           onFermer={() => setImportOuvert(false)}

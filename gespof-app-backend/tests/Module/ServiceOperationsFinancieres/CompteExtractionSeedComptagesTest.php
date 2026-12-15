@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 /** Comptages seed référentiel comptes d'extraction (SPEC §6). */
 final class CompteExtractionSeedComptagesTest extends TestCase
 {
-    /** Les 34 comptes douane sont créés par la migration du référentiel (ReferentielDouaneServiceTest). */
+    /** Les 30 comptes douane actifs sont créés par la migration du référentiel (ReferentielDouaneServiceTest). */
     public function testPetrole39EtCode300(): void
     {
         self::assertCount(39, ComptesExtractionSeed::petrole());

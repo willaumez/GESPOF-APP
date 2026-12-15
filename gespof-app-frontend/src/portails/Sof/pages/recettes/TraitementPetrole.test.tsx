@@ -301,12 +301,24 @@ describe("RD Model et contrôle OP BEAC (recettes pétrolières)", () => {
     expect(within(screen.getByRole("tablist")).getAllByRole("tab").map((o) => o.textContent)).toEqual([
       "RD Model",
       "Contrôle OP BEAC",
+      "Vue annuelle",
     ]);
-    expect(await screen.findByText("RD Model › Pétrole 2022")).toBeTruthy();
+    expect(await screen.findByText("RD Model › Pétrole Janvier 2022")).toBeTruthy();
     expect(screen.getByText("4781-11N04")).toBeTruthy();
     expect(screen.getByText("TOTAL GABON")).toBeTruthy();
     expect(screen.getByText("Société non prévue")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Exporter \(Excel\)/ })).toBeTruthy();
+    // Mois de la période seulement (sans colonne TOTAL).
+    const entetes = screen.getAllByRole("columnheader").map((th) => th.textContent?.trim());
+    expect(entetes.slice(0, 3)).toEqual(["NIF", "Sociétés pétrolières", "janvier"]);
+  });
+
+  it("vue annuelle : douze mois", async () => {
+    rendre("annuelle", "/sof/recettes/petrolieres/rd-model");
+    expect(await screen.findByText("Vue annuelle 2022")).toBeTruthy();
+    expect(screen.getAllByRole("columnheader", { name: "décembre" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("columnheader", { name: "TOTAL" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("group", { name: "Affichage" })).toBeNull();
   });
 
   it("affiche le contrôle OP BEAC de la période", async () => {
@@ -333,14 +345,15 @@ describe("RD Model et contrôle OP BEAC (recettes pétrolières)", () => {
 });
 
 describe("Rapprochement SRP/DRAP (recettes pétrolières)", () => {
-  it("présente DOMF, SRP/DRAP et écart par type, avec l’écart à commenter", async () => {
+  it("présente DOMF, SRP/DRAP et écart par type, avec le bouton commenter", async () => {
     rendre("", "/sof/recettes/petrolieres/rapprochement");
     expect(await screen.findByText("I.S. PETROLE")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Rapprochement SRP/DRAP" })).toBeTruthy();
     for (const titre of ["Type", "DOMF", "SRP/DRAP", "Écart", "Commentaire"]) {
       expect(screen.getByRole("columnheader", { name: titre })).toBeTruthy();
     }
-    expect(screen.getByText("Écart à commenter")).toBeTruthy();
+    expect(screen.queryByText("Écart à commenter")).toBeNull();
+    expect(screen.getByRole("button", { name: "Commenter I.S. PETROLE" })).toBeTruthy();
     expect(screen.getByText("Total")).toBeTruthy();
     expect((screen.getByRole("button", { name: /Valider/ }) as HTMLButtonElement).disabled).toBe(true);
   });

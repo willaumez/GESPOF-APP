@@ -1,6 +1,8 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { Download, FileSpreadsheet, Plus, Upload } from "lucide-react";
+import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import {
   BadgeStatut,
@@ -13,22 +15,41 @@ import {
   type OptionListe,
 } from "@/portails/Sof/components/referentiel/TableReferentielPagine";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
+import {
   apiReferentielDouane,
   clesReferentielDouane,
+  type CompteDouaneRef,
   type LigneParRessourceDouane,
   type NatureDouaneRef,
   type OptionsReferentielDouane,
   type RessourceDouane,
+  type TypeCompteDouaneRef,
 } from "@/portails/Sof/api/referentiels/referentielDouane";
 import type { LigneSrotRef } from "@/portails/Sof/api/referentiels/referentielPetrole";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
+
+const BOUTON_HEADER =
+  "inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95 disabled:opacity-50";
+const SOF_VERT = "#2a7f62";
 
 /** Onglets dans l'ordre de configuration : d'abord les types, puis leurs comptes. */
 const ONGLETS: Array<{ id: RessourceDouane; libelle: string }> = [
   { id: "types", libelle: "Types de comptes" },
   { id: "comptes", libelle: "Comptes" },
 ];
+
+const FEUILLE_PAR_RESSOURCE: Record<RessourceDouane, string> = {
+  types: "Types",
+  comptes: "Comptes",
+};
 
 /** Paramètres de filtre de tous les onglets (retirés de l'URL au changement d'onglet). */
 const FILTRES_URL = ["type", "nature", "statut"];
@@ -264,28 +285,20 @@ function configurations(options: OptionsReferentielDouane | undefined) {
     messageVide: "Aucun compte ne correspond à la recherche.",
     placeholderRecherche: "Compte ou libellé…",
     colonnes: [
-      { cle: "compte", titre: "Compte", tri: "compte", rendu: (c) => <Mono className="font-semibold">{c.compte}</Mono> },
-      { cle: "libelle", titre: "Libellé", tri: "libelle", rendu: (c) => <span className="font-medium">{c.libelle}</span> },
       {
-        cle: "type",
-        titre: "Type",
-        tri: "type",
-        rendu: (c) =>
-          c.type ? (
-            <span className={c.type.actif ? "font-medium text-[#1e6650]" : "text-[#94a3b8]"}>{c.type.libelle}</span>
-          ) : (
-            <span className="text-[#b45309]">À rattacher</span>
-          ),
+        cle: "compte",
+        titre: "Compte",
+        tri: "compte",
+        rendu: (c) => <Mono className="font-semibold">{c.compte}</Mono>,
+        className: "w-[120px] whitespace-nowrap",
+      },
+      {
+        cle: "libelle",
+        titre: "Libellé",
+        tri: "libelle",
+        rendu: (c) => <span className="font-medium">{c.libelle}</span>,
       },
       { cle: "nature", titre: TITRE_NATURE, tri: "nature", rendu: (c) => <BadgeNature nature={c.nature} /> },
-      {
-        cle: "bancaire",
-        titre: "Bancaire seulement",
-        tri: "bancaire",
-        aligne: "centre",
-        rendu: (c) => <OuiNon valeur={c.bancaire_seulement} />,
-      },
-      { cle: "ordre", titre: "Ordre", tri: "ordre", aligne: "droite", rendu: (c) => <Mono>{c.ordre}</Mono> },
       { cle: "statut", titre: "Statut", tri: "statut", aligne: "centre", rendu: (c) => <BadgeStatut actif={c.actif} /> },
     ],
     filtres: [
@@ -354,13 +367,9 @@ function configurations(options: OptionsReferentielDouane | undefined) {
       "Désactiver un compte l'exclut des extractions de toutes les périodes : il n'a pas de dates de validité.",
     regroupement: {
       cle: (c) => c.type?.code ?? "",
-      rendu: (c) => (
-        <span className="inline-flex items-baseline gap-2">
-          <span>{c.type?.libelle ?? "Sans type (à rattacher)"}</span>
-          {c.nature ? <span className="text-[11px] font-normal text-[#64748b]">{c.nature.libelle}</span> : null}
-        </span>
-      ),
+      rendu: (c) => c.type?.libelle ?? "Sans type",
       tris: [null, "type"],
+      colonneVerticale: { titre: "Types" },
     },
     colonnesImport: [
       { cle: "Compte", libelle: "Format 9999-999", obligatoire: true, exemple: "4784-101" },
@@ -386,6 +395,16 @@ export default function ReferentielDouane() {
   const [parametres, setParametres] = useSearchParams();
   const ongletUrl = parametres.get("onglet");
   const onglet: RessourceDouane = ONGLETS.some((o) => o.id === ongletUrl) ? (ongletUrl as RessourceDouane) : "types";
+  const [demandeCreation, setDemandeCreation] = useState(0);
+  const [demandeImport, setDemandeImport] = useState(0);
+  const [selectionExport, setSelectionExport] = useState<RessourceDouane[] | null>(null);
+  const [exportEnCours, setExportEnCours] = useState(false);
+
+  // Évite de rejouer import/création au montage de l'autre onglet.
+  useEffect(() => {
+    setDemandeCreation(0);
+    setDemandeImport(0);
+  }, [onglet]);
 
   const options = useQuery({
     queryKey: clesReferentielDouane.options(),
@@ -398,6 +417,48 @@ export default function ReferentielDouane() {
     const suivant = parametresSansListe(parametres, FILTRES_URL);
     suivant.set("onglet", id);
     setParametres(suivant);
+  };
+
+  const exporterSelection = async (choisis: RessourceDouane[]) => {
+    if (choisis.length === 0) return;
+    setExportEnCours(true);
+    setSelectionExport(null);
+    try {
+      const XLSX = await import("xlsx");
+      const classeur = XLSX.utils.book_new();
+      for (const ressource of choisis) {
+        const blob = await apiReferentielDouane.exporter(ressource, { statut: "tous" });
+        const buf = await blob.arrayBuffer();
+        const source = XLSX.read(buf, { type: "array" });
+        const premiere = source.SheetNames[0];
+        if (!premiere || !source.Sheets[premiere]) continue;
+        XLSX.utils.book_append_sheet(
+          classeur,
+          source.Sheets[premiere],
+          FEUILLE_PAR_RESSOURCE[ressource].slice(0, 31),
+        );
+      }
+      if (classeur.SheetNames.length === 0) {
+        toast.error("Aucune feuille à exporter.");
+        return;
+      }
+      const out = XLSX.write(classeur, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+      telechargerBlob(
+        new Blob([out], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }),
+        "recettes-douanes.xlsx",
+      );
+      toast.success(
+        choisis.length === 1
+          ? `Export « ${FEUILLE_PAR_RESSOURCE[choisis[0]!]} » téléchargé.`
+          : `Export de ${choisis.length} feuilles téléchargé.`,
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Export impossible.");
+    } finally {
+      setExportEnCours(false);
+    }
   };
 
   const barreOnglets = (
@@ -423,20 +484,335 @@ export default function ReferentielDouane() {
     </div>
   );
 
+  const actions = (
+    <>
+      <button
+        type="button"
+        className={BOUTON_HEADER}
+        disabled={exportEnCours}
+        onClick={() => setSelectionExport([...ONGLETS.map((o) => o.id)])}
+      >
+        <Download size={16} />
+        Exporter
+      </button>
+      {peutModifier ? (
+        <>
+          <button
+            type="button"
+            className={BOUTON_HEADER}
+            onClick={() => setDemandeImport(Date.now())}
+          >
+            <Upload size={16} />
+            Importer
+          </button>
+          <button
+            type="button"
+            className="inline-flex h-[38px] items-center gap-2 rounded-md px-3.5 text-[13.5px] font-semibold text-white hover:brightness-95"
+            style={{ background: SOF_VERT, border: `1px solid ${SOF_VERT}` }}
+            onClick={() => setDemandeCreation(Date.now())}
+          >
+            <Plus size={16} />
+            Ajouter
+          </button>
+        </>
+      ) : null}
+    </>
+  );
+
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
         title="Recettes douanes"
         description="Types de comptes et comptes douaniers. Compte → type → nature (mode de récupération) et ligne SROT."
+        actions={actions}
         onglets={barreOnglets}
       />
       <div role="tabpanel">
         {onglet === "types" ? (
-          <TableReferentielPagine key="types" config={configs.types} api={API_DOUANE} peutModifier={peutModifier} />
+          <TableReferentielPagine
+            key="types"
+            config={configs.types}
+            api={API_DOUANE}
+            peutModifier={peutModifier}
+            masquerActionsGlobales
+            demandeCreation={demandeCreation}
+            demandeImport={demandeImport}
+          />
         ) : (
-          <TableReferentielPagine key="comptes" config={configs.comptes} api={API_DOUANE} peutModifier={peutModifier} />
+          <TableReferentielPagine
+            key="comptes"
+            config={configs.comptes}
+            api={API_DOUANE}
+            peutModifier={peutModifier}
+            masquerActionsGlobales
+            demandeCreation={demandeCreation}
+            demandeImport={demandeImport}
+          />
         )}
       </div>
+
+      <DialogExportDouane
+        ouvert={selectionExport !== null}
+        configs={configs}
+        selection={selectionExport ?? []}
+        onChange={setSelectionExport}
+        onFermer={() => setSelectionExport(null)}
+        enCours={exportEnCours}
+        onConfirmer={() => {
+          if (selectionExport) void exporterSelection(selectionExport);
+        }}
+      />
     </div>
+  );
+}
+
+function telechargerBlob(blob: Blob, nom: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nom;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function cellulesApercuExport(
+  ressource: RessourceDouane,
+  ligne: LigneParRessourceDouane[RessourceDouane],
+): Record<string, string> {
+  const ouiNon = (v: boolean) => (v ? "Oui" : "Non");
+  const actifInactif = (v: boolean) => (v ? "Actif" : "Inactif");
+  if (ressource === "types") {
+    const t = ligne as TypeCompteDouaneRef;
+    return {
+      Code: t.code,
+      Libellé: t.libelle,
+      "Libellé du total": t.libelle_total,
+      Nature: t.nature?.libelle ?? "",
+      "Bancaire seulement": ouiNon(t.bancaire_seulement),
+      "Ligne SROT": t.ligne_srot?.code ?? "",
+      "Préfixe de contrôle": t.prefixe_controle ?? "",
+      Ordre: String(t.ordre),
+      Statut: actifInactif(t.actif),
+    };
+  }
+  const c = ligne as CompteDouaneRef;
+  return {
+    Compte: c.compte,
+    Libellé: c.libelle,
+    Type: c.type?.code ?? "",
+    "Bancaire seulement": ouiNon(c.bancaire_seulement),
+    Ordre: String(c.ordre),
+    Statut: actifInactif(c.actif),
+  };
+}
+
+function DialogExportDouane({
+  ouvert,
+  configs,
+  selection,
+  onChange,
+  onFermer,
+  enCours,
+  onConfirmer,
+}: {
+  ouvert: boolean;
+  configs: ReturnType<typeof configurations>;
+  selection: RessourceDouane[];
+  onChange: (s: RessourceDouane[] | null) => void;
+  onFermer: () => void;
+  enCours: boolean;
+  onConfirmer: () => void;
+}) {
+  const tous = ONGLETS.map((o) => o.id);
+  const toutCoche = selection.length === tous.length;
+  const feuillesChoisies = useMemo(
+    () => ONGLETS.filter((o) => selection.includes(o.id)),
+    [selection],
+  );
+  const [feuilleActive, setFeuilleActive] = useState<RessourceDouane | null>(null);
+
+  useEffect(() => {
+    if (!ouvert) {
+      setFeuilleActive(null);
+      return;
+    }
+    if (feuillesChoisies.length === 0) {
+      setFeuilleActive(null);
+      return;
+    }
+    setFeuilleActive((actuelle) =>
+      actuelle && selection.includes(actuelle) ? actuelle : feuillesChoisies[0]!.id,
+    );
+  }, [ouvert, selection, feuillesChoisies]);
+
+  const basculer = (id: RessourceDouane) => {
+    if (selection.includes(id)) {
+      onChange(selection.filter((r) => r !== id));
+    } else {
+      onChange([...selection, id]);
+    }
+  };
+
+  const feuilleCourante = feuillesChoisies.find((o) => o.id === feuilleActive) ?? feuillesChoisies[0];
+  const colonnes = feuilleCourante ? configs[feuilleCourante.id].colonnesImport : [];
+  const ressourceApercu = feuilleCourante?.id;
+
+  const apercuExport = useQuery({
+    queryKey: [...clesReferentielDouane.liste(ressourceApercu ?? "types", { statut: "tous" }), "apercu-export", 4],
+    queryFn: ({ signal }) =>
+      apiReferentielDouane.lister(ressourceApercu!, { statut: "tous", page: 1, par_page: 4 }, signal),
+    enabled: ouvert && ressourceApercu !== undefined,
+  });
+
+  const lignesApercu = useMemo(() => {
+    if (!ressourceApercu) return [{}, {}, {}, {}];
+    const items = apercuExport.data?.items ?? [];
+    const remplies = items.map((ligne) => cellulesApercuExport(ressourceApercu, ligne));
+    while (remplies.length < 4) remplies.push({});
+    return remplies.slice(0, 4);
+  }, [ressourceApercu, apercuExport.data?.items]);
+
+  return (
+    <Dialog open={ouvert} onOpenChange={(o) => (!o ? onFermer() : undefined)}>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(760px,calc(100vw-2rem))]">
+        <DialogHeader className="shrink-0 gap-1 space-y-0 border-b border-[#e2e8f0] px-5 py-4 text-left">
+          <DialogTitle>Exporter · Recettes douanes</DialogTitle>
+          <DialogDescription className="text-[12.5px]">
+            Un seul fichier Excel : une feuille par case cochée. Aperçu des 4 premières lignes.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <label className="flex cursor-pointer items-center gap-2 text-[13px] font-semibold text-[#0f172a]">
+              <input
+                type="checkbox"
+                className="size-3.5 accent-[#1e6650]"
+                checked={toutCoche}
+                onChange={() => onChange(toutCoche ? [] : [...tous])}
+              />
+              Tout sélectionner
+            </label>
+            {ONGLETS.map((o) => (
+              <label
+                key={o.id}
+                className="flex cursor-pointer items-center gap-1.5 text-[13px] text-[#334155]"
+              >
+                <input
+                  type="checkbox"
+                  className="size-3.5 accent-[#1e6650]"
+                  checked={selection.includes(o.id)}
+                  onChange={() => basculer(o.id)}
+                />
+                {o.libelle}
+              </label>
+            ))}
+          </div>
+
+          {feuilleCourante ? (
+            <div className="overflow-hidden rounded border border-[#b0b0b0] bg-white">
+              <div className="flex items-center gap-2 border-b border-[#d0d0d0] bg-[#f2f2f2] px-3 py-1.5">
+                <FileSpreadsheet className="size-3.5 shrink-0 text-[#64748b]" strokeWidth={1.6} />
+                <span className="text-[12px] text-[#475569]">recettes-douanes.xlsx</span>
+                <span className="text-[11px] text-[#94a3b8]">
+                  · ligne 1 = en-têtes · lignes 2–5 = 4 premiers éléments
+                </span>
+              </div>
+
+              <div className="overflow-x-auto bg-white">
+                <table className="w-max min-w-full border-collapse text-left font-[Calibri,Arial,Helvetica,sans-serif] text-[12px]">
+                  <thead>
+                    <tr className="bg-[#f3f3f3]">
+                      <th className="sticky left-0 z-[1] w-9 border border-[#d4d4d4] bg-[#f3f3f3] px-1 py-0.5 text-center text-[10px] font-normal text-[#757575]" />
+                      {colonnes.map((c, i) => (
+                        <th
+                          key={`lettre-${c.cle}`}
+                          className="min-w-[96px] border border-[#d4d4d4] px-2 py-0.5 text-center text-[10px] font-normal text-[#757575]"
+                        >
+                          {String.fromCharCode(65 + i)}
+                        </th>
+                      ))}
+                    </tr>
+                    <tr className="bg-[#f3f3f3]">
+                      <th className="sticky left-0 z-[1] border border-[#d4d4d4] bg-[#f3f3f3] px-1 py-1 text-center text-[10px] font-normal text-[#757575]">
+                        1
+                      </th>
+                      {colonnes.map((c) => (
+                        <th
+                          key={`entete-${c.cle}`}
+                          className="border border-[#d4d4d4] bg-[#f3f3f3] px-2 py-1 text-[12px] font-semibold text-[#0f172a]"
+                          title={c.libelle}
+                        >
+                          {c.cle}
+                          {c.obligatoire ? <span className="text-[#b91c1c]"> *</span> : null}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lignesApercu.map((ligne, i) => (
+                      <tr key={`ligne-${i + 2}`}>
+                        <td className="sticky left-0 z-[1] border border-[#d4d4d4] bg-[#f3f3f3] px-1 py-1 text-center text-[10px] text-[#757575]">
+                          {i + 2}
+                        </td>
+                        {colonnes.map((c) => (
+                          <td
+                            key={`cell-${i}-${c.cle}`}
+                            className="border border-[#d4d4d4] bg-white px-2 py-1 text-[12px] text-[#0f172a]"
+                          >
+                            {ligne[c.cle] || <span className="text-[#cbd5e1]">&nbsp;</span>}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex items-end gap-0 overflow-x-auto border-t border-[#d0d0d0] bg-[#f2f2f2] px-1 pt-1">
+                {feuillesChoisies.map((o) => {
+                  const active = o.id === (feuilleActive ?? feuilleCourante.id);
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      onClick={() => setFeuilleActive(o.id)}
+                      className={cn(
+                        "relative -mb-px max-w-[160px] truncate rounded-t-sm border px-3 py-1 text-[12px]",
+                        active
+                          ? "z-[1] border-[#b0b0b0] border-b-white bg-white font-semibold text-[#0f172a]"
+                          : "border-transparent bg-[#e8e8e8] text-[#475569] hover:bg-[#eeeeee]",
+                      )}
+                      title={FEUILLE_PAR_RESSOURCE[o.id]}
+                    >
+                      {FEUILLE_PAR_RESSOURCE[o.id]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <p className="m-0 rounded border border-dashed border-[#d4d4d4] px-3 py-6 text-center text-[13px] text-[#94a3b8]">
+              Cochez au moins une feuille pour prévisualiser le format.
+            </p>
+          )}
+        </div>
+
+        <DialogFooter className="shrink-0 gap-2 rounded-none border-t border-[#e2e8f0] bg-transparent px-5 py-3.5 sm:justify-end">
+          <button type="button" className={BOUTON_HEADER} onClick={onFermer} disabled={enCours}>
+            Annuler
+          </button>
+          <button
+            type="button"
+            disabled={enCours || selection.length === 0}
+            onClick={onConfirmer}
+            className="inline-flex h-[38px] items-center gap-2 rounded-md px-3.5 text-[13.5px] font-semibold text-white hover:brightness-95 disabled:opacity-50"
+            style={{ background: SOF_VERT, border: `1px solid ${SOF_VERT}` }}
+          >
+            Exporter
+          </button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

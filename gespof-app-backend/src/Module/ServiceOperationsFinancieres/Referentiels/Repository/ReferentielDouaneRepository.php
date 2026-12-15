@@ -408,8 +408,9 @@ final class ReferentielDouaneRepository
 
             case 'comptes':
                 $select = 'c.id, c.compte, c.libelle, c.bancaire_seulement, c.ordre, c.actif,
-                     c.type AS type_code, t.libelle AS type_libelle, t.ordre AS type_ordre, t.nature,
-                     t.actif AS type_actif, t.ligne_srot_code, r.libelle AS ligne_srot_libelle';
+                     c.type AS type_code, t.libelle AS type_libelle, t.libelle_total AS type_libelle_total,
+                     t.ordre AS type_ordre, t.nature, t.actif AS type_actif, t.ligne_srot_code,
+                     r.libelle AS ligne_srot_libelle';
                 $from = 'sof_compte_extraction c
                     LEFT JOIN sof_type_compte_douane t ON t.code = c.type
                     LEFT JOIN sof_rubrique_recette r ON r.code = t.ligne_srot_code';
@@ -522,6 +523,7 @@ final class ReferentielDouaneRepository
                     ? [
                         'code' => (string) $l['type_code'],
                         'libelle' => (string) ($l['type_libelle'] ?? $l['type_code']),
+                        'libelle_total' => (string) ($l['type_libelle_total'] ?? ''),
                         'ordre' => (int) ($l['type_ordre'] ?? 0),
                         'actif' => (bool) ($l['type_actif'] ?? false),
                     ]

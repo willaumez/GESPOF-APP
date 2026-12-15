@@ -156,7 +156,7 @@ final class ExtractionRegistry
             // —— RECETTES · Douanes ——
             new ExtractionDefinition(
                 code: 'ig-douanes',
-                libelle: 'Recettes douanières (34 comptes)',
+                libelle: 'Recettes douanières (30 comptes)',
                 source: SourceExtraction::IG,
                 categorie: CategorieExtraction::RECETTES,
                 groupe: 'douanes',

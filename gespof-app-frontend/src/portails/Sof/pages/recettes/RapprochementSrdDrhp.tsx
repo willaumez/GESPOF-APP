@@ -51,20 +51,20 @@ const DIALOG_CONTENU =
 const DIALOG_PIED = "m-0 gap-2 rounded-none border-t border-[#e2e8f0] bg-transparent px-4 py-3 sm:justify-end";
 
 const RD_STICKY_SHADOW = "inset -8px 0 8px -8px rgba(15, 23, 42, 0.12)";
+const RD_TH = "#1e6650";
+const RD_TH_BORDURE = "#14533f";
 const RD_ENTETE = "#1e6650";
-const RD_ENTETE_BORDURE = "#165340";
-const RD_COLONNES = "#f1f5f9";
 const RD_LIGNE = "#ffffff";
 const RD_LIGNE_HOVER = "#f8fafc";
 const RD_TEXTE = "#0f172a";
 const RD_TYPE = "#e3f1ea";
-const RD_TYPE_HOVER = "#d4ebe0";
 const RD_TYPE_TEXTE = "#1e6650";
 const RD_BORDURE = "#cbd5e1";
+const RD_W_TYPE = 72;
 const RD_W_COMPTE = 104;
 const RD_W_LIBELLE = 280;
 const RD_LIGNE_HOVER_CLS =
-  "[&>td]:bg-[var(--rd-fond)] hover:[&>td]:bg-[var(--rd-hover)] transition-colors [&>td]:transition-colors";
+  "[&>td:not(.rd-type)]:bg-[var(--rd-fond)] hover:[&>td:not(.rd-type)]:bg-[var(--rd-hover)] [&>td:not(.rd-type)]:transition-colors";
 
 const styleLigne = (fond: string, hover: string, couleur: string = RD_TEXTE): CSSProperties => ({
   ["--rd-fond" as string]: fond,
@@ -155,15 +155,60 @@ export default function RapprochementSrdDrhp() {
   const totalExterne = somme(lignes, (l) => parseMontant(externeFcfa(l)));
   const aucunDomf = lignes.length > 0 && totalDomf === 0;
 
-  const montant = (valeur: string | number, options?: { gras?: boolean; ecart?: boolean }) => {
+  const montant = (
+    valeur: string | number,
+    options?: { gras?: boolean; ecart?: boolean; separateurBas?: boolean; fond?: string },
+  ) => {
     const n = typeof valeur === "number" ? valeur : parseMontant(valeur);
     const zero = Math.abs(n) < 0.005;
+    const fondTotal = options?.fond;
     return (
       <td
-        className={cn("border px-2 py-1.5 text-center whitespace-nowrap", options?.gras && "font-semibold")}
-        style={{ borderColor: RD_BORDURE, color: options?.ecart ? (zero ? "#047857" : "#be123c") : undefined, ...MONO }}
+        className={cn(
+          "border px-2 py-1.5 text-center whitespace-nowrap",
+          options?.gras && "font-semibold",
+          options?.separateurBas && "border-b-2 border-b-[#94a3b8]",
+        )}
+        style={{
+          borderColor: fondTotal ? RD_TH_BORDURE : RD_BORDURE,
+          background: fondTotal,
+          color: fondTotal
+            ? "#ffffff"
+            : options?.ecart
+              ? zero
+                ? "#047857"
+                : "#be123c"
+              : undefined,
+          ...MONO,
+        }}
       >
         {zero ? "-" : formaterSelonUnite(n.toFixed(2), unite)}
+      </td>
+    );
+  };
+
+  const celluleType = (libelle: string, rowSpan: number) => {
+    const peuDeLignes = rowSpan <= 3;
+    const texte = peuDeLignes ? libelle.trim().split(/\s+/).join("\n") : libelle;
+    return (
+      <td
+        rowSpan={rowSpan}
+        className={cn(
+          "rd-type sticky z-[2] border border-[#cbd5e1] bg-[#e3f1ea] px-1.5 py-2.5 text-center align-middle",
+          peuDeLignes ? "min-w-[72px] w-[72px]" : "min-w-[64px] w-16",
+        )}
+        style={{ left: 0, width: RD_W_TYPE, minWidth: RD_W_TYPE, background: RD_TYPE }}
+      >
+        <span
+          className={cn(
+            "inline-block text-[14px] font-bold leading-tight tracking-[0.06em] text-[#1e6650]",
+            peuDeLignes ? "whitespace-pre-line" : "whitespace-nowrap",
+          )}
+          style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+          title={libelle}
+        >
+          {texte}
+        </span>
       </td>
     );
   };
@@ -172,17 +217,59 @@ export default function RapprochementSrdDrhp() {
     <>
       <td
         className={cn("sticky z-[2] border px-2 py-1.5 whitespace-nowrap", gras && "font-semibold")}
-        style={{ left: 0, width: RD_W_COMPTE, minWidth: RD_W_COMPTE, borderColor: RD_BORDURE, ...MONO }}
+        style={{ left: RD_W_TYPE, width: RD_W_COMPTE, minWidth: RD_W_COMPTE, borderColor: RD_BORDURE, ...MONO }}
       >
         {compte || "\u00A0"}
       </td>
       <td
         className={cn("sticky z-[2] border px-2 py-1.5", gras && "font-semibold")}
-        style={{ left: RD_W_COMPTE, width: RD_W_LIBELLE, minWidth: RD_W_LIBELLE, borderColor: RD_BORDURE, boxShadow: RD_STICKY_SHADOW }}
+        style={{
+          left: RD_W_TYPE + RD_W_COMPTE,
+          width: RD_W_LIBELLE,
+          minWidth: RD_W_LIBELLE,
+          borderColor: RD_BORDURE,
+          boxShadow: RD_STICKY_SHADOW,
+        }}
       >
         {libelle}
       </td>
     </>
+  );
+
+  /** Sous-total de type : Compte + Libellé fusionnés, texte à gauche, sans séparateur vertical. */
+  const totalLibelle = (libelle: string) => (
+    <td
+      colSpan={2}
+      className="rd-fige sticky z-[2] border px-2 py-1.5 text-left font-semibold"
+      style={{
+        left: RD_W_TYPE,
+        width: RD_W_COMPTE + RD_W_LIBELLE,
+        minWidth: RD_W_COMPTE + RD_W_LIBELLE,
+        borderColor: RD_BORDURE,
+        boxShadow: RD_STICKY_SHADOW,
+      }}
+    >
+      {libelle}
+    </td>
+  );
+
+  /** TOTAL DOUANE : Types + Compte + Libellé fusionnés. */
+  const totalGeneral = (libelle: string) => (
+    <td
+      colSpan={3}
+      className="rd-fige sticky z-[2] border px-2 py-1.5 text-left font-semibold"
+      style={{
+        left: 0,
+        width: RD_W_TYPE + RD_W_COMPTE + RD_W_LIBELLE,
+        minWidth: RD_W_TYPE + RD_W_COMPTE + RD_W_LIBELLE,
+        borderColor: RD_TH_BORDURE,
+        background: RD_ENTETE,
+        color: "#ffffff",
+        boxShadow: RD_STICKY_SHADOW,
+      }}
+    >
+      {libelle}
+    </td>
   );
 
   const actions = estChef ? (
@@ -217,13 +304,7 @@ export default function RapprochementSrdDrhp() {
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
         title="Rapprochement SRD/DRHP"
-        description={
-          <>
-            Montants DOMF (lignes retenues dans « Traitement du mois ») et DRHP (Service des Recettes Douanières) par compte.
-            <br />
-            Tout écart non nul doit être commenté avant validation.
-          </>
-        }
+        description="DOMF vs DRHP par compte — écarts à commenter avant validation."
         actions={actions}
         onglets={
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -247,37 +328,58 @@ export default function RapprochementSrdDrhp() {
         </div>
       ) : (
         <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-b border-[#e2e8f0] bg-white px-4 py-3">
+            <div className="flex min-w-0 flex-col gap-0.5 pb-0.5">
+              <span className="text-[15px] font-semibold text-[#0f172a]">Rapprochement par compte</span>
+              <span className="text-[12.5px] text-[#64748b]">
+                DOMF : lignes retenues du mois · DRHP : montant communiqué, saisi par le chef SOF · écart = DOMF − DRHP (
+                {libelleUniteCourt(unite)}).
+              </span>
+            </div>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[980px] border-separate text-[12px] text-[#0f172a]" style={{ borderSpacing: 0 }}>
               <thead>
-                <tr>
-                  <th colSpan={6} className="border-b px-3 py-2.5 text-left" style={{ background: RD_ENTETE, borderColor: RD_ENTETE_BORDURE }}>
-                    <span className="block text-[14px] font-semibold tracking-wide text-white">Rapprochement par compte</span>
-                    <span className="mt-0.5 block text-[12px] font-normal text-white/80">
-                      DOMF : lignes retenues du mois · DRHP : montant communiqué, saisi par le chef SOF · écart = DOMF − DRHP (
-                      {libelleUniteCourt(unite)}).
-                    </span>
-                  </th>
-                </tr>
-                <tr className="text-[11px] font-semibold text-[#0f172a]">
+                <tr className="text-[11px] font-semibold uppercase tracking-[0.04em] text-white">
                   <th
-                    className="sticky z-[3] border px-2 py-1.5 text-left"
-                    style={{ left: 0, width: RD_W_COMPTE, minWidth: RD_W_COMPTE, background: RD_COLONNES, borderColor: RD_BORDURE }}
+                    className="sticky z-[3] border px-1.5 py-2 text-center"
+                    style={{ left: 0, width: RD_W_TYPE, minWidth: RD_W_TYPE, background: RD_TH, borderColor: RD_TH_BORDURE, color: "#ffffff" }}
+                  >
+                    Types
+                  </th>
+                  <th
+                    className="sticky z-[3] border px-2 py-2 text-left"
+                    style={{ left: RD_W_TYPE, width: RD_W_COMPTE, minWidth: RD_W_COMPTE, background: RD_TH, borderColor: RD_TH_BORDURE, color: "#ffffff" }}
                   >
                     Compte
                   </th>
                   <th
-                    className="sticky z-[3] border px-2 py-1.5 text-left"
-                    style={{ left: RD_W_COMPTE, width: RD_W_LIBELLE, minWidth: RD_W_LIBELLE, background: RD_COLONNES, borderColor: RD_BORDURE, boxShadow: RD_STICKY_SHADOW }}
+                    className="sticky z-[3] border px-2 py-2 text-left"
+                    style={{
+                      left: RD_W_TYPE + RD_W_COMPTE,
+                      width: RD_W_LIBELLE,
+                      minWidth: RD_W_LIBELLE,
+                      background: RD_TH,
+                      borderColor: RD_TH_BORDURE,
+                      color: "#ffffff",
+                      boxShadow: RD_STICKY_SHADOW,
+                    }}
                   >
                     Libellé
                   </th>
                   {["DOMF", "DRHP", "Écart"].map((titre) => (
-                    <th key={titre} className="border px-2 py-1.5 text-center font-semibold whitespace-nowrap" style={{ background: RD_COLONNES, borderColor: RD_BORDURE, minWidth: 130 }}>
+                    <th
+                      key={titre}
+                      className="border px-2 py-2 text-center font-semibold whitespace-nowrap"
+                      style={{ background: RD_TH, borderColor: RD_TH_BORDURE, color: "#ffffff", minWidth: 130 }}
+                    >
                       {titre}
                     </th>
                   ))}
-                  <th className="border px-2 py-1.5 text-left font-semibold" style={{ background: RD_COLONNES, borderColor: RD_BORDURE, minWidth: 220 }}>
+                  <th
+                    className="border px-2 py-2 text-center font-semibold whitespace-nowrap"
+                    style={{ background: RD_TH, borderColor: RD_TH_BORDURE, color: "#ffffff", width: 56, minWidth: 56, maxWidth: 160 }}
+                  >
                     Commentaire
                   </th>
                 </tr>
@@ -285,7 +387,7 @@ export default function RapprochementSrdDrhp() {
               <tbody>
                 {lignes.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="border px-4 py-8 text-center text-[13px] text-[#64748b]" style={{ borderColor: RD_BORDURE }}>
+                    <td colSpan={7} className="border px-4 py-8 text-center text-[13px] text-[#64748b]" style={{ borderColor: RD_BORDURE }}>
                       {periodeId == null ? "Aucune période SROT pour la plage de la barre du haut." : (data?.message ?? "Aucun compte douanier actif.")}
                     </td>
                   </tr>
@@ -293,17 +395,16 @@ export default function RapprochementSrdDrhp() {
                   groupes.map((g) => {
                     const domf = somme(g.lignes, (l) => parseMontant(l.montant_domf));
                     const externe = somme(g.lignes, (l) => parseMontant(externeFcfa(l)));
+                    const n = g.lignes.length;
+                    const rowspan = n + 1;
                     return (
                       <Fragment key={g.type ?? g.libelle}>
-                        <tr className={RD_LIGNE_HOVER_CLS} style={styleLigne(RD_TYPE, RD_TYPE_HOVER, RD_TYPE_TEXTE)}>
-                          {figees("", g.libelle, true)}
-                          <td colSpan={4} className="border" style={{ borderColor: RD_BORDURE }} />
-                        </tr>
-                        {g.lignes.map((l) => {
+                        {g.lignes.map((l, i) => {
                           const e = ecart(l);
                           const aCommenter = Math.abs(e) > 0.005 && !l.commentaire;
                           return (
                             <tr key={l.cle} className={RD_LIGNE_HOVER_CLS} style={styleLigne(RD_LIGNE, RD_LIGNE_HOVER)}>
+                              {i === 0 ? celluleType(g.libelle, rowspan) : null}
                               {figees(l.cle, l.libelle)}
                               {montant(l.montant_domf)}
                               {estChef ? (
@@ -324,35 +425,43 @@ export default function RapprochementSrdDrhp() {
                                 montant(l.montant_externe)
                               )}
                               {montant(e, { ecart: true })}
-                              <td className="border px-2 py-1" style={{ borderColor: RD_BORDURE }}>
-                                <div className="flex min-w-0 items-center gap-1.5">
-                                  <span
-                                    className={cn("min-w-0 flex-1 truncate", aCommenter ? "font-semibold text-[#be123c]" : "text-[#475569]")}
-                                    title={l.commentaire ?? undefined}
-                                  >
-                                    {l.commentaire || (aCommenter ? "Écart à commenter" : "—")}
-                                  </span>
+                              <td
+                                className="border px-1.5 py-1 whitespace-nowrap"
+                                style={{ borderColor: RD_BORDURE, width: 56, minWidth: 56, maxWidth: 160 }}
+                              >
+                                <div className="flex items-center justify-center gap-1.5">
+                                  {l.commentaire ? (
+                                    <span className="max-w-[96px] truncate text-[12px] text-[#475569]" title={l.commentaire}>
+                                      {l.commentaire}
+                                    </span>
+                                  ) : null}
                                   {estChef ? (
                                     <button
                                       type="button"
                                       aria-label={`Commenter ${l.cle}`}
-                                      className="grid size-7 flex-none place-items-center rounded border border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f1f5f9]"
+                                      className={cn(
+                                        "grid size-7 flex-none place-items-center rounded border bg-white text-[#334155] hover:bg-[#f1f5f9]",
+                                        aCommenter ? "border-[#fca5a5] text-[#be123c]" : "border-[#cbd5e1]",
+                                      )}
                                       onClick={() => setCommentaire({ ligne: l, texte: l.commentaire ?? "" })}
                                     >
                                       <MessageSquare size={14} />
                                     </button>
-                                  ) : null}
+                                  ) : l.commentaire ? null : (
+                                    <span className="text-[#94a3b8]">—</span>
+                                  )}
                                 </div>
                               </td>
                             </tr>
                           );
                         })}
-                        <tr className={RD_LIGNE_HOVER_CLS} style={styleLigne(RD_TYPE, RD_TYPE_HOVER, RD_TYPE_TEXTE)}>
-                          {figees("", g.libelle_total ?? `Total ${g.libelle}`, true)}
-                          {montant(domf, { gras: true })}
-                          {montant(externe, { gras: true })}
-                          {montant(domf - externe, { gras: true, ecart: true })}
-                          <td className="border" style={{ borderColor: RD_BORDURE }} />
+                        <tr className={RD_LIGNE_HOVER_CLS} style={styleLigne(RD_TYPE, RD_TYPE, RD_TYPE_TEXTE)}>
+                          {n === 0 ? celluleType(g.libelle, 1) : null}
+                          {totalLibelle(g.libelle_total ?? `Total ${g.libelle}`)}
+                          {montant(domf, { gras: true, separateurBas: true })}
+                          {montant(externe, { gras: true, separateurBas: true })}
+                          {montant(domf - externe, { gras: true, ecart: true, separateurBas: true })}
+                          <td className="border border-b-2 border-b-[#94a3b8]" style={{ borderColor: RD_BORDURE }} />
                         </tr>
                       </Fragment>
                     );
@@ -360,11 +469,14 @@ export default function RapprochementSrdDrhp() {
                 )}
                 {lignes.length > 0 ? (
                   <tr className={RD_LIGNE_HOVER_CLS} style={styleLigne(RD_ENTETE, RD_ENTETE, "#ffffff")}>
-                    {figees("", "TOTAL DOUANE", true)}
-                    {montant(totalDomf, { gras: true })}
-                    {montant(totalExterne, { gras: true })}
-                    {montant(totalDomf - totalExterne, { gras: true })}
-                    <td className="border px-2 py-1.5 font-semibold" style={{ borderColor: RD_BORDURE }}>
+                    {totalGeneral("TOTAL DOUANE")}
+                    {montant(totalDomf, { gras: true, fond: RD_ENTETE })}
+                    {montant(totalExterne, { gras: true, fond: RD_ENTETE })}
+                    {montant(totalDomf - totalExterne, { gras: true, fond: RD_ENTETE })}
+                    <td
+                      className="border px-2 py-1.5 font-semibold"
+                      style={{ borderColor: RD_TH_BORDURE, background: RD_ENTETE, color: "#ffffff" }}
+                    >
                       {data?.valide ? "Validé" : ""}
                     </td>
                   </tr>

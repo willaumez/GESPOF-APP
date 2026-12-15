@@ -114,11 +114,24 @@ export interface FiltresOperationsDouane {
   recherche?: string;
   page?: number;
   par_page?: number;
+  /** Agrégation SQL par compte (vue Hors RUSID) — ne renvoie pas les lignes détail. */
+  resume_comptes?: boolean;
+}
+
+export interface ResumeCompteDouaneApi {
+  compte: string;
+  libelle: string;
+  type: string;
+  type_libelle: string;
+  nombre: number;
+  montant: string;
 }
 
 export interface PageOperationsDouane {
   execution: ExecutionDouane | null;
   lignes: OperationDouane[];
+  /** Présent si `resume_comptes=true` (agrégation SQL, sans lignes détail). */
+  comptes?: ResumeCompteDouaneApi[];
   total: number;
   montant: string;
   page: number;

@@ -110,7 +110,7 @@ describe("TableReferentielPagine", () => {
     expect(await screen.findByText("4783-1")).toBeTruthy();
     const entetes = screen.getAllByRole("columnheader").map((th) => th.textContent?.trim());
     expect(entetes).toEqual(["Compte", "Nature", "Ligne SROT", "Actions"]);
-    expect(screen.getByTestId("compteur").textContent).toBe("31 comptes");
+    expect(screen.getByTestId("compteur").textContent).toBe("31");
     expect(screen.getByTestId("plage").textContent).toBe("1–25 sur 31");
     expect(screen.getByText("Bloc IS")).toBeTruthy();
     expect(screen.getByText("Bloc RMP")).toBeTruthy();
@@ -178,7 +178,7 @@ describe("TableReferentielPagine", () => {
     afficher({ url: "/?onglet=comptes&q=zzz" });
 
     expect(await screen.findByText("Aucun compte ne correspond à la recherche.")).toBeTruthy();
-    expect(screen.getByTestId("compteur").textContent).toBe("0 compte");
+    expect(screen.getByTestId("compteur").textContent).toBe("0");
   });
 
   it("affiche l'erreur et relance la lecture avec « Réessayer »", async () => {

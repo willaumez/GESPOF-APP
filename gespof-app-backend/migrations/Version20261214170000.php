@@ -13,7 +13,7 @@ use Doctrine\Migrations\AbstractMigration;
  * source des comptes douane (colonne `type` = code du type).
  *
  * Idempotente : rejouée, elle ne crée ni ne modifie rien. Les comptes existants ne sont pas
- * modifiés ; les comptes manquants sont créés (RD Model › Douanes, 34 comptes), puis ceux de
+ * modifiés ; les comptes manquants sont créés (RD Model › Douanes, 30 comptes), puis ceux de
  * l'ancienne table sof_compte_douane absents de sof_compte_extraction y sont copiés.
  */
 final class Version20261214170000 extends AbstractMigration
@@ -42,8 +42,6 @@ final class Version20261214170000 extends AbstractMigration
         ['4784-108', 'REC DOUANE A CRD MAYUMBA', 'DOUANE_A_CREDIT'],
         ['4784-109', 'REC DOUANE A CRD NKOK', 'DOUANE_A_CREDIT'],
         ['4784-111', 'DOUANE A CRD NEW INT PORT', 'DOUANE_A_CREDIT'],
-        ['4784-112', 'DOUANE A CRD BITAM', 'DOUANE_A_CREDIT'],
-        ['4784-113', 'DOUANE A CRD OYEM', 'DOUANE_A_CREDIT'],
         ['4784-201', 'DOUANE AU COMPTANT OWENDO', 'DOUANE_AU_COMPTANT'],
         ['4784-202', 'DOUANE AU COMPTANT LBV-AEROPORT', 'DOUANE_AU_COMPTANT'],
         ['4784-203', 'DOUANE AU COMPTANT PORT POG', 'DOUANE_AU_COMPTANT'],
@@ -54,8 +52,6 @@ final class Version20261214170000 extends AbstractMigration
         ['4784-208', 'DOUANE AU COMPTANT MAYUMBA', 'DOUANE_AU_COMPTANT'],
         ['4784-209', 'DOUANE AU COMPTANT NKOK', 'DOUANE_AU_COMPTANT'],
         ['4784-211', 'DOUANE AU COMPTANT NEW INT PORT', 'DOUANE_AU_COMPTANT'],
-        ['4784-212', 'DOUANE AU COMPTANT BITAM', 'DOUANE_AU_COMPTANT'],
-        ['4784-213', 'DOUANE AU COMPTANT OYEM', 'DOUANE_AU_COMPTANT'],
         ['4784-31', 'DOUANE MANUELLE', 'DOUANE_MANUELLE'],
         ['4663-218', 'RUSID', 'RUSID'],
         ['1812-101', 'Transfert de Recettes douanes OWENDO', 'COMPTE_DE_TRANSFERT'],
