@@ -378,6 +378,16 @@ describe("Rapprochement DGI", () => {
     await waitFor(() => expect(corps("/rapprochement/ligne")).toEqual({ periode_id: 4, mode: "BANCAIRE", commentaire: "Décalage" }));
   });
 
+  it("importe le fichier DGI depuis la page, pour le chef SOF seulement", async () => {
+    rendre(page);
+    expect(await screen.findByRole("button", { name: "Remplacer le fichier DGI" })).toBeTruthy();
+    cleanup();
+    etat.chef = false;
+    rendre(page);
+    await screen.findByText("À commenter");
+    expect(screen.queryByRole("button", { name: /fichier DGI/ })).toBeNull();
+  });
+
   it("DRHP : calcule l’écart à la saisie, refuse un montant illisible, enregistre douze mois", async () => {
     rendre(`${page}?onglet=drhp`);
     const janvier = await screen.findByLabelText("Montant DRHP Janvier");

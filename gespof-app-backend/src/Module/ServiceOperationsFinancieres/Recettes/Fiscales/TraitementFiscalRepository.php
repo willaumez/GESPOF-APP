@@ -533,6 +533,28 @@ final class TraitementFiscalRepository
     }
 
     /**
+     * Remplace le contenu du fichier DGI pour les mois donnés.
+     *
+     * @param list<int>                                                                                  $mois
+     * @param list<array{periode_id: int, mois: int, ligne_srot: string, mode: string, montant: string}> $lignes
+     */
+    public function remplacerFichierDgi(int $annee, array $mois, array $lignes): void
+    {
+        $this->connexion->transactional(static function (Connection $connexion) use ($annee, $mois, $lignes): void {
+            $connexion->executeStatement(
+                'DELETE FROM sof_recette_fiscale_mode WHERE periode_id IN (SELECT id FROM sof_periode WHERE exercice_annee = :annee AND mois IN (:mois))',
+                ['annee' => $annee, 'mois' => $mois],
+                ['mois' => ArrayParameterType::INTEGER],
+            );
+            foreach ($lignes as $l) {
+                $connexion->insert('sof_recette_fiscale_mode', [
+                    'periode_id' => $l['periode_id'], 'rubrique_code' => $l['ligne_srot'], 'mode' => $l['mode'], 'montant' => $l['montant'],
+                ]);
+            }
+        });
+    }
+
+    /**
      * Montants du RD Model (AUTO + MANUEL), par code et par mois.
      *
      * @return array<string, array<int, string>>

@@ -6,6 +6,7 @@ namespace App\Tests\Module\ServiceOperationsFinancieres;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\ImportExcelMoteur;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\RapprochementFiscalService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Service\DgiDrhpService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Service\ImpotsSaisieService;
@@ -15,14 +16,17 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ReferentielFisc
 use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
 use App\Shared\Exception\ConflitMetierException;
 use App\Shared\Exception\DonneesInvalidesException;
+use DoctrineMigrations\Version20261218110000;
+use DoctrineMigrations\Version20261218150000;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 use Doctrine\ORM\EntityManagerInterface;
-use DoctrineMigrations\Version20261218110000;
-use DoctrineMigrations\Version20261218150000;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 /**
  * Chaîne des recettes fiscales sur un jeu construit à la main, une ligne par cas (Oracle simulé,
@@ -394,6 +398,45 @@ final class TraitementFiscalTest extends KernelTestCase
         self::getContainer()->get(ImpotsSaisieService::class)->enregistrer(2022, [['code' => '184', 'mois' => array_fill(0, 12, '1')]]);
     }
 
+    public function testLImportDuFichierDgiRemplaceLesMoisDuFichierEtAlimenteLeRapprochement(): void
+    {
+        $moteur = self::getContainer()->get(ImportExcelMoteur::class);
+        $importer = function (array $lignes) use ($moteur): array {
+            $chemin = $this->fichierDgi($lignes);
+            $apercu = $moteur->apercu('dgi-rapprochement', new UploadedFile($chemin, 'dgi.xlsx', null, null, true), $this->periode());
+
+            $resultat = $moteur->valider('dgi-rapprochement', (string) $apercu['jeton'], $this->periode());
+            // Copie du fichier déposé : hors transaction, à retirer.
+            array_map('unlink', glob(self::getContainer()->getParameter('kernel.project_dir').'/var/sof-depot-excel/dgi-rapprochement/'.$resultat['id'].'.*') ?: []);
+
+            return $resultat;
+        };
+        $base = fn (): array => array_map('strval', $this->connexion->fetchAllKeyValue(
+            "SELECT p.mois || ' ' || r.rubrique_code || ' ' || r.mode, r.montant FROM sof_recette_fiscale_mode r
+             JOIN sof_periode p ON p.id = r.periode_id WHERE p.exercice_annee = 2022 ORDER BY 1",
+        ));
+
+        $resultat = $importer([[1, 'ETAX', 184, 1234567], [1, 'etax', 184, 3], [1, 'BANCAIRE', 119, 10.5], [2, 'SWIFT', 184, 7]]);
+        self::assertSame('Fichier DGI importé : janvier, février 2022.', $resultat['message']);
+        self::assertSame(['1 119 BANCAIRE' => '10.50', '1 184 ETAX' => '1234570.00', '2 184 SWIFT' => '7.00'], $base());
+
+        $importer([[1, 'ETAX', 184, 100]]);
+        self::assertSame(['1 184 ETAX' => '100.00', '2 184 SWIFT' => '7.00'], $base(), 'Janvier remplacé, février intact.');
+        $rapprochement = self::getContainer()->get(RapprochementFiscalService::class)->obtenir($this->mois(1));
+        self::assertTrue($rapprochement['fichier_dgi']);
+        self::assertSame('100.00', array_column($rapprochement['modes'], null, 'mode')['ETAX']['dgi']);
+
+        try {
+            $importer([[1, 'ETAX', 184, 5], [1, 'CHEQUE', 184, 5], [1, 'ETAX', 300, 5], [1, 'ETAX', 184, 'abc'], [3, 'ETAX', 184, 5]]);
+            self::fail('Fichier en erreur accepté.');
+        } catch (DonneesInvalidesException $e) {
+            self::assertStringContainsString('ligne 3 : mode invalide', $e->getMessage());
+            self::assertStringContainsString('ligne 4 : « 300 »', $e->getMessage());
+            self::assertStringContainsString('ligne 5 : montant illisible', $e->getMessage());
+        }
+        self::assertSame('100.00', $base()['1 184 ETAX'], 'Rien n’est écrit si une ligne est en erreur.');
+    }
+
     public function testLesFiltresDesOperations(): void
     {
         $service = $this->service();
@@ -548,6 +591,22 @@ final class TraitementFiscalTest extends KernelTestCase
         ksort($valeurs, \SORT_STRING);
 
         return $valeurs;
+    }
+
+    /**
+     * @param list<array{int, string, int|string, int|float|string}> $lignes montants affichés à l'anglaise (1,234,567)
+     */
+    private function fichierDgi(array $lignes): string
+    {
+        $classeur = new Spreadsheet();
+        $feuille = $classeur->getActiveSheet();
+        $feuille->fromArray(['MOIS', 'MODE', 'CODE_SROT', 'MONTANT']);
+        $feuille->fromArray($lignes, null, 'A2');
+        $feuille->getStyle('D2:D'.(count($lignes) + 1))->getNumberFormat()->setFormatCode('#,##0.##');
+        $chemin = sys_get_temp_dir().\DIRECTORY_SEPARATOR.'sof_test_dgi_'.bin2hex(random_bytes(4)).'.xlsx';
+        (new Xlsx($classeur))->save($chemin);
+
+        return $chemin;
     }
 
     /**

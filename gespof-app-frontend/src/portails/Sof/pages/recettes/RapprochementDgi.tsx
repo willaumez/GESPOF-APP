@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { Check, Loader2, MessageSquare, Save, Upload } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Loader2, MessageSquare, Save } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
+import { ImportSource } from "@/portails/Sof/components/imports/ImportSource";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
 import { formaterSelonUnite, libelleUniteCourt, parseMontant, UNITE_MONTANT_DEFAUT, type UniteMontant } from "@/portails/Sof/lib/unite-montant";
 import type { ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
 import {
+  clesFiscales,
   optionsRapprochementFiscal,
   useCommenterRapprochementFiscal,
   useEnregistrerDrhp,
@@ -46,7 +48,6 @@ const ONGLETS: Array<{ id: Onglet; libelle: string }> = [
 ];
 
 const MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
-const IMPORT_DGI = "/sof/imports/extractions?preset=dgi-rapprochement";
 
 function Ecart({ valeur, unite }: { valeur: string; unite: UniteMontant }) {
   return <span className={cn(nul(valeur) ? "text-[#047857]" : "font-semibold text-[#be123c]")}>{formaterSelonUnite(valeur, unite)}</span>;
@@ -70,12 +71,6 @@ export default function RapprochementDgi() {
       <SofPageHeader
         title="Rapprochement DGI"
         description="Recettes des impôts calculées par GESPOF, comparées au fichier de la Direction Générale des Impôts."
-        actions={
-          <Link className={BOUTON} to={IMPORT_DGI}>
-            <Upload size={16} />
-            Importer le fichier DGI
-          </Link>
-        }
         onglets={
           <BarreOnglets
             nom="Rapprochement DGI"
@@ -112,6 +107,7 @@ export default function RapprochementDgi() {
 // ------------------------------------------------------------------ Par mode de recouvrement
 
 function OngletMode({ r, unite, contexte, estChef }: { r: RapprochementFiscal; unite: UniteMontant; contexte: ContexteRequetesSof; estChef: boolean }) {
+  const queryClient = useQueryClient();
   const commenter = useCommenterRapprochementFiscal(contexte);
   const valider = useValiderRapprochementFiscal(contexte);
   const [edition, setEdition] = useState<{ mode: string; texte: string } | null>(null);
@@ -150,6 +146,14 @@ function OngletMode({ r, unite, contexte, estChef }: { r: RapprochementFiscal; u
     <div className="flex flex-col gap-[18px]">
       {manque.length > 0 ? (
         <div className="rounded-lg border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-[13px] text-[#92400e]">{manque.join(" ")}</div>
+      ) : null}
+      {estChef && r.periode_id !== null ? (
+        <ImportSource
+          sourceCode="dgi-rapprochement"
+          periodeId={r.periode_id}
+          label={r.fichier_dgi ? "Remplacer le fichier DGI" : "Importer le fichier DGI"}
+          onValide={() => void queryClient.invalidateQueries({ queryKey: clesFiscales.racine })}
+        />
       ) : null}
       {r.a_revalider ? (
         <div role="alert" className="rounded-lg border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-[13px] text-[#92400e]">
