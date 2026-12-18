@@ -20,6 +20,7 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\Co
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielFiscalRepository;
 use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
 use App\Module\ServiceOperationsFinancieres\Srot\Support\NomenclatureSrotLoader;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\SrotAgregats;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -32,7 +33,7 @@ use Symfony\Component\Lock\LockFactory;
  *  1. extraction des comptes du référentiel « Recettes fiscales » (N et B ; toute disponibilité
  *     pour les comptes « disponibilité d'ordre ») ;
  *  2. statut de chaque opération : écartée par l'agent, pétrole (n° de règlement retenu par la
- *     chaîne pétrole), prise en charge sans nature, contrôle ou contentieux (si le paramètre est
+ *     chaîne pétrole, ou transfert dont elle a retenu la prise en charge), prise en charge sans nature, contrôle ou contentieux (si le paramètre est
  *     actif), prise en charge de transfert, sinon retenue. Aucune n'est supprimée :
  *     extrait = retenu + écarté ;
  *  3. appariement : un transfert prend la nature de la première prise en charge de transfert libre
@@ -259,6 +260,7 @@ final class TraitementFiscalService
             'mois_extraits' => array_keys($mois),
             'executions' => array_map(fn (ExecutionFiscale $e): array => $this->serialiserExecution($e), $executions),
             'lignes' => $etat['lignes'],
+            'arbre' => self::arbre($etat['lignes']),
             'total' => $etat['total'],
             'non_reporte' => $etat['non_reporte'],
             'a_repartir' => $etat['a_repartir'],
@@ -524,6 +526,12 @@ final class TraitementFiscalService
         $avant = $this->montantsDrhp($annee);
         $le = new \DateTimeImmutable();
         foreach ($this->repository->saisies($annee, SaisieFiscale::DRHP) as $s) {
+            $nouveau = $parMois[$s['mois']] ?? null;
+            // Montant inchangé : la saisie garde son auteur, sa date et son motif.
+            if ($nouveau !== null && $nouveau['motif'] === null && $s['ligne_srot'] === $ligne && bccomp($nouveau['montant'], $s['montant'], 2) === 0) {
+                unset($parMois[$s['mois']]);
+                continue;
+            }
             $this->repository->ecrireSaisie($annee, $s['mois'], $s['ligne_srot'], SaisieFiscale::DRHP, null, null, null, $le);
         }
         foreach ($parMois as $mois => $m) {
@@ -588,6 +596,7 @@ final class TraitementFiscalService
         // Étape 2 : statut, et prises en charge de transfert disponibles pour l'appariement.
         $resultats = [];
         $pec = [];
+        $pecPetrole = [];
         foreach ($operations as $op) {
             $compte = $referentiel['comptes'][$op['compte']] ?? null;
             $estPec = ($compte['role'] ?? null) === GroupeCompteFiscal::ROLE_PRISE_EN_CHARGE;
@@ -604,6 +613,8 @@ final class TraitementFiscalService
             $resultats[$op['id']] = self::resultat($statut, ['controle_contentieux' => $controle]);
             if ($pecTransfert && in_array($statut, [Op::ECARTEE_PEC_TRANSFERT, Op::ECARTEE_CONTROLE], true)) {
                 $pec[$op['cle']] = $op;
+            } elseif ($estPec && $statut === Op::ECARTEE_PETROLE) {
+                $pecPetrole[self::clePaire($op)][] = $op;
             }
         }
         foreach ($clesPrises as $cle) {
@@ -618,6 +629,13 @@ final class TraitementFiscalService
                 continue;
             }
             $prise = $paires[$id] ?? null;
+            // Transfert d'une recette pétrole dont la chaîne pétrole a retenu la prise en charge :
+            // le garder la compterait deux fois.
+            if ($prise === null && $op['pec_choisie'] === null && (string) $op['matricule'] !== ''
+                && self::estTransfert($op['compte'], $referentiel) && ($pecPetrole[self::clePaire($op)] ?? []) !== []) {
+                $resultats[$id] = self::resultat(Op::ECARTEE_PETROLE, ['pec_id' => array_shift($pecPetrole[self::clePaire($op)])['id']]);
+                continue;
+            }
             $porteuse = $prise ?? $op;
             $compte = $referentiel['comptes'][$porteuse['compte']] ?? null;
             $controle = $resultats[$id]['controle_contentieux'] || ($compte['controle_contentieux'] ?? false);
@@ -724,6 +742,58 @@ final class TraitementFiscalService
             ],
             'saisies' => $saisies,
         ];
+    }
+
+    /**
+     * Arbre de la Nomenclature SROT recettes limité aux impôts : chaque agrégat est la somme de ses
+     * seules lignes d'impôts. Les agrégats qui contiennent les douanes n'y sont pas.
+     *
+     * @param list<array<string, mixed>> $lignes
+     *
+     * @return list<array{ligne_rd: int, code: ?string, libelle: string, niveau: int, montants: list<string>, cumul: string}>
+     */
+    private static function arbre(array $lignes): array
+    {
+        $nomenclature = array_column(NomenclatureSrotLoader::charger('RECETTE'), null, 'ligne_rd');
+        $parents = static function (int $rd) use ($nomenclature): array {
+            $out = [];
+            for ($p = $nomenclature[$rd]['parent_ligne_rd'] ?? null; $p !== null && isset($nomenclature[$p]) && !in_array($p, $out, true); $p = $nomenclature[$p]['parent_ligne_rd']) {
+                $out[] = $p;
+            }
+
+            return $out;
+        };
+        $exclus = [];
+        foreach ($nomenclature as $rd => $l) {
+            if (in_array($l['code'], SrotAgregats::codesDouanes(), true)) {
+                $exclus = [...$exclus, ...$parents($rd)];
+            }
+        }
+
+        $montants = array_column($lignes, 'total', 'code');
+        $rdParCode = array_column(ImpotsNomenclature::lignes(), 'ligne_rd', 'code');
+        $totaux = [];
+        $niveaux = [];
+        foreach ($rdParCode as $code => $rd) {
+            $ancetres = array_values(array_diff($parents($rd), $exclus));
+            $totaux[$rd] = $montants[$code];
+            $niveaux[$rd] = count($ancetres);
+            foreach ($ancetres as $i => $a) {
+                $totaux[$a] = array_map(self::somme(...), $totaux[$a] ?? array_fill(0, 12, '0.00'), $montants[$code]);
+                $niveaux[$a] = count($ancetres) - $i - 1;
+            }
+        }
+        ksort($totaux);
+        $codes = array_flip($rdParCode);
+
+        return array_values(array_map(static fn (int $rd, array $m): array => [
+            'ligne_rd' => $rd,
+            'code' => isset($codes[$rd]) ? (string) $codes[$rd] : null,
+            'libelle' => trim($nomenclature[$rd]['libelle'], '. …'),
+            'niveau' => $niveaux[$rd],
+            'montants' => $m,
+            'cumul' => self::total($m),
+        ], array_keys($totaux), $totaux));
     }
 
     // ------------------------------------------------------------------ étapes du calcul
@@ -1181,6 +1251,7 @@ final class TraitementFiscalService
         $marquees = $this->repository->retenuesMarquees((int) $execution->getId(), $probables);
         if ($marquees['comptes']['nombre'] > 0) {
             $ajouter('petroliere_probable', sprintf('%d opération(s) retenue(s) sur un compte probablement pétrolier', $marquees['comptes']['nombre']), 'Compte(s) : '.implode(', ', $probables).'.', $marquees['comptes']['nombre'], $marquees['comptes']['montant']);
+            $alertes[array_key_last($alertes)]['compte'] = $probables[0];
         }
         if ($marquees['controles']['nombre'] > 0) {
             $ajouter('controle_contentieux', sprintf('%d opération(s) de contrôle ou contentieux retenue(s)', $marquees['controles']['nombre']), 'Le paramètre « Exclure les contrôles et contentieux » est à Non.', $marquees['controles']['nombre'], $marquees['controles']['montant']);

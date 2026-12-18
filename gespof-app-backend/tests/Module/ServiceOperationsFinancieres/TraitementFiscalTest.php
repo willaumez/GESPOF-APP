@@ -6,6 +6,7 @@ namespace App\Tests\Module\ServiceOperationsFinancieres;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\RapprochementFiscalService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Service\DgiDrhpService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Service\ImpotsSaisieService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Service\RecettesFiscalesModeService;
@@ -168,6 +169,65 @@ final class TraitementFiscalTest extends KernelTestCase
         self::assertSame('ECARTEE_CONTROLE', $etats['20'], 'Sinon il irait aux recettes à répartir.');
     }
 
+    public function testLeTransfertDUneRecettePetroleEstEcarteAvecSaPriseEnCharge(): void
+    {
+        $this->oracle['01/2022'] += [
+            'transfert_petrole' => $this->op('40', '1812-201', null, 800, ['N_MATTIR' => 'M4', 'C_MDR' => '399']),
+            'pec_petrole' => $this->op('PEC-PETRO', '4781-11', '4', 800, ['N_MATTIR' => 'M4', 'C_MDR' => '399', 'C_PCA' => '6102']),
+            'autre' => $this->op('41', '1812-201', null, 800, ['N_MATTIR' => 'M4', 'C_MDR' => '399', 'D_CPTA' => '09/01/2022']),
+        ];
+        $this->connexion->executeStatement('DELETE FROM sof_petrole_execution');
+        $this->chainePetrole(['PETRO', 'PEC-PETRO']);
+        $this->service()->extraire($this->mois(1));
+
+        $etats = $this->etats();
+        self::assertSame('ECARTEE_PETROLE', $etats['PEC-PETRO']);
+        self::assertSame('ECARTEE_PETROLE', $etats['40'], 'Sinon la recette serait comptée aux impôts et au pétrole.');
+        self::assertSame('RETENUE RF137 200 SANS_PEC', $etats['41'], 'Une prise en charge n’écarte qu’un transfert.');
+    }
+
+    public function testLArbreDesImpotsAdditionneSesSeulesLignes(): void
+    {
+        $service = $this->service();
+        $service->extraire($this->mois(1));
+        $arbre = $service->etatImpots($this->mois(1))['arbre'];
+        $parRd = array_column($arbre, null, 'ligne_rd');
+
+        self::assertArrayNotHasKey(15, $parRd, '« Recettes fiscales » contient les douanes.');
+        self::assertSame(['185.00', 0, null], [$parRd[19]['montants'][0], $parRd[19]['niveau'], $parRd[19]['code']], 'B. Taxes sur biens et services.');
+        self::assertSame(['165.00', 2, '184'], [$parRd[21]['montants'][0], $parRd[21]['niveau'], $parRd[21]['code']]);
+        self::assertSame(['500.00', 0], [$parRd[34]['montants'][0], $parRd[34]['niveau']]);
+        self::assertSame(41, count(array_filter(array_column($arbre, 'code'))));
+    }
+
+    public function testLeRapprochementDgiSeCommenteEtSeValide(): void
+    {
+        $rapprochement = fn (): RapprochementFiscalService => self::getContainer()->get(RapprochementFiscalService::class);
+        $service = $this->service();
+        $corps = ['periode_id' => $this->periode()];
+        $this->assertRefus('n’est pas faite', fn () => $rapprochement()->valider($corps));
+        $service->extraire($this->mois(1));
+        $this->assertRefus('fichier DGI', fn () => $rapprochement()->valider($corps));
+        self::getContainer()->get(RecettesFiscalesModeService::class)->enregistrer($this->periode(), [
+            ['rubrique_code' => '184', 'mode' => 'ETAX', 'mois' => 1, 'montant' => '1000'],
+            ['rubrique_code' => '119', 'mode' => 'NUMERAIRE', 'mois' => 1, 'montant' => '200'],
+        ]);
+        $this->assertRefus('commentez', fn () => $rapprochement()->valider($corps));
+
+        $etat = $rapprochement()->commenter($corps + ['mode' => 'NUMERAIRE', 'commentaire' => 'Décalage de caisse']);
+        self::assertTrue($etat['ecarts_commentes']);
+        $modes = array_column($etat['modes'], null, 'mode');
+        self::assertSame(['235.00', '200.00', '35.00', 'Décalage de caisse'], [$modes['NUMERAIRE']['gespof'], $modes['NUMERAIRE']['dgi'], $modes['NUMERAIRE']['ecart'], $modes['NUMERAIRE']['commentaire']]);
+        self::assertFalse($modes['AUTRE']['comparable'], 'Précomptes du Trésor : pour information.');
+        $lignes = array_column($etat['lignes'], null, 'code');
+        self::assertSame(['165.00', '1000.00', '-835.00'], [$lignes['184']['gespof'][0], $lignes['184']['dgi'][0], $lignes['184']['ecart'][0]]);
+
+        self::assertTrue($rapprochement()->valider($corps)['valide']);
+        $service->decider($this->mois(1), ['action' => 'ecarter', 'ids' => [$this->id('1')], 'motif' => 'Doublon']);
+        $etat = $rapprochement()->obtenir($this->mois(1));
+        self::assertSame([false, true], [$etat['valide'], $etat['a_revalider']], 'Les montants ont changé depuis la validation.');
+    }
+
     public function testLesDecisionsSontConserveesALaRelance(): void
     {
         $service = $this->service();
@@ -266,6 +326,8 @@ final class TraitementFiscalTest extends KernelTestCase
         self::assertSame('1000.00', self::getContainer()->get(DgiDrhpService::class)->obtenir(2022)['mois'][0]['fcfa'], 'La saisie DRHP survit au recalcul.');
         $service->extraire($this->mois(1));
         self::assertSame('1000.00', $this->srot(1)['200']);
+        self::getContainer()->get(DgiDrhpService::class)->enregistrer(2022, [['mois' => 1, 'montant_fcfa' => '1000'], ['mois' => 2, 'montant_fcfa' => '7']]);
+        self::assertSame('Note DRHP', $this->connexion->fetchOne("SELECT motif FROM sof_fiscal_saisie WHERE genre = 'DRHP' AND mois = 1"), 'Mois inchangé : motif gardé.');
 
         $this->assertRefus('motif', fn () => $service->ajuster(['annee' => 2022, 'mois' => 1, 'ligne_srot' => '184', 'montant' => '35']));
         $this->assertRefus('ligne des impôts', fn () => $service->ajuster(['annee' => 2022, 'mois' => 1, 'ligne_srot' => '300', 'montant' => '35', 'motif' => 'X']));

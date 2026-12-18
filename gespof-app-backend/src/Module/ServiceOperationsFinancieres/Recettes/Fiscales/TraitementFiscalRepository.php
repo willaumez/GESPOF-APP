@@ -515,6 +515,24 @@ final class TraitementFiscalRepository
     }
 
     /**
+     * Fichier DGI importé, par ligne SROT et par mois.
+     *
+     * @return list<array{ligne_srot: string, mois: int, montant: string}>
+     */
+    public function dgiParLigne(int $annee): array
+    {
+        return array_map(static fn (array $l): array => [
+            'ligne_srot' => (string) $l['rubrique_code'],
+            'mois' => (int) $l['mois'],
+            'montant' => (string) $l['montant'],
+        ], $this->connexion->fetchAllAssociative(
+            'SELECT r.rubrique_code, p.mois, sum(r.montant) AS montant FROM sof_recette_fiscale_mode r
+             JOIN sof_periode p ON p.id = r.periode_id WHERE p.exercice_annee = :annee GROUP BY 1, 2 ORDER BY 1, 2',
+            ['annee' => $annee],
+        ));
+    }
+
+    /**
      * Montants du RD Model (AUTO + MANUEL), par code et par mois.
      *
      * @return array<string, array<int, string>>

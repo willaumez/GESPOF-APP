@@ -87,23 +87,11 @@ const SofTvaSyntheseTofe = lazy(
 const SofRecettesCorrespondants = lazy(
   () => import("@/portails/Sof/pages/recettes/Correspondants"),
 );
-const SofImpotsSaisie = lazy(
-  () => import("@/portails/Sof/pages/recettes/ImpotsSaisie"),
-);
-const SofDrhpMontant = lazy(
-  () => import("@/portails/Sof/pages/recettes/DrhpMontant"),
-);
+const SofTraitementFiscal = lazy(() => import("@/portails/Sof/pages/recettes/TraitementFiscal"));
+const SofFeuilleImpots = lazy(() => import("@/portails/Sof/pages/recettes/FeuilleImpots"));
+const SofRapprochementDgi = lazy(() => import("@/portails/Sof/pages/recettes/RapprochementDgi"));
 const SofRecetteAdmin = lazy(
   () => import("@/portails/Sof/pages/admin/RecettePage"),
-);
-const SofFiscalesMode = lazy(
-  () => import("@/portails/Sof/pages/recettes/FiscalesMode"),
-);
-const SofFiscalesAppariement = lazy(
-  () => import("@/portails/Sof/pages/recettes/FiscalesAppariement"),
-);
-const SofFiscalesNature = lazy(
-  () => import("@/portails/Sof/pages/recettes/FiscalesNature"),
 );
 const SofAppuisAvancesEmprunts = lazy(
   () => import("@/portails/Sof/pages/recettes/AppuisAvancesEmprunts"),
@@ -479,11 +467,15 @@ export function AppRoutes() {
             path="recettes/correspondants"
             element={<SofRecettesCorrespondants />}
           />
-          <Route path="recettes/impots" element={<SofImpotsSaisie />} />
-          <Route path="recettes/dgi/drhp" element={<SofDrhpMontant />} />
-          <Route path="recettes/fiscales/mode" element={<SofFiscalesMode />} />
-          <Route path="recettes/fiscales/appariement" element={<SofFiscalesAppariement />} />
-          <Route path="recettes/fiscales/nature" element={<SofFiscalesNature />} />
+          <Route path="recettes/fiscales/traitement" element={<SofTraitementFiscal />} />
+          <Route path="recettes/fiscales/impots" element={<SofFeuilleImpots />} />
+          <Route path="recettes/fiscales/rapprochement" element={<SofRapprochementDgi />} />
+          {/* Anciennes adresses des recettes fiscales. */}
+          <Route path="recettes/impots" element={<Navigate to="/sof/recettes/fiscales/impots" replace />} />
+          <Route path="recettes/dgi/drhp" element={<Navigate to="/sof/recettes/fiscales/rapprochement?onglet=drhp" replace />} />
+          <Route path="recettes/fiscales/mode" element={<Navigate to="/sof/recettes/fiscales/rapprochement?onglet=mode" replace />} />
+          <Route path="recettes/fiscales/appariement" element={<Navigate to="/sof/recettes/fiscales/traitement?onglet=appariement" replace />} />
+          <Route path="recettes/fiscales/nature" element={<Navigate to="/sof/recettes/fiscales/impots?onglet=nature" replace />} />
           <Route
             path="recettes/appuis-avances-emprunts"
             element={<SofAppuisAvancesEmprunts />}

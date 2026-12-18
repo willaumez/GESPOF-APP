@@ -15,69 +15,92 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Recettes fiscales › Traitement du mois : une exécution par période (plage de la topbar), de
- * l'extraction Oracle au report SROT. « Extraire » passe par un traitement différé.
+ * Recettes fiscales :
+ *  - Traitement du mois et Feuille Impôts (/traitement) : une exécution par période (plage de la
+ *    topbar), de l'extraction Oracle au report SROT ; « Extraire » passe par un traitement différé ;
+ *  - Rapprochement DGI (/rapprochement) : montants de la chaîne contre le fichier DGI importé.
  * Consultation pour les agents SOF, écritures pour le chef SOF.
  */
-#[Route('/api/v1/sof/recettes/fiscales/traitement')]
+#[Route('/api/v1/sof/recettes/fiscales')]
 #[IsGranted('ROLE_AGENT_SOF')]
 final class TraitementFiscalController extends AbstractController
 {
     public function __construct(
         private readonly TraitementFiscalService $service,
+        private readonly RapprochementFiscalService $rapprochement,
     ) {
     }
 
-    #[Route('', name: 'sof_fis_traitement', methods: ['GET'])]
+    #[Route('/traitement', name: 'sof_fis_traitement', methods: ['GET'])]
     public function synthese(#[PlageActive] PlageDates $plage): JsonResponse
     {
         return $this->repondre(fn (): array => $this->service->synthese($plage));
     }
 
-    #[Route('/operations', name: 'sof_fis_traitement_operations', methods: ['GET'])]
+    #[Route('/traitement/operations', name: 'sof_fis_traitement_operations', methods: ['GET'])]
     public function operations(#[PlageActive] PlageDates $plage, Request $request): JsonResponse
     {
         return $this->repondre(fn (): array => $this->service->operations($plage, $request->query->all()));
     }
 
-    #[Route('/appariements', name: 'sof_fis_traitement_appariements', methods: ['GET'])]
+    #[Route('/traitement/appariements', name: 'sof_fis_traitement_appariements', methods: ['GET'])]
     public function appariements(#[PlageActive] PlageDates $plage, Request $request): JsonResponse
     {
         return $this->repondre(fn (): array => $this->service->appariements($plage, $request->query->all()));
     }
 
-    #[Route('/etat-impots', name: 'sof_fis_traitement_etat_impots', methods: ['GET'])]
+    #[Route('/traitement/etat-impots', name: 'sof_fis_traitement_etat_impots', methods: ['GET'])]
     public function etatImpots(#[PlageActive] PlageDates $plage): JsonResponse
     {
         return $this->repondre(fn (): array => $this->service->etatImpots($plage));
     }
 
-    #[Route('/extraire', name: 'sof_fis_traitement_extraire', methods: ['POST'])]
+    #[Route('/traitement/extraire', name: 'sof_fis_traitement_extraire', methods: ['POST'])]
     #[IsGranted('ROLE_CHEF_SOF')]
     public function extraire(#[PlageActive] PlageDates $plage): JsonResponse
     {
         return $this->repondre(fn (): array => $this->service->extraire($plage));
     }
 
-    #[Route('/cloturer', name: 'sof_fis_traitement_cloturer', methods: ['POST'])]
+    #[Route('/traitement/cloturer', name: 'sof_fis_traitement_cloturer', methods: ['POST'])]
     #[IsGranted('ROLE_CHEF_SOF')]
     public function cloturer(#[PlageActive] PlageDates $plage): JsonResponse
     {
         return $this->repondre(fn (): array => $this->service->cloturer($plage));
     }
 
-    #[Route('/decisions', name: 'sof_fis_traitement_decisions', methods: ['POST'])]
+    #[Route('/traitement/decisions', name: 'sof_fis_traitement_decisions', methods: ['POST'])]
     #[IsGranted('ROLE_CHEF_SOF')]
     public function decisions(#[PlageActive] PlageDates $plage, Request $request): JsonResponse
     {
         return $this->repondre(fn (): array => $this->service->decider($plage, self::corps($request)));
     }
 
-    #[Route('/ajustements', name: 'sof_fis_traitement_ajustements', methods: ['PUT'])]
+    #[Route('/traitement/ajustements', name: 'sof_fis_traitement_ajustements', methods: ['PUT'])]
     #[IsGranted('ROLE_CHEF_SOF')]
     public function ajuster(Request $request): JsonResponse
     {
         return $this->repondre(fn (): array => $this->service->ajuster(self::corps($request)));
+    }
+
+    #[Route('/rapprochement', name: 'sof_fis_rapprochement', methods: ['GET'])]
+    public function rapprochement(#[PlageActive] PlageDates $plage): JsonResponse
+    {
+        return $this->repondre(fn (): array => $this->rapprochement->obtenir($plage));
+    }
+
+    #[Route('/rapprochement/ligne', name: 'sof_fis_rapprochement_ligne', methods: ['PUT'])]
+    #[IsGranted('ROLE_CHEF_SOF')]
+    public function commenter(Request $request): JsonResponse
+    {
+        return $this->repondre(fn (): array => $this->rapprochement->commenter(self::corps($request)));
+    }
+
+    #[Route('/rapprochement/valider', name: 'sof_fis_rapprochement_valider', methods: ['POST'])]
+    #[IsGranted('ROLE_CHEF_SOF')]
+    public function validerRapprochement(Request $request): JsonResponse
+    {
+        return $this->repondre(fn (): array => $this->rapprochement->valider(self::corps($request)));
     }
 
     /**
