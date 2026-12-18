@@ -625,6 +625,68 @@ class ScriptPoolSof
         return $this->databaseReader->executeQuery($sql, $params);
     }
 
+    /**
+     * Remboursements TVA › Traitement du mois : mandats DC réglés (XRGM) sur la période.
+     *
+     * @param list<string> $comptes
+     * @param list<string> $natures
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireTvaMandats(string $dateDebut, string $dateFin, array $comptes, array $natures): array
+    {
+        return $this->extraireTva('tva-traitement-mandats-dc.sql', ['d_debut' => $dateDebut, 'd_fin' => $dateFin], $comptes, $natures);
+    }
+
+    /**
+     * Remboursements TVA › Traitement du mois : règlements IG (VIDR) en numéraire et bancaire, avec
+     * ceux qui n'ont pas de nature.
+     *
+     * @param list<string> $comptes
+     * @param list<string> $natures
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireTvaReglements(string $dateDebut, string $dateFin, array $comptes, array $natures): array
+    {
+        return $this->extraireTva('tva-traitement-reglements-ig.sql', ['d_debut' => $dateDebut, 'd_fin' => $dateFin], $comptes, $natures);
+    }
+
+    /**
+     * Remboursements TVA › Traitement du mois : restes à payer (XRAM) à la date de situation.
+     *
+     * @param list<string> $comptes
+     * @param list<string> $natures
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireTvaRestesAPayer(string $dateFin, array $comptes, array $natures): array
+    {
+        return $this->extraireTva('tva-traitement-restes-a-payer.sql', ['d_fin' => $dateFin], $comptes, $natures);
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     * @param list<string>         $comptes
+     * @param list<string>         $natures
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function extraireTva(string $fichier, array $params, array $comptes, array $natures): array
+    {
+        $comptes = $this->listeComptes($comptes);
+        if ($comptes === []) {
+            return [];
+        }
+        $sql = str_replace(
+            ['{{comptes_list}}', '{{natures_list}}'],
+            [$this->variablesListe('compte', $comptes, $params), $this->variablesListe('nature', $this->listeComptes($natures), $params)],
+            $this->chargerSql($fichier),
+        );
+
+        return $this->databaseReader->executeQuery($sql, $params);
+    }
+
     /** Libellé d'un compte (GTR.VBAL), valeur en cours d'abord ; null si absent. */
     public function libelleCompte(string $compte): ?string
     {

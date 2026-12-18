@@ -137,7 +137,7 @@ final class ExtractionRegistry
         $nbPetrole = count($petroleCouples);
         $aujourdhui = new \DateTimeImmutable();
         $comptesTva = $this->motifsFamille(FamilleCompteExtraction::TVA, $aujourdhui, ['4781-31']);
-        $naturesTva = $this->comptesExtractionProvider?->naturesTva($aujourdhui) ?? [81];
+        $naturesTva = $this->comptesExtractionProvider?->naturesTva() ?? [81];
         $comptesFiscales = $this->motifsFamille(
             FamilleCompteExtraction::RECETTES_FISCALES,
             $aujourdhui,

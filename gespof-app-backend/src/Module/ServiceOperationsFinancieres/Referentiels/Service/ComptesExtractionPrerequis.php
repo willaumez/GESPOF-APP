@@ -79,7 +79,7 @@ final class ComptesExtractionPrerequis
 
     public function estConfigure(FamilleCompteExtraction $famille): bool
     {
-        if ($famille === FamilleCompteExtraction::RECETTES_FISCALES) {
+        if (in_array($famille, [FamilleCompteExtraction::RECETTES_FISCALES, FamilleCompteExtraction::TVA], true)) {
             return $this->comptesExtractionProvider->motifsCompte($famille) !== [];
         }
 

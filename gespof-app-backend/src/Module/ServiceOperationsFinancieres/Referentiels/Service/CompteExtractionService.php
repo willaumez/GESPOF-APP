@@ -430,8 +430,8 @@ class CompteExtractionService
     }
 
     /**
-     * Les comptes PETROLE, DOUANE et RECETTES_FISCALES se gèrent dans leur référentiel (recettes
-     * pétrolières, douanes, fiscales), pas dans cet écran.
+     * Les comptes PETROLE, DOUANE, RECETTES_FISCALES et TVA se gèrent dans leur référentiel, pas dans
+     * cet écran.
      */
     private function refuserPetrole(FamilleCompteExtraction $famille): void
     {
@@ -448,6 +448,11 @@ class CompteExtractionService
         if ($famille === FamilleCompteExtraction::RECETTES_FISCALES) {
             throw new DonneesInvalidesException(
                 'Les comptes des recettes fiscales se gèrent dans Configuration › Référentiels › Recettes fiscales.',
+            );
+        }
+        if ($famille === FamilleCompteExtraction::TVA) {
+            throw new DonneesInvalidesException(
+                'Les comptes de TVA se gèrent dans Configuration › Référentiels › Remboursements TVA.',
             );
         }
     }

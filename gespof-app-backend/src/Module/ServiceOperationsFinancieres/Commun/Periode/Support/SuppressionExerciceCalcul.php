@@ -75,6 +75,9 @@ final class SuppressionExerciceCalcul
         'sof_resume_execution_production' => ['exercice', 'Productions du résumé d\'exécution'],
         'sof_exec_depenses_production' => ['exercice', 'Productions de l\'exécution des dépenses'],
         'sof_rap_production' => ['exercice', 'Productions RAP'],
+        // Mandats, règlements et restes à payer suivent en cascade.
+        'sof_tva_execution' => ['exercice_annee', 'Extraction des remboursements de TVA'],
+        'sof_tva_decision' => ['exercice_annee', 'Décisions sur les remboursements de TVA'],
     ];
 
     /**

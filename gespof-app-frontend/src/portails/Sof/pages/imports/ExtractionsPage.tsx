@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiReferentielFiscal, type CompteFiscalRef } from "@/portails/Sof/api/referentiels/referentielFiscal";
+import { apiReferentielTva, type CompteTvaRef } from "@/portails/Sof/api/referentiels/referentielTva";
 import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
@@ -166,21 +167,6 @@ const COMPTES_PETROLE_EXTRACTION: Array<{
     compte: "4751-227",
     nature: "27",
     libelle: "Autres recettes pétrolières",
-  },
-];
-
-/** Compte TVA IG (4781-31 · nature 81). */
-const COMPTES_TVA: Array<{
-  type: string;
-  compte: string;
-  nature: string | null;
-  libelle: string;
-}> = [
-  {
-    type: "RÈGLEMENTS TVA IG",
-    compte: "4781-31",
-    nature: "81",
-    libelle: "Règlements TVA (nature 81)",
   },
 ];
 
@@ -371,6 +357,7 @@ export default function ExtractionsPage() {
   const [rusidDouanes, setRusidDouanes] = useState<RusidSynthese | null>(null);
   const [enCoursLancement] = useState(false);
   const [comptesFiscaux, setComptesFiscaux] = useState<CompteFiscalRef[]>([]);
+  const [comptesTva, setComptesTva] = useState<CompteTvaRef[]>([]);
   const [dialogComptes, setDialogComptes] = useState<DialogComptesId | null>(
     null,
   );
@@ -968,6 +955,18 @@ export default function ExtractionsPage() {
       }
       return;
     }
+    if (groupeId === "tva") {
+      setChargementComptes(true);
+      try {
+        setComptesTva((await apiReferentielTva.lister("comptes", { par_page: 100, role: "REGLEMENTS_IG" })).items);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Impossible de charger les comptes TVA.");
+        setComptesTva([]);
+      } finally {
+        setChargementComptes(false);
+      }
+      return;
+    }
     if (groupeId !== "douanes") return;
     setChargementComptes(true);
     try {
@@ -1018,22 +1017,18 @@ export default function ExtractionsPage() {
     return [...map.entries()].map(([type, comptes]) => ({ type, comptes }));
   }, [comptesFiscaux]);
 
-  const groupesTvaDialog = useMemo(() => {
-    const map = new Map<
-      string,
-      Array<{ compte: string; nature: string | null; libelle: string }>
-    >();
-    for (const c of COMPTES_TVA) {
-      const list = map.get(c.type) ?? [];
-      list.push({
-        compte: c.compte,
-        nature: c.nature,
-        libelle: c.libelle,
-      });
-      map.set(c.type, list);
-    }
-    return [...map.entries()].map(([type, comptes]) => ({ type, comptes }));
-  }, []);
+  // Lignes « Règlements IG » actives du référentiel « Remboursements TVA » ; l'import porte sur une nature.
+  const groupesTvaDialog = useMemo(
+    () => [
+      {
+        type: "RÈGLEMENTS IG",
+        comptes: comptesTva
+          .filter((c) => c.nature !== null)
+          .map((c) => ({ compte: c.compte, nature: c.nature, libelle: c.libelle })),
+      },
+    ],
+    [comptesTva],
+  );
 
   function titresDialogComptes(id: DialogComptesId): {
     titre: string;
@@ -1061,7 +1056,8 @@ export default function ExtractionsPage() {
       case "tva":
         return {
           titre: "Comptes TVA",
-          description: "Compte IG des règlements TVA (4781-31 · nature 81).",
+          description:
+            "Comptes actifs de Référentiels › Remboursements TVA, inclus dans l’extraction.",
         };
     }
   }
@@ -1774,7 +1770,7 @@ export default function ExtractionsPage() {
           </DialogHeader>
           <div className="max-h-[min(70vh,640px)] overflow-y-auto px-6 py-4">
             <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
-              {(dialogComptes === "douanes" || dialogComptes === "fiscales-dgi") && chargementComptes ? (
+              {(dialogComptes === "douanes" || dialogComptes === "fiscales-dgi" || dialogComptes === "tva") && chargementComptes ? (
                 <SofChargement minHeight={180} />
               ) : dialogComptes === "douanes" &&
                 groupesComptesDouane.length === 0 ? (

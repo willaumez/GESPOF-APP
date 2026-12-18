@@ -69,6 +69,8 @@ final class TraitementDiffereService
         'sof_dou_traitement_extraire',
         // Recettes fiscales › Traitement du mois : extraction VIDR (≈ 30 000 lignes, 2 à 3 min), calcul et report SROT.
         'sof_fis_traitement_extraire',
+        // Remboursements TVA › Traitement du mois : trois lectures Oracle sur l'exercice, calcul et report SROT.
+        'sof_tva_traitement_extraire',
         // Couverture des règles de fléchage : fléchage de toutes les lignes de la période.
         'sof_regles_flechage_couverture',
         // « Recalculer » après publication de règles : relecture Oracle de la page.

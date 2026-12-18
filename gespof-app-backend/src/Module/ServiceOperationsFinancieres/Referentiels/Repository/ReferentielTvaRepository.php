@@ -114,7 +114,21 @@ final class ReferentielTvaRepository
         );
     }
 
-    /** Opérations déjà importées sur cette ligne (lots XRGM et XRAM, ou VIDR). */
+    /**
+     * Lignes actives, pour la chaîne et l'import IG. Table et nature vides : « sans nature ».
+     *
+     * @return list<array{compte: string, table_nature: string, nature: string, role: string, disponibilites: string}>
+     */
+    public function lignesActives(?string $role = null): array
+    {
+        return array_map(static fn (array $l): array => array_map('strval', $l), $this->connexion->fetchAllAssociative(
+            "SELECT compte, table_nature, nature, role, coalesce(disponibilites, '') AS disponibilites FROM sof_tva_compte
+             WHERE actif = true".($role !== null ? ' AND role = :role' : '').' ORDER BY role, compte, table_nature, nature',
+            $role !== null ? ['role' => $role] : [],
+        ));
+    }
+
+    /** Opérations déjà lues sur cette ligne : lots importés (XRGM et XRAM, ou VIDR) et chaîne du mois. */
     public function nbOperations(CompteTva $ligne): int
     {
         $params = ['compte' => $ligne->getCompte(), 'nature' => $ligne->getNature()];
@@ -124,7 +138,12 @@ final class ReferentielTvaRepository
             : "SELECT count(*) FROM sof_ig_operation o JOIN sof_lot_import l ON l.id = o.lot_id AND l.parametres->>'source' = 'ig-tva'
                WHERE o.c_it = :compte AND coalesce(o.c_nat, '') = :nature";
 
-        return (int) $this->connexion->fetchOne($sql, $params);
+        $chaine = $ligne->getRole() === CompteTva::MANDATS_DC ? 'sof_tva_mandat' : 'sof_tva_reglement_ig';
+
+        return (int) $this->connexion->fetchOne(
+            "SELECT ($sql) + (SELECT count(*) FROM $chaine c WHERE c.compte = :compte AND coalesce(c.nature, '') = :nature)",
+            $params,
+        );
     }
 
     /**

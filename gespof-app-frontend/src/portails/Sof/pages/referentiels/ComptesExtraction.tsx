@@ -104,10 +104,9 @@ const MONO = '"IBM Plex Mono", ui-monospace, monospace';
 const champCls =
   "h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[13px] text-[#0f172a] outline-none";
 
-// Les comptes douane et fiscaux se gèrent dans Référentiels › Recettes douanes et Recettes fiscales.
+// Les comptes douane, fiscaux et TVA se gèrent dans Référentiels › Recettes douanes, Recettes fiscales et Remboursements TVA.
 const ONGLET: Array<{ id: Famille; label: string }> = [
   { id: "PETROLE", label: "Pétrole" },
-  { id: "TVA", label: "TVA" },
   { id: "AVANCES", label: "Avances" },
   { id: "CREDITS_DELEGUES", label: "Crédits délégués" },
   { id: "MOUVEMENTS_FONDS", label: "Mouvements de fonds" },
@@ -251,7 +250,7 @@ export default function ComptesExtraction({
   const { hasRole } = useAuth();
   const queryClient = useQueryClient();
   const estChef = hasRole("CHEF_SOF");
-  const [onglet, setOnglet] = useState<Famille>(familleFixe ?? "TVA");
+  const [onglet, setOnglet] = useState<Famille>(familleFixe ?? "AVANCES");
   const [q, setQ] = useState("");
   const [actifsSeulement, setActifsSeulement] = useState(true);
   const [comptes, setComptes] = useState<CompteExtraction[]>([]);
@@ -1233,9 +1232,9 @@ export default function ComptesExtraction({
         colonnes={[
           {
             cle: "famille",
-            libelle: "TVA, AVANCES, CREDITS_DELEGUES…",
+            libelle: "AVANCES, CREDITS_DELEGUES…",
             obligatoire: true,
-            exemple: "TVA",
+            exemple: "AVANCES",
           },
           {
             cle: "compte",

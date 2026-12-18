@@ -14,6 +14,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Import\DcMandat;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\IgOperation;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
+use App\Module\ServiceOperationsFinancieres\Entite\Recette\ExecutionTva;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\RubriqueRecette;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\SocietePetroliere;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\TvaRapprochement;
@@ -287,6 +288,10 @@ class TvaRecettesService
         }
 
         $annee = $periodeRef->getExercice()->getAnnee();
+        // La chaîne « Traitement du mois » reporte déjà ces lignes : un second report compterait deux fois.
+        if ($this->em->getRepository(ExecutionTva::class)->findOneBy(['exerciceAnnee' => $annee]) instanceof ExecutionTva) {
+            return ['exercice' => $annee, 'nb_lignes' => 0, 'total_400' => '0.00', 'total_401' => '0.00', 'ig_doublons' => [], 'cumul' => []];
+        }
         $periodes = $this->periodeRepository->listerParExercice($annee);
         $periodesParMois = [];
         foreach ($periodes as $p) {

@@ -33,7 +33,6 @@ final class ComptesExtractionSeed
     {
         return [
             ...self::petrole(),
-            ...self::tva(),
             ...self::avances(),
             ...self::creditsDelegues(),
             ...self::mouvementsFonds(),
@@ -66,20 +65,6 @@ final class ComptesExtractionSeed
         }
 
         return $out;
-    }
-
-    /** @return list<LigneSeed> */
-    public static function tva(): array
-    {
-        return [[
-            'famille' => FamilleCompteExtraction::TVA,
-            'compte' => '4781-31',
-            'nature' => '81',
-            'libelle' => 'Règlements TVA IG',
-            'type' => null,
-            'code_srot' => null,
-            'ordre' => 0,
-        ]];
     }
 
     /** @return list<LigneSeed> */
