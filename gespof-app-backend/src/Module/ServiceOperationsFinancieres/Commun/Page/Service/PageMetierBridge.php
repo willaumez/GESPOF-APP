@@ -9,7 +9,6 @@ use App\Module\ServiceOperationsFinancieres\Execution\Service\ExecutionDepensesS
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Service\IgMouvementsFondsService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
 use App\Module\ServiceOperationsFinancieres\Execution\Service\RapExtractionsApercuService;
-use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Service\RecettesFiscalesAppariementService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TvaRecettesService;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
@@ -24,7 +23,6 @@ final class PageMetierBridge
         private readonly ExecutionDepensesService $executionDepensesService,
         private readonly RapExtractionsApercuService $rapExtractionsApercuService,
         private readonly DepensesAutomatiseesService $depensesAutomatiseesService,
-        private readonly RecettesFiscalesAppariementService $recettesFiscalesAppariementService,
         private readonly TvaRecettesService $tvaRecettesService,
         private readonly IgMouvementsFondsService $igMouvementsFondsService,
         private readonly OracleLectureDirecteService $oracleLecture,
@@ -75,7 +73,6 @@ final class PageMetierBridge
                 'correspondants', $periodeId, 'agregee', 'mois', [], false,
             ),
             SofPageOracleCatalogue::DEPENSES_PERSONNEL_RCDD => $this->oracleLecture->lireToutes('ig-rcdd', $plage, false),
-            SofPageOracleCatalogue::RECETTES_FISCALES => $this->recettesFiscalesAppariementService->obtenir($periodeId, 1, 200, null),
             SofPageOracleCatalogue::RECETTES_TVA_RAP => $this->tvaRecettesService->obtenirRap($periodeId, 1, 200, null, $plage, false),
             SofPageOracleCatalogue::RECETTES_TVA_RAPPROCHEMENT => $this->tvaRecettesService->obtenirRapprochement($periodeId, 1, 50, null),
             SofPageOracleCatalogue::RECETTES_TVA_REMBOURSEMENTS => $this->tvaRecettesService->obtenirRemboursements($periodeId),
@@ -99,7 +96,6 @@ final class PageMetierBridge
         }
 
         return match ($pageCode) {
-            SofPageOracleCatalogue::RECETTES_FISCALES => $this->recettesFiscalesAppariementService->obtenir($periodeId, 1, 200, null),
             SofPageOracleCatalogue::RECETTES_TVA_RAP => $this->tvaRecettesService->obtenirRap($periodeId, 1, 200, null, $plage, false),
             SofPageOracleCatalogue::RECETTES_TVA_RAPPROCHEMENT => $this->tvaRecettesService->recalculerRapprochement($periodeId),
             SofPageOracleCatalogue::RECETTES_TVA_REMBOURSEMENTS => $this->tvaRecettesService->recalculerRemboursementsSrot($periodeId),

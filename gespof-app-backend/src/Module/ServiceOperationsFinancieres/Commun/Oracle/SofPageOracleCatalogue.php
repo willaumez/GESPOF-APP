@@ -16,7 +16,6 @@ final class SofPageOracleCatalogue
     public const DEPENSES_CDEL = 'depenses.credits-delegues';
     public const DEPENSES_CORRESPONDANTS = 'depenses.correspondants';
     public const DEPENSES_PERSONNEL_RCDD = 'depenses.personnel-rcdd';
-    public const RECETTES_FISCALES = 'recettes.fiscales.appariement';
     public const RECETTES_TVA_RAP = 'recettes.tva.rap';
     public const RECETTES_TVA_RAPPROCHEMENT = 'recettes.tva.rapprochement';
     public const RECETTES_TVA_REMBOURSEMENTS = 'recettes.tva.remboursements';
@@ -35,7 +34,6 @@ final class SofPageOracleCatalogue
             self::DEPENSES_CDEL => ['ig-cdel-4742', 'dc-cdel'],
             self::DEPENSES_CORRESPONDANTS => [],
             self::DEPENSES_PERSONNEL_RCDD => ['ig-rcdd'],
-            self::RECETTES_FISCALES => ['ig-recettes-fiscales'],
             self::RECETTES_TVA_RAP => ['dc-xrgm-tva', 'dc-xram-tva'],
             self::RECETTES_TVA_RAPPROCHEMENT => ['ig-tva', 'dc-xrgm-tva'],
             self::RECETTES_TVA_REMBOURSEMENTS => ['dc-xrgm-tva', 'dc-xram-tva'],
@@ -114,7 +112,6 @@ final class SofPageOracleCatalogue
             'libelle' => match (true) {
                 str_starts_with($pageCode, 'recettes.petrole') => 'Synthèse pétrole',
                 str_starts_with($pageCode, 'recettes.tva') => 'Synthèse TVA',
-                str_starts_with($pageCode, 'recettes.fiscales') => 'Synthèse recettes fiscales',
                 str_starts_with($pageCode, 'depenses') => 'Synthèse dépenses',
                 str_starts_with($pageCode, 'execution') => 'Synthèse exécution',
                 default => 'Synthèse métier',

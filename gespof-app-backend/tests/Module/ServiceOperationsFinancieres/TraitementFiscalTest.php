@@ -9,12 +9,9 @@ use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\ImportExcelMoteur;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\RapprochementFiscalService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Service\DgiDrhpService;
-use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Service\ImpotsSaisieService;
-use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Service\RecettesFiscalesModeService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\TraitementFiscalService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ReferentielFiscalService;
 use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
-use App\Shared\Exception\ConflitMetierException;
 use App\Shared\Exception\DonneesInvalidesException;
 use DoctrineMigrations\Version20261218110000;
 use DoctrineMigrations\Version20261218150000;
@@ -212,10 +209,7 @@ final class TraitementFiscalTest extends KernelTestCase
         $this->assertRefus('n’est pas faite', fn () => $rapprochement()->valider($corps));
         $service->extraire($this->mois(1));
         $this->assertRefus('fichier DGI', fn () => $rapprochement()->valider($corps));
-        self::getContainer()->get(RecettesFiscalesModeService::class)->enregistrer($this->periode(), [
-            ['rubrique_code' => '184', 'mode' => 'ETAX', 'mois' => 1, 'montant' => '1000'],
-            ['rubrique_code' => '119', 'mode' => 'NUMERAIRE', 'mois' => 1, 'montant' => '200'],
-        ]);
+        $this->importerDgi([[1, 'ETAX', 184, 1000], [1, 'NUMERAIRE', 119, 200]]);
         $this->assertRefus('commentez', fn () => $rapprochement()->valider($corps));
 
         $etat = $rapprochement()->commenter($corps + ['mode' => 'NUMERAIRE', 'commentaire' => 'Décalage de caisse']);
@@ -377,15 +371,12 @@ final class TraitementFiscalTest extends KernelTestCase
         self::assertSame('165.00', $this->srot(1)['184']);
     }
 
-    public function testLeFichierDgiEtLAncienneSaisieNAlimententPlusLaSrot(): void
+    public function testLeFichierDgiNAlimentePasLaSrot(): void
     {
         $service = $this->service();
         $service->extraire($this->mois(1));
         $avant = $this->srot(1);
-        self::getContainer()->get(RecettesFiscalesModeService::class)->enregistrer($this->periode(), [
-            ['rubrique_code' => '184', 'mode' => 'ETAX', 'mois' => 1, 'montant' => '450'],
-            ['rubrique_code' => '184', 'mode' => 'NUMERAIRE', 'mois' => 1, 'montant' => '165'],
-        ]);
+        $this->importerDgi([[1, 'ETAX', 184, 450], [1, 'NUMERAIRE', 184, 165]]);
         self::assertSame($avant, $this->srot(1), 'Pas de double compte.');
 
         $controles = $service->etatImpots($this->mois(1))['controles'];
@@ -393,41 +384,27 @@ final class TraitementFiscalTest extends KernelTestCase
         self::assertSame(['1000.00', '450.00', '550.00'], [$modes['ETAX']['gespof'][0], $modes['ETAX']['dgi'][0], $modes['ETAX']['ecart'][0]]);
         self::assertSame('715.00', $controles['impot_rd']['gespof'][0], 'Ligne 106 = total des lignes d’impôts reportées.');
         self::assertSame('615.00', $controles['impot_rd']['dgi'][0]);
-
-        $this->expectException(ConflitMetierException::class);
-        self::getContainer()->get(ImpotsSaisieService::class)->enregistrer(2022, [['code' => '184', 'mois' => array_fill(0, 12, '1')]]);
     }
 
     public function testLImportDuFichierDgiRemplaceLesMoisDuFichierEtAlimenteLeRapprochement(): void
     {
-        $moteur = self::getContainer()->get(ImportExcelMoteur::class);
-        $importer = function (array $lignes) use ($moteur): array {
-            $chemin = $this->fichierDgi($lignes);
-            $apercu = $moteur->apercu('dgi-rapprochement', new UploadedFile($chemin, 'dgi.xlsx', null, null, true), $this->periode());
-
-            $resultat = $moteur->valider('dgi-rapprochement', (string) $apercu['jeton'], $this->periode());
-            // Copie du fichier déposé : hors transaction, à retirer.
-            array_map('unlink', glob(self::getContainer()->getParameter('kernel.project_dir').'/var/sof-depot-excel/dgi-rapprochement/'.$resultat['id'].'.*') ?: []);
-
-            return $resultat;
-        };
         $base = fn (): array => array_map('strval', $this->connexion->fetchAllKeyValue(
             "SELECT p.mois || ' ' || r.rubrique_code || ' ' || r.mode, r.montant FROM sof_recette_fiscale_mode r
              JOIN sof_periode p ON p.id = r.periode_id WHERE p.exercice_annee = 2022 ORDER BY 1",
         ));
 
-        $resultat = $importer([[1, 'ETAX', 184, 1234567], [1, 'etax', 184, 3], [1, 'BANCAIRE', 119, 10.5], [2, 'SWIFT', 184, 7]]);
+        $resultat = $this->importerDgi([[1, 'ETAX', 184, 1234567], [1, 'etax', 184, 3], [1, 'BANCAIRE', 119, 10.5], [2, 'SWIFT', 184, 7]]);
         self::assertSame('Fichier DGI importé : janvier, février 2022.', $resultat['message']);
         self::assertSame(['1 119 BANCAIRE' => '10.50', '1 184 ETAX' => '1234570.00', '2 184 SWIFT' => '7.00'], $base());
 
-        $importer([[1, 'ETAX', 184, 100]]);
+        $this->importerDgi([[1, 'ETAX', 184, 100]]);
         self::assertSame(['1 184 ETAX' => '100.00', '2 184 SWIFT' => '7.00'], $base(), 'Janvier remplacé, février intact.');
         $rapprochement = self::getContainer()->get(RapprochementFiscalService::class)->obtenir($this->mois(1));
         self::assertTrue($rapprochement['fichier_dgi']);
         self::assertSame('100.00', array_column($rapprochement['modes'], null, 'mode')['ETAX']['dgi']);
 
         try {
-            $importer([[1, 'ETAX', 184, 5], [1, 'CHEQUE', 184, 5], [1, 'ETAX', 300, 5], [1, 'ETAX', 184, 'abc'], [3, 'ETAX', 184, 5]]);
+            $this->importerDgi([[1, 'ETAX', 184, 5], [1, 'CHEQUE', 184, 5], [1, 'ETAX', 300, 5], [1, 'ETAX', 184, 'abc'], [3, 'ETAX', 184, 5]]);
             self::fail('Fichier en erreur accepté.');
         } catch (DonneesInvalidesException $e) {
             self::assertStringContainsString('ligne 3 : mode invalide', $e->getMessage());
@@ -591,6 +568,24 @@ final class TraitementFiscalTest extends KernelTestCase
         ksort($valeurs, \SORT_STRING);
 
         return $valeurs;
+    }
+
+    /**
+     * Dépose un fichier DGI comme depuis la page : aperçu, puis validation.
+     *
+     * @param list<array{int, string, int|string, int|float|string}> $lignes
+     *
+     * @return array<string, mixed>
+     */
+    private function importerDgi(array $lignes): array
+    {
+        $moteur = self::getContainer()->get(ImportExcelMoteur::class);
+        $apercu = $moteur->apercu('dgi-rapprochement', new UploadedFile($this->fichierDgi($lignes), 'dgi.xlsx', null, null, true), $this->periode());
+        $resultat = $moteur->valider('dgi-rapprochement', (string) $apercu['jeton'], $this->periode());
+        // Copie du fichier déposé : hors transaction, à retirer.
+        array_map('unlink', glob(self::getContainer()->getParameter('kernel.project_dir').'/var/sof-depot-excel/dgi-rapprochement/'.$resultat['id'].'.*') ?: []);
+
+        return $resultat;
     }
 
     /**

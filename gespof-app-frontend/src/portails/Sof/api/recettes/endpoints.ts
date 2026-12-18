@@ -7,7 +7,6 @@ export const ENDPOINTS_RECETTES = {
   RECETTES_FISCALES: "/api/v1/sof/recettes/fiscales",
   /** Montant DRHP des recettes à répartir, douze mois d’un exercice. */
   DGI_DRHP: "/api/v1/sof/recettes/dgi/drhp",
-  RECETTES_IMPOTS: "/api/v1/sof/recettes/impots",
   RECETTES_APPUIS_EMPRUNTS: "/api/v1/sof/recettes/appuis-emprunts",
   RECETTES_DOUANIERES: "/api/v1/sof/recettes-douanieres",
   RECETTES_PETROLIERES: "/api/v1/sof/recettes-petrolieres",

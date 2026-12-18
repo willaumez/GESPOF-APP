@@ -18,7 +18,6 @@ export const ENDPOINTS_REFERENTIELS = {
   /** Référentiel des recettes fiscales : /{groupes|comptes|matrice|natures|modes}, /options, /parametres. */
   REFERENTIEL_FISCAL: "/api/v1/sof/referentiel/fiscal",
   POSTES_COMPTABLES: "/api/v1/sof/referentiel/postes-comptables",
-  TABLES_FISCALES: "/api/v1/sof/referentiel/tables-fiscales",
   EXCLUSIONS_RAP: "/api/v1/sof/referentiel/exclusions-rap",
   COMPLETUDE: "/api/v1/sof/referentiel/completude",
   REFERENTIELS_PARAMETRABLES: "/api/v1/sof/referentiels-parametrables",

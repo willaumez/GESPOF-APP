@@ -77,19 +77,4 @@ class DgiDrhpService
 
         return $this->obtenir($exerciceAnnee);
     }
-
-    /**
-     * Charge la série de référence 2025 (critères d'acceptation).
-     *
-     * @return array<string, mixed>
-     */
-    public function chargerReference2025(): array
-    {
-        $lignes = [];
-        foreach (DrhpMontantsReference::serieFcfa(2025) as $mois => $fcfa) {
-            $lignes[] = ['mois' => $mois, 'montant_fcfa' => $fcfa];
-        }
-
-        return $this->enregistrer(2025, $lignes);
-    }
 }

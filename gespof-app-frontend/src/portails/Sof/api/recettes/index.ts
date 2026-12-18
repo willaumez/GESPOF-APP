@@ -5,8 +5,6 @@ export * from "./correspondants";
 export * from "./recap-beac";
 export * from "./recettes-douanieres";
 export * from "./recettes-douanieres-pages";
-export * from "./recettes-fiscales";
-export * from "./recettes-impots";
 export * from "./recettes-petrolieres";
 export * from "./recettes-petrolieres-pages";
 export * from "./recettes-tva";
