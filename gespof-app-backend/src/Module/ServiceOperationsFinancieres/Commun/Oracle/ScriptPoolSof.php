@@ -574,6 +574,40 @@ class ScriptPoolSof
         array $comptes,
         array $disponibiliteOrdre = [],
     ): array {
+        return $this->extraireComptesFiscaux('recettes-fiscales-1812-4781-4783-vidr.sql', $dateDebut, $dateFin, $comptes, $disponibiliteOrdre);
+    }
+
+    /**
+     * Recettes fiscales › Traitement du mois : mêmes opérations, réduites aux colonnes de la chaîne
+     * (deux fois plus rapide que le format VIDR complet).
+     *
+     * @param list<string> $comptes            comptes actifs
+     * @param list<string> $disponibiliteOrdre ceux pris quelle que soit la disponibilité
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireRecettesFiscalesTraitement(
+        string $dateDebut,
+        string $dateFin,
+        array $comptes,
+        array $disponibiliteOrdre = [],
+    ): array {
+        return $this->extraireComptesFiscaux('fiscal-traitement-operations.sql', $dateDebut, $dateFin, $comptes, $disponibiliteOrdre);
+    }
+
+    /**
+     * @param list<string> $comptes
+     * @param list<string> $disponibiliteOrdre
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function extraireComptesFiscaux(
+        string $fichier,
+        string $dateDebut,
+        string $dateFin,
+        array $comptes,
+        array $disponibiliteOrdre,
+    ): array {
         $comptes = $this->listeComptes($comptes);
         if ($comptes === []) {
             return [];
@@ -585,7 +619,7 @@ class ScriptPoolSof
                 $this->variablesListe('compte', $comptes, $params),
                 $this->variablesListe('ordre', $this->listeComptes($disponibiliteOrdre), $params),
             ],
-            $this->chargerSql('recettes-fiscales-1812-4781-4783-vidr.sql'),
+            $this->chargerSql($fichier),
         );
 
         return $this->databaseReader->executeQuery($sql, $params);

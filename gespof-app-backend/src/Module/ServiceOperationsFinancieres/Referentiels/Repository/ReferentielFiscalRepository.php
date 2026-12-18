@@ -334,22 +334,27 @@ final class ReferentielFiscalRepository
         return ['comptes' => $comptes, 'disponibilite_ordre' => $ordre];
     }
 
-    /** Opérations fiscales déjà enregistrées sur un compte, une nature ou un mode de règlement. */
+    /** Opérations fiscales déjà enregistrées (extraction IG et chaîne du mois) sur un élément du référentiel. */
     public function nbOperations(string $ressource, string $cle): int
     {
-        [$condition, $params] = match ($ressource) {
-            'comptes' => ['o.c_it = :cle', ['cle' => $cle]],
-            'modes' => ['o.c_mdr = :cle', ['cle' => $cle]],
-            'natures' => [
-                'o.c_nat = :nature AND EXISTS (
-                    SELECT 1 FROM sof_fiscal_compte c JOIN sof_fiscal_groupe g ON g.code = c.groupe_code
-                    WHERE c.compte = o.c_it AND g.table_nature = :table)',
-                ['table' => explode('-', $cle)[0], 'nature' => explode('-', $cle)[1] ?? ''],
-            ],
-            default => ['1 = 0', []],
+        $params = $ressource === 'natures'
+            ? ['table' => explode('-', $cle)[0], 'nature' => explode('-', $cle)[1] ?? '']
+            : ['cle' => $cle];
+        $tableDuCompte = static fn (string $compte): string => 'EXISTS (
+            SELECT 1 FROM sof_fiscal_compte c JOIN sof_fiscal_groupe g ON g.code = c.groupe_code
+            WHERE c.compte = '.$compte.' AND g.table_nature = :table)';
+        [$import, $chaine] = match ($ressource) {
+            'comptes' => ['o.c_it = :cle', 'f.compte = :cle'],
+            'modes' => ['o.c_mdr = :cle', 'f.mode_reglement = :cle'],
+            'natures' => ['o.c_nat = :nature AND '.$tableDuCompte('o.c_it'), 'f.nature = :nature AND '.$tableDuCompte('f.compte')],
+            'matrice' => ['1 = 0', 'f.code_rf = :cle'],
+            default => throw new \InvalidArgumentException(sprintf('Ressource sans opération : %s', $ressource)),
         };
 
-        return (int) $this->connexion->fetchOne('SELECT count(*) FROM '.self::OPERATIONS.' WHERE '.$condition, $params);
+        return (int) $this->connexion->fetchOne(
+            'SELECT (SELECT count(*) FROM '.self::OPERATIONS.' WHERE '.$import.') + (SELECT count(*) FROM sof_fiscal_operation f WHERE '.$chaine.')',
+            $params,
+        );
     }
 
     /** Comptes d'un groupe, tous statuts confondus. */

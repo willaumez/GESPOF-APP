@@ -57,6 +57,16 @@ final class SuppressionExerciceCalculTest extends TestCase
         self::assertNotContains('sof_lot_import', array_column($cascades, 'table'), 'Les lots (NO ACTION) se suppriment à la main.');
     }
 
+    public function testLaChaineDesRecettesFiscalesPartAvecSonExerciceOuSonMois(): void
+    {
+        foreach ([Plan::planExercice(2022), Plan::planMois(4, 2022, 3)] as $plan) {
+            $modes = array_column($plan, 'mode', 'table');
+            self::assertSame(Plan::SUPPRIMER, $modes['sof_fiscal_execution']);
+            self::assertSame(Plan::CASCADE, $modes['sof_fiscal_operation'], 'Suivent l\'extraction.');
+            self::assertSame(Plan::SUPPRIMER, $modes['sof_fiscal_saisie']);
+        }
+    }
+
     public function testLaConfirmationAttendueEstLAnneeOuLeMois(): void
     {
         self::assertSame('2024', Plan::confirmationExercice(2024));

@@ -6,15 +6,13 @@ namespace App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
-use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\MontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Support\ImpotsNomenclature;
-use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
-use App\Shared\Exception\DonneesInvalidesException;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Shared\Exception\ConflitMetierException;
 
 /**
- * Recettes › Impôts (saisie) — SOURCE=IMPOTS, millions → montant_mensuel MANUEL (lot 7 / E-04).
+ * Recettes › Impôts (saisie) : consultation des montants reportés sur les lignes SOURCE=IMPOTS.
+ * La saisie est remplacée par la chaîne des recettes fiscales (TraitementFiscalService).
  */
 class ImpotsSaisieService
 {
@@ -22,8 +20,6 @@ class ImpotsSaisieService
 
     public function __construct(
         private readonly MontantMensuelRepository $montantMensuelRepository,
-        private readonly EntityManagerInterface $em,
-        private readonly RdModelCumulService $rdModelCumulService,
     ) {
     }
 
@@ -33,7 +29,7 @@ class ImpotsSaisieService
     public function obtenir(int $exerciceAnnee): array
     {
         $modele = ImpotsNomenclature::lignes();
-        $index = $this->indexManuels($exerciceAnnee);
+        $index = $this->indexMontants($exerciceAnnee);
 
         $lignes = [];
         foreach ($modele as $m) {
@@ -65,81 +61,27 @@ class ImpotsSaisieService
     }
 
     /**
-     * @param list<array{code: string, mois: list<string|float|int>}> $lignes mois en millions
+     * La saisie directe est remplacée par la chaîne du mois et ses ajustements : elle compterait deux fois.
      *
-     * @return array<string, mixed>
+     * @param list<array{code: string, mois: list<string|float|int>}> $lignes
+     *
+     * @return never
      */
     public function enregistrer(int $exerciceAnnee, array $lignes): array
     {
-        $codesOk = [];
-        foreach (ImpotsNomenclature::lignes() as $m) {
-            $codesOk[$m['code']] = true;
-        }
-        if ($lignes === []) {
-            throw new DonneesInvalidesException('Aucune ligne fournie.');
-        }
-
-        /** @var array<string, list<mixed>> $parCode */
-        $parCode = [];
-        foreach ($lignes as $i => $raw) {
-            $n = $i + 1;
-            $code = trim((string) ($raw['code'] ?? ''));
-            if ($code === '' || !isset($codesOk[$code])) {
-                throw new DonneesInvalidesException(sprintf('Ligne %d : code IMPOTS inconnu.', $n));
-            }
-            $mois = $raw['mois'] ?? null;
-            if (!\is_array($mois) || \count($mois) !== 12) {
-                throw new DonneesInvalidesException(sprintf('Ligne %d : 12 mois requis (millions).', $n));
-            }
-            $parCode[$code] = $mois;
-        }
-
-        foreach ($this->montantMensuelRepository->listerParExercice($exerciceAnnee, OrigineMontantMensuel::MANUEL) as $e) {
-            if (isset($parCode[$e->getRubriqueCode()])) {
-                $this->em->remove($e);
-            }
-        }
-        $this->em->flush();
-
-        foreach ($parCode as $code => $mois) {
-            for ($m = 1; $m <= 12; ++$m) {
-                $brut = $mois[$m - 1];
-                $brut = is_string($brut) ? str_replace([' ', "\u{00A0}", ','], ['', '', '.'], $brut) : $brut;
-                if ($brut === null || $brut === '' || !is_numeric((string) $brut)) {
-                    continue;
-                }
-                $millions = Montant::normaliser((string) $brut);
-                if (bccomp($millions, '0.00', 2) === 0) {
-                    continue;
-                }
-                $fcfa = bcmul($millions, self::MILLION, 2);
-                $this->em->persist(new MontantMensuel(
-                    $exerciceAnnee,
-                    $code,
-                    $m,
-                    OrigineMontantMensuel::MANUEL,
-                    $fcfa,
-                ));
-            }
-        }
-        $this->em->flush();
-        $codesTouches = $parCode;
-
-        $this->rdModelCumulService->recalculerAuto($exerciceAnnee);
-
-        $etat = $this->obtenir($exerciceAnnee);
-        $etat['nb_codes_enregistres'] = \count($codesTouches);
-
-        return $etat;
+        throw new ConflitMetierException('Les impôts viennent maintenant de Recettes › Fiscales › Traitement du mois. Pour corriger un montant, saisissez un ajustement.');
     }
 
     /**
      * @return array<string, list<string>>
      */
-    private function indexManuels(int $exerciceAnnee): array
+    private function indexMontants(int $exerciceAnnee): array
     {
         $out = [];
-        foreach ($this->montantMensuelRepository->listerParExercice($exerciceAnnee, OrigineMontantMensuel::MANUEL) as $e) {
+        foreach ($this->montantMensuelRepository->listerParExercice($exerciceAnnee) as $e) {
+            if (!\in_array($e->getOrigine(), [OrigineMontantMensuel::AUTO, OrigineMontantMensuel::MANUEL], true)) {
+                continue;
+            }
             $code = $e->getRubriqueCode();
             if (!isset($out[$code])) {
                 $out[$code] = array_fill(0, 12, '0.00');

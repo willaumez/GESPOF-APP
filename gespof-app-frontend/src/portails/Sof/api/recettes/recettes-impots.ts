@@ -30,13 +30,3 @@ export function obtenirImpotsSaisie(exerciceAnnee: number) {
     `${ENDPOINTS_RECETTES.RECETTES_IMPOTS}/${exerciceAnnee}`,
   );
 }
-
-export function enregistrerImpotsSaisie(
-  exerciceAnnee: number,
-  lignes: Array<{ code: string; mois: string[] }>,
-) {
-  return requeteApi<ImpotsSaisiePage>(
-    `${ENDPOINTS_RECETTES.RECETTES_IMPOTS}/${exerciceAnnee}`,
-    { method: "PUT", body: JSON.stringify({ lignes }) },
-  );
-}

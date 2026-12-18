@@ -259,7 +259,8 @@ final class ReferentielFiscalService
         } elseif ($ressource === 'matrice') {
             $usages = $this->repository->usagesCodeRf($cle);
             $this->refuserCodeRfUtilise($cle, $usages, 'Supprimez');
-        } else {
+        }
+        if ($ressource !== 'groupes') {
             $operations = $this->repository->nbOperations($ressource, $cle);
             if ($operations > 0) {
                 throw new ConflitMetierException(sprintf(

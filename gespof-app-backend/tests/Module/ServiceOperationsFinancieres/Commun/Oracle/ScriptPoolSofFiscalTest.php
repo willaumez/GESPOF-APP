@@ -30,6 +30,17 @@ final class ScriptPoolSofFiscalTest extends TestCase
         );
     }
 
+    public function testLaRequeteDeLaChaineALeMemePerimetreSansJointureInutile(): void
+    {
+        $this->pool()->extraireRecettesFiscalesTraitement('01/01/2022', '31/01/2022', ['4781-11', '1812-211'], ['1812-211']);
+
+        $appel = $this->appels[0];
+        self::assertStringContainsString('dope.c_it IN (:compte_0, :compte_1)', $appel['sql']);
+        self::assertStringContainsString("regl.c_nop IN ('N', 'B') OR dope.c_it IN (:ordre_0)", $appel['sql']);
+        self::assertStringNotContainsString('GTR.CAIS', $appel['sql']);
+        self::assertStringNotContainsString('{{', $appel['sql']);
+    }
+
     public function testSansCompteAucuneLecture(): void
     {
         self::assertSame([], $this->pool()->extraireRecettesFiscalesVidr('01/01/2022', '31/01/2022', []));

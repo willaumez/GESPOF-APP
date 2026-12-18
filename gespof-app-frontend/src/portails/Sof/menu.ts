@@ -211,7 +211,7 @@ export const MENU_SOF: MenuPortal = {
           group("sof-rec-fiscales", "Fiscales (DGI)", "/sof/recettes/fiscales", Receipt, [
             leaf(
               "sof-fis-impots",
-              "Impôts (saisie)",
+              "Impôts",
               "/sof/recettes/impots",
               FileInput,
             ),

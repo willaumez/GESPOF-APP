@@ -56,7 +56,11 @@ final class SuppressionExerciceCalcul
         'sof_hors_srot_valeur' => 'Valeurs hors SROT',
         'sof_srot_archive' => 'Archives SROT',
         'sof_taux_change' => 'Taux de change',
+        'sof_fiscal_saisie' => 'Ajustements et reprises des impôts',
     ];
+
+    /** Chaîne des recettes fiscales : rattachée par ses dates ; les opérations suivent en cascade. */
+    private const EXECUTION_FISCALE = 'sof_fiscal_execution';
 
     /** Rattachés à l'exercice seulement : colonne d'année propre à chaque table. */
     private const PAR_EXERCICE = [
@@ -88,6 +92,10 @@ final class SuppressionExerciceCalcul
         foreach (self::PAR_MOIS as $table => $libelle) {
             $plan[] = ['table' => $table, 'libelle' => $libelle, ...$parMois, 'mode' => self::SUPPRIMER];
         }
+        array_push($plan, ...self::executionFiscale(
+            'EXTRACT(YEAR FROM date_debut) = :annee AND EXTRACT(MONTH FROM date_debut) = :mois',
+            $parMois['params'],
+        ));
         $plan[] = ['table' => 'sof_periode', 'libelle' => 'Mois', 'condition' => 'id = :periode', 'params' => ['periode' => $periodeId], 'mode' => self::SUPPRIMER];
 
         return $plan;
@@ -123,6 +131,7 @@ final class SuppressionExerciceCalcul
                 'mode' => self::SUPPRIMER,
             ];
         }
+        array_push($plan, ...self::executionFiscale('EXTRACT(YEAR FROM date_debut) = :annee', ['annee' => $annee]));
         $plan[] = ['table' => 'sof_periode', 'libelle' => 'Mois', ...$parAnnee, 'mode' => self::SUPPRIMER];
         $plan[] = ['table' => 'sof_exercice', 'libelle' => 'Exercice', 'condition' => 'annee = :annee', 'params' => ['annee' => $annee], 'mode' => self::SUPPRIMER];
 
@@ -139,6 +148,31 @@ final class SuppressionExerciceCalcul
     public static function confirmationMois(int $annee, int $mois): string
     {
         return sprintf('%04d-%02d', $annee, $mois);
+    }
+
+    /**
+     * @param array<string, int> $params
+     *
+     * @return list<array{table: string, libelle: string, condition: string, params: array<string, int>, mode: string}>
+     */
+    private static function executionFiscale(string $condition, array $params): array
+    {
+        return [
+            [
+                'table' => 'sof_fiscal_operation',
+                'libelle' => 'Opérations des recettes fiscales',
+                'condition' => 'execution_id IN (SELECT id FROM '.self::EXECUTION_FISCALE.' WHERE '.$condition.')',
+                'params' => $params,
+                'mode' => self::CASCADE,
+            ],
+            [
+                'table' => self::EXECUTION_FISCALE,
+                'libelle' => 'Extractions des recettes fiscales',
+                'condition' => $condition,
+                'params' => $params,
+                'mode' => self::SUPPRIMER,
+            ],
+        ];
     }
 
     /**

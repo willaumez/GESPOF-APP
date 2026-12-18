@@ -7,21 +7,17 @@ namespace App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Service;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\RecetteFiscaleMode;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\RubriqueRecette;
-use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LigneFlechee;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\ModeRecouvrement;
 use App\Module\ServiceOperationsFinancieres\Enum\SectionRecette;
-use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Repository\RecetteFiscaleModeRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\RubriqueRecetteRepository;
-use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Support\RecettesFiscalesDgiVersement;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
-use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
 
 /**
  * Recettes › Fiscales (DGI) › Par mode de recouvrement (e-Tax / SWIFT / numéraire / bancaire).
@@ -33,8 +29,6 @@ class RecettesFiscalesModeService
         private readonly PeriodeRepository $periodeRepository,
         private readonly RecetteFiscaleModeRepository $recetteFiscaleModeRepository,
         private readonly RubriqueRecetteRepository $rubriqueRecetteRepository,
-        private readonly LigneFlecheeRepository $ligneFlecheeRepository,
-        private readonly RdModelCumulService $rdModelCumulService,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
@@ -192,70 +186,12 @@ class RecettesFiscalesModeService
             ['nb_lignes' => $nb],
         );
 
-        // E-04 : verser la somme des modes dans ligne_flechee (source dgi) puis SROT AUTO.
-        $versement = $this->synchroniserLignesFlechees($annee);
 
         $etat = $this->obtenir($periodeRef->getId());
-        $etat['versement_srot'] = $versement;
+        // Le fichier DGI ne sert plus qu'au rapprochement : la SROT est alimentée par la chaîne du mois.
+        $etat['versement_srot'] = ['nb_lignes' => 0, 'cumul' => ['exercice' => $annee, 'nb_cellules' => 0, 'nb_codes' => 0, 'nb_ignores' => 0, 'total' => '0.00']];
 
         return $etat;
-    }
-
-    /**
-     * Écrit une ligne fléchée source `dgi` par code × mois (= Σ modes), puis recalculerAuto.
-     *
-     * @return array{nb_lignes: int, cumul: array<string, mixed>}
-     */
-    public function synchroniserLignesFlechees(int $annee): array
-    {
-        $periodes = $this->periodeRepository->listerParExercice($annee);
-        $periodesParMois = [];
-        $ids = [];
-        foreach ($periodes as $p) {
-            if ($p->getId() === null) {
-                continue;
-            }
-            $periodesParMois[$p->getMois()] = $p;
-            $ids[] = $p->getId();
-            $this->ligneFlecheeRepository->supprimerParPeriodeEtSource(
-                $p->getId(),
-                RecettesFiscalesDgiVersement::SOURCE,
-            );
-        }
-        $this->em->flush();
-
-        $brutes = [];
-        foreach ($this->recetteFiscaleModeRepository->listerParPeriodes($ids) as $r) {
-            $brutes[] = [
-                'rubrique_code' => $r->getRubriqueCode(),
-                'mois' => $r->getPeriode()->getMois(),
-                'montant' => $r->getMontant(),
-            ];
-        }
-
-        $agregats = RecettesFiscalesDgiVersement::agregatsParCodeMois($brutes);
-        $nb = 0;
-        foreach ($agregats as $a) {
-            $periode = $periodesParMois[$a['mois']] ?? null;
-            if (!$periode instanceof Periode) {
-                continue;
-            }
-            $this->em->persist(new LigneFlechee(
-                RecettesFiscalesDgiVersement::SOURCE,
-                $a['rubrique_code'].'#'.$a['mois'],
-                $periode,
-                $a['rubrique_code'],
-                $a['mois'],
-                $a['montant'],
-            ));
-            ++$nb;
-        }
-        $this->em->flush();
-
-        return [
-            'nb_lignes' => $nb,
-            'cumul' => $this->rdModelCumulService->recalculerAuto($annee),
-        ];
     }
 
     /**
