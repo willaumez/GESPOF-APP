@@ -26,7 +26,7 @@ API Symfony → React (TanStack Query : cache navigateur de 30 s, une clé par p
 | Donnée | Où | Durée |
 |---|---|---|
 | Lignes Oracle d'une extraction (preset × plage) | `sof_oracle_snapshot` (PostgreSQL) | dernière extraction |
-| Données affichées d'une page | `sof_page_snapshot`, plus les tables métier (`sof_rapprochement`, `sof_recap_beac`, `sof_tva_rapprochement`, `sof_depense`…) | dernière version validée |
+| Données affichées d'une page | `sof_page_snapshot`, plus les tables métier (`sof_rapprochement`, `sof_recap_beac`, `sof_depense`…) | dernière version validée |
 | Saisies et traitements locaux | `sof_operation_ajustement`, `sof_ligne_flechee`, `observation`, productions RAP, publications SROT… | permanent |
 | Trace des actualisations | `sof_page_actualisation` : qui, quand, état, comptes d'écarts | permanent (sauf jobs automatiques sans écart : 24 h) |
 | Lectures Oracle récentes | pool `sof.oracle.cache` (`var/sof-cache`) | fraîches 30 min, gardées 1 h |

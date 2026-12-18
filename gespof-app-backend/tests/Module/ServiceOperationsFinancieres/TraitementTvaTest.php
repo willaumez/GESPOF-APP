@@ -10,7 +10,6 @@ use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Recettes\Tva\ConversionTvaService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TraitementTvaService;
-use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TvaRecettesService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielTvaRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionProvider;
 use App\Shared\Exception\DonneesInvalidesException;
@@ -357,13 +356,8 @@ final class TraitementTvaTest extends KernelTestCase
         }
     }
 
-    public function testLAncienReportNeSAjoutePasEtLImportIgLitLeReferentiel(): void
+    public function testLImportIgLitLeReferentiel(): void
     {
-        $this->service()->extraire($this->mois(1));
-        $periode = (int) $this->connexion->fetchOne('SELECT id FROM sof_periode WHERE exercice_annee = 2022 AND mois = 1');
-        self::assertSame(0, self::getContainer()->get(TvaRecettesService::class)->recalculerRemboursementsSrot($periode)['nb_lignes']);
-        self::assertSame(['400' => '270.00', '401' => '200.00'], $this->srot(1));
-
         $provider = self::getContainer()->get(ComptesExtractionProvider::class);
         self::assertSame(['4781-31'], $provider->motifsCompte(FamilleCompteExtraction::TVA));
         self::assertSame([81], $provider->naturesTva());

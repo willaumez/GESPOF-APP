@@ -132,9 +132,6 @@ const SofManRetenues = lazy(() => import("@/portails/Sof/pages/depenses/manuelle
 const SofManImputations = lazy(
   () => import("@/portails/Sof/pages/depenses/manuelles/Imputations"),
 );
-const SofRapTva = lazy(() => import("@/portails/Sof/pages/srot/RapTva"));
-const SofRemboursementsTvaDc = lazy(() => import("@/portails/Sof/pages/srot/RemboursementsTvaDc"));
-const SofRemboursementsTvaIg = lazy(() => import("@/portails/Sof/pages/srot/RemboursementsTvaIg"));
 const SofSrotRecettes = lazy(() => import("@/portails/Sof/pages/srot/RecettesConsolidees"));
 const SofSrotDepenses = lazy(() => import("@/portails/Sof/pages/srot/DepensesConsolidees"));
 const SofSrotSituation = lazy(chargerSofSrotSituation);
@@ -556,9 +553,6 @@ export function AppRoutes() {
             element={<Navigate to="/sof/recettes/retenues" replace />}
           />
           <Route path="depenses/manuelles/imputations" element={<SofManImputations />} />
-          <Route path="srot-tva/rap" element={<SofRapTva />} />
-          <Route path="srot-tva/remboursements-dc" element={<SofRemboursementsTvaDc />} />
-          <Route path="srot-tva/remboursements-ig" element={<SofRemboursementsTvaIg />} />
           <Route path="srot/recettes" element={<SofSrotRecettes />} />
           <Route path="srot/depenses" element={<SofSrotDepenses />} />
           <Route path="srot/situation" element={<SofSrotSituation />} />

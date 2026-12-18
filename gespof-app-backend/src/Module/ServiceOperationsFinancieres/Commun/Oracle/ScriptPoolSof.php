@@ -395,16 +395,16 @@ class ScriptPoolSof
     }
 
     /**
-     * Restes à payer TVA — compte 4781-31 / nature 81.
+     * Restes à payer TVA — compte 4781-31 / nature 81 : mandats émis jusqu'à la date de fin,
+     * quel que soit leur exercice.
      *
      * @return list<array<string, mixed>>
      */
-    public function extraireDepensesResteAPayer478131(string $dateDebut, string $dateFin): array
+    public function extraireDepensesResteAPayer478131(string $dateFin): array
     {
-        return $this->extraireDepensesPeriode(
-            'depenses-reste-a-payer-4781-31.sql',
-            $dateDebut,
-            $dateFin,
+        return $this->databaseReader->executeQuery(
+            $this->chargerSql('depenses-reste-a-payer-4781-31.sql'),
+            ['d_fin' => $dateFin],
         );
     }
 

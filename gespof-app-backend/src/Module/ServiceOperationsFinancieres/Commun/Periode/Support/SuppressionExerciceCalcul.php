@@ -34,7 +34,6 @@ final class SuppressionExerciceCalcul
         'sof_rapport_commentaire' => 'Commentaires de rapport',
         'sof_rapprochement' => 'Rapprochements',
         'sof_recette_fiscale_mode' => 'Recettes fiscales par mode',
-        'sof_tva_rapprochement' => 'Rapprochements TVA',
     ];
 
     /** Rattachés à la période par periode_id, sans clé étrangère ou en RESTRICT / NO ACTION. */
