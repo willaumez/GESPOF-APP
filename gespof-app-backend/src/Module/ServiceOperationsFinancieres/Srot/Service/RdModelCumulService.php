@@ -230,7 +230,15 @@ class RdModelCumulService
             $parLigneCumul[$meta['ligne_rd']] = $cumulMt;
         }
 
-        // 2) Ordre croissant : AGREGAT/TOTAL via composition (composants déjà connus).
+        // 2) AGREGAT/TOTAL via composition, chacun après ses composants.
+        $compositions = [];
+        foreach ($nomen as $meta) {
+            if (\in_array($meta['type'], ['AGREGAT', 'TOTAL'], true) && $meta['composition'] !== '') {
+                $compositions[$meta['ligne_rd']] = $meta['composition'];
+            }
+        }
+        $parLigneMois = CompositionNomenclature::totaliser($compositions, $parLigneMois);
+        $parLigneCumul = CompositionNomenclature::totaliser($compositions, $parLigneCumul);
         usort($nomen, static fn (array $a, array $b): int => $a['ligne_rd'] <=> $b['ligne_rd']);
 
         foreach ($nomen as $meta) {
@@ -246,18 +254,8 @@ class RdModelCumulService
                 continue;
             }
 
-            if (\in_array($type, ['AGREGAT', 'TOTAL'], true) && $meta['composition'] !== '') {
-                $moisMt = CompositionNomenclature::evaluer($meta['composition'], $parLigneMois, 2);
-                $cumulMt = CompositionNomenclature::evaluer($meta['composition'], $parLigneCumul, 2);
-                $parLigneMois[$meta['ligne_rd']] = $moisMt;
-                $parLigneCumul[$meta['ligne_rd']] = $cumulMt;
-            } elseif ($type === 'FEUILLE' && $meta['code'] !== '') {
-                $moisMt = $parLigneMois[$meta['ligne_rd']] ?? '0.00';
-                $cumulMt = $parLigneCumul[$meta['ligne_rd']] ?? '0.00';
-            } else {
-                $moisMt = $parLigneMois[$meta['ligne_rd']] ?? '0.00';
-                $cumulMt = $parLigneCumul[$meta['ligne_rd']] ?? '0.00';
-            }
+            $moisMt = $parLigneMois[$meta['ligne_rd']] ?? '0.00';
+            $cumulMt = $parLigneCumul[$meta['ligne_rd']] ?? '0.00';
 
             $lignes[] = $this->serialiserLigne($meta, $moisMt, $cumulMt, $sens);
 

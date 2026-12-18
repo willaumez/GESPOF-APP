@@ -14,6 +14,20 @@ final class CompositionNomenclatureTest extends TestCase
 {
     private const LISTES = __DIR__.'/../../../../resources/sof/parametrable/listes';
 
+    /** Un total placé au-dessus de ses composants (ligne 13 = 15 + 52 + 79) les attend. */
+    public function testTotaliserCalculeUnAgregatApresSesComposants(): void
+    {
+        $montants = CompositionNomenclature::totaliser(
+            [3 => '+103(L4)', 13 => '+L15 +200(L79)', 15 => '+300(L17) -400(L23)', 80 => '+L3 +L13', 90 => '+L91', 91 => '+L90'],
+            [4 => '10', 17 => '30', 23 => '5', 79 => '2'],
+        );
+
+        self::assertSame('25.00', $montants[15]);
+        self::assertSame('27.00', $montants[13]);
+        self::assertSame('37.00', $montants[80]);
+        self::assertSame('0.00', $montants[90], 'Référence circulaire : pas de boucle.');
+    }
+
     public function testCompositionRecettesEtDepensesSur12Mois(): void
     {
         $recettes = $this->chargerNomenclature(self::LISTES.'/10-nomenclature-srot-recettes.csv');

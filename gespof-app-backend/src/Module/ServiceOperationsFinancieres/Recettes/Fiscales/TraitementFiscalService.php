@@ -1108,25 +1108,23 @@ final class TraitementFiscalService
      */
     private function montantImpotRd(int $annee): array
     {
-        $nomenclature = NomenclatureSrotLoader::charger('RECETTE');
-        usort($nomenclature, static fn (array $a, array $b): int => $b['ligne_rd'] <=> $a['ligne_rd']);
+        $compositions = [];
+        $codes = [];
+        $controle = '';
+        foreach (NomenclatureSrotLoader::charger('RECETTE') as $l) {
+            if ($l['ligne_rd'] === self::LIGNE_RD_CONTROLE_IMPOTS) {
+                $controle = $l['composition'];
+            } elseif ($l['type'] === 'AGREGAT' && $l['composition'] !== '') {
+                $compositions[$l['ligne_rd']] = $l['composition'];
+            } elseif ($l['type'] === 'FEUILLE' && $l['code'] !== '') {
+                $codes[$l['ligne_rd']] = $l['code'];
+            }
+        }
         $montants = $this->repository->montantsRdModel($annee);
         $out = [];
         for ($mois = 1; $mois <= 12; ++$mois) {
-            $parLigne = [];
-            foreach ($nomenclature as $l) {
-                if ($l['type'] === 'FEUILLE' && $l['code'] !== '') {
-                    $parLigne[$l['ligne_rd']] = $montants[$l['code']][$mois] ?? '0.00';
-                }
-            }
-            // Un agrégat est au-dessus de ses composants : calcul du bas vers le haut.
-            foreach ($nomenclature as $l) {
-                if ($l['type'] === 'AGREGAT' && $l['composition'] !== '') {
-                    $parLigne[$l['ligne_rd']] = CompositionNomenclature::evaluer($l['composition'], $parLigne, 2);
-                }
-            }
-            $controle = array_column($nomenclature, 'composition', 'ligne_rd')[self::LIGNE_RD_CONTROLE_IMPOTS] ?? '';
-            $out[] = $controle !== '' ? CompositionNomenclature::evaluer($controle, $parLigne, 2) : '0.00';
+            $feuilles = array_map(static fn (string $code): string => $montants[$code][$mois] ?? '0.00', $codes);
+            $out[] = CompositionNomenclature::evaluer($controle, CompositionNomenclature::totaliser($compositions, $feuilles));
         }
 
         return $out;
