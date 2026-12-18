@@ -39,7 +39,7 @@ import {
   SaisieMotif,
   Section,
   Vide,
-} from "@/portails/Sof/components/recettes-fiscales/elements";
+} from "@/portails/Sof/components/traitement-recettes/elements";
 import {
   BOUTON,
   BOUTON_VERT,
@@ -58,7 +58,7 @@ import {
   dateHeureFr,
   erreursChamps,
   messageErreur,
-} from "@/portails/Sof/components/recettes-fiscales/styles";
+} from "@/portails/Sof/components/traitement-recettes/styles";
 
 type Onglet = "synthese" | "operations" | "appariement" | "natures";
 

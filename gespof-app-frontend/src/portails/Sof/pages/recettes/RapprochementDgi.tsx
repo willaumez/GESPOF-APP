@@ -20,7 +20,7 @@ import {
   type ComparaisonMois,
   type RapprochementFiscal,
 } from "@/portails/Sof/api/recettes/traitement-fiscal";
-import { BarreOnglets, Chargement, Section, Vide } from "@/portails/Sof/components/recettes-fiscales/elements";
+import { BarreOnglets, Chargement, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
 import {
   BOUTON,
   BOUTON_VERT,
@@ -36,7 +36,7 @@ import {
   enPhrase,
   messageErreur,
   nul,
-} from "@/portails/Sof/components/recettes-fiscales/styles";
+} from "@/portails/Sof/components/traitement-recettes/styles";
 
 type Onglet = "mode" | "ligne" | "controle" | "drhp";
 

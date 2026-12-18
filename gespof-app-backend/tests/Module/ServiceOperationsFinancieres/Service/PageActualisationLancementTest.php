@@ -46,7 +46,7 @@ final class PageActualisationLancementTest extends TestCase
         $this->bus = $this->createMock(MessageBusInterface::class);
         $this->store = new InMemoryStore();
         $this->plage = new PlageDates(new \DateTimeImmutable('2025-01-01'), new \DateTimeImmutable('2025-01-31'), null);
-        $this->pageCode = SofPageOracleCatalogue::RECETTES_TVA_RAPPROCHEMENT;
+        $this->pageCode = SofPageOracleCatalogue::DEPENSES_ORDONNANCES;
     }
 
     public function testCreeLeJobEtEnvoieLeMessageSansProcessusDetache(): void

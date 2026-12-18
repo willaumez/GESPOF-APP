@@ -1,6 +1,6 @@
 import { ErreurApi } from "@/shared/lib/api";
 
-/** Styles et petites fonctions communs aux trois pages Recettes › Fiscales (norme des pages SOF). */
+/** Styles et petites fonctions communs aux pages Recettes › Fiscales et Recettes › TVA (norme des pages SOF). */
 
 export const SOF_VERT = "#2a7f62";
 export const BOUTON =

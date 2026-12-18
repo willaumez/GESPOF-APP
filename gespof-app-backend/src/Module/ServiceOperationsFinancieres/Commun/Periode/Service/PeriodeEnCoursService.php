@@ -461,7 +461,7 @@ class PeriodeEnCoursService
                 'code' => 'tva',
                 'domaine' => null,
                 'label' => 'TVA · DC / IG',
-                'href' => '/sof/recettes/tva/rapprochement',
+                'href' => '/sof/recettes/tva/traitement',
             ],
         ];
 

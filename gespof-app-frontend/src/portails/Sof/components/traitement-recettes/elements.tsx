@@ -12,7 +12,7 @@ import {
 import { cn } from "@/shared/lib/utils";
 import { BOUTON, BOUTON_VERT, CHAMP, DIALOG, DIALOG_CORPS, DIALOG_PIED, ETIQUETTE, erreursChamps, messageErreur } from "./styles";
 
-/** Éléments communs aux trois pages Recettes › Fiscales. */
+/** Éléments communs aux pages Recettes › Fiscales et Recettes › TVA. */
 
 export function Chargement({ compact = false }: { compact?: boolean }) {
   return (

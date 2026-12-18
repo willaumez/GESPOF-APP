@@ -8,6 +8,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Oracle\LectureOracleException
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
+use App\Module\ServiceOperationsFinancieres\Recettes\Tva\ConversionTvaService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TraitementTvaService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TvaRecettesService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielTvaRepository;
@@ -81,6 +82,8 @@ final class TraitementTvaTest extends KernelTestCase
         }
         $this->connexion->executeStatement('DELETE FROM sof_ligne_flechee WHERE periode_id IN (SELECT id FROM sof_periode WHERE exercice_annee = 2022)');
         $this->connexion->executeStatement('DELETE FROM sof_montant_mensuel WHERE exercice_annee = 2022');
+        $this->connexion->executeStatement('DELETE FROM sof_taux_change WHERE exercice_annee = 2022');
+        $this->connexion->executeStatement('DELETE FROM sof_hors_srot_valeur WHERE exercice_annee = 2022');
         $this->connexion->executeStatement("DELETE FROM sof_societe_petroliere WHERE matricule IN ('774715', '0774715', '730280')");
         // Pétrolière hors « Liste TVA » : ses remboursements restent hors pétrole.
         foreach (['0774715' => 'true', '730280' => 'false'] as $matricule => $listeTva) {
@@ -294,6 +297,7 @@ final class TraitementTvaTest extends KernelTestCase
         self::assertSame(['+184', '+185', '-400', '-401'], array_map(static fn (array $c): string => ($c['signe'] > 0 ? '+' : '-').$c['code'], $etat['tva_nette']['composantes']));
         self::assertSame('5130.00', $etat['tva_nette']['montants'][0], '5000 + 600 − 270 − 200.');
         self::assertSame([2], $etat['tva_nette']['mois_sans_brute'], 'Remboursements sans TVA brute.');
+        self::assertSame('470.00', $service->etatSrot($this->mois(1))['total']['cumul'], 'Vue de janvier : février n’y est pas.');
 
         $tofe = $service->tofe($this->mois(2))['natures'];
         self::assertSame(['mois' => '90.00', 'cumul' => '290.00'], $tofe['hors_petrole']['reglements_courants']);
@@ -301,6 +305,29 @@ final class TraitementTvaTest extends KernelTestCase
         self::assertSame(['mois' => '1120.00', 'cumul' => '1320.00'], $tofe['hors_petrole']['liquidations'], 'Restes à payer + règlements courants.');
         self::assertSame('400.00', $tofe['petrole']['restes_a_payer']);
         self::assertNull($tofe['petrole']['recettes_a_repartir']);
+    }
+
+    public function testLaRmpAssalaSuitLeTauxDuMois(): void
+    {
+        $conversion = self::getContainer()->get(ConversionTvaService::class);
+        $avant = $conversion->conversion(2022, 1);
+        self::assertSame([false, null, null], [$avant['rmp_assala_saisie'], $avant['taux_usd_xaf'], $avant['rmp_assala_xaf']]);
+
+        $conversion->enregistrerTauxChange(2022, [['mois' => 1, 'devise' => 'usd', 'taux' => '580,25']]);
+        $periode = (int) $this->connexion->fetchOne('SELECT id FROM sof_periode WHERE exercice_annee = 2022 AND mois = 1');
+        self::assertSame(
+            ['annee' => 2022, 'mois' => 1, 'devise' => 'USD', 'taux_usd_xaf' => '580.250000', 'rmp_assala_usd' => '2000000.00', 'rmp_assala_saisie' => true, 'rmp_assala_xaf' => '1160500000.00'],
+            $conversion->enregistrerRmpAssala($periode, '2 000 000'),
+        );
+        self::assertSame('1160500000.00', $this->service()->tofe($this->mois(1))['conversion']['rmp_assala_xaf']);
+
+        try {
+            $conversion->enregistrerTauxChange(2022, [['mois' => 2, 'devise' => 'USD', 'taux' => '600'], ['mois' => 3, 'devise' => 'USD', 'taux' => 'x']]);
+            self::fail('Taux illisible accepté.');
+        } catch (DonneesInvalidesException) {
+            self::assertNull($conversion->conversion(2022, 2)['taux_usd_xaf'], 'Rien n’est écrit si un taux est invalide.');
+        }
+        $this->assertRefus('période SROT', fn () => $conversion->enregistrerRmpAssala(null, '1'));
     }
 
     public function testLeMoisDeRattachementPeutSuivreIg(): void
@@ -353,6 +380,7 @@ final class TraitementTvaTest extends KernelTestCase
         self::assertSame(['2'], $numeros(['exercice' => 'ANTERIEUR']));
         self::assertSame(['6'], $numeros(['petrole' => 'oui']));
         self::assertSame(['7'], $numeros(['alerte' => 'COMPENSATION']));
+        self::assertSame(['3'], $numeros(['alerte' => 'INTROUVABLE']));
         self::assertSame(['9'], $numeros(['ligne_srot' => '400', 'mois' => '2']));
         self::assertSame(['5', '4'], $numeros(['alerte' => 'MONTANT_MULTIPLE']));
         self::assertSame(['7', '3', '8'], $numeros(['statut' => 'NON_RETROUVE', 'tri' => 'montant', 'ordre' => 'desc']));

@@ -75,16 +75,9 @@ const SofRapprochementSrdDrhp = lazy(() => import("@/portails/Sof/pages/recettes
 const SofCorrespondantsDsi = lazy(
   () => import("@/portails/Sof/pages/imports/CorrespondantsDsi"),
 );
-const SofTvaRapprochement = lazy(
-  () => import("@/portails/Sof/pages/recettes/TvaRapprochement"),
-);
-const SofTvaRemboursements = lazy(
-  () => import("@/portails/Sof/pages/recettes/TvaRemboursements"),
-);
-const SofTvaRap = lazy(() => import("@/portails/Sof/pages/recettes/TvaRap"));
-const SofTvaSyntheseTofe = lazy(
-  () => import("@/portails/Sof/pages/recettes/TvaSyntheseTofe"),
-);
+const SofTraitementTva = lazy(() => import("@/portails/Sof/pages/recettes/TraitementTva"));
+const SofRemboursementsTva = lazy(() => import("@/portails/Sof/pages/recettes/RemboursementsTva"));
+const SofRapTofeTva = lazy(() => import("@/portails/Sof/pages/recettes/RapTofeTva"));
 const SofRecettesCorrespondants = lazy(
   () => import("@/portails/Sof/pages/recettes/Correspondants"),
 );
@@ -455,16 +448,12 @@ export function AppRoutes() {
           <Route path="imports/services/liquidatifs" element={<SofEtatsLiquidatifsImport />} />
           <Route path="imports/services/fiches-comptes" element={<SofFichesComptesImport />} />
           <Route path="imports/comptabilite/balance" element={<SofBalanceGenerale />} />
-          <Route
-            path="recettes/tva/rapprochement"
-            element={<SofTvaRapprochement />}
-          />
-          <Route
-            path="recettes/tva/remboursements"
-            element={<SofTvaRemboursements />}
-          />
-          <Route path="recettes/tva/rap" element={<SofTvaRap />} />
-          <Route path="recettes/tva/tofe" element={<SofTvaSyntheseTofe />} />
+          <Route path="recettes/tva/traitement" element={<SofTraitementTva />} />
+          <Route path="recettes/tva/remboursements" element={<SofRemboursementsTva />} />
+          <Route path="recettes/tva/tofe" element={<SofRapTofeTva />} />
+          {/* Anciennes adresses de la TVA. */}
+          <Route path="recettes/tva/rapprochement" element={<Navigate to="/sof/recettes/tva/traitement?onglet=appariement" replace />} />
+          <Route path="recettes/tva/rap" element={<Navigate to="/sof/recettes/tva/tofe?onglet=rap" replace />} />
           <Route
             path="recettes/correspondants"
             element={<SofRecettesCorrespondants />}

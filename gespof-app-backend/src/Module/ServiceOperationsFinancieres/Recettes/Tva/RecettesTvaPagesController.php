@@ -25,6 +25,7 @@ final class RecettesTvaPagesController extends AbstractController
 
     public function __construct(
         private readonly TvaRecettesService $tvaRecettesService,
+        private readonly ConversionTvaService $conversionTvaService,
     ) {
     }
 
@@ -129,7 +130,7 @@ final class RecettesTvaPagesController extends AbstractController
         $annee = $request->query->get('exercice_annee');
 
         return $this->run(fn () => new JsonResponse(
-            $this->tvaRecettesService->obtenirTauxChange(
+            $this->conversionTvaService->tauxChange(
                 is_numeric($annee) ? (int) $annee : null,
                 $this->periodeId($request),
             ),
@@ -154,7 +155,7 @@ final class RecettesTvaPagesController extends AbstractController
             $liste = array_values(array_filter($taux, '\is_array'));
 
             return new JsonResponse(
-                $this->tvaRecettesService->enregistrerTauxChange((int) $annee, $liste),
+                $this->conversionTvaService->enregistrerTauxChange((int) $annee, $liste),
             );
         });
     }
@@ -169,7 +170,7 @@ final class RecettesTvaPagesController extends AbstractController
             $usd = (string) ($payload['rmp_assala_usd'] ?? $payload['montant_usd'] ?? '');
 
             return new JsonResponse(
-                $this->tvaRecettesService->enregistrerRmpAssala(
+                $this->conversionTvaService->enregistrerRmpAssala(
                     is_numeric($periode) ? (int) $periode : null,
                     $usd,
                 ),

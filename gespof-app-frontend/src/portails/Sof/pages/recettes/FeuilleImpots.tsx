@@ -20,7 +20,7 @@ import {
   type LigneImpots,
   type SaisieFiscale,
 } from "@/portails/Sof/api/recettes/traitement-fiscal";
-import { BarreOnglets, Chargement, DialogConfirmation, Recherche, SaisieMotif, Section, Vide } from "@/portails/Sof/components/recettes-fiscales/elements";
+import { BarreOnglets, Chargement, DialogConfirmation, Recherche, SaisieMotif, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
 import {
   BOUTON,
   BOUTON_VERT,
@@ -41,7 +41,7 @@ import {
   erreursChamps,
   messageErreur,
   nul,
-} from "@/portails/Sof/components/recettes-fiscales/styles";
+} from "@/portails/Sof/components/traitement-recettes/styles";
 
 type Onglet = "feuille" | "nature" | "ajustements";
 

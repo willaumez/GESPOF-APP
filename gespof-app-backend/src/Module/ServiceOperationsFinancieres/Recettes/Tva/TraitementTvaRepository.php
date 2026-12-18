@@ -319,6 +319,7 @@ final class TraitementTvaRepository
             'MATRICULE_DIFFERENT' => 'm.matricule_different',
             'MONTANT_MULTIPLE' => 'm.montant_multiple',
             MandatTva::MOTIF_SANS_NATURE, MandatTva::MOTIF_COMPENSATION => 'm.motif_non_retrouve = :alerte',
+            'INTROUVABLE' => "m.statut = '".MandatTva::NON_RETROUVE."' AND m.motif_non_retrouve IS NULL",
             'DECISION' => 'd.id IS NOT NULL',
             default => null,
         };

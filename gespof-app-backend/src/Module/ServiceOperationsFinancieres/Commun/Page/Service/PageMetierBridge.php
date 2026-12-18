@@ -9,7 +9,6 @@ use App\Module\ServiceOperationsFinancieres\Execution\Service\ExecutionDepensesS
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Service\IgMouvementsFondsService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
 use App\Module\ServiceOperationsFinancieres\Execution\Service\RapExtractionsApercuService;
-use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TvaRecettesService;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
 use App\Shared\Exception\DonneesInvalidesException;
@@ -23,7 +22,6 @@ final class PageMetierBridge
         private readonly ExecutionDepensesService $executionDepensesService,
         private readonly RapExtractionsApercuService $rapExtractionsApercuService,
         private readonly DepensesAutomatiseesService $depensesAutomatiseesService,
-        private readonly TvaRecettesService $tvaRecettesService,
         private readonly IgMouvementsFondsService $igMouvementsFondsService,
         private readonly OracleLectureDirecteService $oracleLecture,
     ) {
@@ -73,9 +71,6 @@ final class PageMetierBridge
                 'correspondants', $periodeId, 'agregee', 'mois', [], false,
             ),
             SofPageOracleCatalogue::DEPENSES_PERSONNEL_RCDD => $this->oracleLecture->lireToutes('ig-rcdd', $plage, false),
-            SofPageOracleCatalogue::RECETTES_TVA_RAP => $this->tvaRecettesService->obtenirRap($periodeId, 1, 200, null, $plage, false),
-            SofPageOracleCatalogue::RECETTES_TVA_RAPPROCHEMENT => $this->tvaRecettesService->obtenirRapprochement($periodeId, 1, 50, null),
-            SofPageOracleCatalogue::RECETTES_TVA_REMBOURSEMENTS => $this->tvaRecettesService->obtenirRemboursements($periodeId),
             SofPageOracleCatalogue::CUT_MVM => $this->oracleLecture->lireToutes('ig-mvm-fe', $plage, false),
             default => throw new DonneesInvalidesException(sprintf('Métier non branché : %s', $pageCode)),
         };
@@ -96,9 +91,6 @@ final class PageMetierBridge
         }
 
         return match ($pageCode) {
-            SofPageOracleCatalogue::RECETTES_TVA_RAP => $this->tvaRecettesService->obtenirRap($periodeId, 1, 200, null, $plage, false),
-            SofPageOracleCatalogue::RECETTES_TVA_RAPPROCHEMENT => $this->tvaRecettesService->recalculerRapprochement($periodeId),
-            SofPageOracleCatalogue::RECETTES_TVA_REMBOURSEMENTS => $this->tvaRecettesService->recalculerRemboursementsSrot($periodeId),
             SofPageOracleCatalogue::DEPENSES_PERSONNEL_RCDD => $this->oracleLecture->lireToutes('ig-rcdd', $plage, false),
             SofPageOracleCatalogue::CUT_MVM => $this->oracleLecture->lireToutes('ig-mvm-fe', $plage, false),
             SofPageOracleCatalogue::DEPENSES_ORDONNANCES => $this->depensesAutomatiseesService->recalculer(

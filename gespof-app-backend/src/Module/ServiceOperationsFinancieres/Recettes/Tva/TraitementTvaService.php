@@ -65,6 +65,7 @@ final class TraitementTvaService
         'MATRICULE_DIFFERENT' => 'Matricule différent',
         'MONTANT_MULTIPLE' => 'Montant présent plusieurs fois',
         ...self::LIBELLES_MOTIF,
+        'INTROUVABLE' => 'Introuvable dans IG',
         'DECISION' => 'Décision de l’agent',
     ];
 
@@ -84,6 +85,7 @@ final class TraitementTvaService
         private readonly ReferentielTvaRepository $referentiel,
         private readonly ReferentielFiscalRepository $referentielFiscal,
         private readonly TraitementFiscalRepository $srot,
+        private readonly ConversionTvaService $conversion,
         private readonly ScriptPoolSof $scriptPoolSof,
         private readonly RdModelCumulService $rdModelCumulService,
         private readonly JournalAuditService $journalAuditService,
@@ -269,7 +271,8 @@ final class TraitementTvaService
     }
 
     /**
-     * Remboursements courants et arriérés par mois, pétrole et hors pétrole, et TVA nette.
+     * Remboursements courants et arriérés par mois, pétrole et hors pétrole, et TVA nette. S'arrête au
+     * mois de la date de fin, même si l'extraction va plus loin.
      *
      * @return array<string, mixed>
      */
@@ -287,7 +290,7 @@ final class TraitementTvaService
         foreach ([MandatTva::COURANT => ParametreTva::LIGNE_COURANTS, MandatTva::ANTERIEUR => ParametreTva::LIGNE_ARRIERES] as $exercice => $cle) {
             $code = $parametres[$cle] ?? '';
             $l = ['petrole' => $zeros, 'hors_petrole' => $zeros, 'total' => $zeros];
-            for ($m = 1; $m <= 12; ++$m) {
+            for ($m = 1; $m <= (int) $plage->fin->format('n'); ++$m) {
                 $l['petrole'][$m - 1] = $montants["$code|$m|P"] ?? '0.00';
                 $l['hors_petrole'][$m - 1] = $montants["$code|$m|H"] ?? '0.00';
                 $l['total'][$m - 1] = bcadd($l['petrole'][$m - 1], $l['hors_petrole'][$m - 1], 2);
@@ -302,14 +305,14 @@ final class TraitementTvaService
             'execution' => $execution !== null ? self::serialiserExecution($execution) : null,
             'lignes' => $lignes,
             'total' => ['montants' => $total, 'cumul' => self::total($total)],
-            'tva_nette' => $this->tvaNette($annee, $lignes, $libelles),
+            'tva_nette' => $this->tvaNette($plage, $lignes, $libelles),
             'message' => $execution === null ? sprintf('Aucune extraction pour l’exercice %d.', $annee) : null,
         ];
     }
 
     /**
      * Synthèse TOFE du mois de fin, pétrole et hors pétrole : restes à payer, règlements, liquidations
-     * (restes à payer + règlements courants), recettes à répartir.
+     * (restes à payer + règlements courants), recettes à répartir, et conversion de la RMP Assala.
      *
      * @return array<string, mixed>
      */
@@ -350,6 +353,7 @@ final class TraitementTvaService
             'execution' => $execution !== null ? self::serialiserExecution($execution) : null,
             'ligne_a_repartir' => $aRepartir,
             'natures' => $natures,
+            'conversion' => $this->conversion->conversion($annee, $mois),
             'message' => $execution === null ? sprintf('Aucune extraction pour l’exercice %d.', $annee) : null,
         ];
     }
@@ -649,8 +653,9 @@ final class TraitementTvaService
      *
      * @return array<string, mixed>|null null si la nomenclature n'a pas cette ligne
      */
-    private function tvaNette(int $annee, array $remboursements, array $libelles): ?array
+    private function tvaNette(PlageDates $plage, array $remboursements, array $libelles): ?array
     {
+        $dernier = (int) $plage->fin->format('n');
         $nomenclature = array_column(NomenclatureSrotLoader::charger('RECETTE'), null, 'ligne_rd');
         $retranches = array_column($remboursements, 'total', 'code');
         foreach ($nomenclature as $ligne) {
@@ -661,12 +666,12 @@ final class TraitementTvaService
             if (count(array_filter(array_keys($retranches), static fn (int|string $c): bool => ($termes[$c] ?? 0) === -1)) !== count($retranches)) {
                 continue;
             }
-            $rdModel = $this->srot->montantsRdModel($annee);
+            $rdModel = $this->srot->montantsRdModel(self::annee($plage));
             $net = array_fill(0, 12, '0.00');
             $brute = $net;
             $composantes = [];
             foreach ($termes as $code => $signe) {
-                $montants = $retranches[$code] ?? array_map(static fn (int $m): string => bcadd($rdModel[$code][$m] ?? '0', '0', 2), range(1, 12));
+                $montants = $retranches[$code] ?? array_map(static fn (int $m): string => $m <= $dernier ? bcadd($rdModel[$code][$m] ?? '0', '0', 2) : '0.00', range(1, 12));
                 foreach ($montants as $i => $montant) {
                     $net[$i] = $signe < 0 ? bcsub($net[$i], $montant, 2) : bcadd($net[$i], $montant, 2);
                     $brute[$i] = $signe < 0 ? $brute[$i] : bcadd($brute[$i], $montant, 2);
@@ -772,7 +777,7 @@ final class TraitementTvaService
         }
         $manuels = array_values(array_intersect($moisPlage, $this->repository->moisAvecSaisieManuelle($annee, $this->codesSrot())));
         if ($manuels !== []) {
-            $ajouter('saisie_manuelle', sprintf('Montant saisi à la main en %s', self::nomsMois($manuels, $annee)), 'Il s’ajoute à celui de la chaîne sur les lignes de remboursements. Vérifiez qu’il n’est pas compté deux fois.');
+            $ajouter('saisie_manuelle', sprintf('Montant saisi à la main : %s', self::nomsMois($manuels, $annee)), 'Il s’ajoute à celui de la chaîne sur les lignes de remboursements. Vérifiez qu’il n’est pas compté deux fois.');
         }
 
         $sansNature = $motifs[MandatTva::MOTIF_SANS_NATURE] ?? null;
@@ -1151,6 +1156,10 @@ final class TraitementTvaService
      */
     private static function nomsMois(array $mois, int $annee): string
     {
+        if (count($mois) === 12) {
+            return 'toute l’année '.$annee;
+        }
+
         return implode(', ', array_map(static fn (int $m): string => mb_strtolower(self::MOIS[$m - 1]), $mois)).' '.$annee;
     }
 
