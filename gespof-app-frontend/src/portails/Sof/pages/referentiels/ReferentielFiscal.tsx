@@ -330,7 +330,7 @@ function configurations(options: OptionsReferentielFiscal | undefined) {
         mono: true,
         verrouilleEnModification: true,
         placeholder: "9999-999",
-        aide: "Les comptes pétrole (4781-5x, 4783-5x) se gèrent dans « Recettes pétrolières ».",
+        aide: "Ne se modifie plus après création.",
       },
       { cle: "ordre", libelle: "Ordre dans le groupe", genre: "nombre", aide: "Vide = à la suite du groupe." },
       {

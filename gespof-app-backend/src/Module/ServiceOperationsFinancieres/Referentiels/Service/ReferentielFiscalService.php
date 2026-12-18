@@ -46,9 +46,6 @@ final class ReferentielFiscalService
     private const MAX_LIGNES_IMPORT = 2000;
     private const ROLE_VALIDATION = 'ROLE_CHEF_SOF';
 
-    /** Comptes du référentiel « Recettes pétrolières » (4781-5x, 4783-5x). */
-    private const COMPTES_PETROLE = '/^478[13]-5/';
-
     /** En-têtes acceptés (normalisés : minuscules, sans accents, « _ ») → champ. */
     private const COLONNES_IMPORT = [
         'groupes' => [
@@ -616,9 +613,6 @@ final class ReferentielFiscalService
             'format' => 'Le compte s’écrit au format 9999-999 (ex. 4781-11).',
             'fige' => 'Le numéro d’un compte ne se modifie pas : créez le nouveau compte et désactivez l’ancien.',
         ], $erreurs);
-        if (preg_match(self::COMPTES_PETROLE, $numero) === 1) {
-            $erreurs['compte'] = sprintf('Le compte %s est un compte pétrole : il se gère dans Référentiels › Recettes pétrolières.', $numero);
-        }
         $this->refuserDoublon($entite === null, CompteFiscal::class, $numero, 'compte', sprintf('Le compte %s existe déjà.', $numero), $erreurs);
         $libelle = $this->texteObligatoire($d, 'libelle', $entite?->getLibelle(), 'Le libellé est obligatoire.', $erreurs);
 

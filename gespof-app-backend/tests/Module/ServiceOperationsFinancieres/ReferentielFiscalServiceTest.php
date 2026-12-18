@@ -13,6 +13,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\ORM\EntityManagerInterface;
 use DoctrineMigrations\Version20261218110000;
+use DoctrineMigrations\Version20261218170000;
 use Psr\Log\AbstractLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
@@ -157,9 +158,19 @@ final class ReferentielFiscalServiceTest extends KernelTestCase
         self::assertTrue($this->service->modifier('comptes', '4781-17', ['controle_contentieux' => 'oui'])['controle_contentieux']);
         self::assertSame(['supprime' => true], $this->service->supprimer('comptes', '4781-17'));
 
-        $this->assertErreur('compte', fn () => $this->service->creer('comptes', ['compte' => '4781-51', 'libelle' => 'X', 'groupe' => 'IMPOTS_COURANT']), 'compte pétrole');
         $this->assertErreur('compte', fn () => $this->service->creer('comptes', ['compte' => '478111', 'libelle' => 'X', 'groupe' => 'IMPOTS_COURANT']));
         $this->assertErreur('compte', fn () => $this->service->creer('comptes', ['compte' => '4781-11', 'libelle' => 'X', 'groupe' => 'IMPOTS_COURANT']), 'existe déjà');
+    }
+
+    /** Depuis 2023, les receveurs des impôts utilisent 4781-5x et 4783-5x. */
+    public function testLesComptesDesReceveursDepuis2023SontAjoutes(): void
+    {
+        self::assertSame(10, $this->executerMigration(Version20261218170000::class));
+        self::assertSame(0, $this->executerMigration(Version20261218170000::class), 'Rejouée : rien ne change.');
+        $declarations = $this->service->detail('comptes', '4781-51');
+        self::assertSame(['52', false], [$declarations['table_nature'], $declarations['controle_contentieux']]);
+        $penalites = $this->service->detail('comptes', '4783-55');
+        self::assertSame(['53', true, 'ANTERIEUR'], [$penalites['table_nature'], $penalites['controle_contentieux'], $penalites['exercice']['code']]);
     }
 
     public function testUnElementUtiliseNeSeSupprimePasMaisSeDesactive(): void
@@ -292,7 +303,7 @@ final class ReferentielFiscalServiceTest extends KernelTestCase
 
         $import = $this->service->importer('comptes', [
             ['compte' => '4783-9', 'libelle' => 'ESSAI', 'groupe' => 'DOMAINES', 'exercice' => 'Antérieur', 'controle_contentieux' => 'Oui'],
-            ['compte' => '4783-51', 'libelle' => 'PETROLE', 'groupe' => 'DOMAINES'],
+            ['compte' => '4783-8', 'libelle' => 'GROUPE INCONNU', 'groupe' => 'AUTRE'],
         ]);
         self::assertSame([1, 0, 1], [$import['crees'], $import['modifies'], $import['ignores']]);
         self::assertSame(3, $import['erreurs'][0]['ligne']);
@@ -379,11 +390,13 @@ final class ReferentielFiscalServiceTest extends KernelTestCase
     }
 
     /**
-     * Exécute les requêtes de la migration ; renvoie le nombre de lignes créées, modifiées ou supprimées.
+     * Exécute les requêtes d'une migration ; renvoie le nombre de lignes créées, modifiées ou supprimées.
+     *
+     * @param class-string<\Doctrine\Migrations\AbstractMigration> $classe
      */
-    private function executerMigration(): int
+    private function executerMigration(string $classe = Version20261218110000::class): int
     {
-        require_once dirname(__DIR__, 3).'/migrations/Version20261218110000.php';
+        require_once dirname(__DIR__, 3).'/migrations/'.substr((string) strrchr($classe, '\\'), 1).'.php';
         $journal = new class($this->avertissements) extends AbstractLogger {
             /** @param list<string> $messages */
             public function __construct(private array &$messages)
@@ -395,7 +408,7 @@ final class ReferentielFiscalServiceTest extends KernelTestCase
                 $this->messages[] = strtr((string) $message, ['{message}' => (string) ($context['message'] ?? '')]);
             }
         };
-        $migration = new Version20261218110000($this->connexion, $journal);
+        $migration = new $classe($this->connexion, $journal);
         $migration->up(new Schema());
 
         $lignes = 0;
