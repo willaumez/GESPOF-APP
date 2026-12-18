@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { flushSync } from "react-dom";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type {
@@ -8,6 +9,7 @@ import type {
   RdModelDouane,
   SyntheseDouane,
 } from "@/portails/Sof/api/recettes/traitement-douane";
+import type { CompteDouaneRef } from "@/portails/Sof/api/referentiels/referentielDouane";
 import type { RapprochementDouanePage } from "@/portails/Sof/api/recettes/recettes-douanieres-pages";
 import PageRdModelDouane from "./RdModelDouane";
 import RapprochementSrdDrhp from "./RapprochementSrdDrhp";
@@ -99,7 +101,7 @@ const operation = (id: number, nature: "HORS_RUSID" | "RUSID", compte: string, m
 });
 
 function pageOperations(url: string): PageOperationsDouane {
-  const rusid = url.includes("nature=RUSID");
+  const rusid = url.includes("compte=4663-218");
   const resumeComptes = url.includes("resume_comptes=true");
   const lignes = url.includes("corrigees=true")
     ? []
@@ -118,7 +120,7 @@ function pageOperations(url: string): PageOperationsDouane {
     statuts: [{ valeur: "RETENUE", libelle: "Retenue" }, { valeur: "ECARTEE", libelle: "Écartée" }],
     disponibilites: [{ valeur: "N", libelle: "Numéraire" }, { valeur: "B", libelle: "Bancaire" }],
   };
-  if (resumeComptes && !rusid) {
+  if (resumeComptes) {
     return {
       execution,
       lignes: [],
@@ -131,11 +133,19 @@ function pageOperations(url: string): PageOperationsDouane {
           nombre: 1,
           montant: "1000000.00",
         },
+        {
+          compte: "4663-218",
+          libelle: "RUSID",
+          type: "RUSID",
+          type_libelle: "RUSID",
+          nombre: 1,
+          montant: "35415000.00",
+        },
       ],
-      total: 1,
-      montant: "1000000.00",
+      total: 2,
+      montant: "36415000.00",
       page: 1,
-      par_page: 1,
+      par_page: 2,
       pages: 1,
       options,
     };
@@ -151,6 +161,25 @@ function pageOperations(url: string): PageOperationsDouane {
     options,
   };
 }
+
+const compteRef = (id: number, compte: string, libelle: string, type: string, typeLibelle: string, libelleTotal: string, ordre: number): CompteDouaneRef => ({
+  id,
+  compte,
+  libelle,
+  type: { code: type, libelle: typeLibelle, libelle_total: libelleTotal, ordre, actif: true },
+  nature: type === "RUSID" ? { code: "RUSID", libelle: "RUSID" } : { code: "HORS_RUSID", libelle: "Hors RUSID" },
+  ligne_srot: null,
+  bancaire_seulement: false,
+  ordre: id,
+  actif: true,
+});
+
+const comptesRef = [
+  compteRef(1, "4784-101", "REC DOUANE A CRD OWENDO", "DOUANE_A_CREDIT", "DOUANE A CRÉDIT", "Total Douane à Crédit", 1),
+  compteRef(2, "4784-102", "REC DOUANE A CRD LBV-AEROPORT", "DOUANE_A_CREDIT", "DOUANE A CRÉDIT", "Total Douane à Crédit", 1),
+  compteRef(3, "4663-218", "RUSID", "RUSID", "RUSID", "Total RUSID", 4),
+  compteRef(4, "1812-101", "Transfert de Recettes douanes OWENDO", "COMPTE_DE_TRANSFERT", "COMPTE DE TRANSFERT", "Total Compte de Transfert", 5),
+];
 
 const douze = (premier: string) => [premier, ...Array.from({ length: 11 }, () => "0.00")];
 
@@ -226,6 +255,9 @@ beforeEach(() => {
   etat.chef = true;
   etat.requete.mockImplementation(async (url: string) => {
     if (url.includes("/operations")) return pageOperations(url);
+    if (url.includes("/referentiel/douane/comptes")) {
+      return { items: comptesRef, total: comptesRef.length, page: 1, par_page: 100, pages: 1 };
+    }
     if (url.includes("/decisions")) return { nombre: 1, message: "1 opération(s) mise(s) à jour." };
     if (url.includes("/rd-model")) return rdModel;
     if (url.includes("/rapprochement/ligne")) return { ligne: rapprochement.lignes[0] };
@@ -240,13 +272,12 @@ afterEach(() => {
 });
 
 describe("Traitement du mois (recettes douanières)", () => {
-  it("affiche les quatre onglets, les totaux par type et l’alerte de compte non référencé", async () => {
+  it("affiche les trois onglets, les totaux par type et l’alerte de compte non référencé", async () => {
     rendre("/sof/recettes/douanieres/traitement");
 
     expect(within(screen.getByRole("tablist")).getAllByRole("tab").map((o) => o.textContent)).toEqual([
       "Synthèse",
-      "Opérations Hors RUSID",
-      "RUSID",
+      "Opérations",
       "Corrections",
     ]);
     expect(await screen.findByText("Compte douanier non référencé : 4784-114")).toBeTruthy();
@@ -257,50 +288,88 @@ describe("Traitement du mois (recettes douanières)", () => {
     expect(screen.getByText("Équilibrée")).toBeTruthy();
   });
 
-  it("montre le RUSID par mois et par poste comptable", async () => {
-    rendre("/sof/recettes/douanieres/traitement?onglet=rusid");
+  it("réunit les types (RUSID compris) dans l’onglet Opérations, avec le total sous chaque type", async () => {
+    rendre("/sof/recettes/douanieres/traitement?onglet=operations");
 
-    expect(await screen.findByText("RECETTE PERCEPTION D'OWENDO")).toBeTruthy();
-    expect(screen.getByText("2103")).toBeTruthy();
-    const type = await screen.findByLabelText("Type");
-    expect((type as HTMLSelectElement).disabled).toBe(true);
-    expect((type as HTMLSelectElement).value).toBe("RUSID");
-    const compte = screen.getByLabelText("Compte");
-    expect((compte as HTMLSelectElement).disabled).toBe(true);
-    expect((compte as HTMLSelectElement).value).toBe("4663-218");
-    await waitFor(() =>
-      expect(
-        etat.requete.mock.calls.some(
-          ([u]) =>
-            String(u).includes("/operations") &&
-            String(u).includes("nature=RUSID") &&
-            String(u).includes("type=RUSID"),
-        ),
-      ).toBe(true),
-    );
+    await screen.findByText("Total Douane à Crédit");
+    const lignes = [...screen.getByRole("table").querySelectorAll("tbody tr")];
+    const texte = lignes.map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent).filter((t) => t !== ""));
+    expect(texte.map((cellules) => cellules.find((t) => /^(Total|\d{4}-)/.test(t ?? "")))).toEqual([
+      "4784-101",
+      "4784-102",
+      "Total Douane à Crédit",
+      "4663-218",
+      "Total RUSID",
+      "1812-101",
+      "Total Compte de Transfert",
+    ]);
+    // Compte sans opération : affiché, sans montant ni détail ; total du type à zéro.
+    expect(screen.queryByRole("button", { name: "Compte 4784-102" })).toBeNull();
+    expect(texte[6]).toEqual(["Total Compte de Transfert", "0"]);
   });
 
-  it("corrige la date d’encaissement d’une opération avec un motif", async () => {
+  it("n’ajoute pas les comptes sans opération quand une recherche est saisie", async () => {
+    rendre("/sof/recettes/douanieres/traitement?onglet=operations");
+
+    await screen.findByText("4784-102");
+    fireEvent.change(screen.getByLabelText("Recherche"), { target: { value: "OWENDO" } });
+    await waitFor(() => expect(screen.queryByText("4784-102")).toBeNull());
+    expect(screen.getByText("4784-101")).toBeTruthy();
+    expect(screen.queryByText("Total Compte de Transfert")).toBeNull();
+  });
+
+  it("ouvre le détail RUSID par mois et par poste comptable, depuis l’ancien lien aussi", async () => {
+    rendre("/sof/recettes/douanieres/traitement?onglet=rusid");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Compte 4663-218" }));
+    expect(await screen.findByText("RECETTE PERCEPTION D'OWENDO")).toBeTruthy();
+    expect(screen.getByText("2103")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Poste comptable" })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "N° règlement" })).toBeNull();
+  });
+
+  it("écarte une opération avec un motif, sans proposer de corriger la date", async () => {
     rendre("/sof/recettes/douanieres/traitement?onglet=operations");
 
     fireEvent.click(await screen.findByRole("button", { name: "Compte 4784-101" }));
     fireEvent.click(await screen.findByRole("button", { name: "Détail 4784-101 1000000.00" }));
-    fireEvent.click(await screen.findByRole("button", { name: /Corriger la date/ }));
-    fireEvent.change(screen.getByLabelText("Date d’encaissement retenue"), { target: { value: "2022-02-03" } });
-    const enregistrer = screen.getByRole("button", { name: "Enregistrer la date" });
-    expect((enregistrer as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Motif"), { target: { value: "Encaissée en février." } });
-    fireEvent.click(enregistrer);
+    fireEvent.click(await screen.findByRole("button", { name: "Écarter" }));
+    expect(screen.queryByRole("button", { name: /Corriger la date/ })).toBeNull();
+    const ecarter = screen.getByRole("button", { name: "Écarter" });
+    expect((ecarter as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Motif"), { target: { value: "Erreur signalée." } });
+    fireEvent.click(ecarter);
 
     await waitFor(() => {
       const appel = etat.requete.mock.calls.find(([u]) => String(u).endsWith("/decisions"));
       expect(JSON.parse(String((appel?.[1] as { body?: string })?.body))).toEqual({
-        action: "corriger_date",
+        action: "ecarter",
         ids: [1],
-        date_encaissement: "2022-02-03",
-        motif: "Encaissée en février.",
+        motif: "Erreur signalée.",
       });
     });
+  });
+
+  it.each(["Fermer", "Close"])("« %s » sur le détail laisse ouverte la liste des opérations du compte", async (bouton) => {
+    rendre("/sof/recettes/douanieres/traitement?onglet=operations");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Compte 4784-101" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Détail 4784-101 1000000.00" }));
+    const detail = await screen.findByRole("dialog", { name: /^Opération/ });
+    // Radix pose ses écouteurs après un tour de boucle.
+    await new Promise((r) => setTimeout(r, 10));
+
+    // Comme dans un navigateur : React applique la fermeture avant l'écouteur « clic extérieur » du document.
+    const appliquer = () => flushSync(() => undefined);
+    document.body.addEventListener("click", appliquer);
+    const cible = within(detail).getByRole("button", { name: bouton });
+    fireEvent.pointerDown(cible, { button: 0 });
+    fireEvent.click(cible);
+    document.body.removeEventListener("click", appliquer);
+    await act(() => new Promise<void>((r) => setTimeout(r, 10)));
+
+    expect(screen.queryByRole("dialog", { name: /^Opération/ })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "4784-101" })).toBeTruthy();
   });
 
   it("masque Extraire, Clôturer et les corrections sans le rôle chef SOF", async () => {

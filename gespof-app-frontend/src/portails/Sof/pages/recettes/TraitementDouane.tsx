@@ -45,25 +45,29 @@ import {
   useExtraireDouaneMutation,
   type DecisionDouane,
   type FiltresOperationsDouane,
-  type NatureDouane,
   type OperationDouane,
   type StatutOperationDouane,
   type SyntheseDouane,
 } from "@/portails/Sof/api/recettes/traitement-douane";
+import { optionsComptesDouaneActifs } from "@/portails/Sof/api/referentiels/referentielDouane";
+import {
+  grouperComptesDouane,
+  type CompteDouaneResume,
+  type GroupeComptesDouane,
+} from "@/portails/Sof/lib/groupes-comptes-douane";
 
 /**
  * Recettes douanières › Traitement du mois. Période = plage de la barre du haut.
  * Extraction Oracle des comptes du référentiel « Recettes douanes » (Hors RUSID : opérations
- * IG ; RUSID : montants par mois et par poste comptable), corrections rares (date
- * d'encaissement retenue, ligne écartée), clôture et report SROT.
+ * IG ; RUSID : montants par mois et par poste comptable), opérations écartées,
+ * clôture et report SROT.
  */
 
-type Onglet = "synthese" | "operations" | "rusid" | "corrections";
+type Onglet = "synthese" | "operations" | "corrections";
 
 const ONGLETS: Array<{ id: Onglet; libelle: string }> = [
   { id: "synthese", libelle: "Synthèse" },
-  { id: "operations", libelle: "Opérations Hors RUSID" },
-  { id: "rusid", libelle: "RUSID" },
+  { id: "operations", libelle: "Opérations" },
   { id: "corrections", libelle: "Corrections" },
 ];
 
@@ -97,15 +101,6 @@ const LIGNE_HOVER_STYLE = {
 } as CSSProperties;
 const ETIQUETTE =
   "flex flex-col gap-1 text-[11px] font-semibold tracking-[0.06em] text-[#64748b] uppercase";
-
-type ResumeCompteDouane = {
-  compte: string;
-  libelle: string;
-  type: string;
-  type_libelle: string;
-  nombre: number;
-  montant: number;
-};
 
 const COULEURS_STATUT: Record<StatutOperationDouane, { fond: string; texte: string }> = {
   RETENUE: { fond: "#ecfdf5", texte: "#047857" },
@@ -142,9 +137,9 @@ export default function TraitementDouane() {
   const { hasAnyRole } = useAuth();
   const estChef = hasAnyRole(["CHEF_SOF"]);
   const [parametres, setParametres] = useSearchParams();
-  const onglet: Onglet = ONGLETS.some((o) => o.id === parametres.get("onglet"))
-    ? (parametres.get("onglet") as Onglet)
-    : "synthese";
+  // « rusid » : ancien onglet, réuni avec les opérations (liens enregistrés).
+  const ongletDemande = parametres.get("onglet") === "rusid" ? "operations" : parametres.get("onglet");
+  const onglet: Onglet = ONGLETS.find((o) => o.id === ongletDemande)?.id ?? "synthese";
   const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [filtresInitiaux, setFiltresInitiaux] = useState<FiltresOperationsDouane>({});
   const [progression, setProgression] = useState<string | null>(null);
@@ -270,9 +265,7 @@ export default function TraitementDouane() {
         ) : onglet === "synthese" ? (
           <OngletSynthese synthese={synthese.data} unite={unite} onOnglet={changerOnglet} />
         ) : onglet === "operations" ? (
-          <OngletLignes key="operations" nature="HORS_RUSID" contexte={contexte} unite={unite} modifiable={modifiable} filtresInitiaux={filtresInitiaux} />
-        ) : onglet === "rusid" ? (
-          <OngletLignes key="rusid" nature="RUSID" contexte={contexte} unite={unite} modifiable={modifiable} filtresInitiaux={filtresInitiaux} />
+          <OngletOperations contexte={contexte} unite={unite} modifiable={modifiable} filtresInitiaux={filtresInitiaux} />
         ) : (
           <OngletCorrections contexte={contexte} unite={unite} modifiable={modifiable} />
         )}
@@ -527,29 +520,23 @@ function Liste({
   options,
   onChange,
   tous = "Tous",
-  desactive = false,
-  sansTous = false,
 }: {
   libelle: string;
   valeur: string;
   options: Array<{ valeur: string; libelle: string }>;
   onChange: (v: string) => void;
   tous?: string;
-  desactive?: boolean;
-  /** Pas d’option « Tous » (valeur imposée). */
-  sansTous?: boolean;
 }) {
   return (
     <label className="flex flex-col gap-1 text-[11px] font-semibold tracking-[0.05em] text-[#64748b] uppercase">
       {libelle}
       <select
         aria-label={libelle}
-        disabled={desactive}
-        className={cn(CHAMP, "max-w-[240px] normal-case tracking-normal", desactive && "cursor-not-allowed bg-[#f1f5f9] text-[#475569]")}
+        className={cn(CHAMP, "max-w-[240px] normal-case tracking-normal")}
         value={valeur}
         onChange={(e) => onChange(e.target.value)}
       >
-        {sansTous ? null : <option value="">{tous}</option>}
+        <option value="">{tous}</option>
         {options.map((o) => (
           <option key={o.valeur} value={o.valeur}>
             {o.libelle}
@@ -622,6 +609,7 @@ function OngletSynthese({
     </button>
   );
   const ecartee = synthese.statuts.find((s) => s.statut === "ECARTEE");
+  const typeRusid = synthese.par_type.find((t) => t.nature === "RUSID")?.type;
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -641,7 +629,7 @@ function OngletSynthese({
               n.montant,
               `${n.nombre.toLocaleString("fr-FR")} ${n.nature === "RUSID" ? "ligne(s) RUSID" : "opération(s)"}`,
               n.nature === "RUSID" ? "#3730a3" : "#047857",
-              () => onOnglet(n.nature === "RUSID" ? "rusid" : "operations"),
+              () => onOnglet("operations", n.nature === "RUSID" ? { type: typeRusid } : {}),
             ),
           ),
           carte(
@@ -655,164 +643,134 @@ function OngletSynthese({
         ]}
       </div>
 
-      <div className="grid items-start gap-[18px] lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <Section titre="Total par type" sousTitre="Lignes retenues dont le mois tombe dans la période (date d’encaissement retenue, sinon comptable).">
-          <div className="overflow-x-auto">
-            <table className={TABLE_CLS} style={TABLE_STYLE}>
-              <thead>
-                <tr className={THEAD_TR}>
-                  <th className={cn(TH_CLS, "px-4 text-left")}>Type</th>
-                  <th className={cn(TH_CLS, "text-left")}>Nature</th>
-                  <th className={cn(TH_CLS, "text-right")}>Opérations</th>
-                  <th className={cn(TH_CLS, "px-4 text-right")}>Montant</th>
-                </tr>
-              </thead>
-              <tbody>
-                {synthese.par_type.map((t) => (
-                  <tr key={t.type} className={LIGNE_HOVER_CLS} style={LIGNE_HOVER_STYLE}>
-                    <td className={cn(TD_CLS, "px-4")}>
-                      <button
-                        type="button"
-                        className="font-medium text-[#1e6650] hover:underline"
-                        onClick={() => onOnglet(t.nature === "RUSID" ? "rusid" : "operations", { type: t.type })}
-                      >
-                        {t.libelle}
-                      </button>
+      {/* Colonne de droite réduite en premier, jusqu’à 300 px ; « Total par type » ensuite ; puis une seule colonne. */}
+      <div className="@container">
+        <div className="grid items-start gap-[18px] @min-[800px]:grid-cols-[minmax(0,760px)_minmax(300px,1fr)]">
+          <Section titre="Total par type" sousTitre="Lignes retenues dont le mois tombe dans la période (date d’encaissement retenue, sinon comptable).">
+            <div className="overflow-x-auto">
+              <table className={cn(TABLE_CLS, "min-w-[480px]")} style={TABLE_STYLE}>
+                <thead>
+                  <tr className={THEAD_TR}>
+                    <th className={cn(TH_CLS, "px-4 text-left")}>Type</th>
+                    <th className={cn(TH_CLS, "text-left")}>Nature</th>
+                    <th className={cn(TH_CLS, "text-right")}>Opérations</th>
+                    <th className={cn(TH_CLS, "px-4 text-right")}>Montant</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {synthese.par_type.map((t) => (
+                    <tr key={t.type} className={LIGNE_HOVER_CLS} style={LIGNE_HOVER_STYLE}>
+                      <td className={cn(TD_CLS, "px-4")}>
+                        <button
+                          type="button"
+                          className="font-medium text-[#1e6650] hover:underline"
+                          onClick={() => onOnglet("operations", { type: t.type })}
+                        >
+                          {t.libelle}
+                        </button>
+                      </td>
+                      <td className={cn(TD_CLS, "text-[#475569]")}>{t.nature_libelle}</td>
+                      <td className={cn(TD_CLS, "text-right")} style={MONO}>
+                        {t.nombre.toLocaleString("fr-FR")}
+                      </td>
+                      <td className={cn(TD_CLS, "px-4 text-right")} style={MONO}>
+                        {formaterSelonUnite(t.montant, unite)}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="font-semibold text-[#1e6650]">
+                    <td className={cn(TD_CLS, "bg-[#e3f1ea] px-4")} colSpan={2}>
+                      Total douane
                     </td>
-                    <td className={cn(TD_CLS, "text-[#475569]")}>{t.nature_libelle}</td>
-                    <td className={cn(TD_CLS, "text-right")} style={MONO}>
-                      {t.nombre.toLocaleString("fr-FR")}
+                    <td className={cn(TD_CLS, "bg-[#e3f1ea] text-right")} style={MONO}>
+                      {synthese.total.nombre.toLocaleString("fr-FR")}
                     </td>
-                    <td className={cn(TD_CLS, "px-4 text-right")} style={MONO}>
-                      {formaterSelonUnite(t.montant, unite)}
+                    <td className={cn(TD_CLS, "bg-[#e3f1ea] px-4 text-right")} style={MONO}>
+                      {formaterSelonUnite(synthese.total.montant, unite)}
                     </td>
                   </tr>
-                ))}
-                <tr className="font-semibold text-[#1e6650]">
-                  <td className={cn(TD_CLS, "bg-[#e3f1ea] px-4")} colSpan={2}>
-                    Total douane
-                  </td>
-                  <td className={cn(TD_CLS, "bg-[#e3f1ea] text-right")} style={MONO}>
-                    {synthese.total.nombre.toLocaleString("fr-FR")}
-                  </td>
-                  <td className={cn(TD_CLS, "bg-[#e3f1ea] px-4 text-right")} style={MONO}>
-                    {formaterSelonUnite(synthese.total.montant, unite)}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </Section>
-
-        <div className="flex flex-col gap-[18px]">
-          <Section titre="Règle de conservation" sousTitre="Aucune ligne n’est supprimée : le total extrait se répartit entre retenues et écartées.">
-            <div className="px-4 py-2 text-[13px]">
-              {[
-                ["", "Total extrait", c.extrait],
-                ["=", "Retenues", c.retenu],
-                ["+", "Écartées", c.ecarte],
-              ].map(([signe, libelle, montant]) => (
-                <div key={libelle} className="flex items-center justify-between gap-3 border-b border-[#eef2f4] py-2">
-                  <span className="text-[#334155]">
-                    <span className="mr-2 inline-block w-3 text-[#94a3b8]">{signe}</span>
-                    {libelle}
-                  </span>
-                  <span style={MONO}>{formaterSelonUnite(montant, unite)}</span>
-                </div>
-              ))}
-              <div className="flex items-center justify-between py-2.5 font-semibold">
-                {c.equilibre ? (
-                  <span className="flex items-center gap-1.5 text-[#047857]">
-                    <CircleCheck size={16} /> Équilibrée
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-1.5 text-[#be123c]">
-                    <AlertTriangle size={16} /> Écart
-                  </span>
-                )}
-                <span style={MONO}>{formaterSelonUnite(c.ecart, unite)}</span>
-              </div>
+                </tbody>
+              </table>
             </div>
           </Section>
 
-          <Section titre="Alertes" sousTitre={synthese.alertes.length === 0 ? "Aucune alerte." : `${synthese.alertes.length} point(s) à traiter`}>
-            {synthese.alertes.length === 0 ? (
-              <p className="m-0 px-4 py-3 text-[13px] text-[#64748b]">Rien à traiter pour cette période.</p>
-            ) : (
-              <ul className="m-0 list-none divide-y divide-[#eef2f4] p-0">
-                {synthese.alertes.map((a, i) => (
-                  <li key={`${a.genre}-${a.compte ?? a.type ?? ""}-${i}`} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
-                    <div className="flex min-w-0 items-start gap-2.5">
-                      <AlertTriangle size={16} className="mt-0.5 flex-none text-[#b45309]" />
-                      <div className="min-w-0">
-                        <div className="text-[13.5px] font-semibold text-[#0f172a]">{a.titre}</div>
-                        <div className="text-[12.5px] text-[#64748b]">
-                          {a.detail}
-                          {a.montant ? ` · ${formaterSelonUnite(a.montant, unite)}` : ""}
+          <div className="flex flex-col gap-[18px]">
+            <Section titre="Règle de conservation" sousTitre="Aucune ligne n’est supprimée : le total extrait se répartit entre retenues et écartées.">
+              <div className="px-4 py-2 text-[13px]">
+                {[
+                  ["", "Total extrait", c.extrait],
+                  ["=", "Retenues", c.retenu],
+                  ["+", "Écartées", c.ecarte],
+                ].map(([signe, libelle, montant]) => (
+                  <div key={libelle} className="flex items-center justify-between gap-3 border-b border-[#eef2f4] py-2">
+                    <span className="text-[#334155]">
+                      <span className="mr-2 inline-block w-3 text-[#94a3b8]">{signe}</span>
+                      {libelle}
+                    </span>
+                    <span style={MONO}>{formaterSelonUnite(montant, unite)}</span>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between py-2.5 font-semibold">
+                  {c.equilibre ? (
+                    <span className="flex items-center gap-1.5 text-[#047857]">
+                      <CircleCheck size={16} /> Équilibrée
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-1.5 text-[#be123c]">
+                      <AlertTriangle size={16} /> Écart
+                    </span>
+                  )}
+                  <span style={MONO}>{formaterSelonUnite(c.ecart, unite)}</span>
+                </div>
+              </div>
+            </Section>
+
+            <Section titre="Alertes" sousTitre={synthese.alertes.length === 0 ? "Aucune alerte." : `${synthese.alertes.length} point(s) à traiter`}>
+              {synthese.alertes.length === 0 ? (
+                <p className="m-0 px-4 py-3 text-[13px] text-[#64748b]">Rien à traiter pour cette période.</p>
+              ) : (
+                <ul className="m-0 list-none divide-y divide-[#eef2f4] p-0">
+                  {synthese.alertes.map((a, i) => (
+                    <li key={`${a.genre}-${a.compte ?? a.type ?? ""}-${i}`} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        <AlertTriangle size={16} className="mt-0.5 flex-none text-[#b45309]" />
+                        <div className="min-w-0">
+                          <div className="text-[13.5px] font-semibold text-[#0f172a]">{a.titre}</div>
+                          <div className="text-[12.5px] text-[#64748b]">
+                            {a.detail}
+                            {a.montant ? ` · ${formaterSelonUnite(a.montant, unite)}` : ""}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    {a.genre === "compte_non_reference" || a.genre === "compte_sans_type" ? (
-                      <Link className={PETIT_BOUTON} to={`${CHEMIN_REFERENTIEL}?onglet=comptes`}>
-                        Référentiel des comptes
-                      </Link>
-                    ) : a.genre === "type_sans_ligne_srot" ? (
-                      <Link className={PETIT_BOUTON} to={`${CHEMIN_REFERENTIEL}?onglet=types`}>
-                        Types de comptes
-                      </Link>
-                    ) : a.genre === "date_reportee" || a.genre === "date_rattachee" ? (
-                      <button type="button" className={PETIT_BOUTON} onClick={() => onOnglet("corrections")}>
-                        Voir les corrections
-                      </button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
+                      {a.genre === "compte_non_reference" || a.genre === "compte_sans_type" ? (
+                        <Link className={PETIT_BOUTON} to={`${CHEMIN_REFERENTIEL}?onglet=comptes`}>
+                          Référentiel des comptes
+                        </Link>
+                      ) : a.genre === "type_sans_ligne_srot" ? (
+                        <Link className={PETIT_BOUTON} to={`${CHEMIN_REFERENTIEL}?onglet=types`}>
+                          Types de comptes
+                        </Link>
+                      ) : a.genre === "date_reportee" || a.genre === "date_rattachee" ? (
+                        <button type="button" className={PETIT_BOUTON} onClick={() => onOnglet("corrections")}>
+                          Voir les corrections
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-// ------------------------------------------------------------------ Opérations Hors RUSID et RUSID
+// ------------------------------------------------------------------ Opérations (Hors RUSID et RUSID)
 
-function OngletLignes({
-  nature,
-  contexte,
-  unite,
-  modifiable,
-  filtresInitiaux,
-}: {
-  nature: NatureDouane;
-  contexte: ContexteRequetesSof;
-  unite: UniteMontant;
-  modifiable: boolean;
-  filtresInitiaux: FiltresOperationsDouane;
-}) {
-  if (nature === "HORS_RUSID") {
-    return (
-      <OngletHorsRusidComptes
-        contexte={contexte}
-        unite={unite}
-        modifiable={modifiable}
-        filtresInitiaux={filtresInitiaux}
-      />
-    );
-  }
-  return (
-    <OngletRusidLignes
-      contexte={contexte}
-      unite={unite}
-      modifiable={modifiable}
-      filtresInitiaux={filtresInitiaux}
-    />
-  );
-}
-
-/** Hors RUSID : synthèse par compte (Types verticaux + DOMF), détail opérations en dialogue. */
-function OngletHorsRusidComptes({
+/** Un bloc par type (RUSID compris) : ses comptes, puis son total. Détail d'un compte en dialogue. */
+function OngletOperations({
   contexte,
   unite,
   modifiable,
@@ -823,29 +781,19 @@ function OngletHorsRusidComptes({
   modifiable: boolean;
   filtresInitiaux: FiltresOperationsDouane;
 }) {
-  const [filtres, setFiltres] = useState<FiltresOperationsDouane>({
-    ...filtresInitiaux,
-    nature: "HORS_RUSID",
-    resume_comptes: true,
-    page: 1,
-    par_page: 100,
-  });
-  const [compteOuvert, setCompteOuvert] = useState<ResumeCompteDouane | null>(null);
-  const changer = (f: Partial<FiltresOperationsDouane>) =>
-    setFiltres((a) => ({ ...a, ...f, page: 1, nature: "HORS_RUSID", resume_comptes: true, par_page: 100 }));
+  const [filtres, setFiltres] = useState<FiltresOperationsDouane>({ ...filtresInitiaux, resume_comptes: true });
+  const [compteOuvert, setCompteOuvert] = useState<CompteDouaneResume | null>(null);
+  const changer = (f: Partial<FiltresOperationsDouane>) => setFiltres((a) => ({ ...a, ...f }));
 
   const resume = useQuery(optionsOperationsDouane(contexte, filtres));
+  const referentiel = useQuery(optionsComptesDouaneActifs());
 
   const options = resume.data?.options;
-  const typesAffiches = (options?.types ?? []).filter((t) => t.valeur !== "RUSID");
-  const comptes: ResumeCompteDouane[] = (resume.data?.comptes ?? []).map((c) => ({
-    compte: c.compte,
-    libelle: c.libelle,
-    type: c.type,
-    type_libelle: c.type_libelle,
-    nombre: c.nombre,
-    montant: Number(c.montant) || 0,
-  }));
+  const groupes = grouperComptesDouane(resume.data?.comptes ?? [], referentiel.data?.items ?? [], {
+    completer: !filtres.recherche && !filtres.disponibilite && !filtres.statut,
+    typeFiltre: filtres.type,
+  });
+  const chargement = resume.isPending || referentiel.isPending;
 
   return (
     <>
@@ -854,19 +802,19 @@ function OngletHorsRusidComptes({
           <label className={cn(ETIQUETTE, "shrink-0 text-center")}>
             Comptes
             <span className={cn(CHAMP, "inline-flex min-w-[72px] items-center justify-center text-center font-semibold tabular-nums")}>
-              {resume.isPending ? "…" : comptes.length}
+              {chargement ? "…" : groupes.reduce((n, g) => n + g.comptes.length, 0)}
             </span>
           </label>
           <div className="flex min-w-0 flex-1 flex-wrap items-end justify-end gap-x-3.5 gap-y-3">
             <Recherche
               valeur={filtres.recherche ?? ""}
-              placeholder="Compte, tiers, n° règlement…"
+              placeholder="Compte, tiers, poste, n° règlement…"
               onChange={(v) => changer({ recherche: v || undefined })}
             />
             <Liste
               libelle="Type"
               valeur={filtres.type ?? ""}
-              options={typesAffiches}
+              options={options?.types ?? []}
               tous="Tous les types"
               onChange={(v) => changer({ type: v || undefined })}
             />
@@ -886,12 +834,12 @@ function OngletHorsRusidComptes({
           </div>
         </div>
 
-        {resume.isPending ? (
+        {chargement ? (
           <Chargement compact />
         ) : resume.isError ? (
           <Vide>{messageErreur(resume.error)}</Vide>
         ) : (
-          <TableauComptesHorsRusid comptes={comptes} unite={unite} onCompte={setCompteOuvert} />
+          <TableauComptesParType groupes={groupes} unite={unite} onCompte={setCompteOuvert} />
         )}
       </section>
       {compteOuvert ? (
@@ -908,16 +856,16 @@ function OngletHorsRusidComptes({
   );
 }
 
-function TableauComptesHorsRusid({
-  comptes,
+function TableauComptesParType({
+  groupes,
   unite,
   onCompte,
 }: {
-  comptes: ResumeCompteDouane[];
+  groupes: GroupeComptesDouane[];
   unite: UniteMontant;
-  onCompte: (c: ResumeCompteDouane) => void;
+  onCompte: (c: CompteDouaneResume) => void;
 }) {
-  if (comptes.length === 0) {
+  if (groupes.length === 0) {
     return <div className="px-4 py-8 text-center text-[13.5px] text-[#64748b]">Aucun compte pour ces critères.</div>;
   }
 
@@ -933,64 +881,72 @@ function TableauComptesHorsRusid({
           </tr>
         </thead>
         <tbody>
-          {comptes.map((c, index) => {
-            const nouveauGroupe = index === 0 || comptes[index - 1]!.type !== c.type;
-            const finGroupe = index === comptes.length - 1 || comptes[index + 1]!.type !== c.type;
-            let tailleGroupe = 1;
-            if (nouveauGroupe) {
-              while (index + tailleGroupe < comptes.length && comptes[index + tailleGroupe]!.type === c.type) {
-                tailleGroupe += 1;
-              }
-            }
-            const separateurBloc = finGroupe && index < comptes.length - 1;
+          {groupes.map((g) => {
+            const peuDeLignes = g.comptes.length <= 3;
             return (
-              <Fragment key={c.compte}>
-                <tr
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`Compte ${c.compte}`}
-                  className={cn(
-                    LIGNE_HOVER_CLS,
-                    "cursor-pointer focus-visible:outline-none focus-visible:[&>td]:bg-[#f8fafc]",
-                    separateurBloc && "[&>td]:border-b-2 [&>td]:border-b-[#94a3b8]",
-                  )}
-                  style={LIGNE_HOVER_STYLE}
-                  onClick={() => onCompte(c)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onCompte(c);
-                    }
-                  }}
-                >
-                  {nouveauGroupe ? (
-                    <td
-                      rowSpan={tailleGroupe}
+              <Fragment key={g.type}>
+                {g.comptes.map((c, index) => {
+                  // Un compte sans ligne sur la période n'a pas de détail à ouvrir.
+                  const ouvrable = c.nombre > 0;
+                  return (
+                    <tr
+                      key={c.compte}
+                      role={ouvrable ? "button" : undefined}
+                      tabIndex={ouvrable ? 0 : undefined}
+                      aria-label={ouvrable ? `Compte ${c.compte}` : undefined}
                       className={cn(
-                        "rd-type border border-[#cbd5e1] bg-[#e3f1ea] px-1.5 py-2.5 text-center align-middle",
-                        tailleGroupe <= 3 ? "min-w-[72px] w-[72px]" : "min-w-[64px] w-16",
+                        LIGNE_HOVER_CLS,
+                        ouvrable && "cursor-pointer focus-visible:outline-none focus-visible:[&>td]:bg-[#f8fafc]",
                       )}
+                      style={LIGNE_HOVER_STYLE}
+                      onClick={ouvrable ? () => onCompte(c) : undefined}
+                      onKeyDown={
+                        ouvrable
+                          ? (e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                onCompte(c);
+                              }
+                            }
+                          : undefined
+                      }
                     >
-                      <span
-                        className={cn(
-                          "inline-block text-[14px] font-bold leading-tight tracking-[0.06em] text-[#1e6650]",
-                          tailleGroupe <= 3 ? "whitespace-pre-line" : "whitespace-nowrap",
-                        )}
-                        style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
-                        title={c.type_libelle}
-                      >
-                        {tailleGroupe <= 3
-                          ? c.type_libelle.trim().split(/\s+/).join("\n")
-                          : c.type_libelle}
-                      </span>
-                    </td>
-                  ) : null}
-                  <td className={cn(TD_CLS, "font-semibold")} style={MONO}>
-                    {c.compte}
+                      {index === 0 ? (
+                        <td
+                          rowSpan={g.comptes.length}
+                          className={cn(
+                            "rd-type border border-[#cbd5e1] bg-[#e3f1ea] px-1.5 py-2.5 text-center align-middle",
+                            peuDeLignes ? "min-w-[72px] w-[72px]" : "min-w-[64px] w-16",
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "inline-block text-[14px] font-bold leading-tight tracking-[0.06em] text-[#1e6650]",
+                              peuDeLignes ? "whitespace-pre-line" : "whitespace-nowrap",
+                            )}
+                            style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}
+                            title={g.libelle}
+                          >
+                            {peuDeLignes ? g.libelle.trim().split(/\s+/).join("\n") : g.libelle}
+                          </span>
+                        </td>
+                      ) : null}
+                      <td className={cn(TD_CLS, "font-semibold")} style={MONO}>
+                        {c.compte}
+                      </td>
+                      <td className={TD_CLS}>{c.libelle || "—"}</td>
+                      <td className={cn(TD_CLS, "text-right font-semibold")} style={MONO}>
+                        {ouvrable ? formaterSelonUnite(c.montant.toFixed(2), unite) : null}
+                      </td>
+                    </tr>
+                  );
+                })}
+                <tr className="font-semibold text-[#1e6650] [&>td]:border-b-2 [&>td]:border-b-[#94a3b8] [&>td]:bg-[#e3f1ea]">
+                  <td colSpan={3} className={cn(TD_CLS, "text-center")}>
+                    {g.libelle_total}
                   </td>
-                  <td className={TD_CLS}>{c.libelle || "—"}</td>
-                  <td className={cn(TD_CLS, "text-right font-semibold")} style={MONO}>
-                    {formaterSelonUnite(c.montant.toFixed(2), unite)}
+                  <td className={cn(TD_CLS, "text-right")} style={MONO}>
+                    {formaterSelonUnite(g.montant.toFixed(2), unite)}
                   </td>
                 </tr>
               </Fragment>
@@ -1010,7 +966,7 @@ function DialogOperationsCompte({
   filtresBase,
   onFermer,
 }: {
-  resume: ResumeCompteDouane;
+  resume: CompteDouaneResume;
   contexte: ContexteRequetesSof;
   unite: UniteMontant;
   modifiable: boolean;
@@ -1022,7 +978,6 @@ function DialogOperationsCompte({
   const [detail, setDetail] = useState<OperationDouane | null>(null);
   const filtres: FiltresOperationsDouane = {
     ...filtresBase,
-    nature: "HORS_RUSID",
     compte: resume.compte,
     resume_comptes: undefined,
     page: pageNum,
@@ -1030,109 +985,13 @@ function DialogOperationsCompte({
   };
   const page = useQuery(optionsOperationsDouane(contexte, filtres));
 
-  const colonnes: Colonne[] = [
-    { titre: "Date", largeur: "110px", rendu: (l) => <DateLigne l={l} /> },
-    { titre: "N° règlement", largeur: "120px", rendu: (l) => <span style={MONO}>{l.n_regl ?? "—"}</span> },
-    { titre: "Tiers", largeur: "minmax(180px,1.4fr)", rendu: (l) => <span className="truncate">{l.libelle ?? "—"}</span> },
-    { titre: "Poste", largeur: "70px", rendu: (l) => <span style={MONO}>{l.poste ?? ""}</span> },
-    { titre: "Dispo.", largeur: "64px", rendu: (l) => <span title={l.disponibilite_libelle ?? undefined}>{l.disponibilite ?? ""}</span> },
+  const rusid = resume.nature === "RUSID";
+  const montantEtStatut: Colonne[] = [
     { titre: "Montant", droite: true, largeur: "140px", rendu: (l) => <span style={MONO}>{formaterSelonUnite(l.montant, unite)}</span> },
     { titre: "Statut", largeur: "110px", rendu: (l) => <BadgeStatut l={l} /> },
   ];
-
-  return (
-    <>
-      <Dialog open onOpenChange={(o) => !o && onFermer()}>
-        <DialogContent className={cn(DIALOG_CONTENU, "sm:max-w-[min(1100px,calc(100vw-2rem))]")}>
-          <DialogHeader className="shrink-0 space-y-1 border-b border-[#e2e8f0] px-4 py-3 text-left">
-            <DialogTitle className="text-[16px] font-semibold text-[#0f172a]" style={MONO}>
-              {resume.compte}
-            </DialogTitle>
-            <DialogDescription className="text-[13px] text-[#64748b]">
-              {resume.libelle || resume.type_libelle} · {resume.nombre.toLocaleString("fr-FR")} opération(s) · DOMF{" "}
-              {formaterSelonUnite(resume.montant.toFixed(2), unite)}. Cliquez une ligne pour la corriger.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {page.isPending ? (
-              <Chargement compact />
-            ) : page.isError ? (
-              <Vide>{messageErreur(page.error)}</Vide>
-            ) : (
-              <Tableau
-                colonnes={colonnes}
-                lignes={page.data.lignes}
-                vide="Aucune opération pour ce compte."
-                onLigne={setDetail}
-              />
-            )}
-          </div>
-          <DialogFooter className="m-0 flex shrink-0 flex-col-reverse gap-3 border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-            {page.data ? (
-              <Pagination
-                page={page.data.page}
-                pages={page.data.pages}
-                total={page.data.total}
-                parPage={page.data.par_page}
-                chargement={page.isFetching}
-                libelleTotal="opération(s)"
-                resume={<> · {formaterSelonUnite(page.data.montant, unite)}</>}
-                onPage={setPageNum}
-                onParPage={(n) => {
-                  setParPage(n);
-                  setPageNum(1);
-                }}
-                classe="min-w-0 flex-1 border-0 bg-transparent p-0"
-              />
-            ) : (
-              <span />
-            )}
-            <button type="button" className={cn(BOUTON, "shrink-0")} onClick={onFermer}>
-              Fermer
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      {detail ? (
-        <DialogLigne
-          ligne={detail}
-          contexte={contexte}
-          unite={unite}
-          modifiable={modifiable}
-          onFermer={() => setDetail(null)}
-        />
-      ) : null}
-    </>
-  );
-}
-
-function OngletRusidLignes({
-  contexte,
-  unite,
-  modifiable,
-  filtresInitiaux,
-}: {
-  contexte: ContexteRequetesSof;
-  unite: UniteMontant;
-  modifiable: boolean;
-  filtresInitiaux: FiltresOperationsDouane;
-}) {
-  const [filtres, setFiltres] = useState<FiltresOperationsDouane>({
-    ...filtresInitiaux,
-    nature: "RUSID",
-    type: "RUSID",
-    page: 1,
-    par_page: 25,
-  });
-  const page = useQuery(optionsOperationsDouane(contexte, filtres));
-  const [detail, setDetail] = useState<OperationDouane | null>(null);
-  const changer = (f: Partial<FiltresOperationsDouane>) =>
-    setFiltres((a) => ({ ...a, ...f, page: 1, nature: "RUSID", type: "RUSID" }));
-  const options = page.data?.options;
-  const comptesAffiches = (options?.comptes ?? []).filter((c) => /\brusid\b/i.test(c.libelle));
-  const compteRusidUnique = comptesAffiches.length === 1 ? comptesAffiches[0]!.valeur : null;
-
-  const colonnes: Colonne[] = [
+  // RUSID : un montant par mois et par poste comptable, sans règlement ni tiers.
+  const colonnesRusid: Colonne[] = [
     { titre: "Mois", largeur: "140px", rendu: (l) => <span className="font-medium">{l.mois ?? "—"}</span> },
     {
       titre: "Poste comptable",
@@ -1146,76 +1005,81 @@ function OngletRusidLignes({
         </span>
       ),
     },
-    { titre: "Compte", largeur: "minmax(160px,1fr)", rendu: (l) => <span style={MONO}>{l.compte}</span> },
     { titre: "Lignes", droite: true, largeur: "90px", rendu: (l) => <span style={MONO}>{l.nb_lignes}</span> },
-    { titre: "Montant", droite: true, largeur: "150px", rendu: (l) => <span style={MONO}>{formaterSelonUnite(l.montant, unite)}</span> },
-    { titre: "Statut", largeur: "110px", rendu: (l) => <BadgeStatut l={l} /> },
+    ...montantEtStatut,
   ];
+  const colonnesOperations: Colonne[] = [
+    { titre: "Date", largeur: "110px", rendu: (l) => <DateLigne l={l} /> },
+    { titre: "N° règlement", largeur: "120px", rendu: (l) => <span style={MONO}>{l.n_regl ?? "—"}</span> },
+    { titre: "Tiers", largeur: "minmax(180px,1.4fr)", rendu: (l) => <span className="truncate">{l.libelle ?? "—"}</span> },
+    { titre: "Poste", largeur: "70px", rendu: (l) => <span style={MONO}>{l.poste ?? ""}</span> },
+    { titre: "Dispo.", largeur: "64px", rendu: (l) => <span title={l.disponibilite_libelle ?? undefined}>{l.disponibilite ?? ""}</span> },
+    ...montantEtStatut,
+  ];
+  const libelleLignes = rusid ? "ligne(s) RUSID" : "opération(s)";
 
   return (
-    <>
-      <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-b border-[#e2e8f0] bg-white px-4 py-3">
-          <label className={cn(ETIQUETTE, "shrink-0 text-center")}>
-            RUSID
-            <span className={cn(CHAMP, "inline-flex min-w-[72px] items-center justify-center text-center font-semibold tabular-nums")}>
-              {page.isPending ? "…" : (page.data?.total ?? 0)}
-            </span>
-          </label>
-          <div className="flex min-w-0 flex-1 flex-wrap items-end justify-end gap-x-3.5 gap-y-3">
-            <Recherche
-              valeur={filtres.recherche ?? ""}
-              placeholder="Poste, compte, montant…"
-              onChange={(v) => changer({ recherche: v || undefined })}
-            />
-            <Liste
-              libelle="Type"
-              valeur="RUSID"
-              options={[{ valeur: "RUSID", libelle: "RUSID" }]}
-              sansTous
-              desactive
-              onChange={() => undefined}
-            />
-            <Liste
-              libelle="Compte"
-              valeur={compteRusidUnique ?? filtres.compte ?? ""}
-              options={comptesAffiches.length > 0 ? comptesAffiches : (options?.comptes ?? [])}
-              tous="Tous les comptes"
-              sansTous={compteRusidUnique != null}
-              desactive={compteRusidUnique != null}
-              onChange={(v) => changer({ compte: v || undefined })}
-            />
-            <Liste libelle="Statut" valeur={filtres.statut ?? ""} options={options?.statuts ?? []} onChange={(v) => changer({ statut: v || undefined })} />
-          </div>
-        </div>
-        {page.isPending ? (
-          <Chargement compact />
-        ) : page.isError ? (
-          <Vide>{messageErreur(page.error)}</Vide>
-        ) : (
-          <>
+    <Dialog open onOpenChange={(o) => !o && onFermer()}>
+      <DialogContent className={cn(DIALOG_CONTENU, "sm:max-w-[min(1100px,calc(100vw-2rem))]")}>
+        <DialogHeader className="shrink-0 space-y-1 border-b border-[#e2e8f0] px-4 py-3 text-left">
+          <DialogTitle className="text-[16px] font-semibold text-[#0f172a]" style={MONO}>
+            {resume.compte}
+          </DialogTitle>
+          <DialogDescription className="text-[13px] text-[#64748b]">
+            {resume.libelle || resume.type_libelle} · {resume.nombre.toLocaleString("fr-FR")} {libelleLignes} · DOMF{" "}
+            {formaterSelonUnite(resume.montant.toFixed(2), unite)}. Cliquez une ligne pour voir son détail.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {page.isPending ? (
+            <Chargement compact />
+          ) : page.isError ? (
+            <Vide>{messageErreur(page.error)}</Vide>
+          ) : (
             <Tableau
-              colonnes={colonnes}
+              colonnes={rusid ? colonnesRusid : colonnesOperations}
               lignes={page.data.lignes}
-              vide="Aucun montant RUSID pour ces critères."
+              vide="Aucune opération pour ce compte."
               onLigne={setDetail}
             />
+          )}
+        </div>
+        <DialogFooter className="m-0 flex shrink-0 flex-col-reverse gap-3 border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+          {page.data ? (
             <Pagination
               page={page.data.page}
               pages={page.data.pages}
               total={page.data.total}
               parPage={page.data.par_page}
               chargement={page.isFetching}
-              libelleTotal="ligne(s) RUSID"
+              libelleTotal={libelleLignes}
               resume={<> · {formaterSelonUnite(page.data.montant, unite)}</>}
-              onPage={(p) => setFiltres((a) => ({ ...a, page: p }))}
-              onParPage={(n) => setFiltres((a) => ({ ...a, par_page: n, page: 1 }))}
+              onPage={setPageNum}
+              onParPage={(n) => {
+                setParPage(n);
+                setPageNum(1);
+              }}
+              classe="min-w-0 flex-1 border-0 bg-transparent p-0"
             />
-          </>
-        )}
-      </section>
-      {detail ? <DialogLigne ligne={detail} contexte={contexte} unite={unite} modifiable={modifiable} onFermer={() => setDetail(null)} /> : null}
-    </>
+          ) : (
+            <span />
+          )}
+          <button type="button" className={cn(BOUTON, "shrink-0")} onClick={onFermer}>
+            Fermer
+          </button>
+        </DialogFooter>
+        {/* Dans la liste, pas à côté : sinon un clic dans le détail compte comme un clic hors de la liste et la ferme. */}
+        {detail ? (
+          <DialogLigne
+            ligne={detail}
+            contexte={contexte}
+            unite={unite}
+            modifiable={modifiable}
+            onFermer={() => setDetail(null)}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -1269,10 +1133,9 @@ function OngletCorrections({ contexte, unite, modifiable }: { contexte: Contexte
   return (
     <>
       <div className="mb-[18px] rounded-lg border border-[#e2e8f0] bg-white px-4 py-3 text-[13px] text-[#475569]">
-        Deux cas, rares : une recette comptabilisée sur une autre période que son encaissement (saisir la{" "}
-        <strong>date d’encaissement retenue</strong>), ou une erreur de comptabilisation signalée par la Direction des Recettes (
-        <strong>écarter</strong> l’opération). Le motif est obligatoire et chaque correction est journalisée. Pour corriger une ligne,
-        ouvrez-la depuis « Opérations Hors RUSID » ou « RUSID ».
+        Une erreur de comptabilisation signalée par la Direction des Recettes se corrige en <strong>écartant</strong> l’opération :
+        elle n’est plus comptée. Le motif est obligatoire et chaque correction est journalisée. Pour écarter une ligne, ouvrez son
+        compte dans « Opérations ».
       </div>
       <Section titre="Corrections de la période" sousTitre="Lignes de cette extraction dont la date ou le statut a été corrigé.">
         {page.isPending ? (
@@ -1325,8 +1188,7 @@ function DialogLigne({
   onFermer: () => void;
 }) {
   const mutation = useDeciderDouaneMutation(contexte);
-  const [action, setAction] = useState<"corriger_date" | "ecarter" | null>(null);
-  const [date, setDate] = useState(ligne.date_encaissement ?? ligne.d_cpta);
+  const [action, setAction] = useState<"ecarter" | null>(null);
   const [motif, setMotif] = useState("");
   const [erreurs, setErreurs] = useState<Record<string, string>>({});
   const corrigee = ligne.statut === "ECARTEE" || ligne.date_encaissement !== null;
@@ -1392,19 +1254,6 @@ function DialogLigne({
 
           {modifiable && action ? (
             <div className="flex flex-col gap-3 rounded-md border border-[#e2e8f0] p-3">
-              {action === "corriger_date" ? (
-                <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-[#334155]">
-                  Date d’encaissement retenue
-                  <input
-                    type="date"
-                    aria-label="Date d’encaissement retenue"
-                    className={cn(CHAMP, "w-[180px] font-normal")}
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                  />
-                  {erreurs.date_encaissement ? <span className="text-[12px] font-normal text-[#be123c]">{erreurs.date_encaissement}</span> : null}
-                </label>
-              ) : null}
               <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-[#334155]">
                 Motif (obligatoire)
                 <textarea
@@ -1431,10 +1280,6 @@ function DialogLigne({
                   Annuler la correction
                 </button>
               ) : null}
-              <button type="button" className={BOUTON} onClick={() => setAction("corriger_date")}>
-                <CalendarClock size={16} />
-                Corriger la date
-              </button>
               {ligne.statut !== "ECARTEE" ? (
                 <button type="button" className={BOUTON} onClick={() => setAction("ecarter")}>
                   <XCircle size={16} />
@@ -1448,17 +1293,11 @@ function DialogLigne({
               type="button"
               className={BOUTON_VERT}
               style={{ background: SOF_VERT }}
-              disabled={mutation.isPending || motif.trim() === "" || (action === "corriger_date" && date === "")}
-              onClick={() =>
-                void decider(
-                  action === "corriger_date"
-                    ? { action, ids: [ligne.id], date_encaissement: date, motif: motif.trim() }
-                    : { action, ids: [ligne.id], motif: motif.trim() },
-                )
-              }
+              disabled={mutation.isPending || motif.trim() === ""}
+              onClick={() => void decider({ action, ids: [ligne.id], motif: motif.trim() })}
             >
               {mutation.isPending ? <Loader2 size={16} className="animate-spin" /> : null}
-              {action === "corriger_date" ? "Enregistrer la date" : "Écarter"}
+              Écarter
             </button>
           ) : null}
         </DialogFooter>

@@ -114,7 +114,7 @@ export interface FiltresOperationsDouane {
   recherche?: string;
   page?: number;
   par_page?: number;
-  /** Agrégation SQL par compte (vue Hors RUSID) — ne renvoie pas les lignes détail. */
+  /** Agrégation SQL par compte (onglet Opérations) — ne renvoie pas les lignes détail. */
   resume_comptes?: boolean;
 }
 

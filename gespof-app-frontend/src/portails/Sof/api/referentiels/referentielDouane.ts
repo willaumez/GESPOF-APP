@@ -1,3 +1,4 @@
+import { queryOptions } from "@tanstack/react-query";
 import { CLE_RACINE_SOF } from "@/portails/Sof/api/commun/contexte-requetes";
 import { requeteApi, requeteApiBlob } from "@/shared/lib/api";
 import { ENDPOINTS_REFERENTIELS } from "./endpoints";
@@ -153,3 +154,12 @@ export const apiReferentielDouane = {
   importer,
   options,
 };
+
+/** Tous les comptes actifs (une trentaine), triés par type puis par ordre. */
+export function optionsComptesDouaneActifs() {
+  const criteres: CriteresListe = { statut: "actifs", par_page: 100 };
+  return queryOptions({
+    queryKey: clesReferentielDouane.liste("comptes", criteres),
+    queryFn: ({ signal }) => lister("comptes", criteres, signal),
+  });
+}
