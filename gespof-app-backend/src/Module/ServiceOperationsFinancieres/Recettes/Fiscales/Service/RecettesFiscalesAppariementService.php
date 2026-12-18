@@ -8,17 +8,14 @@ use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRep
 use App\Module\ServiceOperationsFinancieres\Entite\Import\IgOperation;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
-use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\TableFiscaleCompte;
-use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\TableFiscaleLigne;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Service\LotImportService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Support\RecettesImpotsFiltres;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielFiscalRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\SocietePetroliereRepository;
-use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\TableFiscaleCompteRepository;
-use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\TableFiscaleLigneRepository;
 
 /**
  * Recettes › Fiscales › Appariement transferts ↔ prises en charge (SPEC §5.3).
@@ -27,14 +24,12 @@ class RecettesFiscalesAppariementService
 {
     private const SOURCE_FISCAL = 'ig-fiscal';
     private const SOURCE_PETROLE = 'ig-petrole';
-    private const CODE_RF_DEFAUT = 'RF137';
 
     public function __construct(
         private readonly PeriodeRepository $periodeRepository,
         private readonly LotImportRepository $lotImportRepository,
         private readonly IgOperationRepository $igOperationRepository,
-        private readonly TableFiscaleCompteRepository $tableCompteRepository,
-        private readonly TableFiscaleLigneRepository $tableLigneRepository,
+        private readonly ReferentielFiscalRepository $referentielFiscal,
         private readonly SocietePetroliereRepository $societePetroliereRepository,
         private readonly LotImportService $lotImportService,
     ) {
@@ -92,12 +87,13 @@ class RecettesFiscalesAppariementService
         }
 
         $ops = $this->igOperationRepository->listerParLot($lot->getId(), 100000);
+        $filtres = new RecettesImpotsFiltres($this->referentielFiscal->referentielComplet());
         $retenues = [];
         foreach ($ops as $op) {
             if (!$op instanceof IgOperation) {
                 continue;
             }
-            if (!RecettesImpotsFiltres::operationRetenue($op->getCIt(), $op->getCNop(), $op->getCNat())) {
+            if (!$filtres->operationRetenue($op->getCIt(), $op->getCNop(), $op->getCNat())) {
                 continue;
             }
             $retenues[] = $op;
@@ -106,17 +102,15 @@ class RecettesFiscalesAppariementService
         $transferts = [];
         $pecs = [];
         foreach ($retenues as $op) {
-            if (RecettesImpotsFiltres::estTransfert($op->getCIt())) {
+            if ($filtres->estTransfert($op->getCIt())) {
                 $transferts[] = $op;
-            } elseif (RecettesImpotsFiltres::estPriseEnCharge($op->getCIt())) {
+            } elseif ($filtres->estPriseEnCharge($op->getCIt())) {
                 $pecs[] = $op;
             }
         }
 
         $nReglPetrole = $this->indexNReglPetrole($periode->getId());
         $matriculesPetrole = $this->matriculesPetroliers();
-        $indexComptes = $this->indexComptesTables();
-        $indexRf = $this->indexRfParTableNature();
 
         /** @var array<string, list<IgOperation>> $pecParCle */
         $pecParCle = [];
@@ -151,8 +145,8 @@ class RecettesFiscalesAppariementService
 
             if ($candidats === []) {
                 // Précompte 1812-211 : pas de PEC obligatoire.
-                if (RecettesImpotsFiltres::estPrecompteTva($tr->getCIt())) {
-                    $rf = $this->resoudreCodeRf($tr, null, $petrole, $indexComptes, $indexRf);
+                if ($filtres->estDisponibiliteOrdre($tr->getCIt())) {
+                    $rf = $this->resoudreCodeRf($tr, null, $petrole, $filtres);
                     $apparies[] = $base + [
                         'pec' => null,
                         'code_rf' => $rf,
@@ -183,7 +177,7 @@ class RecettesFiscalesAppariementService
             if ($pec->getId() !== null) {
                 $pecUtilisees[$pec->getId()] = true;
             }
-            $rf = $this->resoudreCodeRf($tr, $pec, $petrole, $indexComptes, $indexRf);
+            $rf = $this->resoudreCodeRf($tr, $pec, $petrole, $filtres);
             $apparies[] = $base + [
                 'pec' => $this->serialiserOp($pec),
                 'code_rf' => $rf,
@@ -242,39 +236,15 @@ class RecettesFiscalesAppariementService
         ];
     }
 
-    /**
-     * @param array<string, string>      $indexComptes compte → table
-     * @param array<string, string>      $indexRf      table|nature → code_rf
-     */
     private function resoudreCodeRf(
         IgOperation $transfert,
         ?IgOperation $pec,
         bool $petrole,
-        array $indexComptes,
-        array $indexRf,
+        RecettesImpotsFiltres $filtres,
     ): string {
-        $particulier = RecettesImpotsFiltres::codeRfParticulier(
-            $transfert->getCIt(),
-            $petrole,
-        );
-        if ($particulier !== null) {
-            return $particulier;
-        }
-
-        $compte = $pec?->getCIt() ?? $transfert->getCIt();
-        $nature = $pec?->getCNat() ?? $transfert->getCNat();
-        $table = $indexComptes[strtoupper(trim((string) $compte))] ?? null;
-        if ($table === null || $nature === null || trim($nature) === '') {
-            return self::CODE_RF_DEFAUT;
-        }
-        $cle = $table.'|'.strtoupper(trim($nature));
-        $rf = $indexRf[$cle] ?? null;
-        // E-21 : pas de recherche partielle (str_contains) — nature exacte ou RF137.
-        if ($rf === null || $rf === '') {
-            return self::CODE_RF_DEFAUT;
-        }
-
-        return $rf;
+        // E-21 : pas de recherche partielle (str_contains) — nature exacte, sinon recettes à répartir.
+        return $filtres->codeRfParticulier($transfert->getCIt(), $petrole)
+            ?? $filtres->codeRf($pec?->getCIt() ?? $transfert->getCIt(), $pec?->getCNat() ?? $transfert->getCNat());
     }
 
     private function cleAppariement(IgOperation $op): ?string
@@ -332,36 +302,6 @@ class RecettesFiscalesAppariementService
         foreach ($this->societePetroliereRepository->listerParMatricule() as $s) {
             if ($s->isPetrole()) {
                 $out[mb_strtoupper($s->getMatricule())] = true;
-            }
-        }
-
-        return $out;
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function indexComptesTables(): array
-    {
-        $out = [];
-        foreach ($this->tableCompteRepository->lister() as $c) {
-            if ($c instanceof TableFiscaleCompte) {
-                $out[strtoupper($c->getCompte())] = $c->getTableCode();
-            }
-        }
-
-        return $out;
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function indexRfParTableNature(): array
-    {
-        $out = [];
-        foreach ($this->tableLigneRepository->lister() as $l) {
-            if ($l instanceof TableFiscaleLigne) {
-                $out[$l->getTableCode().'|'.strtoupper($l->getNature())] = $l->getCodeRf();
             }
         }
 

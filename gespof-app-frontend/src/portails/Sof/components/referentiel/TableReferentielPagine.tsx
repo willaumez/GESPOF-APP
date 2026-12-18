@@ -127,6 +127,8 @@ export type ChampConfig = {
   aide?: string;
   placeholder?: string;
   pleineLargeur?: boolean;
+  /** Bouton sous le champ : remplace sa valeur par le résultat (ex. libellé lu dans Oracle). */
+  action?: { libelle: string; executer: (valeurs: Record<string, string>) => Promise<string> };
   /** Met à jour d'autres champs quand celui-ci change (ex. NIF → matricule proposé). */
   auChangement?: (
     valeur: string,
@@ -1417,6 +1419,18 @@ function ChampFormulaire({
   onChange: (v: string) => void;
 }) {
   const id = `champ-${champ.cle}`;
+  const [actionEnCours, setActionEnCours] = useState(false);
+  const executerAction = async () => {
+    if (!champ.action) return;
+    setActionEnCours(true);
+    try {
+      onChange(await champ.action.executer(valeurs ?? {}));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Lecture impossible.");
+    } finally {
+      setActionEnCours(false);
+    }
+  };
   const style = champ.mono ? { fontFamily: MONO } : undefined;
   const classe = cn(champCls, "w-full", erreur && "border-[#dc2626]", champ.majuscules && "uppercase");
   const optionsListe = champ.optionsDepuis && valeurs ? champ.optionsDepuis(valeurs) : (champ.options ?? []);
@@ -1497,6 +1511,17 @@ function ChampFormulaire({
         {champ.requis ? <span className="text-[#b91c1c]"> *</span> : null}
       </label>
       {saisie}
+      {champ.action ? (
+        <button
+          type="button"
+          onClick={() => void executerAction()}
+          disabled={actionEnCours}
+          className="inline-flex w-fit items-center gap-1.5 rounded text-[12px] font-medium text-[#1e6650] hover:underline disabled:opacity-60"
+        >
+          <Download size={13} />
+          {actionEnCours ? "Lecture d'Oracle…" : champ.action.libelle}
+        </button>
+      ) : null}
       {codes.length > 0 ? (
         <div className="flex flex-wrap gap-1">
           {codes.map((c) => (

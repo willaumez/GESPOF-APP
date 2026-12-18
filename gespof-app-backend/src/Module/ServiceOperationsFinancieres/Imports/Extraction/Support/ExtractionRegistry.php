@@ -141,7 +141,7 @@ final class ExtractionRegistry
         $comptesFiscales = $this->motifsFamille(
             FamilleCompteExtraction::RECETTES_FISCALES,
             $aujourdhui,
-            ['1812%', '4781%', '4783%'],
+            [],
         );
         $comptesCdel = $this->motifsFamille(FamilleCompteExtraction::CREDITS_DELEGUES, $aujourdhui, ['4742-%']);
         $compteAvanceEtat = $this->motifParType(FamilleCompteExtraction::AVANCES, 'ETAT', $aujourdhui, '4701-5%');
@@ -256,7 +256,7 @@ final class ExtractionRegistry
             ),
             new ExtractionDefinition(
                 code: 'ig-recettes-fiscales',
-                libelle: sprintf('Recettes fiscales (%s)', implode(', ', $comptesFiscales)),
+                libelle: sprintf('Recettes fiscales (%d comptes du référentiel)', count($comptesFiscales)),
                 source: SourceExtraction::IG,
                 categorie: CategorieExtraction::RECETTES,
                 groupe: 'fiscales-dgi',

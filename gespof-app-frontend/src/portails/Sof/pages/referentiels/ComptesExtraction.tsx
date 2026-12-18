@@ -50,7 +50,6 @@ type Famille =
   | "TVA"
   | "AVANCES"
   | "CREDITS_DELEGUES"
-  | "RECETTES_FISCALES"
   | "MOUVEMENTS_FONDS"
   | "FICHES_COMPTES"
   | "DEVERSEMENTS";
@@ -105,13 +104,12 @@ const MONO = '"IBM Plex Mono", ui-monospace, monospace';
 const champCls =
   "h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[13px] text-[#0f172a] outline-none";
 
-// Les comptes douane se gèrent dans Référentiels › Recettes douanes (types de comptes, nature, préfixes).
+// Les comptes douane et fiscaux se gèrent dans Référentiels › Recettes douanes et Recettes fiscales.
 const ONGLET: Array<{ id: Famille; label: string }> = [
   { id: "PETROLE", label: "Pétrole" },
   { id: "TVA", label: "TVA" },
   { id: "AVANCES", label: "Avances" },
   { id: "CREDITS_DELEGUES", label: "Crédits délégués" },
-  { id: "RECETTES_FISCALES", label: "Recettes fiscales" },
   { id: "MOUVEMENTS_FONDS", label: "Mouvements de fonds" },
   { id: "FICHES_COMPTES", label: "Fiches de comptes" },
   { id: "DEVERSEMENTS", label: "Déversements" },

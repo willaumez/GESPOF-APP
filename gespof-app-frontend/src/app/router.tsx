@@ -39,7 +39,7 @@ const SofComptesExtraction = lazy(
 const SofReferentielPetrole = lazy(() => import("@/portails/Sof/pages/referentiels/ReferentielPetrole"));
 const SofReferentielDouane = lazy(() => import("@/portails/Sof/pages/referentiels/ReferentielDouane"));
 const SofPostesComptables = lazy(() => import("@/portails/Sof/pages/referentiels/PostesComptables"));
-const SofTablesFiscales = lazy(() => import("@/portails/Sof/pages/referentiels/TablesFiscales"));
+const SofReferentielFiscal = lazy(() => import("@/portails/Sof/pages/referentiels/ReferentielFiscal"));
 const SofExclusionsRap = lazy(() => import("@/portails/Sof/pages/referentiels/ExclusionsRap"));
 const SofExtractions = lazy(() => import("@/portails/Sof/pages/imports/ExtractionsPage"));
 const SofDetteTdp = lazy(() => import("@/portails/Sof/pages/imports/DetteTdp"));
@@ -308,7 +308,11 @@ export function AppRoutes() {
             element={<Navigate to="/sof/referentiels/recettes-petrolieres?onglet=societes" replace />}
           />
           <Route path="referentiels/postes-comptables" element={<SofPostesComptables />} />
-          <Route path="referentiels/tables-fiscales" element={<SofTablesFiscales />} />
+          <Route path="referentiels/recettes-fiscales" element={<SofReferentielFiscal />} />
+          <Route
+            path="referentiels/tables-fiscales"
+            element={<Navigate to="/sof/referentiels/recettes-fiscales" replace />}
+          />
           <Route path="referentiels/exclusions-rap" element={<SofExclusionsRap />} />
           {/* Éditeur générique des référentiels paramétrables (hors menu Configuration) */}
           <Route path="referentiels/parametrables" element={<SofListeReferentielsParam />} />

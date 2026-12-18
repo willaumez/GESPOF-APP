@@ -12,6 +12,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\PeriodeImportResolver;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\FormatImportRegistry;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\LecteurFichierExcelImport;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielFiscalRepository;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -28,6 +29,7 @@ class IgRecettesFiscalesService
         private readonly EntityManagerInterface $em,
         private readonly LecteurFichierExcelImport $lecteurFichierExcelImport,
         private readonly FormatImportRegistry $formatImportRegistry,
+        private readonly ReferentielFiscalRepository $referentielFiscal,
     ) {
     }
 
@@ -40,10 +42,13 @@ class IgRecettesFiscalesService
         [$debut, $fin] = $this->periodeResolver->validerDates($dateDebut, $dateFin);
         $periode = $this->periodeResolver->resoudre($periodeId, $fin);
 
+        $comptes = $this->referentielFiscal->comptesAExtraire();
         try {
             $brutes = $this->scriptPoolSof->extraireRecettesFiscalesVidr(
                 $debut->format('d/m/Y'),
                 $fin->format('d/m/Y'),
+                $comptes['comptes'],
+                $comptes['disponibilite_ordre'],
             );
         } catch (\Throwable $e) {
             throw new DonneesInvalidesException('Extraction recettes fiscales impossible : '.$e->getMessage());
@@ -148,7 +153,7 @@ class IgRecettesFiscalesService
             self::SOURCE,
             FormatImport::F1,
             [
-                'source_libelle' => 'Recettes fiscales (1812, 4781, 4783)',
+                'source_libelle' => 'Recettes fiscales',
                 'etape' => 'ig_operation',
                 'date_debut' => $debut->format('Y-m-d'),
                 'date_fin' => $fin->format('Y-m-d'),

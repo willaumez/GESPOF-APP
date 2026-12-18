@@ -39,73 +39,54 @@ final class DgiLot14Test extends TestCase
 
     public function testMoteurRegles(): void
     {
-        $corr = [
-            ['table' => '52', 'nature' => '81', 'code_srot' => '184', 'active' => true],
+        $classer = static fn (array $operation, array $petrole = [], string $exclure = 'non'): array => array_column(
+            RapprochementDgiMoteur::classer([$operation + ['n_regl' => 'X', 'montant' => '10']], $petrole, self::referentiel($exclure)),
+            'code_srot',
+        );
+        $op = static fn (string $compte, string $nature, string $mode = '101', string $poste = '1000'): array => [
+            'c_it' => $compte, 'c_nat' => $nature, 'c_mdr' => $mode, 'c_pca' => $poste,
         ];
-        $petrole = ['PETRO1' => true];
 
-        // 1. Pétrolière exclue
-        $r = RapprochementDgiMoteur::classer(
-            [['n_regl' => 'PETRO1', 'c_it' => '1812-201', 'c_nat' => '81', 'montant' => '100']],
-            $petrole,
-            $corr,
-        );
-        self::assertSame([], $r);
+        self::assertSame([], $classer($op('1812-201', '81'), ['X' => true]), '1. Pétrole écarté.');
+        self::assertSame([], $classer($op('4781-12', '81'), [], 'oui'), '2. Contrôle écarté si le paramètre le demande.');
+        self::assertSame(['184'], $classer($op('4781-12', '81')), '2. Retenu sinon.');
+        self::assertSame([], $classer($op('4781-11', '81', '399', '6001')), '3. Prise en charge de transfert.');
+        self::assertSame(['184'], $classer($op('4781-11', '81', '399', '1140')), '3. Autre poste : retenue.');
+        self::assertSame(['184'], $classer($op('4781-11', '81')), '4. Nature connue.');
+        self::assertSame(['185'], $classer($op('1812-211', '')), '5. Précompte TVA.');
+        self::assertSame(['200'], $classer($op('1812-201', '')), '6. Transfert à répartir.');
+        self::assertSame(['200'], $classer($op('4781-11', '99')), '7. Nature inconnue.');
+    }
 
-        // 2. 4781-12 exclu si option, gardé sinon
-        $r2 = RapprochementDgiMoteur::classer(
-            [['n_regl' => 'X', 'c_it' => '4781-12', 'c_nat' => '81', 'c_mdr' => '101', 'montant' => '50']],
-            [],
-            $corr,
-            true,
-        );
-        self::assertSame([], $r2);
-        $r2b = RapprochementDgiMoteur::classer(
-            [['n_regl' => 'X', 'c_it' => '4781-12', 'c_nat' => '81', 'c_mdr' => '101', 'montant' => '50']],
-            [],
-            $corr,
-            false,
-        );
-        self::assertCount(1, $r2b);
+    /**
+     * Extrait du référentiel (mêmes formes que ReferentielFiscalRepository::referentielComplet()).
+     *
+     * @return array<string, mixed>
+     */
+    private static function referentiel(string $exclure = 'non'): array
+    {
+        $compte = static fn (string $role, ?string $table, bool $controle = false, bool $ordre = false): array => [
+            'role' => $role, 'table_nature' => $table, 'controle_contentieux' => $controle, 'disponibilite_ordre' => $ordre, 'actif' => true,
+        ];
 
-        // 3. 4781-11 mode 399 poste 6xx exclu
-        $r3 = RapprochementDgiMoteur::classer(
-            [['n_regl' => 'Y', 'c_it' => '4781-11', 'c_nat' => '81', 'c_mdr' => '399', 'c_pca' => '6001', 'montant' => '10']],
-            [],
-            $corr,
-        );
-        self::assertSame([], $r3);
-
-        // 4. 4781-11 mode 101 gardé → 184
-        $r4 = RapprochementDgiMoteur::classer(
-            [['n_regl' => 'Y', 'c_it' => '4781-11', 'c_nat' => '81', 'c_mdr' => '101', 'c_pca' => '1000', 'montant' => '10']],
-            [],
-            $corr,
-        );
-        self::assertSame('184', $r4[0]['code_srot']);
-
-        // 5. 1812-211 précompte TVA
-        $r5 = RapprochementDgiMoteur::classer(
-            [['n_regl' => 'Z', 'c_it' => '1812-211', 'c_nat' => '', 'montant' => '20']],
-            [],
-            $corr,
-        );
-        self::assertSame('185', $r5[0]['code_srot']);
-
-        // 6. 1812-201 → 200
-        $r6 = RapprochementDgiMoteur::classer(
-            [['n_regl' => 'Z', 'c_it' => '1812-201', 'c_nat' => '', 'montant' => '30']],
-            [],
-            $corr,
-        );
-        self::assertSame('200', $r6[0]['code_srot']);
-
-        // 7. nature inconnue → 200
-        $r7 = RapprochementDgiMoteur::classer(
-            [['n_regl' => 'Z', 'c_it' => '1812-100', 'c_nat' => 'INCONNUE', 'montant' => '5']],
-            [],
-            $corr,
-        );
-        self::assertSame('200', $r7[0]['code_srot']);
+        return [
+            'comptes' => [
+                '1812-201' => $compte('TRANSFERT', null),
+                '1812-211' => $compte('TRANSFERT', null, false, true),
+                '4781-11' => $compte('PRISE_EN_CHARGE', '52'),
+                '4781-12' => $compte('PRISE_EN_CHARGE', '52', true),
+                '4783-1' => $compte('PRISE_EN_CHARGE', '53'),
+            ],
+            'codes_rf' => ['RF5' => ['ligne_srot' => '185']],
+            'natures' => ['52|81' => ['code_rf' => 'RF2', 'ligne_srot' => '184']],
+            'modes' => ['399' => ['actif' => true, 'prise_en_charge_transfert' => true]],
+            'parametres' => [
+                'prefixe_poste_receveur' => '6',
+                'exclure_controles_contentieux' => $exclure,
+                'ligne_srot_a_repartir' => '200',
+                'code_rf_a_repartir' => 'RF137',
+                'code_rf_disponibilite_ordre' => 'RF5',
+            ],
+        ];
     }
 }

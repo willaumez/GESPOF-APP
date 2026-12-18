@@ -13,6 +13,7 @@ use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\Extractio
 use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\RecettesDouanieresService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Service\RecettesPetrolieresService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TvaOracleService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielFiscalRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionPrerequis;
 use App\Shared\Exception\DonneesInvalidesException;
 
@@ -37,6 +38,7 @@ final class OracleLectureDirecteService
         private readonly OracleExtractionParallele $extractionParallele,
         private readonly OracleSnapshotRepository $oracleSnapshotRepository,
         private readonly ComptesExtractionPrerequis $comptesExtractionPrerequis,
+        private readonly ReferentielFiscalRepository $referentielFiscal,
     ) {
     }
 
@@ -282,7 +284,11 @@ final class OracleLectureDirecteService
             'ig-beac' => (array) ($this->recettesPetrolieresService->extraireOpBeac($debut, $fin, $relireOracle)['lignes'] ?? []),
             'ig-petrole-1812-201' => $this->scriptPoolSof->extraireRecettesPetrolieres1812201($debutFr, $finFr),
             'ig-petrole-comptes' => $this->scriptPoolSof->extraireRecettesPetrolieresEtatParCompte($debutFr, $finFr),
-            'ig-recettes-fiscales' => $this->scriptPoolSof->extraireRecettesFiscalesVidr($debutFr, $finFr),
+            'ig-recettes-fiscales' => $this->scriptPoolSof->extraireRecettesFiscalesVidr(
+                $debutFr,
+                $finFr,
+                ...array_values($this->referentielFiscal->comptesAExtraire()),
+            ),
             'ig-tva' => (array) ($this->tvaOracleService->extraireRemboursementsIg($debut, $fin, $relireOracle)['lignes'] ?? []),
             'dc-xrgm-tva' => $this->scriptPoolSof->extraireDepensesRemboursementsTvaExercice($debutFr, $finFr),
             'dc-xram-tva' => $this->scriptPoolSof->extraireDepensesResteAPayer478131($debutFr, $finFr),

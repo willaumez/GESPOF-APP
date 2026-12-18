@@ -1,0 +1,136 @@
+code_rf;libelle;niveau;parent;ligne_srot;petroliere;validee;ordre
+RF1;TVA;RUBRIQUE;;;non;oui;1
+RF2;TVA brute;SOUS_RUBRIQUE;RF1;184;non;oui;2
+RF3;TVA Précomptée;SOUS_RUBRIQUE;RF1;185;non;oui;3
+RF4;Impôt sur le chiffre d’affaires intérieur T,M;DETAIL;RF3;185;non;non;4
+RF5;Précompte TVA Trésor;DETAIL;RF3;185;non;oui;5
+RF6;Autres taxes sur biens et services;RUBRIQUE;;;non;oui;6
+RF7;Droits d'accises;SOUS_RUBRIQUE;RF6;186;non;oui;7
+RF8;Taxes sur les jeux de hasard;SOUS_RUBRIQUE;RF6;188;non;oui;8
+RF9;Taxe spéciale immobilière sur les loyers;SOUS_RUBRIQUE;RF6;163;non;oui;9
+RF10;Redevance audiovisuelle et cinématographique;SOUS_RUBRIQUE;RF6;191;non;oui;10
+RF11;Taxe municipale sur les carburants;SOUS_RUBRIQUE;RF6;316;non;non;11
+RF12;CSS;SOUS_RUBRIQUE;RF6;190;non;oui;12
+RF13;Contribution spéciale de solidarité;DETAIL;RF12;190;non;oui;13
+RF14;ROAM (Redevance Assurance Maladie);DETAIL;RF12;190;non;oui;14
+RF15;Taxe forfaitaire de solidarité nationale;DETAIL;RF12;190;non;oui;15
+RF16;Taxe sur les transferts de fonds;SOUS_RUBRIQUE;RF6;189;non;oui;16
+RF17;Redevance d'usure de la route;SOUS_RUBRIQUE;RF6;181;non;oui;17
+RF18;Redevance d'usure de la route (RUR);DETAIL;RF17;181;non;oui;18
+RF19;Contribution développement de la route;DETAIL;RF17;181;non;non;19
+RF20;Taxe de consommation sur le gaz butane;DETAIL;RF17;181;non;non;20
+RF21;Autres taxes;SOUS_RUBRIQUE;RF6;156;non;oui;21
+RF22;Redevance passager;DETAIL;RF21;156;non;oui;22
+RF23;Taxe sur les retraits;DETAIL;RF21;156;non;oui;23
+RF24;Taxe de solidarité sur les billets;DETAIL;RF21;156;non;oui;24
+RF25;Taxe sur les contrats d'assurance;DETAIL;RF21;156;non;oui;25
+RF26;Taxe sur les bateaux de plaisance;DETAIL;RF21;156;non;oui;26
+RF27;Taxe de consommation sur le gaz bitume;DETAIL;RF21;156;non;oui;27
+RF28;Taxe sur les véhicules neufs;DETAIL;RF21;156;non;oui;28
+RF29;Autres;DETAIL;RF21;156;non;oui;29
+RF30;Impôts sur les sociétés;RUBRIQUE;;;non;oui;30
+RF31;IS normal;SOUS_RUBRIQUE;RF30;119;non;oui;31
+RF32;Impôt sur sociétés hors minet et pétrole;DETAIL;RF31;119;non;oui;32
+RF33;Précompte IS forestier;DETAIL;RF31;119;non;oui;33
+RF34;IS Mines;SOUS_RUBRIQUE;RF30;104;non;oui;34
+RF35;Retenue à la source;SOUS_RUBRIQUE;RF30;105;non;oui;35
+RF36;IS Pétrole;SOUS_RUBRIQUE;RF30;;oui;oui;36
+RF37;Impôts sur les revenus des personnes physiques;RUBRIQUE;;;non;oui;37
+RF38;IRPP;SOUS_RUBRIQUE;RF37;121;non;oui;38
+RF39;IRPP (AUTRES REVENUS);DETAIL;RF38;121;non;oui;39
+RF40;Précompte IRPP forestier;DETAIL;RF38;121;non;oui;40
+RF41;IRPP Précompte titre de séjour;DETAIL;RF38;121;non;oui;41
+RF42;IRPP Prélèvmt Employeur;SOUS_RUBRIQUE;RF37;124;non;oui;42
+RF43;Les revenus sur salaires;DETAIL;RF42;124;non;oui;43
+RF44;Impôt sur le revenu des personnes physiques (SAL);DETAIL;RF42;124;non;oui;44
+RF45;P.E.S. Salaires;DETAIL;RF42;124;non;oui;45
+RF46;IFR;SOUS_RUBRIQUE;RF37;128;non;oui;46
+RF47;Taxe complémentaire;SOUS_RUBRIQUE;RF37;127;non;oui;47
+RF48;Autres;SOUS_RUBRIQUE;RF37;139;non;oui;48
+RF49;Autres recettes fiscales;RUBRIQUE;;;non;oui;49
+RF50;Droits d'enregistrement;SOUS_RUBRIQUE;RF49;147;non;oui;50
+RF51;Mutation propriété immobilière;DETAIL;RF50;147;non;oui;51
+RF52;Mutation propriété mobilière;DETAIL;RF50;147;non;oui;52
+RF53;Mutation jouissance des biens;DETAIL;RF50;147;non;oui;53
+RF54;Droits (succession, donation);DETAIL;RF50;147;non;oui;54
+RF55;Partage (donation, licitation;DETAIL;RF50;147;non;oui;55
+RF56;Acte/opérations sociétés;DETAIL;RF50;147;non;oui;56
+RF57;Acte/judiciaire/administratif;DETAIL;RF50;147;non;oui;57
+RF58;Acte soumis aux droits fixes;DETAIL;RF50;147;non;oui;58
+RF59;Droits de timbre;DETAIL;RF50;147;non;oui;59
+RF60;Prélèvement liber/succession;DETAIL;RF50;147;non;oui;60
+RF61;Transfert terrain/immeuble;DETAIL;RF50;147;non;oui;61
+RF62;IRVM;SOUS_RUBRIQUE;RF49;140;non;oui;62
+RF63;RCM (Divid, jetons, tantième);DETAIL;RF62;140;non;oui;63
+RF64;RCM assimilé (Redressement);DETAIL;RF62;140;non;oui;64
+RF65;Pénalités;SOUS_RUBRIQUE;RF49;138;non;oui;65
+RF66;Pénalités taxe sur la valeur ajoutée;DETAIL;RF65;138;non;oui;66
+RF67;Pénalités d'assiette;DETAIL;RF65;138;non;oui;67
+RF68;Pénalités de recouvrement;DETAIL;RF65;138;non;oui;68
+RF69;Autres taxes;SOUS_RUBRIQUE;RF49;199;non;oui;69
+RF70;Taxe sur les biens de mainmorte;DETAIL;RF69;199;non;oui;70
+RF71;Versement forfaitaire à la charge employeurs;DETAIL;RF69;199;non;oui;71
+RF72;Autres produits et taxes;DETAIL;RF69;199;non;oui;72
+RF73;Autres recettes non fiscales;RUBRIQUE;;;non;oui;73
+RF74;Produits des participations;SOUS_RUBRIQUE;RF73;213;non;oui;74
+RF75;Quote part intérêt prêt PID;DETAIL;RF74;213;non;oui;75
+RF76;RCM Participations pétrole;DETAIL;RF74;;oui;oui;76
+RF77;RCM autres participations;DETAIL;RF74;213;non;oui;77
+RF78;Cession part Gabon Rabi;DETAIL;RF74;213;non;oui;78
+RF79;Domaine pétrolier;SOUS_RUBRIQUE;RF73;;oui;oui;79
+RF80;Redevance pétrolière;DETAIL;RF79;;oui;oui;80
+RF81;Domaine minier;SOUS_RUBRIQUE;RF73;270;non;oui;81
+RF82;Domaines miniers (Manganèse);DETAIL;RF81;270;non;oui;82
+RF83;Autres produits miniers;DETAIL;RF81;270;non;oui;83
+RF84;Redevance superficiaire;DETAIL;RF81;270;non;oui;84
+RF85;Taxe sur les carrières;DETAIL;RF81;270;non;oui;85
+RF86;Domaines miniers (Uranium);DETAIL;RF81;270;non;oui;86
+RF87;Domaine forestier;SOUS_RUBRIQUE;RF73;290;non;oui;87
+RF88;Taxe/Redevance/Licence (CHASSE);DETAIL;RF87;290;non;oui;88
+RF89;Transaction 9/10eme (Chasse);DETAIL;RF87;290;non;oui;89
+RF90;Taxe de superficie (Forêt);DETAIL;RF87;290;non;oui;90
+RF91;Taxe de sciage (Forêt);DETAIL;RF87;290;non;oui;91
+RF92;Recette Diverses (Forêt);DETAIL;RF87;290;non;oui;92
+RF93;Transaction 9/10eme (Forêt);DETAIL;RF87;290;non;oui;93
+RF94;Charge Forestières (Forêt);DETAIL;RF87;290;non;oui;94
+RF95;Taxe transf. Droits sur les permis forestiers;DETAIL;RF87;290;non;oui;95
+RF96;Zone de chemin de fer (foret);DETAIL;RF87;290;non;oui;96
+RF97;Redevance s'attribution forêt;DETAIL;RF87;290;non;oui;97
+RF98;Domaine foncier;SOUS_RUBRIQUE;RF73;250;non;oui;98
+RF99;Taxe sur les terrains;DETAIL;RF98;250;non;oui;99
+RF100;Transfert terrain/immeuble;DETAIL;RF98;250;non;oui;100
+RF101;Location d'immeubles;DETAIL;RF98;250;non;oui;101
+RF102;Location domaine public/privé;DETAIL;RF98;250;non;oui;102
+RF103;Vente de terrains communaux;DETAIL;RF98;250;non;oui;103
+RF104;Vente de terrains avec TF;DETAIL;RF98;250;non;oui;104
+RF105;Vente d'immeubles;DETAIL;RF98;250;non;oui;105
+RF106;Vente d'autres équipements;DETAIL;RF98;250;non;oui;106
+RF107;Recettes diverses;SOUS_RUBRIQUE;RF73;317;non;oui;107
+RF108;Gestion excédents;DETAIL;RF107;317;non;oui;108
+RF109;Cession provi. Permis d'occuper;DETAIL;RF107;317;non;oui;109
+RF110;Vente véhicules administratifs;DETAIL;RF107;317;non;oui;110
+RF111;Vente d'autres équipements;DETAIL;RF107;317;non;oui;111
+RF112;Autres ventes avec ristournes;DETAIL;RF107;317;non;oui;112
+RF113;Vente vehic serv outillage TP;DETAIL;RF107;317;non;oui;113
+RF114;Pénalités domaines < 300.000;DETAIL;RF107;317;non;oui;114
+RF115;Pénalités domaines > 300.000;DETAIL;RF107;317;non;oui;115
+RF116;Pénalités de participations;DETAIL;RF107;317;non;oui;116
+RF117;Recettes affectées;RUBRIQUE;;;non;oui;117
+RF118;Patentes;SOUS_RUBRIQUE;RF117;310;non;oui;118
+RF119;Impôt Synthétique Libératoire (ISL);SOUS_RUBRIQUE;RF117;311;non;oui;119
+RF120;Licences;SOUS_RUBRIQUE;RF117;312;non;oui;120
+RF121;Contributions foncières bâties;SOUS_RUBRIQUE;RF117;313;non;oui;121
+RF122;Contributions foncières non bâties;SOUS_RUBRIQUE;RF117;314;non;oui;122
+RF123;Contribution Foncière Uniques;SOUS_RUBRIQUE;RF117;314A;non;oui;123
+RF124;Fonds National de l'habitat;SOUS_RUBRIQUE;RF117;315;non;oui;124
+RF125;Fonds National de l'habitat;DETAIL;RF124;315;non;oui;125
+RF126;Taxe forfaitaire d'habitation;DETAIL;RF124;315;non;oui;126
+RF127;Taxe vicinale;SOUS_RUBRIQUE;RF117;315A;non;oui;127
+RF128;Contribution aux ordures ménagères;SOUS_RUBRIQUE;RF117;319;non;oui;128
+RF129;Contribution à la formation professionnelle;SOUS_RUBRIQUE;RF117;130;non;oui;129
+RF130;Taxe de formation professionnelle;DETAIL;RF129;130;non;oui;130
+RF131;Contribution à la formation professionnelle;DETAIL;RF129;130;non;oui;131
+RF134;Recettes brutes à répartir;RUBRIQUE;;;non;oui;134
+RF135;RECETTES BRUTES TOTALES EN BUDGETAIRE;RUBRIQUE;;;non;oui;135
+RF137;Recettes brutes hors pétrole à répartir;RUBRIQUE;;;non;oui;137
+RF138;RECETTES BRUTES HORS PETROLE EN BUDGETAIRE;RUBRIQUE;;;non;oui;138

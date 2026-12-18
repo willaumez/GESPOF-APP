@@ -36,7 +36,6 @@ final class ComptesExtractionSeed
             ...self::tva(),
             ...self::avances(),
             ...self::creditsDelegues(),
-            ...self::recettesFiscales(),
             ...self::mouvementsFonds(),
             ...self::fichesComptes(),
             ...self::deversements(),
@@ -120,49 +119,6 @@ final class ComptesExtractionSeed
             'code_srot' => null,
             'ordre' => 0,
         ]];
-    }
-
-    /** @return list<LigneSeed> */
-    public static function recettesFiscales(): array
-    {
-        return [
-            [
-                'famille' => FamilleCompteExtraction::RECETTES_FISCALES,
-                'compte' => '1812%',
-                'nature' => null,
-                'libelle' => 'Recettes fiscales 1812',
-                'type' => null,
-                'code_srot' => null,
-                'ordre' => 0,
-            ],
-            [
-                'famille' => FamilleCompteExtraction::RECETTES_FISCALES,
-                'compte' => '4781%',
-                'nature' => null,
-                'libelle' => 'Recettes fiscales 4781',
-                'type' => null,
-                'code_srot' => null,
-                'ordre' => 1,
-            ],
-            [
-                'famille' => FamilleCompteExtraction::RECETTES_FISCALES,
-                'compte' => '4783%',
-                'nature' => null,
-                'libelle' => 'Recettes fiscales 4783',
-                'type' => null,
-                'code_srot' => null,
-                'ordre' => 2,
-            ],
-            [
-                'famille' => FamilleCompteExtraction::RECETTES_FISCALES,
-                'compte' => '1812-211',
-                'nature' => null,
-                'libelle' => 'Précompte TVA (toute disponibilité)',
-                'type' => 'PRECOMPTE_TVA',
-                'code_srot' => null,
-                'ordre' => 3,
-            ],
-        ];
     }
 
     /** @return list<LigneSeed> */

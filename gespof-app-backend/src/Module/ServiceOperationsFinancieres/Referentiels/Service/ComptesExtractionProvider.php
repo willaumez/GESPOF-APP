@@ -10,6 +10,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeRecetteTransfert;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\CodeBeacRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\CompteExtractionRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielFiscalRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesExtractionSeed;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesPetroleReferentiel;
 
@@ -21,6 +22,7 @@ class ComptesExtractionProvider
     public function __construct(
         private readonly CompteExtractionRepository $repository,
         private readonly CodeBeacRepository $codeBeacRepository,
+        private readonly ?ReferentielFiscalRepository $referentielFiscal = null,
     ) {
     }
 
@@ -70,11 +72,15 @@ class ComptesExtractionProvider
 
     /**
      * Motifs de compte (LIKE Oracle) pour une famille — DB puis repli seed.
+     * Recettes fiscales : comptes actifs de leur référentiel, sans repli.
      *
      * @return list<string>
      */
     public function motifsCompte(FamilleCompteExtraction $famille, ?\DateTimeInterface $date = null): array
     {
+        if ($famille === FamilleCompteExtraction::RECETTES_FISCALES) {
+            return $this->referentielFiscal?->comptesAExtraire()['comptes'] ?? [];
+        }
         $date ??= new \DateTimeImmutable();
         $rows = $this->actifs($famille, $date);
         if ($rows === []) {
@@ -189,10 +195,10 @@ class ComptesExtractionProvider
             FamilleCompteExtraction::TVA => ['4781-31'],
             FamilleCompteExtraction::AVANCES => ['4701-5%', '4706-1%'],
             FamilleCompteExtraction::CREDITS_DELEGUES => ['4742-%'],
-            FamilleCompteExtraction::RECETTES_FISCALES => ['1812%', '4781%', '4783%'],
             FamilleCompteExtraction::MOUVEMENTS_FONDS => array_column(ComptesExtractionSeed::mouvementsFonds(), 'compte'),
             FamilleCompteExtraction::DOUANE,
             FamilleCompteExtraction::PETROLE,
+            FamilleCompteExtraction::RECETTES_FISCALES,
             FamilleCompteExtraction::FICHES_COMPTES,
             FamilleCompteExtraction::DEVERSEMENTS => [],
         };

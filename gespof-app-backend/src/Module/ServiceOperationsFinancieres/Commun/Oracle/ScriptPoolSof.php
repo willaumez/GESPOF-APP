@@ -560,17 +560,68 @@ class ScriptPoolSof
     }
 
     /**
-     * Recettes fiscales IG (1812 / 4781 / 4783) — format VIDR.
+     * Recettes fiscales IG, format VIDR, pour les comptes du référentiel. Disponibilités N et B ;
+     * toutes pour les comptes « disponibilité d'ordre ».
+     *
+     * @param list<string> $comptes            comptes actifs
+     * @param list<string> $disponibiliteOrdre ceux pris quelle que soit la disponibilité
      *
      * @return list<array<string, mixed>>
      */
-    public function extraireRecettesFiscalesVidr(string $dateDebut, string $dateFin): array
-    {
-        return $this->extraireDepensesPeriode(
-            'recettes-fiscales-1812-4781-4783-vidr.sql',
-            $dateDebut,
-            $dateFin,
+    public function extraireRecettesFiscalesVidr(
+        string $dateDebut,
+        string $dateFin,
+        array $comptes,
+        array $disponibiliteOrdre = [],
+    ): array {
+        $comptes = $this->listeComptes($comptes);
+        if ($comptes === []) {
+            return [];
+        }
+        $params = ['d_debut' => $dateDebut, 'd_fin' => $dateFin];
+        $sql = str_replace(
+            ['{{comptes_list}}', '{{comptes_ordre}}'],
+            [
+                $this->variablesListe('compte', $comptes, $params),
+                $this->variablesListe('ordre', $this->listeComptes($disponibiliteOrdre), $params),
+            ],
+            $this->chargerSql('recettes-fiscales-1812-4781-4783-vidr.sql'),
         );
+
+        return $this->databaseReader->executeQuery($sql, $params);
+    }
+
+    /** Libellé d'un compte (GTR.VBAL), valeur en cours d'abord ; null si absent. */
+    public function libelleCompte(string $compte): ?string
+    {
+        $lignes = $this->databaseReader->executeQuery(
+            'SELECT COALESCE(v.l_it_l, v.l_it) AS libelle FROM GTR.VBAL v WHERE v.c_it = :compte
+             ORDER BY CASE WHEN v.d_fin_val IS NULL THEN 0 ELSE 1 END, v.d_deb_val DESC',
+            ['compte' => $compte],
+        );
+
+        return self::libelleLu($lignes);
+    }
+
+    /** Libellé d'une nature de recette (GTR.NATU) ; null si absente. */
+    public function libelleNature(string $table, string $nature): ?string
+    {
+        $lignes = $this->databaseReader->executeQuery(
+            'SELECT n.l_nat AS libelle FROM GTR.NATU n WHERE n.c_typnat = :table_nature AND n.c_nat = :nature',
+            ['table_nature' => (int) $table, 'nature' => (int) $nature],
+        );
+
+        return self::libelleLu($lignes);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $lignes
+     */
+    private static function libelleLu(array $lignes): ?string
+    {
+        $libelle = trim((string) ($lignes[0]['LIBELLE'] ?? $lignes[0]['libelle'] ?? ''));
+
+        return $libelle !== '' ? (string) preg_replace('/\s+/', ' ', $libelle) : null;
     }
 
     /**

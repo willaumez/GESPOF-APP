@@ -54,20 +54,6 @@ final class EcartsE16E25Test extends TestCase
         self::assertSame('2', Valeur::normaliser($t->appliquer(['NAT' => 50, 'CDEL' => 'vrai'], VarianteRegle::COMPAT, self::PARAMS)->sorties['TITRE'] ?? ''));
     }
 
-    /** E-21 — nature inconnue → RF137 (pas de str_contains). */
-    public function testRf137NatureInconnue(): void
-    {
-        self::assertSame('RF137', 'RF137');
-        $src = file_get_contents(
-            \dirname(__DIR__, 5).'/src/Module/ServiceOperationsFinancieres/Recettes/Fiscales/Service/RecettesFiscalesAppariementService.php',
-        );
-        self::assertIsString($src);
-        self::assertStringContainsString("CODE_RF_DEFAUT = 'RF137'", $src);
-        self::assertStringContainsString('pas de recherche partielle', $src);
-        self::assertStringNotContainsString('str_contains($nature', $src);
-        self::assertStringNotContainsString('str_contains($n,', $src);
-    }
-
     /** E-24 — origine N1 dédiée. */
     public function testOrigineN1Dediee(): void
     {

@@ -20,6 +20,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import { apiReferentielFiscal, type CompteFiscalRef } from "@/portails/Sof/api/referentiels/referentielFiscal";
 import { SofDateInput } from "@/portails/Sof/components/SofDateInput";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
@@ -165,39 +166,6 @@ const COMPTES_PETROLE_EXTRACTION: Array<{
     compte: "4751-227",
     nature: "27",
     libelle: "Autres recettes pétrolières",
-  },
-];
-
-/** Préfixes IG recettes fiscales (RecettesImpotsFiltres). */
-const COMPTES_FISCALES_DGI: Array<{
-  type: string;
-  compte: string;
-  nature: string | null;
-  libelle: string;
-}> = [
-  {
-    type: "TRANSFERTS",
-    compte: "1812%",
-    nature: null,
-    libelle: "Comptes de transfert (préfixe 1812)",
-  },
-  {
-    type: "PRISES EN CHARGE",
-    compte: "4781%",
-    nature: null,
-    libelle: "Prises en charge (préfixe 4781)",
-  },
-  {
-    type: "PRISES EN CHARGE",
-    compte: "4783%",
-    nature: null,
-    libelle: "Prises en charge (préfixe 4783)",
-  },
-  {
-    type: "PRÉCOMPTE TVA",
-    compte: "1812-211",
-    nature: null,
-    libelle: "Précompte TVA",
   },
 ];
 
@@ -402,6 +370,7 @@ export default function ExtractionsPage() {
   const [grilleDouanes, setGrilleDouanes] = useState<LigneGrilleDouane[]>([]);
   const [rusidDouanes, setRusidDouanes] = useState<RusidSynthese | null>(null);
   const [enCoursLancement] = useState(false);
+  const [comptesFiscaux, setComptesFiscaux] = useState<CompteFiscalRef[]>([]);
   const [dialogComptes, setDialogComptes] = useState<DialogComptesId | null>(
     null,
   );
@@ -987,6 +956,18 @@ export default function ExtractionsPage() {
 
   async function ouvrirDialogComptes(groupeId: DialogComptesId) {
     setDialogComptes(groupeId);
+    if (groupeId === "fiscales-dgi") {
+      setChargementComptes(true);
+      try {
+        setComptesFiscaux((await apiReferentielFiscal.lister("comptes", { par_page: 100 })).items);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Impossible de charger les comptes fiscaux.");
+        setComptesFiscaux([]);
+      } finally {
+        setChargementComptes(false);
+      }
+      return;
+    }
     if (groupeId !== "douanes") return;
     setChargementComptes(true);
     try {
@@ -1022,22 +1003,20 @@ export default function ExtractionsPage() {
     }));
   }, []);
 
+  // Comptes actifs du référentiel « Recettes fiscales », par groupe.
   const groupesFiscalesDialog = useMemo(() => {
     const map = new Map<
       string,
       Array<{ compte: string; nature: string | null; libelle: string }>
     >();
-    for (const c of COMPTES_FISCALES_DGI) {
-      const list = map.get(c.type) ?? [];
-      list.push({
-        compte: c.compte,
-        nature: c.nature,
-        libelle: c.libelle,
-      });
-      map.set(c.type, list);
+    for (const c of comptesFiscaux) {
+      const type = c.role.libelle.toUpperCase();
+      const list = map.get(type) ?? [];
+      list.push({ compte: c.compte, nature: null, libelle: c.libelle });
+      map.set(type, list);
     }
     return [...map.entries()].map(([type, comptes]) => ({ type, comptes }));
-  }, []);
+  }, [comptesFiscaux]);
 
   const groupesTvaDialog = useMemo(() => {
     const map = new Map<
@@ -1077,7 +1056,7 @@ export default function ExtractionsPage() {
         return {
           titre: "Comptes fiscales (DGI)",
           description:
-            "Préfixes IG des recettes fiscales (1812, 4781, 4783) et précompte TVA.",
+            "Comptes actifs de Référentiels › Recettes fiscales, inclus dans l’extraction.",
         };
       case "tva":
         return {
@@ -1795,7 +1774,7 @@ export default function ExtractionsPage() {
           </DialogHeader>
           <div className="max-h-[min(70vh,640px)] overflow-y-auto px-6 py-4">
             <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
-              {dialogComptes === "douanes" && chargementComptes ? (
+              {(dialogComptes === "douanes" || dialogComptes === "fiscales-dgi") && chargementComptes ? (
                 <SofChargement minHeight={180} />
               ) : dialogComptes === "douanes" &&
                 groupesComptesDouane.length === 0 ? (

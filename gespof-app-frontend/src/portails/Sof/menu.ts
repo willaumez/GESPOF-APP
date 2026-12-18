@@ -620,13 +620,6 @@ export const MENU_SOF: MenuPortal = {
               "/sof/referentiels/regles-flechage",
               Route,
             ),
-            leaf(
-              "sof-ref-fiscal",
-              "Tables des recettes fiscales",
-              "/sof/referentiels/tables-fiscales",
-              Table2,
-              { roles: ["CHEF_SOF"] },
-            ),
             // Lecture pour tous les agents SOF ; modification réservée au chef SOF (dans la page).
             leaf(
               "sof-ref-recette-petrole",
@@ -640,6 +633,13 @@ export const MENU_SOF: MenuPortal = {
               "Recettes douanes",
               "/sof/referentiels/recettes-douanes",
               Ship,
+            ),
+            // Lecture pour tous les agents SOF ; modification réservée au chef SOF (dans la page).
+            leaf(
+              "sof-ref-fiscal",
+              "Recettes fiscales",
+              "/sof/referentiels/recettes-fiscales",
+              Receipt,
             ),
             leaf(
               "sof-ref-comptes",
