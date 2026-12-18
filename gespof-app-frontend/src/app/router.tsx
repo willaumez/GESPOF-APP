@@ -40,6 +40,7 @@ const SofReferentielPetrole = lazy(() => import("@/portails/Sof/pages/referentie
 const SofReferentielDouane = lazy(() => import("@/portails/Sof/pages/referentiels/ReferentielDouane"));
 const SofPostesComptables = lazy(() => import("@/portails/Sof/pages/referentiels/PostesComptables"));
 const SofReferentielFiscal = lazy(() => import("@/portails/Sof/pages/referentiels/ReferentielFiscal"));
+const SofReferentielTva = lazy(() => import("@/portails/Sof/pages/referentiels/ReferentielTva"));
 const SofExclusionsRap = lazy(() => import("@/portails/Sof/pages/referentiels/ExclusionsRap"));
 const SofExtractions = lazy(() => import("@/portails/Sof/pages/imports/ExtractionsPage"));
 const SofDetteTdp = lazy(() => import("@/portails/Sof/pages/imports/DetteTdp"));
@@ -297,6 +298,7 @@ export function AppRoutes() {
           />
           <Route path="referentiels/postes-comptables" element={<SofPostesComptables />} />
           <Route path="referentiels/recettes-fiscales" element={<SofReferentielFiscal />} />
+          <Route path="referentiels/remboursements-tva" element={<SofReferentielTva />} />
           <Route
             path="referentiels/tables-fiscales"
             element={<Navigate to="/sof/referentiels/recettes-fiscales" replace />}

@@ -626,6 +626,12 @@ export const MENU_SOF: MenuPortal = {
               Receipt,
             ),
             leaf(
+              "sof-ref-tva",
+              "Remboursements TVA",
+              "/sof/referentiels/remboursements-tva",
+              Percent,
+            ),
+            leaf(
               "sof-ref-comptes",
               "Comptes",
               "/sof/referentiels/comptes-extraction",
