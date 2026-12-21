@@ -151,7 +151,7 @@ describe("Référentiel Recettes fiscales", () => {
     afficher();
     expect(await screen.findByText("IMPOTS_COURANT")).toBeTruthy();
     expect(screen.getAllByRole("tab").map((o) => o.textContent)).toEqual([
-      "Groupes de comptes",
+      "Groupes de comptes 1",
       "Comptes",
       "Matrice RF",
       "Natures",
@@ -177,6 +177,24 @@ describe("Référentiel Recettes fiscales", () => {
     expect(detail.className).toContain("pl-10");
     expect(within(detail.closest("tr")!).getByText("héritée")).toBeTruthy();
     expect(screen.getAllByText("héritée")).toHaveLength(1);
+  });
+
+  it("affiche le nombre de lignes dans l'onglet actif, pas dans la barre de filtres", async () => {
+    afficher();
+    await screen.findByText("IMPOTS_COURANT");
+    expect(screen.queryByTestId("compteur")).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Natures" }));
+    expect(await screen.findByRole("tab", { name: "Natures 2" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Groupes de comptes" })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Correspondance"), { target: { value: "A_CONFIRMER" } });
+    expect(await screen.findByRole("tab", { name: "Natures 1" })).toBeTruthy();
+
+    // Identification : nombre de modes de règlement.
+    fireEvent.click(screen.getByRole("tab", { name: "Identification" }));
+    expect(await screen.findByRole("tab", { name: "Identification 1" })).toBeTruthy();
+    expect(screen.queryByTestId("compteur")).toBeNull();
   });
 
   it("filtre les natures « À confirmer »", async () => {

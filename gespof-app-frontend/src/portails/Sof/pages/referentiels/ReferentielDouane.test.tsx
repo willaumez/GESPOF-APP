@@ -127,8 +127,8 @@ describe("Référentiel Recettes douanes", () => {
 
     expect(await screen.findByText("Total Douane à Crédit")).toBeTruthy();
     const onglets = screen.getAllByRole("tab").map((o) => o.textContent);
-    expect(onglets).toEqual(["Types de comptes", "Comptes"]);
-    expect(screen.getByRole("tab", { name: "Types de comptes" }).getAttribute("aria-selected")).toBe("true");
+    expect(onglets).toEqual(["Types de comptes 2", "Comptes"]);
+    expect(screen.getByRole("tab", { name: "Types de comptes 2" }).getAttribute("aria-selected")).toBe("true");
     const entetes = screen.getAllByRole("columnheader").map((th) => th.textContent?.trim());
     expect(entetes).toEqual([
       "Code",
@@ -155,6 +155,9 @@ describe("Référentiel Recettes douanes", () => {
     await waitFor(() => expect(appelsComptes().some((u) => u.includes("nature=RUSID"))).toBe(true));
     await waitFor(() => expect(screen.queryByText("4784-101")).toBeNull());
     expect(screen.getByText("4663-218")).toBeTruthy();
+    // Le nombre de l'onglet suit le filtre.
+    expect(await screen.findByRole("tab", { name: "Comptes 1" })).toBeTruthy();
+    expect(screen.queryByTestId("compteur")).toBeNull();
   });
 
   it("masque les boutons d'édition sans le rôle chef SOF", async () => {

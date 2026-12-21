@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { CompteurOnglet, type TotalListe } from "@/portails/Sof/components/referentiel/CompteurOnglet";
 import { SofChargement, SOF_CHARGEMENT_DONNEES } from "@/portails/Sof/components/SofTableChargement";
 import {
   BadgeStatut,
@@ -23,6 +24,7 @@ import {
   type LigneParRessourceFiscale,
   type OptionsReferentielFiscal,
   type ParametresFiscaux,
+  type RessourceFiscale,
 } from "@/portails/Sof/api/referentiels/referentielFiscal";
 import type { LigneSrotRef } from "@/portails/Sof/api/referentiels/referentielPetrole";
 import { useAuth } from "@/shared/hooks/use-auth";
@@ -730,6 +732,8 @@ export default function ReferentielFiscal() {
   const [parametres, setParametres] = useSearchParams();
   const onglet: Onglet = ONGLETS.find((o) => o.id === parametres.get("onglet"))?.id ?? "groupes";
   const [demandes, setDemandes] = useState({ creation: 0, import: 0, export: 0 });
+  /** Nombre de lignes de la liste affichée, montré dans l'onglet actif. */
+  const [compteur, setCompteur] = useState<TotalListe<RessourceFiscale> | null>(null);
 
   // Évite de rejouer une demande au montage d'un autre onglet.
   useEffect(() => setDemandes({ creation: 0, import: 0, export: 0 }), [onglet]);
@@ -802,19 +806,23 @@ export default function ReferentielFiscal() {
                 )}
               >
                 {o.libelle}
+                {/* Identification compte ses modes de règlement (l'onglet porte aussi les paramètres). */}
+                {o.id === onglet ? (
+                  <CompteurOnglet<RessourceFiscale> ressource={o.id === "identification" ? "modes" : o.id} compteur={compteur} />
+                ) : null}
               </button>
             ))}
           </div>
         }
       />
       <div role="tabpanel" className="flex flex-col gap-[18px]">
-        {onglet === "groupes" ? <TableReferentielPagine key="groupes" config={configs.groupes} {...tableau} /> : null}
-        {onglet === "comptes" ? <TableReferentielPagine key="comptes" config={configs.comptes} {...tableau} /> : null}
-        {onglet === "matrice" ? <TableReferentielPagine key="matrice" config={configs.matrice} {...tableau} /> : null}
-        {onglet === "natures" ? <TableReferentielPagine key="natures" config={configs.natures} {...tableau} /> : null}
+        {onglet === "groupes" ? <TableReferentielPagine key="groupes" config={configs.groupes} {...tableau} onTotal={setCompteur} /> : null}
+        {onglet === "comptes" ? <TableReferentielPagine key="comptes" config={configs.comptes} {...tableau} onTotal={setCompteur} /> : null}
+        {onglet === "matrice" ? <TableReferentielPagine key="matrice" config={configs.matrice} {...tableau} onTotal={setCompteur} /> : null}
+        {onglet === "natures" ? <TableReferentielPagine key="natures" config={configs.natures} {...tableau} onTotal={setCompteur} /> : null}
         {onglet === "identification" ? (
           <>
-            <TableReferentielPagine key="modes" config={configs.modes} {...tableau} />
+            <TableReferentielPagine key="modes" config={configs.modes} {...tableau} onTotal={setCompteur} />
             <ParametresChaine options={options.data} peutModifier={peutModifier} />
           </>
         ) : null}

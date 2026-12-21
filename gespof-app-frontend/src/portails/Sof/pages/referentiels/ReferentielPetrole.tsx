@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FileSpreadsheet, Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { CompteurOnglet, type TotalListe } from "@/portails/Sof/components/referentiel/CompteurOnglet";
 import {
   BadgeStatut,
   MONO,
@@ -948,6 +949,8 @@ export default function ReferentielPetrole() {
   const [selectionExport, setSelectionExport] = useState<RessourcePetrole[] | null>(null);
   const [selectionImport, setSelectionImport] = useState<RessourcePetrole[] | null>(null);
   const [exportEnCours, setExportEnCours] = useState(false);
+  /** Nombre de lignes de la liste affichée, montré dans l'onglet actif. */
+  const [compteur, setCompteur] = useState<TotalListe<RessourcePetrole> | null>(null);
   const [importEnCours, setImportEnCours] = useState(false);
   const [demandeCreation, setDemandeCreation] = useState<{
     ressource: RessourcePetrole;
@@ -1075,6 +1078,7 @@ export default function ReferentielPetrole() {
             )}
           >
             {o.libelle}
+            {actif ? <CompteurOnglet ressource={o.id} compteur={compteur} /> : null}
           </button>
         );
       })}
@@ -1132,6 +1136,7 @@ export default function ReferentielPetrole() {
             config={configs.types}
             peutModifier={peutModifier}
             masquerActionsGlobales
+            onTotal={setCompteur}
             demandeCreation={tickCreation("types")}
           />
         ) : onglet === "comptes" ? (
@@ -1140,6 +1145,7 @@ export default function ReferentielPetrole() {
             config={configs.comptes}
             peutModifier={peutModifier}
             masquerActionsGlobales
+            onTotal={setCompteur}
             demandeCreation={tickCreation("comptes")}
           />
         ) : onglet === "societes" ? (
@@ -1148,6 +1154,7 @@ export default function ReferentielPetrole() {
             config={configs.societes}
             peutModifier={peutModifier}
             masquerActionsGlobales
+            onTotal={setCompteur}
             demandeCreation={tickCreation("societes")}
           />
         ) : (
@@ -1156,6 +1163,7 @@ export default function ReferentielPetrole() {
             config={configs["societes-types"]}
             peutModifier={peutModifier}
             masquerActionsGlobales
+            onTotal={setCompteur}
             demandeCreation={tickCreation("societes-types")}
           />
         )}

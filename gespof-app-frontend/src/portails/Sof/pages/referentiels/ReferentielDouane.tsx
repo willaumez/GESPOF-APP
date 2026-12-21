@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, FileSpreadsheet, Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { CompteurOnglet, type TotalListe } from "@/portails/Sof/components/referentiel/CompteurOnglet";
 import {
   BadgeStatut,
   MONO,
@@ -399,6 +400,8 @@ export default function ReferentielDouane() {
   const [demandeImport, setDemandeImport] = useState(0);
   const [selectionExport, setSelectionExport] = useState<RessourceDouane[] | null>(null);
   const [exportEnCours, setExportEnCours] = useState(false);
+  /** Nombre de lignes de la liste affichée, montré dans l'onglet actif. */
+  const [compteur, setCompteur] = useState<TotalListe<RessourceDouane> | null>(null);
 
   // Évite de rejouer import/création au montage de l'autre onglet.
   useEffect(() => {
@@ -478,6 +481,7 @@ export default function ReferentielDouane() {
             )}
           >
             {o.libelle}
+            {actif ? <CompteurOnglet ressource={o.id} compteur={compteur} /> : null}
           </button>
         );
       })}
@@ -535,6 +539,7 @@ export default function ReferentielDouane() {
             api={API_DOUANE}
             peutModifier={peutModifier}
             masquerActionsGlobales
+            onTotal={setCompteur}
             demandeCreation={demandeCreation}
             demandeImport={demandeImport}
           />
@@ -545,6 +550,7 @@ export default function ReferentielDouane() {
             api={API_DOUANE}
             peutModifier={peutModifier}
             masquerActionsGlobales
+            onTotal={setCompteur}
             demandeCreation={demandeCreation}
             demandeImport={demandeImport}
           />
