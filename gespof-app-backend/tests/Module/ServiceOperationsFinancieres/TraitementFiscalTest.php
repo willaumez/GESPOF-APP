@@ -349,13 +349,18 @@ final class TraitementFiscalTest extends KernelTestCase
     public function testLaRepriseGardeLeTotalDesMoisDejaSaisis(): void
     {
         foreach (['184' => 700, '200' => 50] as $code => $montant) {
-            $this->connexion->insert('sof_montant_mensuel', ['exercice_annee' => 2022, 'rubrique_code' => (string) $code, 'mois' => 1, 'origine' => 'MANUEL', 'montant' => $montant]);
+            $this->connexion->insert('sof_montant_mensuel', ['exercice_annee' => 2022, 'sens' => 'RECETTE', 'rubrique_code' => (string) $code, 'mois' => 1, 'origine' => 'MANUEL', 'montant' => $montant]);
         }
-        $this->connexion->insert('sof_ligne_flechee', ['source_table' => 'dgi', 'source_id' => '184#1', 'periode_id' => $this->periode(), 'rubrique_code' => '184', 'mois' => 1, 'montant' => 300]);
+        $this->connexion->insert('sof_ligne_flechee', ['source_table' => 'dgi', 'source_id' => '184#1', 'periode_id' => $this->periode(), 'sens' => 'RECETTE', 'rubrique_code' => '184', 'mois' => 1, 'montant' => 300]);
         self::getContainer()->get(RdModelCumulService::class)->recalculerAuto(2022);
         $avant = $this->srot(1);
         self::assertSame(['184' => '1000.00', '200' => '50.00'], $avant, 'Saisie manuelle + fichier DGI.');
 
+        // Migration antérieure à la colonne « sens » : ni la valeur, ni l'unicité par sens.
+        $this->connexion->executeStatement('CREATE UNIQUE INDEX uniq_avant_sens ON sof_montant_mensuel (exercice_annee, rubrique_code, mois, origine)');
+        foreach (['sof_ligne_flechee', 'sof_montant_mensuel'] as $table) {
+            $this->connexion->executeStatement("ALTER TABLE $table ALTER sens SET DEFAULT 'RECETTE'");
+        }
         self::assertGreaterThan(0, $this->executer(Version20261218150000::class));
         self::assertSame($avant, $this->srot(1), 'La migration ne change aucun total.');
         self::assertSame(0, $this->executer(Version20261218150000::class), 'Rejouée : rien ne change.');

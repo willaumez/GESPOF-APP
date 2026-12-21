@@ -11,8 +11,10 @@ use App\Module\ServiceOperationsFinancieres\Depenses\Support\ImputationsCalculEn
 use App\Module\ServiceOperationsFinancieres\Depenses\Support\ImputationsModele;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\MontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
+use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeGrille;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Service\GrilleService;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\SensRubrique;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -261,6 +263,7 @@ class DepensesManuellesService
                 }
                 $this->em->persist(new MontantMensuel(
                     $exerciceAnnee,
+                    SensRubrique::pour((string) $code, SensMontantCompte::DEPENSE),
                     $code,
                     $m,
                     OrigineMontantMensuel::MANUEL,

@@ -12,6 +12,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\MontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\OperationAjustement;
 use App\Module\ServiceOperationsFinancieres\Enum\NatureAjustement;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
+use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
 use App\Module\ServiceOperationsFinancieres\Srot\Repository\OperationAjustementRepository;
 use App\Module\ServiceOperationsFinancieres\Srot\Support\AjustementsNomenclature;
@@ -316,7 +317,7 @@ class AjustementsService
         );
         $this->em->flush();
 
-        /** @var array<string, array<int, string>> $totaux */
+        /** @var array<string, array<string, array<int, string>>> $totaux sens → code → mois */
         $totaux = [];
         foreach ($this->operationAjustementRepository->listerParExercice($exerciceAnnee) as $op) {
             $code = $op->getCodeSrot();
@@ -324,23 +325,27 @@ class AjustementsService
                 continue;
             }
             $mois = $op->getPeriode()->getMois();
-            $totaux[$code][$mois] = bcadd($totaux[$code][$mois] ?? '0.00', $op->getMontant(), 2);
+            $sens = $op->getNature()->value;
+            $totaux[$sens][$code][$mois] = bcadd($totaux[$sens][$code][$mois] ?? '0.00', $op->getMontant(), 2);
         }
 
         $n = 0;
-        foreach ($totaux as $code => $parMois) {
-            foreach ($parMois as $mois => $montant) {
-                if (0 === bccomp($montant, '0.00', 2)) {
-                    continue;
+        foreach ($totaux as $sens => $parCode) {
+            foreach ($parCode as $code => $parMois) {
+                foreach ($parMois as $mois => $montant) {
+                    if (0 === bccomp($montant, '0.00', 2)) {
+                        continue;
+                    }
+                    $this->em->persist(new MontantMensuel(
+                        $exerciceAnnee,
+                        SensMontantCompte::from($sens),
+                        (string) $code,
+                        $mois,
+                        OrigineMontantMensuel::AJUSTEMENT,
+                        $montant,
+                    ));
+                    ++$n;
                 }
-                $this->em->persist(new MontantMensuel(
-                    $exerciceAnnee,
-                    $code,
-                    $mois,
-                    OrigineMontantMensuel::AJUSTEMENT,
-                    $montant,
-                ));
-                ++$n;
             }
         }
         $this->em->flush();

@@ -7,6 +7,7 @@ namespace App\Module\ServiceOperationsFinancieres\Srot\Service;
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
+use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\LoiFinancesRepository;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Service\ExecutionN1Service;
@@ -164,15 +165,8 @@ class AnalysesService
 
     private function indexLive(int $exercice): AnalyseMontantIndex
     {
-        $parCode = [];
-        foreach ($this->montantMensuelRepository->listerParExercice($exercice) as $m) {
-            if ($m->getOrigine() === OrigineMontantMensuel::N1) {
-                continue;
-            }
-            $code = $m->getRubriqueCode();
-            $mois = $m->getMois();
-            $parCode[$code][$mois] = bcadd($parCode[$code][$mois] ?? '0.00', $m->getMontant(), 2);
-        }
+        // Analyses des recettes, comme la loi de finances et l'exécution N-1 lues ci-dessous.
+        $parCode = $this->montantMensuelRepository->index($exercice, SensMontantCompte::RECETTE, OrigineMontantMensuel::SROT);
 
         $lfi = [];
         $lfr = [];

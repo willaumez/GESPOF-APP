@@ -572,6 +572,7 @@ final class TraitementPetroleRepository
                     'source_table' => $source,
                     'source_id' => $l['source_id'],
                     'periode_id' => $l['periode_id'],
+                    'sens' => 'RECETTE',
                     'rubrique_code' => $l['rubrique_code'],
                     'mois' => $l['mois'],
                     'montant' => $l['montant'],

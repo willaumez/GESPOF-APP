@@ -1087,6 +1087,7 @@ class DepensesAutomatiseesService
                 $config['source_table'],
                 (string) $ligne['source_id'],
                 $periode,
+                SensMontantCompte::DEPENSE,
                 (string) $ligne['rubrique_code'],
                 (int) $ligne['mois'],
                 (string) $ligne['montant'],

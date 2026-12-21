@@ -285,7 +285,7 @@ final class TraitementTvaTest extends KernelTestCase
     public function testLEtatSrotLaTvaNetteEtLaSyntheseTofe(): void
     {
         foreach (['184' => 5000, '185' => 600] as $code => $montant) {
-            $this->connexion->insert('sof_montant_mensuel', ['exercice_annee' => 2022, 'mois' => 1, 'rubrique_code' => $code, 'origine' => 'MANUEL', 'montant' => $montant]);
+            $this->connexion->insert('sof_montant_mensuel', ['exercice_annee' => 2022, 'sens' => 'RECETTE', 'mois' => 1, 'rubrique_code' => $code, 'origine' => 'MANUEL', 'montant' => $montant]);
         }
         $service = $this->service();
         $service->extraire($this->mois(2));

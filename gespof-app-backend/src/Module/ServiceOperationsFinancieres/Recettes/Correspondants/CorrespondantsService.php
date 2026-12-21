@@ -618,6 +618,7 @@ class CorrespondantsService
                 self::SOURCE_LIGNE_RECETTE,
                 $a['code'].'-'.$a['mois'],
                 $periodeCible,
+                SensMontantCompte::RECETTE,
                 $a['code'],
                 $a['mois'],
                 $a['montant'],

@@ -659,7 +659,7 @@ final class TraitementFiscalRepository
                 ['sources' => ArrayParameterType::STRING],
             );
             foreach ($lignes as $l) {
-                $this->connexion->insert('sof_ligne_flechee', ['source_table' => $source] + $l);
+                $this->connexion->insert('sof_ligne_flechee', ['source_table' => $source, 'sens' => 'RECETTE'] + $l);
             }
             $this->connexion->commit();
         } catch (\Throwable $e) {

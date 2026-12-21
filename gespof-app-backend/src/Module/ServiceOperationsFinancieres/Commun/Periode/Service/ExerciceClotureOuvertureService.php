@@ -325,6 +325,7 @@ final class ExerciceClotureOuvertureService
         foreach ($sources as $m) {
             $copie = new MontantMensuel(
                 $anneeCible,
+                $m->getSens(),
                 $m->getRubriqueCode(),
                 $m->getMois(),
                 OrigineMontantMensuel::N1,
