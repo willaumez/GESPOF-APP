@@ -8,7 +8,9 @@ import FeuilleImpots from "./FeuilleImpots";
 import RapprochementDgi from "./RapprochementDgi";
 import TraitementFiscal from "./TraitementFiscal";
 
-const etat = vi.hoisted(() => ({ chef: true, requete: vi.fn() }));
+const etat = vi.hoisted(() => ({ chef: true, requete: vi.fn(), ecrire: vi.fn() }));
+
+vi.mock("xlsx", async (original) => ({ ...(await original<typeof import("xlsx")>()), writeFile: etat.ecrire }));
 
 vi.mock("@/shared/lib/api", async (original) => {
   const vrai = await original<typeof import("@/shared/lib/api")>();
@@ -241,6 +243,29 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   etat.requete.mockReset();
+  etat.ecrire.mockReset();
+});
+
+describe("Export Excel (recettes fiscales)", () => {
+  it.each([
+    ["traitement", "Traitement-Fiscal-2022-01-01_2022-01-31.xlsx", ["Synthèse", "Par ligne SROT", "Sans prise en charge", "Natures à vérifier"]],
+    ["impots", "Feuille-Impots-2022.xlsx", ["Impôts", "Par nature", "Ajustements"]],
+    [
+      "rapprochement",
+      "Rapprochement-DGI-2022-01.xlsx",
+      ["Par mode de recouvrement", "Par ligne SROT", "Contrôle Montant Impôt RD", "Recettes à répartir (DRHP)"],
+    ],
+  ])("%s : un classeur avec toutes les feuilles", async (page, fichier, feuilles) => {
+    rendre(`/sof/recettes/fiscales/${page}`);
+    const bouton = await screen.findByRole("button", { name: "Exporter" });
+    await waitFor(() => expect((bouton as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(bouton);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Exporter" }));
+    await waitFor(() => expect(etat.ecrire).toHaveBeenCalledTimes(1));
+    const [classeur, nom] = etat.ecrire.mock.calls[0]!;
+    expect(nom).toBe(fichier);
+    expect(classeur.SheetNames).toEqual(feuilles);
+  });
 });
 
 describe("Traitement du mois (recettes fiscales)", () => {
@@ -290,6 +315,26 @@ describe("Traitement du mois (recettes fiscales)", () => {
   it("natures à vérifier : renvoie à la nature dans le référentiel", async () => {
     rendre(`${page}?onglet=natures`);
     expect((await screen.findByRole("link", { name: "Référentiel" })).getAttribute("href")).toBe("/sof/referentiels/recettes-fiscales?onglet=natures&q=52%2F53");
+  });
+
+  it("mois ouvert sans données : charge depuis Oracle dès l’ouverture, pour cette période", async () => {
+    let extrait = false;
+    etat.requete.mockImplementation(async (url: string, init?: { method?: string }) => {
+      if (url.includes("/referentiel/periodes")) return { periodes: [{ id: 4, exercice_annee: 2022, mois: 1, statut: "ouverte" }] };
+      if (url.includes("/traitements-differes") && init?.method === "POST") {
+        extrait = true;
+        return { id: "x", etat: "OK", statut_http: 200, message: null, reponse: { ...synthese, extraction: { operations: 27283 } } };
+      }
+      return extrait ? synthese : { ...synthese, execution: null, message: "Aucune extraction pour cette période." };
+    });
+    rendre(page);
+    expect(await screen.findByText("Extrait, équilibré")).toBeTruthy();
+
+    const demandes = appels("/traitements-differes");
+    expect(demandes).toHaveLength(1);
+    const options = demandes[0]![1] as { body: string; contexteSof: unknown };
+    expect(JSON.parse(options.body).chemin).toMatch(/fiscales\/traitement\/extraire$/);
+    expect(options.contexteSof).toMatchObject({ debut: "2022-01-01", fin: "2022-01-31" });
   });
 
   it("masque les actions sans le rôle chef SOF", async () => {

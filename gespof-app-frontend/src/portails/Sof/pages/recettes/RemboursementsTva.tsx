@@ -1,9 +1,10 @@
 import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Download, Loader2, Lock } from "lucide-react";
-import { toast } from "sonner";
+import { AlertTriangle, Lock } from "lucide-react";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { ExportExcel } from "@/portails/Sof/components/export/ExportExcel";
+import { toutesLesLignes } from "@/portails/Sof/lib/export-recettes";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
@@ -11,7 +12,7 @@ import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
 import { formaterSelonUnite, libelleUniteCourt, type UniteMontant } from "@/portails/Sof/lib/unite-montant";
 import { feuilleMandatsTva, feuilleTcdTva } from "@/portails/Sof/lib/export-remboursements-tva";
-import { listerMandatsTva, optionsEtatSrotTva, type EtatSrotTva, type LigneSrotTva, type MandatTva } from "@/portails/Sof/api/recettes/traitement-tva";
+import { clesTva, listerMandatsTva, optionsEtatSrotTva, type EtatSrotTva, type LigneSrotTva } from "@/portails/Sof/api/recettes/traitement-tva";
 import { ListeMandatsTva } from "@/portails/Sof/components/recettes-tva/MandatsTva";
 import { Chargement, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
 import {
@@ -44,34 +45,7 @@ export default function RemboursementsTva() {
   const { hasAnyRole } = useAuth();
   const [unite, setUnite] = useState<UniteMontant>("M");
   const [cellule, setCellule] = useState<Cellule | null>(null);
-  const [exportEnCours, setExportEnCours] = useState(false);
   const etat = useQuery(optionsEtatSrotTva(contexte));
-
-  async function exporter(donnees: EtatSrotTva) {
-    setExportEnCours(true);
-    try {
-      // Toutes les pages des mandats retenus, 100 par 100.
-      const mandats: MandatTva[] = [];
-      for (let page = 1, pages = 1; page <= pages; page += 1) {
-        const lot = await listerMandatsTva(contexte, { statut: "RETENU", page, par_page: 100 });
-        mandats.push(...lot.lignes);
-        pages = lot.pages;
-      }
-      const XLSX = await import("xlsx");
-      const classeur = XLSX.utils.book_new();
-      const tcd = XLSX.utils.aoa_to_sheet(feuilleTcdTva(donnees));
-      tcd["!cols"] = [{ wch: 8 }, { wch: 8 }, { wch: 18 }];
-      XLSX.utils.book_append_sheet(classeur, tcd, "TCD TVA DC");
-      const detail = XLSX.utils.aoa_to_sheet(feuilleMandatsTva(mandats));
-      detail["!cols"] = [8, 8, 12, 14, 12, 12, 8, 12, 12, 34, 16, 16, 12, 12].map((wch) => ({ wch }));
-      XLSX.utils.book_append_sheet(classeur, detail, "Mandats");
-      XLSX.writeFile(classeur, `Remboursements-TVA-${donnees.annee}.xlsx`);
-    } catch (e) {
-      toast.error(messageErreur(e));
-    } finally {
-      setExportEnCours(false);
-    }
-  }
 
   const donnees = etat.data?.execution ? etat.data : null;
 
@@ -83,10 +57,31 @@ export default function RemboursementsTva() {
         actions={
           <div className="flex flex-wrap items-end gap-3">
             <SofUniteSeg value={unite} onChange={setUnite} />
-            <button type="button" className={BOUTON} disabled={!donnees || exportEnCours} onClick={() => (donnees ? void exporter(donnees) : undefined)}>
-              {exportEnCours ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-              Exporter
-            </button>
+            <ExportExcel
+              titre="Remboursements de TVA"
+              fichier={`Remboursements-TVA-${donnees?.annee ?? ""}`}
+              note="Montants en FCFA. Mandats : tous les mandats retenus de l’exercice."
+              feuilles={
+                donnees
+                  ? [
+                      { id: "tcd", libelle: "TCD TVA DC", largeurs: [8, 8, 18], lignes: () => feuilleTcdTva(donnees) },
+                      {
+                        id: "mandats",
+                        libelle: "Mandats",
+                        largeurs: [8, 8, 12, 14, 12, 12, 8, 12, 12, 34, 16, 16, 12, 12],
+                        cle: clesTva.de(contexte, "mandats"),
+                        charger: async (max, signal) =>
+                          feuilleMandatsTva(
+                            await toutesLesLignes(
+                              (page, par_page) => listerMandatsTva(contexte, { statut: "RETENU", page, par_page }, signal),
+                              max,
+                            ),
+                          ),
+                      },
+                    ]
+                  : []
+              }
+            />
           </div>
         }
       />

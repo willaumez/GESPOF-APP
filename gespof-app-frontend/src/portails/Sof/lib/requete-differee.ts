@@ -1,4 +1,4 @@
-import { ErreurApi, messageErreurHttp, requeteApi } from "@/shared/lib/api";
+import { ErreurApi, messageErreurHttp, requeteApi, type ContexteSof } from "@/shared/lib/api";
 import { suivreJob } from "@/portails/Sof/lib/suivi-job";
 
 /**
@@ -31,6 +31,8 @@ export type OptionsRequeteDifferee = {
   /** Arrête le suivi (le traitement continue côté serveur). */
   signal?: AbortSignal;
   surProgression?: (traitement: TraitementDiffere) => void;
+  /** Période du traitement, à la place de celle du localStorage (voir enTetesSof). */
+  contexteSof?: ContexteSof;
 };
 
 export function estTraitementTermine(t: Pick<TraitementDiffere, "etat">): boolean {
@@ -56,6 +58,7 @@ export async function requeteApiDifferee<T>(
       chemin,
       corps: options.body ?? null,
     }),
+    ...(options.contexteSof ? { contexteSof: options.contexteSof } : {}),
   });
   options.surProgression?.(cree);
 

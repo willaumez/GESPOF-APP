@@ -16,6 +16,15 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { ExportExcel } from "@/portails/Sof/components/export/ExportExcel";
+import {
+  feuilleDoublonsPetrole,
+  feuilleOperationsPetrole,
+  feuilleStatuts,
+  feuilleTransfertsPetrole,
+  nomFichier,
+  toutesLesLignes,
+} from "@/portails/Sof/lib/export-recettes";
 import {
   SofChargement,
   SOF_CHARGEMENT_DONNEES,
@@ -31,6 +40,8 @@ import {
 } from "@/shared/components/ui/dialog";
 import { GespofLoader } from "@/shared/components/GespofLoader";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
+import { useExtractionAutomatique, useSuiviExtraction } from "@/portails/Sof/hooks/useExtractionMois";
+import { SansExtraction } from "@/portails/Sof/components/traitement-recettes/elements";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { ErreurApi } from "@/shared/lib/api";
 import { cn } from "@/shared/lib/utils";
@@ -38,6 +49,7 @@ import { formaterSelonUnite, libelleUniteCourt, UNITE_MONTANT_DEFAUT, type Unite
 import type { ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
 import {
   clesTraitementPetrole,
+  lireOperationsPetrole,
   optionsOperationsPetrole,
   optionsSynthesePetrole,
   useCloturerPetroleMutation,
@@ -158,18 +170,14 @@ export default function TraitementPetrole() {
     : "synthese";
   const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [filtresOperations, setFiltresOperations] = useState<FiltresOperationsPetrole>(FILTRES_INITIAUX);
-  const [progression, setProgression] = useState<string | null>(null);
-  const [erreurExtraction, setErreurExtraction] = useState<string | null>(null);
+  const suivi = useSuiviExtraction("petrole", contexte);
   const [confirmerCloture, setConfirmerCloture] = useState(false);
 
   const synthese = useQuery(optionsSynthesePetrole(contexte));
   const execution = synthese.data?.execution ?? null;
   const modifiable = estChef && execution !== null && execution.statut === "OUVERTE";
 
-  const extraire = useExtrairePetroleMutation((t) => {
-    if (t.etat !== "EN_ATTENTE" && t.etat !== "EN_COURS") return;
-    setProgression(`Extraction Oracle ${t.etat === "EN_ATTENTE" ? "en file d’attente" : "en cours"}…`);
-  });
+  const extraire = useExtrairePetroleMutation(contexte, suivi.surProgression);
   const cloturer = useCloturerPetroleMutation(contexte);
 
   function changerOnglet(id: Onglet) {
@@ -183,25 +191,27 @@ export default function TraitementPetrole() {
     changerOnglet("operations");
   }
 
-  async function lancerExtraction() {
-    setErreurExtraction(null);
-    setProgression("Extraction Oracle demandée…");
-    try {
-      const res = await extraire.mutateAsync();
-      const e = res.extraction;
-      toast.success(
-        e
-          ? `${e.operations.toLocaleString("fr-FR")} opération(s) extraite(s), ${e.paiements_op_beac} paiement(s) OP BEAC · décisions conservées.`
-          : "Extraction terminée.",
-      );
-    } catch (e) {
-      const msg = messageErreur(e);
-      setErreurExtraction(msg);
-      toast.error(msg);
-    } finally {
-      setProgression(null);
-    }
+  function lancerExtraction() {
+    return suivi.executer(
+      () => extraire.mutateAsync(),
+      (res) => {
+        const e = res.extraction;
+        toast.success(
+          e
+            ? `${e.operations.toLocaleString("fr-FR")} opération(s) extraite(s), ${e.paiements_op_beac} paiement(s) OP BEAC · décisions conservées.`
+            : "Extraction terminée.",
+        );
+      },
+    );
   }
+
+  // Rien dans PostgreSQL pour cette période : charger depuis Oracle, sans attendre un clic.
+  const raisonSansExtraction = useExtractionAutomatique({
+    domaine: "petrole",
+    contexte,
+    aCharger: estChef && synthese.isSuccess && execution === null,
+    lancer: () => void lancerExtraction(),
+  });
 
   async function lancerCloture() {
     try {
@@ -221,8 +231,59 @@ export default function TraitementPetrole() {
     </>
   );
 
+  const lireExport = (filtres: Partial<FiltresOperationsPetrole>, max?: number, signal?: AbortSignal) =>
+    toutesLesLignes((page, par_page) => lireOperationsPetrole(contexte, { ...filtres, page, par_page }, { signal }), max);
+
+  /** Opérations de chaque statut, sauf « non pétrolière » (des dizaines de milliers de lignes par mois). */
+  async function lireOperationsExport(max?: number, signal?: AbortSignal): Promise<OperationPetrole[]> {
+    const lignes: OperationPetrole[] = [];
+    for (const s of synthese.data?.statuts ?? []) {
+      if (s.nombre === 0 || s.statut === "ECARTEE_NON_PETROLIERE") continue;
+      lignes.push(...(await lireExport({ statut: s.statut }, max, signal)));
+      if (max !== undefined && lignes.length >= max) return lignes.slice(0, max);
+    }
+    return lignes;
+  }
+
+  const cleExport = clesTraitementPetrole.synthese(contexte);
+  const boutonExport = (
+    <ExportExcel
+      titre="Traitement des recettes pétrolières"
+      fichier={nomFichier("Traitement-Petrole", contexte)}
+      disabled={!execution || extraire.isPending}
+      note="Montants en FCFA. Les opérations écartées comme non pétrolières ne figurent que dans la synthèse."
+      feuilles={
+        synthese.data
+          ? [
+              { id: "synthese", libelle: "Synthèse", lignes: () => feuilleStatuts(synthese.data) },
+              {
+                id: "transferts",
+                libelle: "Transferts à qualifier",
+                cle: cleExport,
+                charger: async (max, signal) =>
+                  feuilleTransfertsPetrole(await lireExport({ vue: "transferts", statut: "A_QUALIFIER" }, max, signal)),
+              },
+              {
+                id: "operations",
+                libelle: "Opérations",
+                cle: cleExport,
+                charger: async (max, signal) => feuilleOperationsPetrole(await lireOperationsExport(max, signal)),
+              },
+              {
+                id: "doublons",
+                libelle: "Doublons 18-47",
+                cle: cleExport,
+                charger: async (max, signal) => feuilleDoublonsPetrole(await lireExport({ vue: "doublons" }, max, signal)),
+              },
+            ]
+          : []
+      }
+    />
+  );
+
   const actions = estChef ? (
     <div className="flex flex-wrap gap-2">
+      {boutonExport}
       <button
         type="button"
         className={BOUTON_VERT}
@@ -243,7 +304,9 @@ export default function TraitementPetrole() {
         Clôturer
       </button>
     </div>
-  ) : null;
+  ) : (
+    boutonExport
+  );
 
   const barreOnglets = (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -279,7 +342,7 @@ export default function TraitementPetrole() {
       {ONGLETS_DEPLACES.includes(ancienOnglet) ? <Navigate to={`${CHEMIN_RD_MODEL}?onglet=${ancienOnglet}`} replace /> : null}
       <SofPageHeader title="Traitement du mois" description={description} actions={actions} onglets={barreOnglets} />
 
-      <BandeauExecution synthese={synthese.data} progression={progression} erreur={erreurExtraction} />
+      <BandeauExecution synthese={synthese.data} progression={suivi.progression} erreur={suivi.erreur} />
 
       <div role="tabpanel">
         {synthese.isPending ? (
@@ -287,10 +350,7 @@ export default function TraitementPetrole() {
         ) : synthese.isError ? (
           <Vide>{messageErreur(synthese.error)}</Vide>
         ) : !execution ? (
-          <Vide>
-            {synthese.data.message}
-            {estChef ? null : " Le chef SOF lance l’extraction."}
-          </Vide>
+          <SansExtraction message={synthese.data.message} chargement={suivi.progression !== null} estChef={estChef} raison={raisonSansExtraction} />
         ) : onglet === "synthese" ? (
           <OngletSynthese
             synthese={synthese.data}

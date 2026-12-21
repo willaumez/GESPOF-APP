@@ -341,13 +341,20 @@ export function optionsOperationsFiscales(contexte: ContexteRequetesSof, filtres
   });
 }
 
-export function optionsAppariements(
+type FiltresAppariements = { vue: VueAppariements; recherche?: string; page: number; par_page: number };
+
+export function lireAppariements(
   contexte: ContexteRequetesSof,
-  filtres: { vue: VueAppariements; recherche?: string; page: number; par_page: number },
-) {
+  filtres: FiltresAppariements,
+  options: OptionsLecture = {},
+): Promise<PageAppariements> {
+  return lire(`${TRAITEMENT}/appariements?${chaine(filtres)}`, contexte, options);
+}
+
+export function optionsAppariements(contexte: ContexteRequetesSof, filtres: FiltresAppariements) {
   return queryOptions({
     queryKey: clesFiscales.appariements(contexte, filtres),
-    queryFn: ({ signal }) => lire<PageAppariements>(`${TRAITEMENT}/appariements?${chaine(filtres)}`, contexte, { signal }),
+    queryFn: ({ signal }) => lireAppariements(contexte, filtres, { signal }),
     enabled: plagePrete(contexte),
     placeholderData: keepPreviousData,
   });
@@ -379,9 +386,9 @@ function useMutationFiscale<V, R>(mutationFn: (variables: V) => Promise<R>) {
 }
 
 /** Extraire / Relancer : Oracle, calcul et report SROT, en traitement différé. */
-export const useExtraireFiscal = (surProgression?: (t: TraitementDiffere) => void) =>
+export const useExtraireFiscal = (contexte: ContexteRequetesSof, surProgression?: (t: TraitementDiffere) => void) =>
   useMutationFiscale<void, SyntheseFiscale>(() =>
-    requeteApiDifferee(`${TRAITEMENT}/extraire`, { method: "POST", surProgression }),
+    requeteApiDifferee(`${TRAITEMENT}/extraire`, { method: "POST", surProgression, contexteSof: enTetesSof(contexte) }),
   );
 
 export const useCloturerFiscal = (contexte: ContexteRequetesSof) =>

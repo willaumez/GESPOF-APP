@@ -4,6 +4,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, MessageSquare, Save } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { ExportExcel } from "@/portails/Sof/components/export/ExportExcel";
+import {
+  feuilleARepartir,
+  feuilleControleDgi,
+  feuilleLignesDgi,
+  feuilleModesDgi,
+} from "@/portails/Sof/lib/export-recettes";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import { ImportSource } from "@/portails/Sof/components/imports/ImportSource";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
@@ -71,6 +78,23 @@ export default function RapprochementDgi() {
       <SofPageHeader
         title="Rapprochement DGI"
         description="Recettes des impôts calculées par GESPOF, comparées au fichier de la Direction Générale des Impôts."
+        actions={
+          <ExportExcel
+            titre="Rapprochement DGI"
+            fichier={`Rapprochement-DGI-${requete.data?.annee}-${String(requete.data?.mois).padStart(2, "0")}`}
+            note="Montants enregistrés, en FCFA."
+            feuilles={
+              requete.data
+                ? [
+                    { id: "mode", libelle: "Par mode de recouvrement", lignes: () => feuilleModesDgi(requete.data) },
+                    { id: "ligne", libelle: "Par ligne SROT", lignes: () => feuilleLignesDgi(requete.data) },
+                    { id: "controle", libelle: "Contrôle Montant Impôt RD", lignes: () => feuilleControleDgi(requete.data, MOIS) },
+                    { id: "drhp", libelle: "Recettes à répartir (DRHP)", lignes: () => feuilleARepartir(requete.data, MOIS) },
+                  ]
+                : []
+            }
+          />
+        }
         onglets={
           <BarreOnglets
             nom="Rapprochement DGI"

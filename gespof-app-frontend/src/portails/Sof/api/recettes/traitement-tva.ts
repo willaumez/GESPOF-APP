@@ -309,8 +309,8 @@ function useMutationTva<V, R>(mutationFn: (variables: V) => Promise<R>) {
 }
 
 /** Extraire / Relancer : Oracle, calcul et report SROT, en traitement différé. */
-export const useExtraireTva = (surProgression?: (t: TraitementDiffere) => void) =>
-  useMutationTva<void, SyntheseTva>(() => requeteApiDifferee(`${TRAITEMENT}/extraire`, { method: "POST", surProgression }));
+export const useExtraireTva = (contexte: ContexteRequetesSof, surProgression?: (t: TraitementDiffere) => void) =>
+  useMutationTva<void, SyntheseTva>(() => requeteApiDifferee(`${TRAITEMENT}/extraire`, { method: "POST", surProgression, contexteSof: enTetesSof(contexte) }));
 
 export const useCloturerTva = (contexte: ContexteRequetesSof) =>
   useMutationTva<void, SyntheseTva>(() => ecrire(`${TRAITEMENT}/cloturer`, contexte));

@@ -17,6 +17,14 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { ExportExcel } from "@/portails/Sof/components/export/ExportExcel";
+import {
+  feuilleOperationsDouane,
+  feuilleStatuts,
+  feuilleTypesDouane,
+  nomFichier,
+  toutesLesLignes,
+} from "@/portails/Sof/lib/export-recettes";
 import {
   SofChargement,
   SOF_CHARGEMENT_DONNEES,
@@ -32,12 +40,16 @@ import {
 } from "@/shared/components/ui/dialog";
 import { GespofLoader } from "@/shared/components/GespofLoader";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
+import { useExtractionAutomatique, useSuiviExtraction } from "@/portails/Sof/hooks/useExtractionMois";
+import { SansExtraction } from "@/portails/Sof/components/traitement-recettes/elements";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { ErreurApi } from "@/shared/lib/api";
 import { cn } from "@/shared/lib/utils";
 import { formaterSelonUnite, UNITE_MONTANT_DEFAUT, type UniteMontant } from "@/portails/Sof/lib/unite-montant";
 import type { ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
 import {
+  clesTraitementDouane,
+  lireOperationsDouane,
   optionsOperationsDouane,
   optionsSyntheseDouane,
   useCloturerDouaneMutation,
@@ -142,18 +154,14 @@ export default function TraitementDouane() {
   const onglet: Onglet = ONGLETS.find((o) => o.id === ongletDemande)?.id ?? "synthese";
   const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [filtresInitiaux, setFiltresInitiaux] = useState<FiltresOperationsDouane>({});
-  const [progression, setProgression] = useState<string | null>(null);
-  const [erreurExtraction, setErreurExtraction] = useState<string | null>(null);
+  const suivi = useSuiviExtraction("douane", contexte);
   const [confirmerCloture, setConfirmerCloture] = useState(false);
 
   const synthese = useQuery(optionsSyntheseDouane(contexte));
   const execution = synthese.data?.execution ?? null;
   const modifiable = estChef && execution !== null && execution.statut === "OUVERTE";
 
-  const extraire = useExtraireDouaneMutation((t) => {
-    if (t.etat !== "EN_ATTENTE" && t.etat !== "EN_COURS") return;
-    setProgression(`Extraction Oracle ${t.etat === "EN_ATTENTE" ? "en file d’attente" : "en cours"}…`);
-  });
+  const extraire = useExtraireDouaneMutation(contexte, suivi.surProgression);
   const cloturer = useCloturerDouaneMutation(contexte);
 
   function changerOnglet(id: Onglet, filtres: FiltresOperationsDouane = {}) {
@@ -163,25 +171,27 @@ export default function TraitementDouane() {
     setParametres(p, { replace: true });
   }
 
-  async function lancerExtraction() {
-    setErreurExtraction(null);
-    setProgression("Extraction Oracle demandée…");
-    try {
-      const res = await extraire.mutateAsync();
-      const e = res.extraction;
-      toast.success(
-        e
-          ? `${(e.operations ?? 0).toLocaleString("fr-FR")} opération(s) Hors RUSID et ${e.rusid ?? 0} montant(s) RUSID extraits · corrections conservées.`
-          : "Extraction terminée.",
-      );
-    } catch (e) {
-      const msg = messageErreur(e);
-      setErreurExtraction(msg);
-      toast.error(msg);
-    } finally {
-      setProgression(null);
-    }
+  function lancerExtraction() {
+    return suivi.executer(
+      () => extraire.mutateAsync(),
+      (res) => {
+        const e = res.extraction;
+        toast.success(
+          e
+            ? `${(e.operations ?? 0).toLocaleString("fr-FR")} opération(s) Hors RUSID et ${e.rusid ?? 0} montant(s) RUSID extraits · corrections conservées.`
+            : "Extraction terminée.",
+        );
+      },
+    );
   }
+
+  // Rien dans PostgreSQL pour cette période : charger depuis Oracle, sans attendre un clic.
+  const raisonSansExtraction = useExtractionAutomatique({
+    domaine: "douane",
+    contexte,
+    aCharger: estChef && synthese.isSuccess && execution === null,
+    lancer: () => void lancerExtraction(),
+  });
 
   async function lancerCloture() {
     try {
@@ -193,8 +203,34 @@ export default function TraitementDouane() {
     }
   }
 
+  const chargerOperations = (filtres: FiltresOperationsDouane) => async (max?: number, signal?: AbortSignal) =>
+    feuilleOperationsDouane(
+      await toutesLesLignes((page, par_page) => lireOperationsDouane(contexte, { ...filtres, page, par_page }, { signal }), max),
+    );
+
+  const cleExport = clesTraitementDouane.synthese(contexte);
+  const boutonExport = (
+    <ExportExcel
+      titre="Traitement des recettes douanières"
+      fichier={nomFichier("Traitement-Douanes", contexte)}
+      disabled={!execution || extraire.isPending}
+      note="Montants en FCFA."
+      feuilles={
+        synthese.data
+          ? [
+              { id: "synthese", libelle: "Synthèse", lignes: () => feuilleStatuts(synthese.data) },
+              { id: "types", libelle: "Par type", lignes: () => feuilleTypesDouane(synthese.data) },
+              { id: "operations", libelle: "Opérations", cle: cleExport, charger: chargerOperations({}) },
+              { id: "corrections", libelle: "Corrections", cle: cleExport, charger: chargerOperations({ corrigees: true }) },
+            ]
+          : []
+      }
+    />
+  );
+
   const actions = estChef ? (
     <div className="flex flex-wrap gap-2">
+      {boutonExport}
       <button
         type="button"
         className={BOUTON_VERT}
@@ -210,7 +246,9 @@ export default function TraitementDouane() {
         Clôturer
       </button>
     </div>
-  ) : null;
+  ) : (
+    boutonExport
+  );
 
   const barreOnglets = (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -250,7 +288,7 @@ export default function TraitementDouane() {
         onglets={barreOnglets}
       />
 
-      <BandeauExecution synthese={synthese.data} progression={progression} erreur={erreurExtraction} />
+      <BandeauExecution synthese={synthese.data} progression={suivi.progression} erreur={suivi.erreur} />
 
       <div role="tabpanel">
         {synthese.isPending ? (
@@ -258,10 +296,7 @@ export default function TraitementDouane() {
         ) : synthese.isError ? (
           <Vide>{messageErreur(synthese.error)}</Vide>
         ) : !execution ? (
-          <Vide>
-            {synthese.data.message}
-            {estChef ? null : " Le chef SOF lance l’extraction."}
-          </Vide>
+          <SansExtraction message={synthese.data.message} chargement={suivi.progression !== null} estChef={estChef} raison={raisonSansExtraction} />
         ) : onglet === "synthese" ? (
           <OngletSynthese synthese={synthese.data} unite={unite} onOnglet={changerOnglet} />
         ) : onglet === "operations" ? (

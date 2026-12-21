@@ -13,7 +13,9 @@ import PageRdModelPetrole from "./RdModelPetrole";
 import RapprochementSrpDrap from "./RapprochementSrpDrap";
 import TraitementPetrole from "./TraitementPetrole";
 
-const etat = vi.hoisted(() => ({ chef: true, requete: vi.fn() }));
+const etat = vi.hoisted(() => ({ chef: true, requete: vi.fn(), ecrire: vi.fn() }));
+
+vi.mock("xlsx", async (original) => ({ ...(await original<typeof import("xlsx")>()), writeFile: etat.ecrire }));
 
 vi.mock("@/shared/lib/api", async (original) => {
   const vrai = await original<typeof import("@/shared/lib/api")>();
@@ -230,6 +232,29 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   etat.requete.mockReset();
+  etat.ecrire.mockReset();
+});
+
+describe("Export Excel (recettes pétrolières)", () => {
+  it("Traitement du mois : lit les opérations statut par statut, sans les non pétrolières", async () => {
+    const nonPetroliere = { statut: "ECARTEE_NON_PETROLIERE" as const, libelle: "Non pétrolière", nombre: 27715, montant: "9.00" };
+    etat.requete.mockImplementation(async (url: string) =>
+      url.includes("/operations") ? pageOperations(url) : { ...synthese, statuts: [...synthese.statuts, nonPetroliere] },
+    );
+    rendre();
+    const bouton = await screen.findByRole("button", { name: "Exporter" });
+    await waitFor(() => expect((bouton as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(bouton);
+    const dialogue = await screen.findByRole("dialog", { name: "Exporter · Traitement des recettes pétrolières" });
+    fireEvent.click(within(dialogue).getByRole("button", { name: "Exporter" }));
+
+    await waitFor(() => expect(etat.ecrire).toHaveBeenCalledTimes(1));
+    const [classeur, nom] = etat.ecrire.mock.calls[0]!;
+    expect(nom).toBe("Traitement-Petrole-2022-01-01_2022-01-31.xlsx");
+    expect(classeur.SheetNames).toEqual(["Synthèse", "Transferts à qualifier", "Opérations", "Doublons 18-47"]);
+    expect(classeur.Sheets["Opérations"]["!ref"]).toBe(`A1:M${1 + 2 * TOTAL}`);
+    expect(etat.requete.mock.calls.some(([u]) => String(u).includes("ECARTEE_NON_PETROLIERE"))).toBe(false);
+  });
 });
 
 describe("Traitement du mois (recettes pétrolières)", () => {

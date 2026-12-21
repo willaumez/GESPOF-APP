@@ -4,15 +4,27 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowDown, ArrowUp, Calculator, CircleCheck, Link2, Loader2, Lock, Play, RotateCcw, Undo2, Unlink, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { ExportExcel } from "@/portails/Sof/components/export/ExportExcel";
+import {
+  feuilleLignesSrot,
+  feuilleNaturesAVerifier,
+  feuilleStatuts,
+  feuilleTransfertsFiscaux,
+  nomFichier,
+  toutesLesLignes,
+} from "@/portails/Sof/lib/export-recettes";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
 import { GespofLoader } from "@/shared/components/GespofLoader";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
+import { useExtractionAutomatique, useSuiviExtraction } from "@/portails/Sof/hooks/useExtractionMois";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
 import { formaterSelonUnite, UNITE_MONTANT_DEFAUT, type UniteMontant } from "@/portails/Sof/lib/unite-montant";
 import type { ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
 import {
+  clesFiscales,
+  lireAppariements,
   optionsAppariements,
   optionsOperationsFiscales,
   optionsSyntheseFiscale,
@@ -37,6 +49,7 @@ import {
   Pagination,
   Recherche,
   SaisieMotif,
+  SansExtraction,
   Section,
   Vide,
 } from "@/portails/Sof/components/traitement-recettes/elements";
@@ -86,19 +99,14 @@ export default function TraitementFiscal() {
   const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   /** Filtres demandés par une alerte ou une ligne de synthèse ; la clé remonte l'onglet. */
   const [demande, setDemande] = useState<{ cle: number; filtres: FiltresOperationsFiscales }>({ cle: 0, filtres: {} });
-  const [progression, setProgression] = useState<string | null>(null);
-  const [erreurExtraction, setErreurExtraction] = useState<string | null>(null);
+  const suivi = useSuiviExtraction("fiscal", contexte);
   const [cloture, setCloture] = useState(false);
 
   const synthese = useQuery(optionsSyntheseFiscale(contexte));
   const execution = synthese.data?.execution ?? null;
   const modifiable = estChef && execution?.statut === "OUVERTE";
 
-  const extraire = useExtraireFiscal((t) => {
-    if (t.etat === "EN_ATTENTE" || t.etat === "EN_COURS") {
-      setProgression(`Extraction Oracle ${t.etat === "EN_ATTENTE" ? "en file d’attente" : "en cours"}…`);
-    }
-  });
+  const extraire = useExtraireFiscal(contexte, suivi.surProgression);
   const cloturer = useCloturerFiscal(contexte);
   const decider = useDeciderFiscal(contexte);
 
@@ -109,18 +117,24 @@ export default function TraitementFiscal() {
     setParametres(p, { replace: true });
   };
 
-  async function lancerExtraction() {
-    setErreurExtraction(null);
-    setProgression("Extraction Oracle demandée…");
-    try {
-      const res = await extraire.mutateAsync();
-      toast.success(`${(res.extraction?.operations ?? 0).toLocaleString("fr-FR")} opération(s) extraites · décisions conservées.`);
-    } catch (e) {
-      setErreurExtraction(messageErreur(e));
-    } finally {
-      setProgression(null);
-    }
+  function lancerExtraction() {
+    return suivi.executer(
+      () => extraire.mutateAsync(),
+      (res) => {
+        toast.success(
+          res.extraction ? `${(res.extraction.operations ?? 0).toLocaleString("fr-FR")} opération(s) extraites · décisions conservées.` : "Extraction terminée.",
+        );
+      },
+    );
   }
+
+  // Rien dans PostgreSQL pour cette période : charger depuis Oracle, sans attendre un clic.
+  const raisonSansExtraction = useExtractionAutomatique({
+    domaine: "fiscal",
+    contexte,
+    aCharger: estChef && synthese.isSuccess && execution === null,
+    lancer: () => void lancerExtraction(),
+  });
 
   async function recalculer() {
     try {
@@ -132,6 +146,36 @@ export default function TraitementFiscal() {
 
   const occupe = extraire.isPending || decider.isPending;
 
+  const boutonExport = (
+    <ExportExcel
+      titre="Traitement des recettes fiscales"
+      fichier={nomFichier("Traitement-Fiscal", contexte)}
+      disabled={!execution || occupe}
+      note="Montants en FCFA. La liste détaillée des opérations n’est pas exportée : elle compte des dizaines de milliers de lignes par mois."
+      feuilles={
+        synthese.data
+          ? [
+              { id: "synthese", libelle: "Synthèse", lignes: () => feuilleStatuts(synthese.data) },
+              { id: "lignes", libelle: "Par ligne SROT", lignes: () => feuilleLignesSrot(synthese.data) },
+              {
+                id: "transferts",
+                libelle: "Sans prise en charge",
+                cle: clesFiscales.synthese(contexte),
+                charger: async (max, signal) =>
+                  feuilleTransfertsFiscaux(
+                    await toutesLesLignes(
+                      (page, par_page) => lireAppariements(contexte, { vue: "sans_pec", page, par_page }, { signal }),
+                      max,
+                    ),
+                  ),
+              },
+              { id: "natures", libelle: "Natures à vérifier", lignes: () => feuilleNaturesAVerifier(synthese.data.natures_a_verifier) },
+            ]
+          : []
+      }
+    />
+  );
+
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
@@ -140,6 +184,7 @@ export default function TraitementFiscal() {
         actions={
           estChef ? (
             <div className="flex flex-wrap gap-2">
+              {boutonExport}
               {synthese.data?.a_recalculer && modifiable ? (
                 <button type="button" className={BOUTON} disabled={occupe} onClick={() => void recalculer()}>
                   {decider.isPending ? <Loader2 size={16} className="animate-spin" /> : <Calculator size={16} />}
@@ -160,7 +205,9 @@ export default function TraitementFiscal() {
                 Clôturer
               </button>
             </div>
-          ) : null
+          ) : (
+            boutonExport
+          )
         }
         onglets={
           <BarreOnglets
@@ -173,7 +220,7 @@ export default function TraitementFiscal() {
         }
       />
 
-      <Bandeau synthese={synthese.data} progression={progression} erreur={erreurExtraction} />
+      <Bandeau synthese={synthese.data} progression={suivi.progression} erreur={suivi.erreur} />
 
       <div role="tabpanel">
         {synthese.isPending ? (
@@ -181,10 +228,7 @@ export default function TraitementFiscal() {
         ) : synthese.isError ? (
           <Vide>{messageErreur(synthese.error)}</Vide>
         ) : !execution ? (
-          <Vide>
-            {synthese.data.message}
-            {estChef ? null : " Le chef SOF lance l’extraction."}
-          </Vide>
+          <SansExtraction message={synthese.data.message} chargement={suivi.progression !== null} estChef={estChef} raison={raisonSansExtraction} />
         ) : onglet === "synthese" ? (
           <OngletSynthese synthese={synthese.data} unite={unite} allerVers={allerVers} />
         ) : onglet === "operations" ? (

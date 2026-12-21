@@ -1,15 +1,17 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Download, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { ExportExcel } from "@/portails/Sof/components/export/ExportExcel";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
 import { formaterSelonUnite, libelleUniteCourt, type UniteMontant } from "@/portails/Sof/lib/unite-montant";
+import { feuilleAjustements, feuilleParNature } from "@/portails/Sof/lib/export-recettes";
 import { feuilleImpots, ventilationParNature } from "@/portails/Sof/lib/feuille-impots";
 import type { ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
 import { apiReferentielFiscal, clesReferentielFiscal } from "@/portails/Sof/api/referentiels/referentielFiscal";
@@ -71,7 +73,6 @@ export default function FeuilleImpots() {
   const [parametres, setParametres] = useSearchParams();
   const onglet: Onglet = ONGLETS.find((o) => o.id === parametres.get("onglet"))?.id ?? "feuille";
   const [unite, setUnite] = useState<UniteMontant>("M");
-  const [exportEnCours, setExportEnCours] = useState(false);
   const etat = useQuery(optionsEtatImpots(contexte));
   const referentiel = useQuery({
     queryKey: clesReferentielFiscal.options(),
@@ -82,33 +83,33 @@ export default function FeuilleImpots() {
     queryFn: ({ signal }) => apiReferentielFiscal.parametres(signal),
   });
 
-  async function exporter() {
-    if (!etat.data || !referentiel.data || !reglages.data) return;
-    setExportEnCours(true);
-    try {
-      const XLSX = await import("xlsx");
-      const feuille = XLSX.utils.aoa_to_sheet(feuilleImpots(etat.data, referentiel.data.codes_rf, reglages.data.code_rf_a_repartir));
-      feuille["!cols"] = [{ wch: 48 }, { wch: 8 }, ...Array.from({ length: 12 }, () => ({ wch: 14 }))];
-      const classeur = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(classeur, feuille, "Impôts");
-      XLSX.writeFile(classeur, `Feuille-Impots-${etat.data.annee}.xlsx`);
-    } catch (e) {
-      toast.error(messageErreur(e));
-    } finally {
-      setExportEnCours(false);
-    }
-  }
-
   return (
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
         title="Feuille Impôts et SROT"
         description={`Exercice ${etat.data?.annee ?? "…"} : montants reportés dans la SROT, hors pétrole et douanes.`}
         actions={
-          <button type="button" className={BOUTON} disabled={!etat.data || !referentiel.data || !reglages.data || exportEnCours} onClick={() => void exporter()}>
-            {exportEnCours ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-            Exporter
-          </button>
+          <ExportExcel
+            titre="Feuille Impôts et SROT"
+            fichier={`Feuille-Impots-${etat.data?.annee ?? ""}`}
+            note="Feuille « Impôts » au format du RD Model, en millions ; les autres feuilles sont en FCFA."
+            feuilles={
+              etat.data && referentiel.data && reglages.data
+                ? [
+                    {
+                      id: "impots",
+                      libelle: "Impôts",
+                      entetes: 2,
+                      largeurs: [48, 8, ...Array.from({ length: 12 }, () => 14)],
+                      format: "#,##0.00",
+                      lignes: () => feuilleImpots(etat.data, referentiel.data.codes_rf, reglages.data.code_rf_a_repartir),
+                    },
+                    { id: "nature", libelle: "Par nature", lignes: () => feuilleParNature(etat.data) },
+                    { id: "ajustements", libelle: "Ajustements", lignes: () => feuilleAjustements(etat.data) },
+                  ]
+                : []
+            }
+          />
         }
         onglets={
           <BarreOnglets

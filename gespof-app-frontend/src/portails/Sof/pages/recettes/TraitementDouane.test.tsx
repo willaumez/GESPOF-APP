@@ -15,7 +15,9 @@ import PageRdModelDouane from "./RdModelDouane";
 import RapprochementSrdDrhp from "./RapprochementSrdDrhp";
 import TraitementDouane from "./TraitementDouane";
 
-const etat = vi.hoisted(() => ({ chef: true, requete: vi.fn() }));
+const etat = vi.hoisted(() => ({ chef: true, requete: vi.fn(), ecrire: vi.fn() }));
+
+vi.mock("xlsx", async (original) => ({ ...(await original<typeof import("xlsx")>()), writeFile: etat.ecrire }));
 
 vi.mock("@/shared/lib/api", async (original) => {
   const vrai = await original<typeof import("@/shared/lib/api")>();
@@ -269,6 +271,37 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   etat.requete.mockReset();
+  etat.ecrire.mockReset();
+});
+
+describe("Export Excel (recettes douanières)", () => {
+  it("Traitement du mois : aperçu puis un classeur avec une feuille par case cochée", async () => {
+    rendre("/sof/recettes/douanieres/traitement");
+    const bouton = await screen.findByRole("button", { name: "Exporter" });
+    await waitFor(() => expect((bouton as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(bouton);
+
+    const dialogue = await screen.findByRole("dialog", { name: "Exporter · Traitement des recettes douanières" });
+    fireEvent.click(within(dialogue).getByRole("checkbox", { name: "Corrections" }));
+    fireEvent.click(within(dialogue).getByRole("button", { name: "Opérations" }));
+    expect(await within(dialogue).findByText("Déclarant 1")).toBeTruthy();
+
+    fireEvent.click(within(dialogue).getByRole("button", { name: "Exporter" }));
+    await waitFor(() => expect(etat.ecrire).toHaveBeenCalledTimes(1));
+    const [classeur, nom] = etat.ecrire.mock.calls[0]!;
+    expect(nom).toBe("Traitement-Douanes-2022-01-01_2022-01-31.xlsx");
+    expect(classeur.SheetNames).toEqual(["Synthèse", "Par type", "Opérations"]);
+    expect(classeur.Sheets["Opérations"].N2).toMatchObject({ t: "n", v: 1000000 });
+  });
+
+  it("Rapprochement : export ouvert aussi sans le rôle chef SOF", async () => {
+    etat.chef = false;
+    rendre("/sof/recettes/douanieres/rapprochement");
+    const bouton = await screen.findByRole("button", { name: "Exporter" });
+    await waitFor(() => expect((bouton as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(bouton);
+    expect(await screen.findByRole("dialog", { name: "Exporter · Rapprochement SRD/DRHP" })).toBeTruthy();
+  });
 });
 
 describe("Traitement du mois (recettes douanières)", () => {

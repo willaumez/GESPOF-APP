@@ -7,6 +7,7 @@ import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import { GespofLoader } from "@/shared/components/GespofLoader";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
+import { useExtractionAutomatique, useSuiviExtraction } from "@/portails/Sof/hooks/useExtractionMois";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
 import { formaterSelonUnite, UNITE_MONTANT_DEFAUT, type UniteMontant } from "@/portails/Sof/lib/unite-montant";
@@ -23,7 +24,7 @@ import {
 } from "@/portails/Sof/api/recettes/traitement-tva";
 import { ListeMandatsTva } from "@/portails/Sof/components/recettes-tva/MandatsTva";
 import { RestesAPayerTva } from "@/portails/Sof/components/recettes-tva/RestesAPayerTva";
-import { BarreOnglets, Chargement, DialogConfirmation, Pagination, Recherche, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
+import { BarreOnglets, Chargement, DialogConfirmation, Pagination, Recherche, SansExtraction, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
 import {
   BOUTON,
   BOUTON_VERT,
@@ -67,8 +68,7 @@ export default function TraitementTva() {
   const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   /** Filtres demandés par une alerte ou un statut ; la clé remonte la liste. */
   const [demande, setDemande] = useState<{ cle: number; filtres: FiltresTva }>({ cle: 0, filtres: {} });
-  const [progression, setProgression] = useState<string | null>(null);
-  const [erreurExtraction, setErreurExtraction] = useState<string | null>(null);
+  const suivi = useSuiviExtraction("tva", contexte);
   const [cloture, setCloture] = useState(false);
 
   const synthese = useQuery(optionsSyntheseTva(contexte));
@@ -77,11 +77,7 @@ export default function TraitementTva() {
   const mois = Number(contexte.fin?.slice(5, 7) ?? 0);
   const clotureFaite = execution !== null && mois <= execution.mois_cloture;
 
-  const extraire = useExtraireTva((t) => {
-    if (t.etat === "EN_ATTENTE" || t.etat === "EN_COURS") {
-      setProgression(`Extraction Oracle ${t.etat === "EN_ATTENTE" ? "en file d’attente" : "en cours"}…`);
-    }
-  });
+  const extraire = useExtraireTva(contexte, suivi.surProgression);
   const cloturer = useCloturerTva(contexte);
   const decider = useDeciderTva(contexte);
 
@@ -92,22 +88,26 @@ export default function TraitementTva() {
     setParametres(p, { replace: true });
   };
 
-  async function lancerExtraction() {
-    setErreurExtraction(null);
-    setProgression("Extraction Oracle demandée…");
-    try {
-      const { extraction } = await extraire.mutateAsync();
-      toast.success(
-        extraction
-          ? `${extraction.mandats.toLocaleString("fr-FR")} mandat(s) lus jusqu’au ${dateFr(extraction.date_situation)} · décisions conservées.`
-          : "Extraction terminée.",
-      );
-    } catch (e) {
-      setErreurExtraction(messageErreur(e));
-    } finally {
-      setProgression(null);
-    }
+  function lancerExtraction() {
+    return suivi.executer(
+      () => extraire.mutateAsync(),
+      ({ extraction }) => {
+        toast.success(
+          extraction
+            ? `${extraction.mandats.toLocaleString("fr-FR")} mandat(s) lus jusqu’au ${dateFr(extraction.date_situation)} · décisions conservées.`
+            : "Extraction terminée.",
+        );
+      },
+    );
   }
+
+  // Rien dans PostgreSQL pour cette période : charger depuis Oracle, sans attendre un clic.
+  const raisonSansExtraction = useExtractionAutomatique({
+    domaine: "tva",
+    contexte,
+    aCharger: estChef && synthese.isSuccess && execution === null,
+    lancer: () => void lancerExtraction(),
+  });
 
   async function recalculer() {
     try {
@@ -155,7 +155,7 @@ export default function TraitementTva() {
         }
       />
 
-      <Bandeau synthese={synthese.data} progression={progression} erreur={erreurExtraction} />
+      <Bandeau synthese={synthese.data} progression={suivi.progression} erreur={suivi.erreur} />
 
       <div role="tabpanel">
         {synthese.isPending ? (
@@ -163,10 +163,7 @@ export default function TraitementTva() {
         ) : synthese.isError ? (
           <Vide>{messageErreur(synthese.error)}</Vide>
         ) : !execution ? (
-          <Vide>
-            {synthese.data.message}
-            {estChef ? null : " Le chef SOF lance l’extraction."}
-          </Vide>
+          <SansExtraction message={synthese.data.message} chargement={suivi.progression !== null} estChef={estChef} raison={raisonSansExtraction} />
         ) : onglet === "synthese" ? (
           <OngletSynthese synthese={synthese.data} unite={unite} allerVers={allerVers} />
         ) : onglet === "appariement" ? (

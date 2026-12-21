@@ -29,6 +29,28 @@ export function Vide({ children }: { children: ReactNode }) {
   return <div className="rounded-lg border border-[#e2e8f0] bg-white px-4 py-10 text-center text-[13.5px] text-[#64748b]">{children}</div>;
 }
 
+/** Période sans extraction en base : chargement en cours, ou raison pour laquelle rien n'est chargé. */
+export function SansExtraction({
+  message,
+  chargement,
+  estChef,
+  raison,
+}: {
+  message: string | null;
+  chargement: boolean;
+  estChef: boolean;
+  /** Pourquoi le chargement automatique n'est pas parti (useExtractionAutomatique). */
+  raison: string | null;
+}) {
+  if (chargement) return <Vide>Aucune donnée enregistrée pour cette période : chargement depuis Oracle en cours. Vous pouvez quitter la page.</Vide>;
+  return (
+    <Vide>
+      {message}
+      {!estChef ? " Le chef SOF lance l’extraction." : raison ? ` ${raison}` : null}
+    </Vide>
+  );
+}
+
 export function Section({ titre, sousTitre, outils, children }: { titre: ReactNode; sousTitre?: ReactNode; outils?: ReactNode; children: ReactNode }) {
   return (
     <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
@@ -152,6 +174,7 @@ export function Pagination({
   onPage,
   onParPage,
   libelle,
+  className,
 }: {
   page: number;
   pages: number;
@@ -162,10 +185,16 @@ export function Pagination({
   onParPage: (n: number) => void;
   /** Après le nombre : « opération(s) · 12 300 ». */
   libelle: ReactNode;
+  className?: string;
 }) {
   const bouton = "grid size-8 place-items-center rounded-md border border-[#cbd5e1] bg-white disabled:opacity-40";
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5 text-[13px] text-[#475569]">
+    <div
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-3 border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5 text-[13px] text-[#475569]",
+        className,
+      )}
+    >
       <span>
         {total.toLocaleString("fr-FR")} {libelle}
       </span>

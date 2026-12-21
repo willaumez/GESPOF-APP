@@ -259,9 +259,10 @@ export function lireRdModelPetrole(
 
 /** Extraire / Relancer : Oracle IG et OP BEAC (plusieurs minutes), en traitement différé. */
 export function extrairePetrole(
+  contexte: ContexteRequetesSof,
   surProgression?: (t: TraitementDiffere) => void,
 ): Promise<SynthesePetrole> {
-  return requeteApiDifferee(`${BASE}/extraire`, { method: "POST", surProgression });
+  return requeteApiDifferee(`${BASE}/extraire`, { method: "POST", surProgression, contexteSof: enTetesSof(contexte) });
 }
 
 export function cloturerPetrole(contexte: ContexteRequetesSof): Promise<SynthesePetrole> {
@@ -327,10 +328,10 @@ function useInvaliderTraitementPetrole() {
   return () => queryClient.invalidateQueries({ queryKey: clesTraitementPetrole.racine });
 }
 
-export function useExtrairePetroleMutation(surProgression?: (t: TraitementDiffere) => void) {
+export function useExtrairePetroleMutation(contexte: ContexteRequetesSof, surProgression?: (t: TraitementDiffere) => void) {
   const invalider = useInvaliderTraitementPetrole();
   return useMutation({
-    mutationFn: () => extrairePetrole(surProgression),
+    mutationFn: () => extrairePetrole(contexte, surProgression),
     onSuccess: () => invalider(),
   });
 }

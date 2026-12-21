@@ -12,6 +12,7 @@ import TraitementTva from "./TraitementTva";
 const etat = vi.hoisted(() => ({
   chef: true,
   requete: vi.fn(),
+  ecrire: vi.fn(),
   contexte: { periodeId: 4 as number | null, periode: "2022-02", debut: "2022-02-01", fin: "2022-02-28" },
 }));
 
@@ -19,6 +20,7 @@ vi.mock("@/shared/lib/api", async (original) => {
   const vrai = await original<typeof import("@/shared/lib/api")>();
   return { ...vrai, requeteApi: (...args: unknown[]) => etat.requete(...args) };
 });
+vi.mock("xlsx", async (original) => ({ ...(await original<typeof import("xlsx")>()), writeFile: etat.ecrire }));
 vi.mock("@/shared/hooks/use-auth", () => ({ useAuth: () => ({ hasAnyRole: () => etat.chef }) }));
 vi.mock("@/portails/Sof/hooks/useContexteRequetesSof", () => ({ useContexteRequetesSof: () => etat.contexte }));
 
@@ -200,6 +202,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   etat.requete.mockReset();
+  etat.ecrire.mockReset();
 });
 
 describe("Traitement du mois (TVA)", () => {
@@ -293,6 +296,26 @@ describe("Remboursements et SROT", () => {
     await waitFor(() => expect(dernier("/mandats")).toMatch(/statut=RETENU&ligne_srot=400&mois=1&petrole=oui/));
   });
 
+  it("exporte depuis le dialogue, avec l’aperçu et tous les mandats retenus", async () => {
+    etat.requete.mockImplementation(async (url: string) =>
+      url.includes("/mandats") ? { execution, lignes: [mandat(1)], montant: "200.00", total: 1, page: 1, par_page: 100, pages: 1 } : srot,
+    );
+    rendre("remboursements");
+    await screen.findByRole("button", { name: "400 Janvier" });
+    fireEvent.click(bouton("Exporter"));
+    const dialogue = await screen.findByRole("dialog", { name: "Exporter · Remboursements de TVA" });
+    expect(within(dialogue).getByText("CODE")).toBeTruthy();
+    expect(etat.ecrire).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialogue).getByRole("button", { name: "Exporter" }));
+    await waitFor(() => expect(etat.ecrire).toHaveBeenCalledTimes(1));
+    const [classeur, nom] = etat.ecrire.mock.calls[0]!;
+    expect(nom).toBe("Remboursements-TVA-2022.xlsx");
+    expect(classeur.SheetNames).toEqual(["TCD TVA DC", "Mandats"]);
+    expect(classeur.Sheets.Mandats["!ref"]).toBe("A1:N2");
+    expect(dernier("/mandats")).toMatch(/statut=RETENU&page=1&par_page=100/);
+  });
+
   it("exporte CODE, MOIS et MONTANT en FCFA, et le détail des mandats", () => {
     expect(feuilleTcdTva(srot)).toEqual([
       ["CODE", "MOIS", "MONTANT"],
@@ -318,11 +341,37 @@ describe("RAP et synthèse TOFE", () => {
     expect(screen.queryByText("Recettes à répartir")).toBeNull();
   });
 
-  it("RAP : filtre la liste par date d’émission", async () => {
+  it("RAP : émissions de la plus récente à la plus ancienne, paginées", async () => {
+    const annees = Array.from({ length: 12 }, (_, i) => String(2010 + i));
+    const groupe = (emission: string) => ({ ...restes.par_emission[0]!, emission, libelle: emission });
+    etat.requete.mockImplementation(async (url: string) =>
+      url.includes("/restes-a-payer") ? { ...restes, par_emission: [...annees, "2022-01", "2022-02"].map(groupe) } : tofe,
+    );
     rendre("tofe?onglet=rap");
-    fireEvent.click(await screen.findByRole("button", { name: "Année 2021" }));
-    await waitFor(() => expect(dernier("/restes-a-payer")).toContain("emission=2021"));
-    expect(screen.getByText("Réglé le 02/04/2022")).toBeTruthy();
+    await screen.findByRole("button", { name: "2022-02" });
+    const libelles = () => screen.getAllByRole("row").slice(1).map((r) => r.querySelector("td")!.textContent);
+    expect(libelles()).toEqual(["2022-02", "2022-01", ...[...annees].reverse(), "Total"]);
+    expect(screen.getByText(/14 date\(s\) d’émission/)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Lignes par page"), { target: { value: "10" } });
+    fireEvent.click(bouton("Page suivante"));
+    expect(libelles()).toEqual(["2013", "2012", "2011", "2010", "Total"]);
+  });
+
+  it("RAP : une ligne ouvre ses mandats dans un dialogue, Total les ouvre tous", async () => {
+    rendre("tofe?onglet=rap");
+    const annee = await screen.findByRole("button", { name: "Année 2021" });
+    expect(screen.queryByText("Réglé le 02/04/2022")).toBeNull();
+
+    fireEvent.click(annee.closest("tr")!);
+    const dialogue = await screen.findByRole("dialog", { name: "Restes à payer · Année 2021" });
+    expect(await within(dialogue).findByText("Réglé le 02/04/2022")).toBeTruthy();
+    expect(dernier("/restes-a-payer")).toMatch(/emission=2021&tri=date&ordre=desc/);
+
+    fireEvent.click(within(dialogue).getByRole("button", { name: "Fermer" }));
+    fireEvent.click(bouton("Total"));
+    expect(await screen.findByRole("dialog", { name: "Restes à payer · toutes les émissions" })).toBeTruthy();
+    await waitFor(() => expect(dernier("/restes-a-payer")).not.toContain("emission="));
   });
 
   it("convertit la RMP Assala et enregistre le montant et le taux", async () => {

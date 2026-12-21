@@ -4,6 +4,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { ExportExcel } from "@/portails/Sof/components/export/ExportExcel";
+import {
+  feuilleRapprochementDouane,
+  nomFichier,
+} from "@/portails/Sof/lib/export-recettes";
 import { SofChargement, SOF_CHARGEMENT_DONNEES } from "@/portails/Sof/components/SofTableChargement";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import {
@@ -272,8 +277,19 @@ export default function RapprochementSrdDrhp() {
     </td>
   );
 
+  const boutonExport = (
+    <ExportExcel
+      titre="Rapprochement SRD/DRHP"
+      fichier={nomFichier("Rapprochement-SRD-DRHP", contexte)}
+      disabled={lignes.length === 0}
+      note="Montants enregistrés, en FCFA."
+      feuilles={[{ id: "rapprochement", libelle: "Rapprochement", lignes: () => feuilleRapprochementDouane(groupes) }]}
+    />
+  );
+
   const actions = estChef ? (
     <div className="flex flex-wrap gap-2">
+      {boutonExport}
       <button
         type="button"
         className={BOUTON}
@@ -298,7 +314,9 @@ export default function RapprochementSrdDrhp() {
         Valider
       </button>
     </div>
-  ) : null;
+  ) : (
+    boutonExport
+  );
 
   return (
     <div className="flex flex-col gap-[18px]">
