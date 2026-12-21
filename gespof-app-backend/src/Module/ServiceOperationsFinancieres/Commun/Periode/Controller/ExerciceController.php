@@ -68,7 +68,7 @@ final class ExerciceController extends AbstractController
         return $this->run(function () use ($request) {
             $donnees = $this->payload($request);
 
-            // { "annee": 2024 } : crée cette année et ses 12 mois (« Définir l'exercice », barre du haut).
+            // { "annee": 2024 } : crée cette année et ouvre un mois (« Définir l'exercice », barre du haut).
             if (\array_key_exists('annee', $donnees)) {
                 $annee = filter_var($donnees['annee'], \FILTER_VALIDATE_INT);
                 if ($annee === false) {
@@ -92,7 +92,7 @@ final class ExerciceController extends AbstractController
     }
 
     /**
-     * Supprime l'exercice, ses 12 mois et toutes leurs données (irréversible, administrateur).
+     * Supprime l'exercice, ses mois et toutes leurs données (irréversible, administrateur).
      * ?apercu=1 : compte ce qui serait supprimé, sans rien supprimer.
      * ?confirmation=AAAA : supprime (l'année retapée doit correspondre).
      */

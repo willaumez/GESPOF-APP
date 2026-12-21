@@ -46,7 +46,6 @@ final class ExerciceClotureOuvertureService
         private readonly PeriodeRepository $periodeRepository,
         private readonly MontantMensuelRepository $montantMensuelRepository,
         private readonly FicheDepotsService $ficheDepotsService,
-        private readonly PeriodeService $periodeService,
         private readonly RapParametreService $rapParametreService,
         private readonly EntityManagerInterface $em,
         #[Autowire(service: 'sof.lock.factory')]
@@ -124,7 +123,7 @@ final class ExerciceClotureOuvertureService
     }
 
     /**
-     * Ouvre N+1 : 12 périodes, balance entrée, paramètres dérivés, copie N1.
+     * Ouvre N+1 : son premier mois, balance entrée, paramètres dérivés, copie N1.
      *
      * @return array<string, mixed>
      */
@@ -159,10 +158,7 @@ final class ExerciceClotureOuvertureService
         $this->em->persist($nouveau);
         $this->em->flush();
 
-        $periodes = [];
-        for ($m = 1; $m <= 12; ++$m) {
-            $periodes[] = $this->periodeService->ouvrir($nouvelleAnnee, $m);
-        }
+        $moisInitial = $this->ouvrirMoisInitial($nouveau);
 
         $nbN1 = $this->copierExecutionVersN1($anneeSource, $nouvelleAnnee);
         $nbRapParams = $this->rapParametreService->copierExercice($anneeSource, $nouvelleAnnee);
@@ -171,8 +167,8 @@ final class ExerciceClotureOuvertureService
             'exercice' => $this->serialiserCourt($nouveau),
             'annee2' => $annee2,
             'prefixe_ad' => $prefixeAd,
-            'periodes_creees' => \count($periodes),
-            'topbar_cible' => sprintf('%d-01', $nouvelleAnnee),
+            'periodes_creees' => 1,
+            'topbar_cible' => sprintf('%d-%02d', $nouvelleAnnee, $moisInitial),
             'balance_entree' => $balance,
             'solde_cloture_n' => $soldeClotureN,
             'ecart_balance' => bcsub($balance, $soldeClotureN, 2),
@@ -183,8 +179,8 @@ final class ExerciceClotureOuvertureService
     }
 
     /**
-     * Crée l'exercice d'une année absente et ses 12 périodes mensuelles ouvertes (« Définir
-     * l'exercice » de la barre du haut). Ne clôture rien et ne recopie pas l'exécution N-1 :
+     * Crée l'exercice d'une année absente et ouvre un seul mois (« Définir l'exercice » de la
+     * barre du haut) : voir CreationExerciceCalcul::moisInitial(). Ne clôture rien et ne recopie pas l'exécution N-1 :
      * c'est le rôle de l'ouverture officielle (ouvrir()). Paramètres (loi en vigueur, délai
      * d'arriéré) repris de l'exercice le plus proche ; préfixe AD = deux derniers chiffres de
      * l'année ; balance initiale calculée depuis la Fiche de dépôts.
@@ -207,8 +203,8 @@ final class ExerciceClotureOuvertureService
             $source = $anneeSource !== null ? $this->exerciceRepository->findByAnnee($anneeSource) : null;
             $balance = $this->ficheDepotsService->balanceInitialeCalculee($annee);
 
-            // Exercice et 12 mois ensemble, ou rien (pas d'exercice sans ses périodes).
-            $nouveau = $this->em->wrapInTransaction(function () use ($annee, $balance, $source): Exercice {
+            // Exercice et premier mois ensemble, ou rien (pas d'exercice sans période).
+            [$nouveau, $moisInitial] = $this->em->wrapInTransaction(function () use ($annee, $balance, $source): array {
                 $exercice = new Exercice(
                     $annee,
                     $balance,
@@ -219,19 +215,16 @@ final class ExerciceClotureOuvertureService
                 );
                 $this->em->persist($exercice);
                 $this->em->flush();
-                for ($m = 1; $m <= 12; ++$m) {
-                    $this->periodeService->ouvrir($annee, $m);
-                }
 
-                return $exercice;
+                return [$exercice, $this->ouvrirMoisInitial($exercice)];
             });
 
             return [
                 'exercice' => $this->serialiserCourt($nouveau),
-                'periodes_creees' => 12,
+                'periodes_creees' => 1,
                 'parametres_repris_de' => $anneeSource,
                 'balance_entree' => $balance,
-                'topbar_cible' => sprintf('%d-01', $annee),
+                'topbar_cible' => sprintf('%d-%02d', $annee, $moisInitial),
             ];
         } finally {
             $verrou->release();
@@ -264,13 +257,26 @@ final class ExerciceClotureOuvertureService
             'prefixe_ad' => $annee % 100,
             'nb_periodes' => \count($periodes),
             'referentiels' => $refs,
-            'pret' => $exercice instanceof Exercice && \count($periodes) === 12,
+            'pret' => $exercice instanceof Exercice && $periodes !== [],
             'manque' => $exercice instanceof Exercice
                 ? array_map(static fn (array $r): string => $r['libelle'], $refs)
                 : ['Créer l\'exercice'],
             'bloque_publication_janvier' => !($exercice instanceof Exercice && \count($periodes) >= 1),
             'message' => 'Les versions de référentiels dont la validité couvre le 01/01 restent en vigueur (pas de copie).',
         ];
+    }
+
+    /**
+     * Seul mois ouvert à la création. Sans passer par PeriodeService::ouvrir(), qui exige le mois
+     * précédent : en cours d'année, le premier mois ouvert n'est pas janvier.
+     */
+    private function ouvrirMoisInitial(Exercice $exercice): int
+    {
+        $mois = CreationExerciceCalcul::moisInitial($exercice->getAnnee(), new \DateTimeImmutable());
+        $this->em->persist(new Periode($exercice, $mois, StatutPeriode::OUVERTE));
+        $this->em->flush();
+
+        return $mois;
     }
 
     /** Refuse l'import si l'exercice de la période est clôturé. */

@@ -45,6 +45,15 @@ final class CreationExerciceCalcul
         return $apres !== [] ? min($apres) : null;
     }
 
+    /**
+     * Seul mois ouvert à la création : le mois en cours pour l'année en cours, sinon janvier. Les
+     * autres s'ouvrent ensuite un par un (décision du 2026-12-21).
+     */
+    public static function moisInitial(int $annee, \DateTimeImmutable $aujourdhui): int
+    {
+        return $annee === (int) $aujourdhui->format('Y') ? (int) $aujourdhui->format('n') : 1;
+    }
+
     /** Préfixe des n° d'AD : deux derniers chiffres de l'année (comme l'ouverture officielle). */
     public static function prefixeAd(int $annee): int
     {

@@ -11,7 +11,7 @@ import type {
   SensFlechage,
 } from "@/portails/Sof/types/regles-flechage.interface";
 import { clesFlechage, clesReferentiels } from "./keys";
-import { creerExercice, listerExercices, listerPeriodes } from "./referentiel";
+import { creerExercice, listerExercices, listerPeriodes, ouvrirPeriode } from "./referentiel";
 
 /** Rafraîchit les points rouges du menu Référentiels après un import / CRUD. */
 export function invaliderCompletudeReferentiels(queryClient: QueryClient): void {
@@ -56,7 +56,7 @@ export function optionsPeriodesExercice(annee: number | null) {
   });
 }
 
-/** « Définir l'exercice » : crée l'année et ses 12 mois, puis rafraîchit la liste. */
+/** « Définir l'exercice » : crée l'année et ouvre un mois, puis rafraîchit la liste. */
 export function useCreerExerciceMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -65,6 +65,15 @@ export function useCreerExerciceMutation() {
       void queryClient.invalidateQueries({ queryKey: clesReferentiels.exercices() });
       void queryClient.invalidateQueries({ queryKey: clesReferentiels.periodes(annee) });
     },
+  });
+}
+
+/** Ouvre un mois de l'exercice, puis rafraîchit ses mois. */
+export function useOuvrirPeriodeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ annee, mois }: { annee: number; mois: number }) => ouvrirPeriode(annee, mois),
+    onSuccess: (_res, { annee }) => queryClient.invalidateQueries({ queryKey: clesReferentiels.periodes(annee) }),
   });
 }
 
