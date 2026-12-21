@@ -12,7 +12,7 @@ import {
 import { cn } from "@/shared/lib/utils";
 import { BOUTON, BOUTON_VERT, CHAMP, DIALOG, DIALOG_CORPS, DIALOG_PIED, ETIQUETTE, erreursChamps, messageErreur } from "./styles";
 
-/** Éléments communs aux pages Recettes › Fiscales et Recettes › TVA. */
+/** Éléments communs aux pages Recettes › Fiscales, TVA et Correspondants. */
 
 export function Chargement({ compact = false }: { compact?: boolean }) {
   return (
@@ -252,12 +252,13 @@ export function SaisieMotif({ valeur, onChange, erreur, libelle = "Motif (obliga
   );
 }
 
-/** Dialogue de confirmation, avec motif obligatoire si demandé. Reste ouvert et affiche l'erreur en cas d'échec. */
+/** Dialogue de confirmation, avec motif ou case à cocher obligatoires si demandés. Reste ouvert et affiche l'erreur en cas d'échec. */
 export function DialogConfirmation({
   titre,
   description,
   bouton,
   avecMotif = false,
+  engagement,
   onConfirmer,
   onFermer,
 }: {
@@ -265,10 +266,13 @@ export function DialogConfirmation({
   description: ReactNode;
   bouton: string;
   avecMotif?: boolean;
+  /** Texte de la case à cocher sans laquelle on ne peut pas confirmer. */
+  engagement?: string;
   onConfirmer: (motif: string) => Promise<unknown>;
   onFermer: () => void;
 }) {
   const [motif, setMotif] = useState("");
+  const [engage, setEngage] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
@@ -293,6 +297,12 @@ export function DialogConfirmation({
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
           {avecMotif ? <SaisieMotif valeur={motif} onChange={setMotif} /> : null}
+          {engagement ? (
+            <label className="flex cursor-pointer items-start gap-2.5 text-[13px] font-semibold text-[#334155]">
+              <input type="checkbox" className="mt-0.5 size-4 accent-[#1e6650]" checked={engage} onChange={(e) => setEngage(e.target.checked)} />
+              {engagement}
+            </label>
+          ) : null}
           {erreur ? (
             <p role="alert" className="m-0 rounded-md border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#b91c1c]">
               {erreur}
@@ -303,7 +313,7 @@ export function DialogConfirmation({
           <button type="button" className={BOUTON} disabled={enCours} onClick={onFermer}>
             Annuler
           </button>
-          <button type="button" className={BOUTON_VERT} disabled={enCours || (avecMotif && motif.trim() === "")} onClick={() => void confirmer()}>
+          <button type="button" className={BOUTON_VERT} disabled={enCours || (avecMotif && motif.trim() === "") || (Boolean(engagement) && !engage)} onClick={() => void confirmer()}>
             {enCours ? <Loader2 size={16} className="animate-spin" /> : null}
             {bouton}
           </button>

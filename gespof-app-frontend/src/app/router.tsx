@@ -79,9 +79,9 @@ const SofCorrespondantsDsi = lazy(
 const SofTraitementTva = lazy(() => import("@/portails/Sof/pages/recettes/TraitementTva"));
 const SofRemboursementsTva = lazy(() => import("@/portails/Sof/pages/recettes/RemboursementsTva"));
 const SofRapTofeTva = lazy(() => import("@/portails/Sof/pages/recettes/RapTofeTva"));
-const SofRecettesCorrespondants = lazy(
-  () => import("@/portails/Sof/pages/recettes/Correspondants"),
-);
+const SofTraitementCorrespondants = lazy(() => import("@/portails/Sof/pages/recettes/TraitementCorrespondants"));
+const SofCorrespondantsSrot = lazy(() => import("@/portails/Sof/pages/recettes/CorrespondantsSrot"));
+const SofControleDsiCorrespondants = lazy(() => import("@/portails/Sof/pages/recettes/ControleDsiCorrespondants"));
 const SofTraitementFiscal = lazy(() => import("@/portails/Sof/pages/recettes/TraitementFiscal"));
 const SofFeuilleImpots = lazy(() => import("@/portails/Sof/pages/recettes/FeuilleImpots"));
 const SofRapprochementDgi = lazy(() => import("@/portails/Sof/pages/recettes/RapprochementDgi"));
@@ -453,10 +453,11 @@ export function AppRoutes() {
           {/* Anciennes adresses de la TVA. */}
           <Route path="recettes/tva/rapprochement" element={<Navigate to="/sof/recettes/tva/traitement?onglet=appariement" replace />} />
           <Route path="recettes/tva/rap" element={<Navigate to="/sof/recettes/tva/tofe?onglet=rap" replace />} />
-          <Route
-            path="recettes/correspondants"
-            element={<SofRecettesCorrespondants />}
-          />
+          <Route path="recettes/correspondants/traitement" element={<SofTraitementCorrespondants />} />
+          <Route path="recettes/correspondants/srot" element={<SofCorrespondantsSrot />} />
+          <Route path="recettes/correspondants/controle-dsi" element={<SofControleDsiCorrespondants />} />
+          {/* Ancienne adresse des correspondants. */}
+          <Route path="recettes/correspondants" element={<Navigate to="/sof/recettes/correspondants/traitement" replace />} />
           <Route path="recettes/fiscales/traitement" element={<SofTraitementFiscal />} />
           <Route path="recettes/fiscales/impots" element={<SofFeuilleImpots />} />
           <Route path="recettes/fiscales/rapprochement" element={<SofRapprochementDgi />} />

@@ -243,12 +243,26 @@ export const MENU_SOF: MenuPortal = {
               Timer,
             ),
           ]),
-          leaf(
-            "sof-rec-correspondants",
-            "Correspondants",
-            "/sof/recettes/correspondants",
-            Users,
-          ),
+          group("sof-rec-correspondants", "Correspondants", "/sof/recettes/correspondants", Users, [
+            leaf(
+              "sof-cor-traitement",
+              "Traitement du mois",
+              "/sof/recettes/correspondants/traitement",
+              Layers,
+            ),
+            leaf(
+              "sof-cor-srot",
+              "Correspondants et SROT",
+              "/sof/recettes/correspondants/srot",
+              Table2,
+            ),
+            leaf(
+              "sof-cor-controle-dsi",
+              "Contrôle fichier DSI",
+              "/sof/recettes/correspondants/controle-dsi",
+              GitCompare,
+            ),
+          ]),
           leaf(
             "sof-rec-aae",
             "Appuis, avances et emprunts",
