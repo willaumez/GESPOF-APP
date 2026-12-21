@@ -270,7 +270,7 @@ export default function Utilisateurs() {
                 <SelectTrigger className="h-[30px] w-[160px] border border-[#e2e8f0] text-[12.5px]">
                   <SelectValue placeholder="Tous les métiers" />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="liste-sof">
                   <SelectItem value="all">Tous les métiers</SelectItem>
                   {groupesMetiers.map((g) => (
                     <SelectGroup key={g.groupe}>
@@ -452,7 +452,7 @@ export default function Utilisateurs() {
                   <SelectTrigger className="h-8 w-[76px] border border-[#e2e8f0]">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="liste-sof">
                     {PAGE_SIZE_OPTIONS.map(({ value, label }) => (
                       <SelectItem key={value} value={value}>
                         {label}

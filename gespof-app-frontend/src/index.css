@@ -369,3 +369,104 @@
     animation: connectorFlowV 0.6s linear infinite;
   }
 }
+
+/* ── Listes de sélection du portail SOF ──
+   Mêmes couleurs que le menu du compte de la barre du haut (AccountMenu) : survol à
+   hsl(160 50% 49%), choix courant en vert foncé sur fond teinté. Seul le portail SOF a des <select>
+   natifs ; leur liste s'habille avec `appearance: base-select` (Chrome et Edge 135+). Ailleurs, le
+   navigateur garde sa liste habituelle. Hors @layer : ces règles passent devant les utilitaires. */
+.liste-sof {
+  --accent: 160 50% 49%;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.18);
+}
+
+@supports (appearance: base-select) {
+  /* La largeur suit le choix affiché : le minimum évite que « 25 » et « 100 » décalent la barre. */
+  @layer base {
+    select {
+      min-width: 74px;
+    }
+  }
+
+  select:not([multiple], [size]),
+  select:not([multiple], [size])::picker(select) {
+    appearance: base-select;
+  }
+
+  select:not([multiple], [size]) {
+    /* Flèche en fond, et texte coupé avant elle : un libellé long ne la recouvre pas. */
+    display: inline-block;
+    align-content: center;
+    vertical-align: middle;
+    padding-right: 28px;
+    overflow: clip;
+    overflow-clip-margin: content-box;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 9px center;
+    background-size: 14px;
+    background-repeat: no-repeat;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 150ms;
+  }
+  select:not([multiple], [size]):disabled {
+    cursor: not-allowed;
+  }
+  select:not([multiple], [size]):enabled:hover {
+    background-color: #f1f5f9;
+  }
+  select:not([multiple], [size]):open {
+    border-color: #2a7f62;
+    background-color: #2a7f6214;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231e6650' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m18 15-6-6-6 6'/%3E%3C/svg%3E");
+  }
+
+  select::picker-icon {
+    display: none;
+  }
+
+  select::picker(select) {
+    min-width: anchor-size(self-inline);
+    max-width: min(560px, calc(100vw - 2rem));
+    max-height: 320px;
+    margin-block: 4px;
+    padding: 6px;
+    overflow-y: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.18);
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+
+  select option {
+    min-height: 0;
+    padding: 6px 10px;
+    border-radius: 5px;
+    background: transparent;
+    outline: none;
+    white-space: normal;
+  }
+  select option::checkmark {
+    display: none;
+  }
+  select option:checked {
+    background: #2a7f6214;
+    color: #1e6650;
+    font-weight: 600;
+  }
+  /* Une seule ligne en surbrillance : celle de la souris, sinon celle du clavier. */
+  select option:enabled:hover,
+  select:not(:has(option:hover)) option:enabled:focus-visible {
+    background: hsl(160 50% 49%);
+    color: #ffffff;
+  }
+  select option:disabled {
+    color: #94a3b8;
+  }
+}

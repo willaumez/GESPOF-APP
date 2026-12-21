@@ -587,13 +587,13 @@ export default function ComptesExtraction({
               <SelectContent
                 position="popper"
                 align="start"
-                className="rounded-md border border-[#bfdccf] bg-white p-1 shadow-md ring-0"
+                className="liste-sof p-1 ring-0"
               >
                 {ongletsVisibles.map((o) => (
                   <SelectItem
                     key={o.id}
                     value={o.id}
-                    className="rounded-[5px] py-1.5 pl-2.5 text-[13px] text-[#0f172a] focus:!bg-[#e3f1ea] focus:!text-[#1e6650] focus:**:!text-[#1e6650] data-[highlighted]:!bg-[#e3f1ea] data-[highlighted]:!text-[#1e6650] data-[highlighted]:**:!text-[#1e6650] data-[state=checked]:text-[#1e6650] [&_svg]:text-[#1e6650]"
+                    className="rounded-[5px] py-1.5 pl-2.5 text-[13px] data-[state=checked]:font-semibold"
                   >
                     {o.label}
                   </SelectItem>
