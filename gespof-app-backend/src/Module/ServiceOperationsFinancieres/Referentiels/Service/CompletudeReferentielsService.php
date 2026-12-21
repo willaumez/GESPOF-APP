@@ -41,6 +41,11 @@ final class CompletudeReferentielsService
             ),
             $this->item('sof-ref-tva', 'Remboursements TVA', $this->compter('sof_tva_compte')),
             $this->item(
+                'sof-ref-correspondants',
+                'Correspondants',
+                min($this->compter('sof_correspondant_categorie'), $this->compter('sof_correspondant_compte')),
+            ),
+            $this->item(
                 'sof-ref-recette-petrole',
                 'Recettes pétrolières',
                 $this->compter('sof_societe_petroliere') + $this->compterFamilleCompte('PETROLE'),

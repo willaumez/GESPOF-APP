@@ -629,6 +629,13 @@ export const MENU_SOF: MenuPortal = {
               "/sof/referentiels/remboursements-tva",
               Percent,
             ),
+            // Lecture pour tous les agents SOF ; modification réservée au chef SOF (dans la page).
+            leaf(
+              "sof-ref-correspondants",
+              "Correspondants",
+              "/sof/referentiels/correspondants",
+              Users,
+            ),
             leaf(
               "sof-ref-comptes",
               "Comptes",

@@ -14,10 +14,13 @@ use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
 final class OngletsFlechage
 {
     /** Les tables de décision du fléchage. */
-    public const TABLES = [
-        'REGLEMENTS', 'ABCD', 'TITRE_AB', 'TITRE_AVANCES',
-        'CORR_RECETTES', 'CORR_DEPENSES', 'CDEL_EXERCICE', 'CDEL_CODE',
-    ];
+    public const TABLES = ['REGLEMENTS', 'ABCD', 'TITRE_AB', 'TITRE_AVANCES', 'CDEL_EXERCICE', 'CDEL_CODE'];
+
+    /**
+     * Anciennes tables des correspondants : gardées en base et lisibles dans la vue technique, mais
+     * remplacées par le référentiel « Correspondants ».
+     */
+    public const TABLES_REMPLACEES = ['CORR_RECETTES', 'CORR_DEPENSES'];
 
     /**
      * Étape appliquée avant la chaîne CREDITS_DELEGUES par FlechageDeterministeService :

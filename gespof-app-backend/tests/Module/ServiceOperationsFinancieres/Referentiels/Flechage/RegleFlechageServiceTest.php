@@ -78,7 +78,7 @@ final class RegleFlechageServiceTest extends KernelTestCase
         self::assertSame('2025-06-15', $res['date']);
         self::assertNotEmpty($res['trace']);
         self::assertSame('CORR_DEPENSES', $res['trace'][0]['table']);
-        self::assertNotNull($res['trace'][0]['version']);
+        self::assertNull($res['trace'][0]['version'], 'Référentiel « Correspondants » : pas de version.');
         self::assertNotNull($res['trace'][0]['priorite']);
 
         $cd = $this->service->tester([
@@ -113,6 +113,9 @@ final class RegleFlechageServiceTest extends KernelTestCase
         $lecteur = self::getContainer()->get(RegleFlechageLecteur::class);
         $categories = $lecteur->valeursCitees(DomaineFlechage::CORRESP_DEPENSE, 'CATEGORIE', new \DateTimeImmutable('2025-06-15'));
         self::assertContains('Assurance Maladie CNAMGS', $categories);
+
+        $duReferentiel = array_column($this->service->valeurs('C_IT', 'corresp_depense', '2025-06-15')['valeurs'], 'valeur');
+        self::assertContains('4663-278', $duReferentiel);
 
         $res = $this->service->valeurs('CATEG', 'reglement', '2025-06-15');
         self::assertSame(['REG', 'TPG'], array_column($res['valeurs'], 'valeur'));

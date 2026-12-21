@@ -30,16 +30,12 @@ function titreValide(titre: string | undefined): number | undefined {
 
 /**
  * Saisie de l'éditeur déjà remplie avec la valeur d'un groupe à traiter ; null quand on ne peut
- * pas ajouter de règle (crédits délégués).
+ * pas ajouter de règle (crédits délégués, correspondants rangés dans leur référentiel).
  */
 export function saisieDepuisGroupe(groupe: GroupeATraiter): Partial<SaisieRegleFlechage> | null {
   const v = groupe.valeurs;
   const exercice = v.exercice === "anterieur" ? "anterieur" : "exercice";
   switch (groupe.domaine) {
-    case "corresp_depense":
-      return { type: "CORR_DEPENSES", categorie: v.categorie ?? "" };
-    case "corresp_recette":
-      return { type: "CORR_RECETTES", categorie: v.categorie ?? "" };
     case "avance": {
       const nature = (v.nature_ig ?? "").trim();
       if (nature.length > 0 && nature.length <= 2) {

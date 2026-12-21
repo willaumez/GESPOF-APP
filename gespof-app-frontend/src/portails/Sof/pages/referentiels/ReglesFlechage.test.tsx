@@ -323,9 +323,11 @@ describe("Règles de fléchage (page simple)", () => {
     expect(screen.getByText("Correspondants (dépenses) · Fonds de Garantie")).toBeTruthy();
     expect(screen.getByText(/48\s200\s000 FCFA/)).toBeTruthy();
     expect(screen.queryByText(/Exclue/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Choisir une ligne SROT" }));
-    const dialogue = await screen.findByRole("dialog");
-    expect((within(dialogue).getByLabelText("2. Quelle catégorie de correspondant ?") as HTMLInputElement).value).toBe("Fonds de Garantie");
+    // Une catégorie de correspondant se range dans son référentiel, pas par une règle.
+    expect(screen.queryByRole("button", { name: "Choisir une ligne SROT" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Référentiels › Correspondants" }).getAttribute("href")).toBe(
+      "/sof/referentiels/correspondants?onglet=categories",
+    );
   });
 
   it("un agent lit et teste sans boutons de modification ni vue technique", async () => {

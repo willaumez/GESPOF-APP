@@ -202,7 +202,10 @@ class RegleFlechageService
         foreach ($groupes as $g) {
             $table = isset($g['table']) && is_string($g['table']) ? $g['table'] : null;
             $regle = isset($g['regle']) && is_numeric($g['regle']) ? (int) $g['regle'] : null;
-            $aTraiter = ($g['motif'] ?? null) === FlechageDeterministeService::MOTIF_AUCUNE_VERSION;
+            $aTraiter = \in_array($g['motif'] ?? null, [
+                FlechageDeterministeService::MOTIF_AUCUNE_VERSION,
+                FlechageDeterministeService::MOTIF_CATEGORIE_INCONNUE,
+            ], true);
             if ($table !== null && $regle !== null) {
                 $segments[$table] ??= $this->segmentsParPriorite($table, $date);
                 $infos = $segments[$table][$regle] ?? null;
@@ -339,10 +342,13 @@ class RegleFlechageService
         $domaine = $this->parserDomaine($domaineBrut);
         $dateRef = $this->dateReference($date, null);
 
-        $dansRegles = array_fill_keys($this->lecteur->valeursCitees($domaine, $colonne, $dateRef), true);
+        $correspondants = \in_array($domaine, [DomaineFlechage::CORRESP_RECETTE, DomaineFlechage::CORRESP_DEPENSE], true);
+        $dansRegles = array_fill_keys(
+            $correspondants ? $this->valeursCorrespondants($colonne) : $this->lecteur->valeursCitees($domaine, $colonne, $dateRef),
+            true,
+        );
         $dansLot = [];
-        if ($colonne === 'CATEGORIE'
-            && \in_array($domaine, [DomaineFlechage::CORRESP_RECETTE, DomaineFlechage::CORRESP_DEPENSE], true)) {
+        if ($colonne === 'CATEGORIE' && $correspondants) {
             $sens = $domaine === DomaineFlechage::CORRESP_RECETTE ? SensMontantCompte::RECETTE : SensMontantCompte::DEPENSE;
             $dansLot = array_fill_keys($this->categoriesDuDernierLot($sens), true);
         }
@@ -362,6 +368,22 @@ class RegleFlechageService
                 $valeurs,
             ),
         ];
+    }
+
+    /**
+     * Valeurs du référentiel « Correspondants » : catégories actives, ou comptes à ligne particulière.
+     *
+     * @return list<string>
+     */
+    private function valeursCorrespondants(string $colonne): array
+    {
+        $regles = [...$this->flechageDeterministe->correspondants()->regles('D'), ...$this->flechageDeterministe->correspondants()->regles('R')];
+
+        return match ($colonne) {
+            'CATEGORIE' => array_values(array_unique(array_column($regles, 'categorie'))),
+            'C_IT' => array_values(array_unique(array_merge([], ...array_column($regles, 'comptes')))),
+            default => [],
+        };
     }
 
     /**

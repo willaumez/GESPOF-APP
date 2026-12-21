@@ -61,10 +61,8 @@ describe("opérations à traiter", () => {
   const groupe = { table: null, regle: null, motif: "", nombre: 1, montant: "1", a_traiter: true, libelle: "", type_libelle: "" };
 
   it("pré-remplit l'éditeur avec la valeur du groupe", () => {
-    expect(saisieDepuisGroupe({ ...groupe, domaine: "corresp_depense", valeurs: { categorie: "Fonds de Garantie" } })).toEqual({
-      type: "CORR_DEPENSES",
-      categorie: "Fonds de Garantie",
-    });
+    // Correspondants : à ranger dans leur référentiel, pas ici.
+    expect(saisieDepuisGroupe({ ...groupe, domaine: "corresp_depense", valeurs: { categorie: "Fonds de Garantie" } })).toBeNull();
     expect(saisieDepuisGroupe({ ...groupe, domaine: "avance", valeurs: { exercice: "exercice", nature_ig: "48", titre: "" } })).toEqual({
       type: "ABCD",
       exercice: "exercice",

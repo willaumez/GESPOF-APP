@@ -31,6 +31,9 @@ export const TYPES: Record<
   CORR_RECETTES: { libelle: "Correspondants (recettes)", court: "Correspondant", domaine: "corresp_recette", sens: "R" },
 };
 
+/** Tables remplacées par le référentiel « Correspondants » : leurs règles s'y modifient. */
+export const TABLES_CORRESPONDANTS = ["CORR_DEPENSES", "CORR_RECETTES"] as const;
+
 export function typesDuSens(sens: SensFlechage): TypeOperationCode[] {
   return (Object.keys(TYPES) as TypeOperationCode[]).filter((t) => TYPES[t].sens === sens);
 }
@@ -104,7 +107,9 @@ export const TEXTES = {
   aTraiter: "Aucune ligne : à traiter",
   regleAppliquee: "Règle appliquée :",
   aTraiterIntro:
-    "Opérations de la période que les règles n'ont rangées nulle part. Choisissez leur ligne SROT : une règle est créée dans le brouillon.",
+    "Opérations de la période que les règles n'ont rangées nulle part. Choisissez leur ligne SROT : une règle est créée dans le brouillon. Une catégorie de correspondant s'ajoute dans son référentiel.",
+  correspondants: "Ces règles se modifient dans",
+  correspondantsLien: "Référentiels › Correspondants",
   aTraiterVide: "Toutes les opérations de la période sont rangées.",
   aTraiterRecherche: "Recherche des opérations non rangées de la période…",
   choisirLigne: "Choisir une ligne SROT",

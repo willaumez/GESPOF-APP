@@ -21,7 +21,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Service\LotImportService;
 use App\Module\ServiceOperationsFinancieres\Imports\Service\LotRemplacementService;
-use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReferentielLecteur;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielCorrespondantsRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDeterministeService;
 use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
 use App\Shared\Entite\Utilisateur;
@@ -59,7 +59,7 @@ class CorrespondantsService
         private readonly LotRemplacementService $lotRemplacementService,
         private readonly RdModelCumulService $rdModelCumulService,
         private readonly FlechageDeterministeService $flechageDeterministe,
-        private readonly ReferentielLecteur $referentielLecteur,
+        private readonly ReferentielCorrespondantsRepository $referentielCorrespondants,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
@@ -202,7 +202,7 @@ class CorrespondantsService
         $etat['categories_inconnues'] = $listeInconnues;
         if ($listeInconnues !== []) {
             $etat['alerte_categories'] = sprintf(
-                'Catégorie(s) inconnue(s) des tables CORR_* : %s.',
+                'Catégorie(s) absente(s) du référentiel Correspondants : %s.',
                 implode(', ', $listeInconnues),
             );
         }
@@ -286,8 +286,7 @@ class CorrespondantsService
      */
     private function lireFeuille(array $rows, int $idxEntete, array $map, SensMontantCompte $sens): array
     {
-        $domaine = $sens === SensMontantCompte::RECETTE ? DomaineFlechage::CORRESP_RECETTE : DomaineFlechage::CORRESP_DEPENSE;
-        $connues = $this->categoriesConnues($domaine);
+        $connues = $this->categoriesConnues();
 
         $lignes = [];
         $anomalies = [];
@@ -391,30 +390,17 @@ class CorrespondantsService
     }
 
     /**
-     * Catégories listées dans les tables CORR_* publiées (hors règle 900 = vide).
+     * Catégories actives du référentiel, par libellé exact (E-22 : casse et accents conservés).
      *
      * @return array<string, true>
      */
-    private function categoriesConnues(DomaineFlechage $domaine): array
+    private function categoriesConnues(): array
     {
-        $table = $domaine === DomaineFlechage::CORRESP_RECETTE ? 'CORR_RECETTES' : 'CORR_DEPENSES';
         $out = [];
-        try {
-            foreach ($this->referentielLecteur->lignes($table, new \DateTimeImmutable('today')) as $ligne) {
-                $cell = trim((string) ($ligne->getValeurs()['CATEGORIE'] ?? ''));
-                if ($cell === '') {
-                    continue;
-                }
-                foreach (explode('|', $cell) as $partie) {
-                    $p = trim($partie);
-                    if ($p !== '') {
-                        // E-22 : égalité exacte (casse et accents conservés).
-                        $out[$p] = true;
-                    }
-                }
+        foreach ($this->referentielCorrespondants->referentielComplet()['categories'] as $categorie) {
+            if ($categorie['actif']) {
+                $out[$categorie['libelle']] = true;
             }
-        } catch (\Throwable) {
-            return [];
         }
 
         return $out;
@@ -519,6 +505,7 @@ class CorrespondantsService
                 DomaineFlechage::CORRESP_RECETTE,
                 is_string($ligne['categorie']) ? $ligne['categorie'] : null,
                 DateFlechage::finDeMois($periode->getExercice()->getAnnee(), $moisPeriode),
+                is_string($ligne['compte']) ? $ligne['compte'] : null,
             );
             $ligne['rubrique_code'] = $fleche['code'];
             $ligne['flechage_motif'] = $fleche['motif'];
@@ -602,6 +589,7 @@ class CorrespondantsService
                 DomaineFlechage::CORRESP_RECETTE,
                 $m->getCategorie(),
                 DateFlechage::finDeMois($annee, $m->getMois()),
+                $m->getCompte(),
             );
             $code = $fleche['code'];
             if ($code === '' || $code === 'NONE') {

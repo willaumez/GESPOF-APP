@@ -38,8 +38,6 @@ final class SimulationFlechageService
         'TITRE_AB' => [['avances', null], ['credits-delegues', null]],
         'CDEL_CODE' => [['credits-delegues', null]],
         'CDEL_EXERCICE' => [['credits-delegues', null]],
-        'CORR_DEPENSES' => [['correspondants', 'D']],
-        'CORR_RECETTES' => [['correspondants', 'R']],
     ];
 
     private const EXEMPLES = 6;

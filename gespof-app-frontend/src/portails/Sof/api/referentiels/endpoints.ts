@@ -19,6 +19,8 @@ export const ENDPOINTS_REFERENTIELS = {
   REFERENTIEL_FISCAL: "/api/v1/sof/referentiel/fiscal",
   /** Référentiel des remboursements de TVA : /comptes, /options, /parametres. */
   REFERENTIEL_TVA: "/api/v1/sof/referentiel/tva",
+  /** Référentiel des correspondants : /{categories|comptes|racines}, /options, /libelle-oracle. */
+  REFERENTIEL_CORRESPONDANTS: "/api/v1/sof/referentiel/correspondants",
   POSTES_COMPTABLES: "/api/v1/sof/referentiel/postes-comptables",
   EXCLUSIONS_RAP: "/api/v1/sof/referentiel/exclusions-rap",
   COMPLETUDE: "/api/v1/sof/referentiel/completude",
