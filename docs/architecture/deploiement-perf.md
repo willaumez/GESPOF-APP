@@ -144,27 +144,34 @@ Tant qu'elles ne sont pas passées en traitement différé, les délais côté s
 | Transport | Contenu | Réglages |
 |---|---|---|
 | `async` | messages courts | 2 nouvelles tentatives (2 s, puis 4 s) |
-| `sof_long` | actualisation des pages, productions RAP brut et final, exécution des dépenses, résumé, traitements différés (imports et lectures Oracle) | aucune nouvelle tentative ; relivré seulement après 2 h sans accusé (`redeliver_timeout`) |
+| `sof_long` | actualisation des pages, productions RAP brut et final, exécution des dépenses, résumé | aucune nouvelle tentative ; relivré seulement après 2 h sans accusé (`redeliver_timeout`) |
+| `sof_page_active` | traitements différés : extractions et imports Oracle attendus par la page ouverte. Un worker réservé, et les workers `sof_long` en renfort | comme `sof_long` |
 | `sof_prechargement` | préchargement SOF : cycles différés (toutes les `SOF_SYNC_INTERVAL` minutes, tant qu'un utilisateur SOF est connecté), synchronisations Oracle → PostgreSQL par page, lectures Oracle des pages à lecture directe ([cache-prechargement.md](cache-prechargement.md)) | aucune nouvelle tentative (le cycle suivant reprend) ; `redeliver_timeout` 2 h |
+| `sof_prechargement_prioritaire` | même travail, pour la plage qu'un utilisateur vient de choisir ; à lire **avant** `sof_prechargement`, par les mêmes workers | comme `sof_prechargement` |
 | `failed` | messages en échec | à consulter (`messenger:failed:show`) |
 
 ### 4.2 Processus
 
-Au moins **deux processus** sur `sof_long`, pour qu'un traitement de plusieurs minutes ne bloque pas les autres. C'est déjà le cas en dev.
+Au moins **deux processus** sur `sof_long`, pour qu'un traitement de plusieurs minutes ne bloque pas les autres. En dev, un seul suffit (`.symfony.local.yaml`, `scripts/dev.ps1`).
 
 ```text
-php bin/console messenger:consume async sof_long --time-limit=3600 --memory-limit=256M
-php bin/console messenger:consume sof_long       --time-limit=3600 --memory-limit=256M
-php bin/console messenger:consume sof_prechargement --time-limit=3600 --memory-limit=256M   # ×2
+php bin/console messenger:consume async sof_page_active sof_long --time-limit=3600 --memory-limit=256M
+php bin/console messenger:consume sof_page_active sof_long       --time-limit=3600 --memory-limit=256M
+php bin/console messenger:consume sof_page_active                --time-limit=3600 --memory-limit=256M   # réservé à la page ouverte
+php bin/console messenger:consume sof_prechargement_prioritaire sof_prechargement --time-limit=3600 --memory-limit=256M   # ×2
 ```
 
 Au moins **deux processus** sur `sof_prechargement` : ils synchronisent les pages en parallèle, et leur nombre règle la charge envoyée à Oracle (§ 7 de [cache-prechargement.md](cache-prechargement.md)). Sans eux, les cycles attendent dans la file ; rien n'est perdu.
 
 `--time-limit` et `--memory-limit` arrêtent le worker **entre deux messages**. Le superviseur le relance aussitôt, ce qui renouvelle régulièrement la mémoire et les connexions.
 
+**Paralléliser les extractions** : c'est le nombre de processus lisant la même file qui décide (« competing consumers »). PostgreSQL donne chaque message à un seul worker (`FOR UPDATE SKIP LOCKED`), et un verrou par lecture évite d'interroger Oracle deux fois pour la même chose. Avec systemd : une unité modèle `gespof-prechargement@.service`, démarrée en `@1`, `@2`, `@3` ; avec Supervisor : `numprocs=3`. Augmenter par paliers, avec l'accord de l'administrateur Oracle : chaque worker ouvre une session.
+
+**Mémoire** : les traitements lourds relèvent eux-mêmes `memory_limit` à 2 Go. Prévoir la mémoire du serveur en conséquence.
+
 **Supervision**
 - **Linux (systemd)** : un service par worker, avec `Restart=always`, `RestartSec=5`, `User=` l'utilisateur du pool web (droits partagés sur `var/`) et `WorkingDirectory=` le dossier du back.
-- **Windows Server (NSSM)** : `nssm install gespof-worker-1 php.exe "bin\console messenger:consume async sof_long --time-limit=3600 --memory-limit=256M"`, avec redémarrage automatique (`AppExit Default Restart`). Le dossier de travail est celui du back.
+- **Windows Server (NSSM)** : `nssm install gespof-worker-1 php.exe "bin\console messenger:consume async sof_page_active sof_long --time-limit=3600 --memory-limit=256M"`, avec redémarrage automatique (`AppExit Default Restart`). Le dossier de travail est celui du back.
 - **Docker** : un service par worker, `restart: unless-stopped`, même image que l'API.
 
 Sans worker, un traitement reste « en file d'attente » puis échoue avec un message explicite dans le front. Surveiller `php bin/console messenger:stats` et la file `failed`.

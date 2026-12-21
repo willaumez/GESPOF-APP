@@ -49,6 +49,22 @@ final class PlanificationPrechargementCalculTest extends TestCase
         self::assertFalse(Planification::aSynchroniser(['derniere' => ['le' => self::MAINTENANT - 600]], self::MAINTENANT, self::INTERVALLE));
     }
 
+    public function testUneUniteSauteeOuEnErreurRepartSansAttendreUnIntervalle(): void
+    {
+        foreach (['saute', 'erreur'] as $statut) {
+            self::assertTrue(Planification::aSynchroniser(['derniere' => ['le' => self::MAINTENANT - 120, 'statut' => $statut]], self::MAINTENANT, self::INTERVALLE));
+            self::assertFalse(Planification::aSynchroniser(['derniere' => ['le' => self::MAINTENANT - 30, 'statut' => $statut]], self::MAINTENANT, self::INTERVALLE));
+        }
+        self::assertFalse(Planification::aSynchroniser(['derniere' => ['le' => self::MAINTENANT - 120, 'statut' => 'lu']], self::MAINTENANT, self::INTERVALLE));
+    }
+
+    public function testRevenirSurUnePlageRelanceUnCycle(): void
+    {
+        $entree = ['precharge_le' => self::MAINTENANT - 120];
+        self::assertTrue(Planification::plageAPrecharger($entree, self::MAINTENANT, self::INTERVALLE, true));
+        self::assertFalse(Planification::plageAPrecharger($entree, self::MAINTENANT, self::INTERVALLE, false));
+    }
+
     public function testUneChaineEstVivanteJusquASonEcheance(): void
     {
         self::assertTrue(Planification::chaineVivante(['statut' => 'active', 'jusqua' => self::MAINTENANT + 10], self::MAINTENANT));

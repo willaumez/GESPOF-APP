@@ -111,7 +111,7 @@ powershell -ExecutionPolicy Bypass -File scripts\dev.ps1 -SymfonyCli      # anci
 1. arrête ce qui tourne déjà pour le projet (Caddy, php-cgi, workers, ou serveur Symfony CLI et ses processus survivants) ;
 2. vérifie le port 8000 et PostgreSQL ;
 3. démarre l'API sur http://127.0.0.1:8000 : [Caddy](gespof-app-backend/Caddyfile.dev) répartit les requêtes sur 4 `php-cgi` (127.0.0.1:9101 à 9104) et compresse les réponses (gzip) ;
-4. démarre 2 workers Messenger `sof_long` et 2 workers `sof_prechargement`, relancés automatiquement s'ils s'arrêtent (`scripts\dev-worker.ps1`, journaux `gespof-app-backend\var\log\worker-N.log` et `worker-prechargement-N.log`) ;
+4. démarre 1 worker Messenger `sof_long`, 1 worker réservé à la page ouverte (`sof_page_active`) et 3 workers `sof_prechargement`, relancés automatiquement s'ils s'arrêtent (`scripts\dev-worker.ps1`, journaux `gespof-app-backend\var\log\worker-N.log` et `worker-prechargement-N.log`) ;
 5. vérifie les comptes par défaut ;
 6. démarre Vite sur http://localhost:8082.
 
@@ -130,7 +130,7 @@ Outils de diagnostic en dev :
 - **Web Profiler** : http://127.0.0.1:8000/_profiler (requêtes SQL, temps et mémoire de chaque appel API) ;
 - journaux : `gespof-app-backend\var\log\dev.log`, `caddy-dev.log`, `worker-N.log`.
 
-En mode `-SymfonyCli`, la configuration du serveur vient de [gespof-app-backend/.symfony.local.yaml](gespof-app-backend/.symfony.local.yaml) (port 8000, HTTP, gzip, 2 workers `sof_long` et 1 worker `sof_prechargement`).
+En mode `-SymfonyCli`, la configuration du serveur vient de [gespof-app-backend/.symfony.local.yaml](gespof-app-backend/.symfony.local.yaml) (port 8000, HTTP, gzip, 1 worker `sof_long`, 1 worker réservé à la page ouverte et 3 workers `sof_prechargement`). Symfony CLI ne relance un worker que s'il finit en erreur : les workers y passent par `bin/worker-dev.php`, qui assure leur relance.
 
 ### HTTPS en local (facultatif, mode `-SymfonyCli`)
 

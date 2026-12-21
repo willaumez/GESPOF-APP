@@ -8,6 +8,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\LectureOracleException;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\ExtractionConcurrente;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\ExecutionFiscale;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\OperationFiscale as Op;
@@ -281,12 +282,14 @@ final class TraitementFiscalService
      */
     public function extraire(PlageDates $plage): array
     {
+        $demande = new \DateTimeImmutable();
         $verrou = $this->verrous->createLock(self::VERROU, 3600.0);
-        if (!$verrou->acquire()) {
-            throw new DonneesInvalidesException('Une extraction des recettes fiscales est déjà en cours. Réessayez dans quelques minutes.');
-        }
+        $attendue = ExtractionConcurrente::prendre($verrou);
 
         try {
+            if ($attendue && ExtractionConcurrente::vientDEtreFaite($this->repository->trouverExecution($plage->debut, $plage->fin)?->getExtraitLe(), $demande)) {
+                return $this->synthese($plage);
+            }
             $execution = $this->repository->trouverExecution($plage->debut, $plage->fin);
             if ($execution?->estCloturee()) {
                 throw new DonneesInvalidesException('Cette période est clôturée : elle ne peut plus être relancée.');
@@ -322,6 +325,35 @@ final class TraitementFiscalService
             );
 
             return $this->synthese($plage) + ['extraction' => ['operations' => count($lignes)] + $synchro];
+        } finally {
+            $verrou->release();
+        }
+    }
+
+    /**
+     * Extraction faite avant celle du pétrole : ses opérations sont comptées dans les impôts.
+     * Refait le calcul une fois le pétrole extrait, sans relire Oracle ni toucher aux décisions.
+     *
+     * @return int|null opérations modifiées, ou null s'il n'y avait rien à refaire
+     */
+    public function recalculerApresPetrole(PlageDates $plage): ?int
+    {
+        $verrou = $this->verrous->createLock(self::VERROU, 3600.0);
+        $verrou->acquire(true);
+        try {
+            $execution = $this->repository->trouverExecution($plage->debut, $plage->fin);
+            if ($execution === null || $execution->estCloturee()
+                || $execution->getPetroleEmpreinte() !== self::empreintePetrole(['n_regl' => []])) {
+                return null;
+            }
+            $petrole = $this->repository->etatPetrole($plage->debut, $plage->fin);
+            if (!$petrole['couverte'] || $petrole['n_regl'] === []) {
+                return null;
+            }
+            $nombre = $this->recalculer($execution);
+            $this->journalAuditService->enregistrer('RECALCULER', 'fiscal_execution', (string) $execution->getId(), $this->acteur(), null, ['operations_modifiees' => $nombre]);
+
+            return $nombre;
         } finally {
             $verrou->release();
         }

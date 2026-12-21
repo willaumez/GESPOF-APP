@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Recettes\Tva;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\AnnulationChargements;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\LectureOracleException;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\ExtractionConcurrente;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\DecisionTva;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\ExecutionTva;
@@ -92,6 +94,7 @@ final class TraitementTvaService
         private readonly Security $security,
         #[Autowire(service: 'sof.lock.factory')]
         private readonly LockFactory $verrous,
+        private readonly ?AnnulationChargements $annulation = null,
     ) {
     }
 
@@ -368,11 +371,14 @@ final class TraitementTvaService
      */
     public function extraire(PlageDates $plage): array
     {
+        $demande = new \DateTimeImmutable();
         $verrou = $this->verrous->createLock(self::VERROU, 3600.0);
-        if (!$verrou->acquire()) {
-            throw new DonneesInvalidesException('Une extraction des remboursements de TVA est déjà en cours. Réessayez dans quelques minutes.');
-        }
+        $attendue = ExtractionConcurrente::prendre($verrou);
+
         try {
+            if ($attendue && ExtractionConcurrente::vientDEtreFaite($this->execution($plage)?->getExtraitLe(), $demande)) {
+                return $this->synthese($plage);
+            }
             $annee = self::annee($plage);
             $execution = $this->execution($plage);
             $situation = $execution !== null ? max($plage->fin, $execution->getDateSituation()) : $plage->fin;
@@ -525,6 +531,7 @@ final class TraitementTvaService
         } catch (\Throwable $e) {
             throw new LectureOracleException('Extraction des remboursements de TVA impossible : '.$e->getMessage());
         }
+        $this->annulation?->verifier();
 
         return [
             'mandats' => self::uniques(array_filter(array_map(static fn (array $l): ?array => self::normaliserMandat($l, $dc), $mandats))),

@@ -8,6 +8,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\LectureOracleException;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\ExtractionConcurrente;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\ExecutionDouane;
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\OperationDouane as Op;
@@ -363,12 +364,14 @@ final class TraitementDouaneService
      */
     public function extraire(PlageDates $plage): array
     {
+        $demande = new \DateTimeImmutable();
         $verrou = $this->verrous->createLock(self::VERROU, 3600.0);
-        if (!$verrou->acquire()) {
-            throw new DonneesInvalidesException('Une extraction des recettes douanières est déjà en cours. Réessayez dans quelques minutes.');
-        }
+        $attendue = ExtractionConcurrente::prendre($verrou);
 
         try {
+            if ($attendue && ExtractionConcurrente::vientDEtreFaite($this->repository->trouverExecution($plage->debut, $plage->fin)?->getExtraitLe(), $demande)) {
+                return $this->synthese($plage);
+            }
             $execution = $this->repository->trouverExecution($plage->debut, $plage->fin);
             if ($execution?->estCloturee()) {
                 throw new DonneesInvalidesException('Cette période est clôturée : elle ne peut plus être relancée.');

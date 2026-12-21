@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { CalendarDays, X } from "lucide-react";
 import { Outlet } from "react-router-dom";
 import { useIsMobile } from "@/shared/hooks/use-mobile";
@@ -11,8 +11,12 @@ import { SofIndicateursReferentielsProvider } from "@/portails/Sof/hooks/useIndi
 import { SofExercicePicker } from "@/portails/Sof/components/layout/SofExercicePicker";
 import { SofPeriodeMoisPicker } from "@/portails/Sof/components/layout/SofPeriodeMoisPicker";
 import { getPortalMenu } from "@/shared/config/menu";
+import { ENV } from "@/shared/config/env";
 
 const PORTAL = "sof" as const;
+
+/** Développement : icône flottante de suivi des chargements en arrière-plan. */
+const SuiviChargements = ENV.DEV ? lazy(() => import("@/portails/Sof/components/dev/SuiviChargements")) : null;
 
 function SofShell() {
   const isMobile = useIsMobile();
@@ -105,6 +109,11 @@ export default function SofPage() {
     <PeriodeProvider>
       <SofIndicateursReferentielsProvider>
         <SofShell />
+        {SuiviChargements ? (
+          <Suspense fallback={null}>
+            <SuiviChargements />
+          </Suspense>
+        ) : null}
       </SofIndicateursReferentielsProvider>
     </PeriodeProvider>
   );

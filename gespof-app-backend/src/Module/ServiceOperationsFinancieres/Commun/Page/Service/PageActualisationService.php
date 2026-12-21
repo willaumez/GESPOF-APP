@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Commun\Page\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\AnnulationChargements;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Repository\OracleSnapshotRepository;
@@ -83,7 +84,7 @@ final class PageActualisationService
     private const MESSAGE_COMPARAISON_ABANDONNEE = 'Comparaison non validée depuis plus d’un cycle — remplacée par la synchronisation automatique.';
 
     private const MESSAGE_WORKER_ABSENT = 'Actualisation non démarrée après 90 s : aucun worker Messenger disponible '
-        .'(messenger:consume sof_long arrêté, ou occupé par d\'autres traitements longs). '
+        .'(messenger:consume sof_long arrêté). '
         .'En dev : scripts\dev.ps1 ou `symfony server:start -d`, puis relancez Actualiser.';
 
     public function __construct(
@@ -100,6 +101,7 @@ final class PageActualisationService
         #[Autowire(service: 'sof.lock.factory')]
         private readonly LockFactory $verrous,
         private readonly AppConfig $config,
+        private readonly AnnulationChargements $annulation,
     ) {
     }
 
@@ -302,6 +304,11 @@ final class PageActualisationService
      * sinon, une lecture de moins de SOF_SYNC_FRESHNESS minutes est réutilisée.
      */
     public function executer(int $actualisationId, bool $relireOracle = false, ?\DateTimeImmutable $lectureOracleDepuis = null): void
+    {
+        $this->annulation->suivre(fn () => $this->executerJob($actualisationId, $relireOracle, $lectureOracleDepuis));
+    }
+
+    private function executerJob(int $actualisationId, bool $relireOracle, ?\DateTimeImmutable $lectureOracleDepuis): void
     {
         if (\function_exists('ini_set')) {
             @ini_set('memory_limit', '2048M');
@@ -673,9 +680,10 @@ final class PageActualisationService
         }
         $maintenant = (new \DateTimeImmutable())->getTimestamp();
         $age = $maintenant - $job->getCreeLe()->getTimestamp();
-        // Sans aucune étape après 90 s = message jamais pris par un worker Messenger.
+        // Sans aucune étape après 90 s = message jamais pris par un worker Messenger, sauf si un worker
+        // est occupé : l'actualisation attend alors son tour.
         if ($job->getProgression() === 0 && $job->getEtape() === null && $age >= 90) {
-            return true;
+            return !$this->workerLongOccupe();
         }
         // Une page enchaîne plusieurs lectures Oracle (jusqu'à 5) : le délai porte sur l'étape courante.
         $debutEtape = $job->getDebutEtapeCourante();
@@ -685,6 +693,18 @@ final class PageActualisationService
         }
 
         return $age >= self::DELAI_JOB_BLOQUE_SECONDES;
+    }
+
+    /**
+     * Un worker de `sof_long` traite un message pris depuis moins d'une étape bloquée. Au-delà, le
+     * message peut être celui d'un worker disparu : il ne compte plus. Messenger date en UTC.
+     */
+    private function workerLongOccupe(): bool
+    {
+        return (bool) $this->em->getConnection()->fetchOne(
+            "SELECT 1 FROM messenger_messages WHERE queue_name IN ('sof_long', 'sof_page_active') AND delivered_at > :depuis LIMIT 1",
+            ['depuis' => gmdate('Y-m-d H:i:s', time() - self::DELAI_ETAPE_BLOQUEE_SECONDES)],
+        );
     }
 
     /**
@@ -1107,7 +1127,7 @@ final class PageActualisationService
                 'cle' => 'montant_nouveau',
                 'libelle' => $libelleMontant !== null
                     ? $libelleMontant.' (nouveau)'
-                    : ($estDouane ? 'DOMF (nouveau)' : 'Nouveau'),
+                    : 'Nouveau',
             ],
             ['cle' => 'delta', 'libelle' => 'Δ'],
             ['cle' => 'statut_cmp', 'libelle' => 'Statut'],

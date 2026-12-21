@@ -25,6 +25,9 @@ final class PlanificationPrechargementCalcul
      */
     public const MARGE_SECONDES = 300;
 
+    /** Délai avant de reprendre un chargement sauté ou en erreur (au changement de plage, au cycle suivant). */
+    public const DELAI_REPRISE_SECONDES = 60;
+
     /** Une plage n'est notée qu'une fois par minute et par plage (requêtes de l'API). */
     public const NOTE_PLAGE_SECONDES = 60;
 
@@ -51,9 +54,10 @@ final class PlanificationPrechargementCalcul
 
     /**
      * Une page (ou une lecture) est à envoyer si elle n'est pas déjà en file et si sa dernière
-     * synchronisation date d'au moins un intervalle (moins la marge).
+     * synchronisation date d'au moins un intervalle (moins la marge). Sautée ou en erreur, elle
+     * n'a rien chargé : elle repart dès le cycle suivant.
      *
-     * @param array{en_file_depuis?: int|null, derniere?: array{le?: int}|null}|null $unite
+     * @param array{en_file_depuis?: int|null, derniere?: array{le?: int, statut?: string}|null}|null $unite
      */
     public static function aSynchroniser(?array $unite, int $maintenant, int $intervalle): bool
     {
@@ -63,8 +67,10 @@ final class PlanificationPrechargementCalcul
         }
         $derniere = $unite['derniere']['le'] ?? null;
 
+        $rienCharge = \in_array($unite['derniere']['statut'] ?? null, ['saute', 'erreur'], true);
+
         return $derniere === null
-            || $maintenant - (int) $derniere >= max(60, $intervalle - self::MARGE_SECONDES);
+            || $maintenant - (int) $derniere >= ($rienCharge ? self::DELAI_REPRISE_SECONDES : max(60, $intervalle - self::MARGE_SECONDES));
     }
 
     /**
@@ -81,15 +87,22 @@ final class PlanificationPrechargementCalcul
 
     /**
      * Plage choisie dans la topbar à précharger tout de suite (jamais préchargée, ou pas depuis
-     * un intervalle).
+     * un intervalle). Quand l'utilisateur vient d'y revenir, un cycle repart aussi : il ne renvoie
+     * que ce qui manque ou a échoué, les données récentes sont gardées.
      *
      * @param array{precharge_le?: int|null}|null $entree
      */
-    public static function plageAPrecharger(?array $entree, int $maintenant, int $intervalle): bool
+    public static function plageAPrecharger(?array $entree, int $maintenant, int $intervalle, bool $changement = false): bool
     {
         $le = $entree['precharge_le'] ?? null;
 
-        return $le === null || $maintenant - (int) $le >= $intervalle;
+        return $le === null || $maintenant - (int) $le >= ($changement ? self::DELAI_REPRISE_SECONDES : $intervalle);
+    }
+
+    /** Du 1er au dernier jour d'un même mois (AAAA-MM-JJ). */
+    public static function estMoisEntier(string $debut, string $fin): bool
+    {
+        return str_ends_with($debut, '-01') && $fin === (new \DateTimeImmutable($debut))->format('Y-m-t');
     }
 
     /** Clé d'une plage dans le registre. */

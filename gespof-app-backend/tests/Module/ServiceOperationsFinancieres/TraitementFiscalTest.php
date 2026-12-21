@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Commun\Prechargement\Service\PrechargeurTraitementsMois;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\ImportExcelMoteur;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\RapprochementFiscalService;
@@ -433,6 +434,24 @@ final class TraitementFiscalTest extends KernelTestCase
         $page = $service->operations($this->mois(1), ['par_page' => 10, 'page' => 9, 'tri' => 'montant', 'ordre' => 'desc']);
         self::assertSame([12, 2, 2], [$page['total'], $page['page'], $page['pages']]);
         self::assertSame('2673.00', $page['montant']);
+    }
+
+    public function testLePrechargementRefaitLeCalculFaitAvantLePetrole(): void
+    {
+        $this->connexion->executeStatement('DELETE FROM sof_petrole_execution');
+        $service = $this->service();
+        $service->extraire($this->mois(1));
+        self::assertStringStartsWith('RETENUE', $this->etats()['PETRO'], 'Sans pétrole : comptée dans les impôts.');
+        self::assertNull($service->recalculerApresPetrole($this->mois(1)), 'Pétrole pas encore extrait.');
+
+        $this->chainePetrole(['PETRO']);
+        $prechargeur = self::getContainer()->get(PrechargeurTraitementsMois::class);
+        $resultat = $prechargeur->precharger(PrechargeurTraitementsMois::FISCAL, $this->mois(1));
+
+        self::assertSame('Recalculé après l’extraction du pétrole : 1 opération(s) modifiée(s).', $resultat['message']);
+        self::assertSame('ECARTEE_PETROLE', $this->etats()['PETRO']);
+        self::assertFalse($service->synthese($this->mois(1))['a_recalculer']);
+        self::assertStringStartsWith('Déjà en base', $prechargeur->precharger(PrechargeurTraitementsMois::FISCAL, $this->mois(1))['message']);
     }
 
     // ------------------------------------------------------------------ outils

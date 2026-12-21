@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Commun\Page;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\AnnulationChargements;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Repository\OracleSnapshotRepository;
@@ -18,6 +20,8 @@ use App\Module\ServiceOperationsFinancieres\Entite\Page\PageActualisation;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
 use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionPrerequis;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionProvider;
 use App\Shared\Config\AppConfig;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
@@ -107,15 +111,18 @@ final class SynchronisationAutomatiquePageServiceTest extends TestCase
             $sansConstructeur(PageMetierBridge::class),
             $sansConstructeur(OracleLectureDirecteService::class),
             $this->createStub(RapprochementService::class),
+            new ComptesExtractionPrerequis($this->createStub(ComptesExtractionProvider::class)),
             $this->em,
             $this->bus,
             new LockFactory(new InMemoryStore()),
             new AppConfig('/projet', 'test', 'http://localhost', '.*'),
+            new AnnulationChargements(new ArrayAdapter()),
         );
 
         return new SynchronisationAutomatiquePageService(
             $actualisations,
             $pageSnapshots,
+            new ComptesExtractionPrerequis($this->createStub(ComptesExtractionProvider::class)),
             $this->em,
             $this->createStub(ManagerRegistry::class),
             new NullLogger(),
