@@ -5,24 +5,16 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Depenses\Service;
 
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\DateFlechage;
-use App\Module\ServiceOperationsFinancieres\Entite\Import\CorrespondantMouvement;
-use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LigneFlechee;
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
-use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
-use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
-use App\Module\ServiceOperationsFinancieres\Recettes\Correspondants\CorrespondantMouvementRepository;
-use App\Module\ServiceOperationsFinancieres\Recettes\Correspondants\TraitementCorrespondantsRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\DcReglementRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\LigneFlecheeRepository;
-use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDotations;
-use App\Module\ServiceOperationsFinancieres\Depenses\Support\LotsCumules;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Service\PageSnapshotLecteur;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
@@ -34,7 +26,7 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDetermi
 use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
 
 /**
- * Pages SOF › Dépenses automatisées (ordonnances, crédits délégués, avances, correspondants).
+ * Pages SOF › Dépenses automatisées (ordonnances, crédits délégués, avances).
  */
 class DepensesAutomatiseesService
 {
@@ -85,42 +77,14 @@ class DepensesAutomatiseesService
                 self::NONE => 'Non fléchées',
             ],
         ],
-        'correspondants' => [
-            'title' => 'Correspondants',
-            'description' => 'Dépenses des correspondants fléchées à partir des imports DSI.',
-            'domaine' => DomaineFlechage::CORRESP_DEPENSE,
-            'source_table' => 'dep_auto_correspondants',
-            'codes' => [
-                'AJ' => 'Agences Comptables / ANGT',
-                'W' => 'Dettes Croisées',
-                'AL' => 'CNAMGS',
-                'AO' => 'Autres Correspondants',
-                'AN' => 'CNSS',
-                'AM' => 'Fonds Dev. Sport',
-                'AY' => 'Fonds de sécurité',
-                'AP' => 'Cautions',
-                'AX' => 'Collectivités Locales',
-                'AQ' => 'Consignations',
-                'AR' => 'Excédents',
-                'AS' => 'Bonus / Fonds Communs',
-                'AV' => 'Fonds Divers',
-                'AT' => 'Primes / Fonds Communs',
-                'AU' => 'Fonds Communs (autres)',
-                'AW' => 'F.E.R.',
-                self::NONE => 'Non fléchées',
-            ],
-        ],
     ];
 
     public function __construct(
         private readonly PeriodeRepository $periodeRepository,
-        private readonly LotImportRepository $lotImportRepository,
         private readonly LigneFlecheeRepository $ligneFlecheeRepository,
         private readonly RdModelCumulService $rdModelCumulService,
         private readonly DcReglementRepository $dcReglementRepository,
         private readonly IgOperationRepository $igOperationRepository,
-        private readonly CorrespondantMouvementRepository $correspondantMouvementRepository,
-        private readonly TraitementCorrespondantsRepository $traitementCorrespondants,
         private readonly FlechageDeterministeService $flechageDeterministe,
         private readonly EntityManagerInterface $em,
         private readonly DepensesOracleService $depensesOracleService,
@@ -155,7 +119,6 @@ class DepensesAutomatiseesService
                 'ordonnances' => SofPageOracleCatalogue::DEPENSES_ORDONNANCES,
                 'avances' => SofPageOracleCatalogue::DEPENSES_AVANCES,
                 'credits-delegues' => SofPageOracleCatalogue::DEPENSES_CDEL,
-                'correspondants' => SofPageOracleCatalogue::DEPENSES_CORRESPONDANTS,
                 default => null,
             };
             if ($pageCode !== null) {
@@ -262,11 +225,10 @@ class DepensesAutomatiseesService
      * Lignes d'une page avant fléchage, lues en local seulement (snapshots PostgreSQL, lots
      * importés ; jamais Oracle), avec l'exercice et le préfixe d'AD posés : pour rejouer le
      * fléchage avec d'autres règles (simulation de la page « Règles de fléchage »).
-     * Correspondants : $sens choisit les dépenses (défaut) ou les recettes.
      *
      * @return list<array<string, mixed>>
      */
-    public function lignesLocales(string $page, Periode $periode, ?SensMontantCompte $sens = null): array
+    public function lignesLocales(string $page, Periode $periode): array
     {
         $this->config($page);
         $annee = $periode->getExercice()->getAnnee();
@@ -275,7 +237,6 @@ class DepensesAutomatiseesService
             'ordonnances' => $this->chargerOrdonnances($periode, false),
             'credits-delegues' => $this->chargerCreditsDelegues($periode, false),
             'avances' => $this->chargerAvances($periode, false),
-            'correspondants' => $this->chargerCorrespondants($periode, $sens ?? SensMontantCompte::DEPENSE),
             default => throw new DonneesInvalidesException('Page de dépenses automatisées inconnue.'),
         };
 
@@ -324,9 +285,7 @@ class DepensesAutomatiseesService
             'credits-delegues' => [
                 'nature_operation' => trim((string) ($ligne['c_nop'] ?? '')),
             ],
-            default => [
-                'categorie' => trim((string) ($ligne['categorie'] ?? '')),
-            ],
+            default => [],
         };
     }
 
@@ -355,7 +314,6 @@ class DepensesAutomatiseesService
             'ordonnances' => $this->chargerOrdonnances($periode, false),
             'credits-delegues' => $this->chargerCreditsDelegues($periode, false),
             'avances' => $this->chargerAvances($periode, false),
-            'correspondants' => $this->chargerCorrespondants($periode),
             default => throw new DonneesInvalidesException('Page de dépenses automatisées inconnue.'),
         };
 
@@ -451,7 +409,6 @@ class DepensesAutomatiseesService
             'ordonnances' => $this->chargerOrdonnances($periode, $force),
             'credits-delegues' => $this->chargerCreditsDelegues($periode, $force),
             'avances' => $this->chargerAvances($periode, $force),
-            'correspondants' => $this->chargerCorrespondants($periode),
             default => throw new DonneesInvalidesException('Page de dépenses automatisées inconnue.'),
         };
 
@@ -710,67 +667,6 @@ class DepensesAutomatiseesService
                     $op['c_ref2'] ?? null,
                     $op['l_np'] ?? null,
                     $op['c_nop'] ?? null,
-                ]),
-            ];
-        }
-
-        return $lignes;
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function chargerCorrespondants(Periode $periodeSelectionnee, SensMontantCompte $sens = SensMontantCompte::DEPENSE): array
-    {
-        $lignes = [];
-        $periodeId = $periodeSelectionnee->getId() ?? 0;
-        [, $lotsCorr] = $this->lotsCumulesPeriodeLaPlusRecente(
-            $periodeSelectionnee,
-            ['srv-correspondants'],
-            [FormatImport::F10],
-            ['sens' => $sens->value],
-        );
-        $lot = $lotsCorr[0] ?? null;
-        if (!$lot instanceof LotImport || $lot->getId() === null) {
-            return [];
-        }
-
-        $periodesParMois = [];
-        foreach ($this->periodesExercice($periodeSelectionnee) as $periode) {
-            $periodesParMois[$periode->getMois()] = $periode;
-        }
-
-        foreach ($this->correspondantMouvementRepository->listerParLots([$lot->getId()], $sens) as $mouvement) {
-            if (!$mouvement instanceof CorrespondantMouvement) {
-                continue;
-            }
-            $montant = $mouvement->getMontant();
-            if (0 === bccomp($montant, '0.00', 2)) {
-                continue;
-            }
-            $mois = $mouvement->getMois();
-            $periode = $periodesParMois[$mois] ?? $periodeSelectionnee;
-
-            $lignes[] = [
-                'source_id' => (string) ($mouvement->getId() ?? ''),
-                'periode' => $periode,
-                'mois' => $mois,
-                'montant' => $montant,
-                'categorie' => $mouvement->getCategorie(),
-                'compte' => $mouvement->getCompte(),
-                'nature' => null,
-                'type_exercice' => null,
-                'titre' => null,
-                'mdr' => null,
-                'detail' => [
-                    'categorie' => $mouvement->getCategorie(),
-                    'compte' => $mouvement->getCompte(),
-                    'libelle' => $mouvement->getLibelle(),
-                ],
-                'search' => $this->searchable([
-                    $mouvement->getCategorie(),
-                    $mouvement->getCompte(),
-                    $mouvement->getLibelle(),
                 ]),
             ];
         }
@@ -1053,11 +949,6 @@ class DepensesAutomatiseesService
                 'titre_budgetaire' => $ligne['detail']['titre_budgetaire'] ?? null,
                 'libelle' => $ligne['detail']['libelle'] ?? null,
             ],
-            'correspondants' => $base + [
-                'categorie' => $ligne['detail']['categorie'] ?? null,
-                'compte' => $ligne['detail']['compte'] ?? null,
-                'libelle' => $ligne['detail']['libelle'] ?? null,
-            ],
             default => $base,
         };
     }
@@ -1077,11 +968,6 @@ class DepensesAutomatiseesService
         }
         $this->em->flush();
 
-        // Correspondants : la chaîne du mois reporte déjà leur part dans la SROT.
-        $annee = $periodeSelectionnee->getExercice()->getAnnee();
-        if ($config['source_table'] === 'dep_auto_correspondants' && $this->traitementCorrespondants->trouverExecution($annee) !== null) {
-            $lignes = [];
-        }
         foreach ($lignes as $ligne) {
             if (!empty($ligne['doublon'])) {
                 continue;
@@ -1111,64 +997,6 @@ class DepensesAutomatiseesService
     }
 
     /**
-     * @param list<string> $sources
-     * @param list<FormatImport>|null $formats
-     * @param array<string, mixed> $paramFiltres
-     *
-     * @return list<LotImport>
-     */
-    private function lotsActifs(
-        int $periodeId,
-        array $sources,
-        ?array $formats = null,
-        array $paramFiltres = [],
-    ): array {
-        /** @var list<LotImport> $lots */
-        $lots = $this->lotImportRepository->createQueryBuilder('l')
-            ->andWhere('l.periode = :pid')
-            ->andWhere('l.statut = :actif')
-            ->setParameter('pid', $periodeId)
-            ->setParameter('actif', StatutLotImport::ACTIF)
-            ->orderBy('l.importeLe', 'DESC')
-            ->getQuery()
-            ->getResult();
-
-        return array_values(array_filter(
-            $lots,
-            function (LotImport $lot) use ($sources, $formats, $paramFiltres): bool {
-                if ($formats !== null && !in_array($lot->getFormat(), $formats, true)) {
-                    return false;
-                }
-                $params = $lot->getParametres();
-                if (!in_array((string) ($params['source'] ?? ''), $sources, true)) {
-                    return false;
-                }
-                foreach ($paramFiltres as $cle => $valeur) {
-                    if (($params[$cle] ?? null) !== $valeur) {
-                        return false;
-                    }
-                }
-
-                return true;
-            },
-        ));
-    }
-
-    /**
-     * @param list<string> $sources
-     * @param list<FormatImport>|null $formats
-     * @param array<string, mixed> $paramFiltres
-     */
-    private function premierLotActif(
-        int $periodeId,
-        array $sources,
-        ?array $formats = null,
-        array $paramFiltres = [],
-    ): ?LotImport {
-        return $this->lotsActifs($periodeId, $sources, $formats, $paramFiltres)[0] ?? null;
-    }
-
-    /**
      * Périodes de l'exercice jusqu'à la période choisie (mois ≤), ordre mois ASC.
      *
      * @return list<Periode>
@@ -1181,40 +1009,6 @@ class DepensesAutomatiseesService
             $this->periodeRepository->listerParExercice($periode->getExercice()->getAnnee()),
             static fn (Periode $p): bool => $p->getMois() <= $moisMax,
         ));
-    }
-
-    /**
-     * Lots actifs de la période la plus récente ≤ sélection (cumul exercice à date).
-     *
-     * @param list<string>              $sources
-     * @param list<FormatImport>|null   $formats
-     * @param array<string, mixed>      $paramFiltres
-     *
-     * @return array{0: ?Periode, 1: list<LotImport>}
-     */
-    private function lotsCumulesPeriodeLaPlusRecente(
-        Periode $periodeSelectionnee,
-        array $sources,
-        ?array $formats = null,
-        array $paramFiltres = [],
-    ): array {
-        $periodes = $this->periodesExercice($periodeSelectionnee);
-        $mois = [];
-        $nbLots = [];
-        $lotsParPeriode = [];
-        foreach ($periodes as $i => $periode) {
-            $lots = $this->lotsActifs($periode->getId() ?? 0, $sources, $formats, $paramFiltres);
-            $mois[$i] = $periode->getMois();
-            $nbLots[$i] = count($lots);
-            $lotsParPeriode[$i] = $lots;
-        }
-
-        $idx = LotsCumules::indexPeriodeRetenue($mois, $nbLots);
-        if ($idx === null) {
-            return [null, []];
-        }
-
-        return [$periodes[$idx], $lotsParPeriode[$idx]];
     }
 
     private function resoudrePeriode(?int $periodeId): ?Periode
@@ -1394,7 +1188,6 @@ class DepensesAutomatiseesService
             'ordonnances' => 'Aucun lot actif de règlements sur ordonnances pour cet exercice.',
             'credits-delegues' => 'Aucun lot actif ig-cdel pour cet exercice.',
             'avances' => 'Aucun lot actif ig-avances pour cet exercice.',
-            'correspondants' => 'Aucun lot F10 dépenses des correspondants pour cette période.',
             default => 'Aucune donnée.',
         };
     }

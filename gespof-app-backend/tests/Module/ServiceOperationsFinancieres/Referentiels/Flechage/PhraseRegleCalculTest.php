@@ -70,7 +70,7 @@ final class PhraseRegleCalculTest extends TestCase
         $cdel = $this->parPriorite(self::$csv->compilerTable('CDEL_CODE'));
         self::assertSame("Crédits délégués de l'exercice (n° d'AD de l'année)", $cdel[110]);
 
-        $corr = $this->parPriorite(self::$csv->compilerTable('CORR_DEPENSES'));
+        $corr = $this->parPriorite(AncienneTableCorrespondants::table());
         self::assertSame('Correspondants catégorie « Fonds Communs », compte 4663-278', $corr[240]);
 
         $titreAb = $this->parPriorite(self::$csv->compilerTable('TITRE_AB'));

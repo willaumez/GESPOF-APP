@@ -144,8 +144,10 @@ final class ReferentielCsvComptagesTest extends TestCase
         // Seule copie d'amorçage : resources/sof/parametrable/ (tables/ et outils/).
         $base = dirname(__DIR__, 3).'/resources/sof/parametrable';
         self::assertDirectoryDoesNotExist(self::chemin('tables-decision'));
-        foreach (['tables/REGLEMENTS.csv', 'tables/ABCD.csv', 'tables/CORR_RECETTES.csv', 'tables/CORR_DEPENSES.csv', 'outils/meta-modele.sql', 'outils/resultat-test.txt'] as $f) {
+        foreach (['tables/REGLEMENTS.csv', 'tables/ABCD.csv', 'outils/meta-modele.sql', 'outils/resultat-test.txt'] as $f) {
             self::assertFileExists($base.'/'.$f);
         }
+        // Correspondants : leurs règles viennent du référentiel, pas d'une table de décision.
+        self::assertFileDoesNotExist($base.'/tables/CORR_DEPENSES.csv');
     }
 }

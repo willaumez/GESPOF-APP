@@ -14,7 +14,6 @@ final class SofPageOracleCatalogue
     public const DEPENSES_ORDONNANCES = 'depenses.ordonnances';
     public const DEPENSES_AVANCES = 'depenses.avances';
     public const DEPENSES_CDEL = 'depenses.credits-delegues';
-    public const DEPENSES_CORRESPONDANTS = 'depenses.correspondants';
     public const DEPENSES_PERSONNEL_RCDD = 'depenses.personnel-rcdd';
     public const CUT_MVM = 'cut.mvm';
 
@@ -29,7 +28,6 @@ final class SofPageOracleCatalogue
             self::DEPENSES_ORDONNANCES => ['dc-xrgv'],
             self::DEPENSES_AVANCES => ['ig-avances-etat', 'ig-avances-postes'],
             self::DEPENSES_CDEL => ['ig-cdel-4742', 'dc-cdel'],
-            self::DEPENSES_CORRESPONDANTS => [],
             self::DEPENSES_PERSONNEL_RCDD => ['ig-rcdd'],
             self::CUT_MVM => ['ig-mvm-fe'],
         ];

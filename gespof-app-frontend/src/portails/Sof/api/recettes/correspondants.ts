@@ -45,7 +45,7 @@ export interface EtatCorrespondantsImport {
       categories_inconnues?: string[];
     }
   >;
-  /** E-22 : catégories absentes des tables CORR_* à l'import. */
+  /** Catégories du fichier absentes du référentiel Correspondants. */
   categories_inconnues?: string[];
   alerte_categories?: string | null;
   message: string | null;
@@ -77,55 +77,4 @@ export function importerExcelCorrespondants(params: {
     `${ENDPOINTS_RECETTES.SERVICE_CORRESPONDANTS}/importer-excel`,
     fd,
   );
-}
-
-/** Recettes › Correspondants — une ligne = compte fléché. */
-export interface LigneRecettesCorrespondants {
-  categorie: string;
-  compte: string | null;
-  libelle: string | null;
-  rubrique_code: string | null;
-  /** 12 montants FCFA. */
-  mois: string[];
-  montant_mois: string;
-  cumul: string;
-  total_annee: string;
-}
-
-export interface RecettesCorrespondantsPage {
-  periode: PeriodeImportSof | null;
-  lot: LotImportSof | null;
-  lignes: LigneRecettesCorrespondants[];
-  /** Liste des catégories présentes (filtre). */
-  categories: string[];
-  total_mois: string;
-  total_cumul: string;
-  total_annee: string;
-  message: string | null;
-}
-
-export function obtenirRecettesCorrespondants(params?: {
-  periode_id?: number;
-  categorie?: string;
-}): Promise<RecettesCorrespondantsPage> {
-  const q = new URLSearchParams();
-  if (params?.periode_id != null) q.set("periode_id", String(params.periode_id));
-  if (params?.categorie) q.set("categorie", params.categorie);
-  const qs = q.toString();
-  return requeteApi(
-    `${ENDPOINTS_RECETTES.RECETTES_CORRESPONDANTS}${qs ? `?${qs}` : ""}`,
-  );
-}
-
-export function recalculerRecettesCorrespondants(params?: {
-  periode_id?: number;
-}): Promise<{
-  nb_lignes_flechees: number;
-  cumul: { exercice: number; nb_cellules: number; nb_codes: number; total: string };
-  etat: RecettesCorrespondantsPage;
-}> {
-  return requeteApi(`${ENDPOINTS_RECETTES.RECETTES_CORRESPONDANTS}/recalculer`, {
-    method: "POST",
-    body: JSON.stringify({ periode_id: params?.periode_id ?? null }),
-  });
 }

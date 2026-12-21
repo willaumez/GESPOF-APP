@@ -17,8 +17,8 @@ final class OngletsFlechage
     public const TABLES = ['REGLEMENTS', 'ABCD', 'TITRE_AB', 'TITRE_AVANCES', 'CDEL_EXERCICE', 'CDEL_CODE'];
 
     /**
-     * Anciennes tables des correspondants : gardées en base et lisibles dans la vue technique, mais
-     * remplacées par le référentiel « Correspondants ».
+     * Anciennes tables des correspondants : elles ne sont plus amorcées ni appliquées. Leur code désigne
+     * les règles du référentiel « Correspondants », et une base ancienne garde leurs versions.
      */
     public const TABLES_REMPLACEES = ['CORR_RECETTES', 'CORR_DEPENSES'];
 
@@ -42,14 +42,6 @@ final class OngletsFlechage
     {
         return [
             [
-                'onglet' => 'corr',
-                'libelle' => 'Correspondants',
-                'chaines' => [
-                    ['code' => 'CORRESPONDANTS_RECETTES', 'domaine' => DomaineFlechage::CORRESP_RECETTE, 'libelle' => 'Recettes'],
-                    ['code' => 'CORRESPONDANTS_DEPENSES', 'domaine' => DomaineFlechage::CORRESP_DEPENSE, 'libelle' => 'Dépenses'],
-                ],
-            ],
-            [
                 'onglet' => 'av',
                 'libelle' => 'Avances au budget',
                 'chaines' => [['code' => 'AVANCES_BUDGET', 'domaine' => DomaineFlechage::AVANCE, 'libelle' => 'Avances au budget']],
@@ -67,12 +59,11 @@ final class OngletsFlechage
         ];
     }
 
-    /** Chaîne de tables d'un domaine. */
-    public static function chaine(DomaineFlechage $domaine): string
+    /** Chaîne de tables d'un domaine ; null pour les correspondants, dont la ligne vient du référentiel. */
+    public static function chaine(DomaineFlechage $domaine): ?string
     {
         return match ($domaine) {
-            DomaineFlechage::CORRESP_RECETTE => 'CORRESPONDANTS_RECETTES',
-            DomaineFlechage::CORRESP_DEPENSE => 'CORRESPONDANTS_DEPENSES',
+            DomaineFlechage::CORRESP_RECETTE, DomaineFlechage::CORRESP_DEPENSE => null,
             DomaineFlechage::AVANCE => 'AVANCES_BUDGET',
             DomaineFlechage::REGLEMENT => 'REGLEMENTS_ORDONNANCES',
             DomaineFlechage::CREDIT_DELEGUE => 'CREDITS_DELEGUES',

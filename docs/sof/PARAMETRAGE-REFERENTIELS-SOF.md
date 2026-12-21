@@ -296,7 +296,7 @@ Structure en place, **aucune donnée** : elles viennent des feuilles `Comptes` (
 
 Déjà dans le dépôt (`ajustements-nomenclature-*.csv`, `correspondance-ajustements-*.csv`) et conforme au classeur. À compléter : refuser les 23 codes de regroupement (1, 2, 2B, 2B1, 2I…) ; relier les 9 lignes de la section 4.3 à leur nouveau code SROT ; garder le décalage de lignes du Reporting (ligne *n* + 1 en recettes, *n* en dépenses) dans la table de correspondance, pas dans le code.
 
-Fichier : `30-correspondants-categories.csv` (catégorie, sens, code, nombre de comptes 2025).
+Correspondants : catégories, comptes et racines se gèrent dans Configuration › Référentiels › Correspondants (tables `sof_correspondant_*`, amorçage dans `resources/sof/referentiel/correspondants/`). L’ancien fichier `30-correspondants-categories.csv` et les tables de décision CORR_RECETTES et CORR_DEPENSES sont supprimés depuis le 21/12/2026.
 
 ## 8. Données de début d'exercice et structures de grilles
 
@@ -500,7 +500,6 @@ Fichiers : `resources/sof/parametrable/` (définitions, 8 tables dans `tables/`,
 | 21-blocs-petrole-rd-model.csv | 12 | Blocs, code SROT, sociétés de chaque bloc | RD Model › Pétrole |
 | 22-societes-petrolieres.csv | 28 | Union des listes, NIF, noms, usages | Analyse TVA, Suivi Pétrole, RD Model |
 | 23-comptes-douanes-rd-model.csv | 40 | 34 comptes et 6 lignes de total | RD Model › Douanes |
-| 30-correspondants-categories.csv | 54 | Catégorie, sens, code, comptes 2025 | Macros CorrespondantsR / D, RD Model |
 | 31-postes-comptables-oracle.csv | 324 | Référentiel Oracle des postes | Suivi Pétrole › POSTES COMPTABLES |
 | 40-fiche-depots-lignes.csv | 48 | Lignes, blocs, montants au 01/01 et au 30/11 | RD Synthèse › Fiche de dépôts |
 | 41-recettes-affectees-taux.csv | 90 | Code, taux, bénéficiaire | RD Synthèse › Recettes affectées |

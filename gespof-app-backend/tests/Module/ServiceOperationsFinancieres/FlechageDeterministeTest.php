@@ -126,23 +126,6 @@ final class FlechageDeterministeTest extends KernelTestCase
         });
     }
 
-    public function testCasCorrRecettesViaFlecher(): void
-    {
-        $this->assertCasTableViaFlecher('CORR_RECETTES', DomaineFlechage::CORRESP_RECETTE, static function (array $e): array {
-            return ['categorie' => $e['CATEGORIE'] ?? ''];
-        });
-    }
-
-    public function testCasCorrDepensesViaFlecher(): void
-    {
-        $this->assertCasTableViaFlecher('CORR_DEPENSES', DomaineFlechage::CORRESP_DEPENSE, static function (array $e): array {
-            return [
-                'categorie' => $e['CATEGORIE'] ?? '',
-                'compte' => $e['C_IT'] ?? '',
-            ];
-        });
-    }
-
     public function testVarianteCorrigeeSansCompatExcel(): void
     {
         $prev = $_ENV['SOF_COMPAT_EXCEL'] ?? null;

@@ -30,7 +30,7 @@ function titreValide(titre: string | undefined): number | undefined {
 
 /**
  * Saisie de l'éditeur déjà remplie avec la valeur d'un groupe à traiter ; null quand on ne peut
- * pas ajouter de règle (crédits délégués, correspondants rangés dans leur référentiel).
+ * pas ajouter de règle (crédits délégués).
  */
 export function saisieDepuisGroupe(groupe: GroupeATraiter): Partial<SaisieRegleFlechage> | null {
   const v = groupe.valeurs;

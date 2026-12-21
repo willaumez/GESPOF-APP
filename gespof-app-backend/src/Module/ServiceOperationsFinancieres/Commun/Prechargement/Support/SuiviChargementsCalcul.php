@@ -38,7 +38,6 @@ final class SuiviChargementsCalcul
         SofPageOracleCatalogue::DEPENSES_ORDONNANCES => 'Règlements des ordonnances',
         SofPageOracleCatalogue::DEPENSES_AVANCES => 'Avances',
         SofPageOracleCatalogue::DEPENSES_CDEL => 'Crédits délégués',
-        SofPageOracleCatalogue::DEPENSES_CORRESPONDANTS => 'Correspondants (dépenses)',
         SofPageOracleCatalogue::DEPENSES_PERSONNEL_RCDD => 'Personnel (RCDD)',
         SofPageOracleCatalogue::CUT_MVM => 'Mouvements de fonds',
         'traitement-douanes' => 'Recettes douanières, traitement du mois',

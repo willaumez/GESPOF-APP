@@ -40,7 +40,6 @@ final class OrdrePrechargement
         ['type' => self::PAGE, 'code' => Page::DEPENSES_ORDONNANCES],
         ['type' => self::PAGE, 'code' => Page::DEPENSES_AVANCES],
         ['type' => self::PAGE, 'code' => Page::DEPENSES_CDEL],
-        ['type' => self::PAGE, 'code' => Page::DEPENSES_CORRESPONDANTS],
         ['type' => self::PAGE, 'code' => Page::DEPENSES_PERSONNEL_RCDD],
         ['type' => self::LECTURE, 'code' => DepensesOracleService::LECTURE_ETATS_LIQUIDATION],
         // Exécution et trésorerie

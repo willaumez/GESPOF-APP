@@ -30,19 +30,6 @@ final class EcartsE16E25Test extends TestCase
         self::assertSame('5589086132451.00', number_format(5_589_086_132_451, 2, '.', ''));
     }
 
-    /** E-22 — égalité (casse ignorée) sur cellules de table ; pas de fuzzy « fer ». */
-    public function testCorrespondantsEgaliteExacte(): void
-    {
-        $lecteur = LecteurCsvParametrable::depuisRacineProjet();
-        $d = $lecteur->compilerTable('CORR_DEPENSES');
-        $r = $lecteur->compilerTable('CORR_RECETTES');
-        self::assertSame('AW', $d->appliquer(['CATEGORIE' => 'F.E.R.', 'C_IT' => ''], VarianteRegle::COMPAT, self::PARAMS)->sorties['CODE']);
-        self::assertSame('AW', $d->appliquer(['CATEGORIE' => 'f.e.r.', 'C_IT' => ''], VarianteRegle::COMPAT, self::PARAMS)->sorties['CODE']);
-        self::assertSame('NONE', $d->appliquer(['CATEGORIE' => 'Taxe sur les transferts', 'C_IT' => ''], VarianteRegle::COMPAT, self::PARAMS)->sorties['CODE']);
-        self::assertSame('AZ', $r->appliquer(['CATEGORIE' => 'Agences Comptables'], VarianteRegle::COMPAT, self::PARAMS)->sorties['CODE']);
-        self::assertSame('NONE', $r->appliquer(['CATEGORIE' => 'Agence comptable régionale'], VarianteRegle::COMPAT, self::PARAMS)->sorties['CODE']);
-    }
-
     /** E-25 — TitreAb::titre() exige CDEL (pas de défaut) ; aligné macro / table TITRE_AB. */
     public function testTitreAbCdelObligatoire(): void
     {

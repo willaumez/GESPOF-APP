@@ -107,7 +107,7 @@ export const TEXTES = {
   aTraiter: "Aucune ligne : à traiter",
   regleAppliquee: "Règle appliquée :",
   aTraiterIntro:
-    "Opérations de la période que les règles n'ont rangées nulle part. Choisissez leur ligne SROT : une règle est créée dans le brouillon. Une catégorie de correspondant s'ajoute dans son référentiel.",
+    "Opérations de la période que les règles n'ont rangées nulle part. Choisissez leur ligne SROT : une règle est créée dans le brouillon. Les comptes de correspondants se classent dans Recettes › Correspondants › Traitement du mois.",
   correspondants: "Ces règles se modifient dans",
   correspondantsLien: "Référentiels › Correspondants",
   aTraiterVide: "Toutes les opérations de la période sont rangées.",

@@ -191,14 +191,6 @@ final class TraitementCorrespondantsTest extends KernelTestCase
         self::assertContains(['sens' => 'DEPENSE', 'code' => 'AJ', 'mois' => 1, 'avant' => '399.00', 'apres' => '400.00'], $ecarts);
         self::assertNotContains('AZ', array_column($ecarts, 'code'), 'Inchangé : pas listé.');
 
-        // L'ancien calcul n'écrit plus sa part : elle compterait deux fois.
-        try {
-            self::getContainer()->get(CorrespondantsService::class)->recalculerRecettes($this->periode());
-        } catch (DonneesInvalidesException) {
-            // Aucun fichier DSI : rien à recalculer.
-        }
-        self::assertSame(1, (int) $this->connexion->fetchOne("SELECT count(DISTINCT source_table) FROM sof_ligne_flechee WHERE periode_id = :p AND rubrique_code = 'AZ'", ['p' => $this->periode()]));
-
         $etat = array_column($this->service()->etatSrot($this->plage(1))['etats'], null, 'sens');
         $recettes = array_column($etat['RECETTE']['lignes'], 'total', 'code');
         self::assertSame(['AZ', 'AAA', 'AAB', 'AAC', 'AAD', 'AAH', 'AAE', 'AAF', 'AAG'], array_keys($recettes), 'Toutes les lignes, dans l’ordre de la nomenclature.');

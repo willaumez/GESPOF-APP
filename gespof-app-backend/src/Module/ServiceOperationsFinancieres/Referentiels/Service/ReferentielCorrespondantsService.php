@@ -44,7 +44,7 @@ final class ReferentielCorrespondantsService
     private const HORS_SROT = CompteCorrespondant::HORS_SROT;
 
     /** Pages calculées avec ces règles, à recalculer après une modification. */
-    private const PAGES = [SofPageOracleCatalogue::DEPENSES_CORRESPONDANTS, SofPageOracleCatalogue::EXECUTION_DEPENSES];
+    private const PAGES = [SofPageOracleCatalogue::EXECUTION_DEPENSES];
 
     /** En-têtes acceptés (normalisés : minuscules, sans accents, « _ ») → champ. */
     private const COLONNES_IMPORT = [

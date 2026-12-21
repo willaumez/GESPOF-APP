@@ -2,8 +2,7 @@ import type { SaisieRegleFlechage } from "@/portails/Sof/types/regles-flechage.i
 import { GespofLoader } from "@/shared/components/GespofLoader";
 import { cn } from "@/shared/lib/utils";
 import { saisieDepuisGroupe, type GroupeATraiter } from "./a-traiter";
-import { estRegleCorrespondant, LienCorrespondants } from "./LienCorrespondants";
-import { montantFcfa, TEXTES, TYPE_PAR_DOMAINE } from "./libelles";
+import { montantFcfa, TEXTES } from "./libelles";
 import { BOUTON_PRINCIPAL, CARTE, MONO } from "./styles";
 
 /**
@@ -62,8 +61,6 @@ export function VueATraiter({
                   <button type="button" className={cn(BOUTON_PRINCIPAL, "min-h-[34px] text-[13px]")} onClick={() => onChoisir(saisie)}>
                     {TEXTES.choisirLigne}
                   </button>
-                ) : estChef && estRegleCorrespondant(TYPE_PAR_DOMAINE[g.domaine]) ? (
-                  <LienCorrespondants onglet="categories">{TEXTES.correspondantsLien}</LienCorrespondants>
                 ) : (
                   <span />
                 )}

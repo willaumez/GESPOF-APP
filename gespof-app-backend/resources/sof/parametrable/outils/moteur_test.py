@@ -166,20 +166,7 @@ for r in L:
     ko_c += not egal(c['CODE'], r['Code']); ko_t += not egal(t['TITRE'], r['Titre'])
 resultats += [('Crédits délégués · Code', len(L), len(L) - ko_c), ('Crédits délégués · Titre', len(L), len(L) - ko_t)]
 
-# 4. Correspondants
-for feuille, table, entrees in (('Recettes Correspondants', 'CORR_RECETTES', ('Catégorie',)),
-                                ('Dépenses Correspondants', 'CORR_DEPENSES', ('Catégorie', 'C_IT'))):
-    L = [r for r in lignes(feuille, 2) if r.get('Catégorie') and r['Catégorie'] != 'Total']
-    ko = 0
-    for r in L:
-        e = {'CATEGORIE': r['Catégorie']}
-        if 'C_IT' in entrees:
-            e['C_IT'] = r['C_IT']
-        c, p = appliquer(table, e); usage[table][p] += 1
-        ko += not egal(c['CODE'], r['Code'])
-    resultats.append((f'{feuille} · Code', len(L), len(L) - ko))
-
-# 5. Classement courant / arriéré des crédits délégués (CDEL IG.xlsx si présent)
+# 4. Classement courant / arriéré des crédits délégués (CDEL IG.xlsx si présent)
 print(f"{'Contrôle':45} {'Lignes':>7} {'Identiques':>10}")
 for nom, n, okn in resultats:
     print(f'{nom:45} {n:7d} {okn:10d}  {"OK" if n == okn else "ECART"}')

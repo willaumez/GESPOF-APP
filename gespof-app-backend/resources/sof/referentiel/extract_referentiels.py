@@ -174,33 +174,6 @@ for i, a in enumerate(rf, start=1):
                      nature_ligne='COMPTE' if estcompte else 'TOTAL', formule_m1=(a[4] if isinstance(a[4], str) else '')))
 w('23-comptes-douanes-rd-model.csv', ['ligne', 'type', 'compte', 'libelle', 'code', 'nature_ligne', 'formule_m1'], data)
 
-# ---------------------------------------------------------------- 30 catégories de correspondants
-R = OrderedDict([('Agences Comptables', 'AZ'), ('ANGT', 'AZ'), ('Autres Correspondants', 'AAA'), ('Correspondants : CNSS', 'AAA'),
-                 ('Correspondants : Fonds de Dev. du Sport', 'AAA'), ('Assurance Maladie CNAMGS', 'AAA'), ('Cautions', 'AAB'),
-                 ('Collectivités Locales', 'AAG'), ('Consignations', 'AAC'), ('Excédents', 'AAD'), ('Fonds Communs', 'AAE')])
-D = OrderedDict([('Agences Comptables', 'AJ'), ('ANGT', 'AJ'), ('Dettes Croisées', 'W'), ('Assurance Maladie CNAMGS', 'AL'),
-                 ('Autres Correspondants', 'AO'), ('Correspondants : CNSS', 'AN'), ('Correspondants : Fonds de Dev. du Sport', 'AM'),
-                 ('Autres Op. de Trésorerie : Fds de sécurité', 'AY'), ('Cautions', 'AP'), ('Collectivités Locales', 'AX'),
-                 ('Consignations', 'AQ'), ('Excédents', 'AR'), ('Bonus Collecteurs', 'AS'), ('Bonus Gestionnaires', 'AS'),
-                 ('Bonus Sces Centraux', 'AS'), ('Fonds Divers', 'AV'), ('Fonds Divers : Appui action du Gvt', 'AV'),
-                 ("Primes d'incitation", 'AT'), ('Fonds Communs', 'AS si C_IT=4663-278 ; AT si 4663-270…277 ; sinon AU'), ('F.E.R.', 'AW')])
-obs = {}
-for sens, sh in (('R', 'Recettes Correspondants'), ('D', 'Dépenses Correspondants')):
-    for a in rows('RD_Model_Automatis_.xlsm', sh, min_row=3):
-        if a[0] and a[0] != 'Total':
-            k = (sens, s(a[0]))
-            obs.setdefault(k, [0, set()])
-            obs[k][0] += 1
-            obs[k][1].add(s(a[15]))
-data = []
-for sens, table in (('R', R), ('D', D)):
-    cats = list(table) + sorted({c for (sn, c) in obs if sn == sens and c not in table})
-    for c in cats:
-        o = obs.get((sens, c), [0, set()])
-        data.append(dict(sens=sens, categorie=c, code=table.get(c, 'NONE (listée, non comptée)'), nb_comptes_2025=o[0],
-                         codes_observes_classeur=','.join(sorted(o[1]))))
-w('30-correspondants-categories.csv', ['sens', 'categorie', 'code', 'nb_comptes_2025', 'codes_observes_classeur'], data)
-
 # ---------------------------------------------------------------- 31 postes comptables (référentiel Oracle complet)
 r = rows('Suivi_Recettes_P_trole.xlsm', 'POSTES COMPTABLES')
 data = [dict(c_pc=a[0], l_pc=s(a[1]), c_pcp=s(a[2]), c_typ=s(a[3]), n_mattir=s(a[4]), c_pc_ant=s(a[5])) for a in r[1:] if a[0] is not None]

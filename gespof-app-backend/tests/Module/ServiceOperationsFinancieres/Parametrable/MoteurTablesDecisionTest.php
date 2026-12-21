@@ -33,8 +33,6 @@ final class MoteurTablesDecisionTest extends TestCase
             ['ABCD'],
             ['TITRE_AB'],
             ['TITRE_AVANCES'],
-            ['CORR_RECETTES'],
-            ['CORR_DEPENSES'],
             ['CDEL_EXERCICE'],
             ['CDEL_CODE'],
         ];
