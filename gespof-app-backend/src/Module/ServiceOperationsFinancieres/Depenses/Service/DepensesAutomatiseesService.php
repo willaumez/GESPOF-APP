@@ -15,6 +15,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Recettes\Correspondants\CorrespondantMouvementRepository;
+use App\Module\ServiceOperationsFinancieres\Recettes\Correspondants\TraitementCorrespondantsRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\DcReglementRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\LigneFlecheeRepository;
@@ -119,6 +120,7 @@ class DepensesAutomatiseesService
         private readonly DcReglementRepository $dcReglementRepository,
         private readonly IgOperationRepository $igOperationRepository,
         private readonly CorrespondantMouvementRepository $correspondantMouvementRepository,
+        private readonly TraitementCorrespondantsRepository $traitementCorrespondants,
         private readonly FlechageDeterministeService $flechageDeterministe,
         private readonly EntityManagerInterface $em,
         private readonly DepensesOracleService $depensesOracleService,
@@ -1075,6 +1077,11 @@ class DepensesAutomatiseesService
         }
         $this->em->flush();
 
+        // Correspondants : la chaîne du mois reporte déjà leur part dans la SROT.
+        $annee = $periodeSelectionnee->getExercice()->getAnnee();
+        if ($config['source_table'] === 'dep_auto_correspondants' && $this->traitementCorrespondants->trouverExecution($annee) !== null) {
+            $lignes = [];
+        }
         foreach ($lignes as $ligne) {
             if (!empty($ligne['doublon'])) {
                 continue;

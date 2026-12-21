@@ -73,6 +73,8 @@ final class TraitementDiffereService
         'sof_fis_traitement_extraire',
         // Remboursements TVA › Traitement du mois : trois lectures Oracle sur l'exercice, calcul et report SROT.
         'sof_tva_traitement_extraire',
+        // Correspondants › Traitement du mois : environ 4 min par mois jamais lu, calcul et report SROT.
+        'sof_corr_traitement_extraire',
         // Couverture des règles de fléchage : fléchage de toutes les lignes de la période.
         'sof_regles_flechage_couverture',
         // « Recalculer » après publication de règles : relecture Oracle de la page.

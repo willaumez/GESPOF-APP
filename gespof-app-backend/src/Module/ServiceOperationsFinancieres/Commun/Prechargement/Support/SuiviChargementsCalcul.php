@@ -45,6 +45,7 @@ final class SuiviChargementsCalcul
         'traitement-petrole' => 'Recettes pétrolières, traitement du mois',
         'traitement-fiscal' => 'Recettes fiscales, traitement du mois',
         'traitement-tva' => 'Remboursements de TVA',
+        'traitement-correspondants' => 'Correspondants, traitement du mois',
         'douanes-lot' => 'Douanes, tous les comptes',
         'douanes-rusid' => 'Douanes, RUSID',
         'petrole-op-beac' => 'Pétrole, OP BEAC',
@@ -55,6 +56,7 @@ final class SuiviChargementsCalcul
         'sof_dou_traitement_extraire' => 'Extraction, recettes douanières',
         'sof_fis_traitement_extraire' => 'Extraction, recettes fiscales',
         'sof_tva_traitement_extraire' => 'Extraction, remboursements de TVA',
+        'sof_corr_traitement_extraire' => 'Extraction, correspondants',
     ];
 
     public static function libelle(string $code): string

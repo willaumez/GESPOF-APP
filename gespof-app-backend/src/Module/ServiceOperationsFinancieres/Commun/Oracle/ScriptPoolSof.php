@@ -699,6 +699,90 @@ class ScriptPoolSof
         return self::libelleLu($lignes);
     }
 
+    /**
+     * Libellés de plusieurs comptes (GTR.VBAL).
+     *
+     * @param list<string> $comptes
+     *
+     * @return array<string, string> compte → libellé, pour les comptes trouvés
+     */
+    public function libellesComptes(array $comptes): array
+    {
+        $out = [];
+        // Oracle limite une liste IN à 1 000 valeurs.
+        foreach (array_chunk(array_values(array_unique($comptes)), 500) as $paquet) {
+            $params = [];
+            foreach ($paquet as $i => $compte) {
+                $params['compte_'.$i] = $compte;
+            }
+            foreach ($this->databaseReader->executeQuery(sprintf(
+                'SELECT v.c_it AS compte, MAX(COALESCE(v.l_it_l, v.l_it)) KEEP (DENSE_RANK LAST ORDER BY v.d_deb_val) AS libelle
+                 FROM GTR.VBAL v WHERE v.c_it IN (:%s) GROUP BY v.c_it',
+                implode(', :', array_keys($params)),
+            ), $params) as $l) {
+                $l = array_change_key_case($l);
+                $libelle = trim((string) ($l['libelle'] ?? ''));
+                if ($libelle !== '') {
+                    $out[(string) $l['compte']] = mb_substr($libelle, 0, 255);
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Correspondants — montants d'un mois par compte et par sens (RECETTE, DEPENSE).
+     *
+     * @param list<string> $comptes  comptes exacts
+     * @param list<string> $prefixes débuts de compte (« 4443- »)
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireCorrespondantsMontants(string $dateDebut, string $dateFin, array $comptes, array $prefixes): array
+    {
+        $params = ['d_debut' => $dateDebut, 'd_fin' => $dateFin];
+        $conditions = [];
+        foreach ($prefixes as $i => $prefixe) {
+            $conditions[] = 'dope.c_it LIKE :prefixe_'.$i;
+            $params['prefixe_'.$i] = $prefixe.'%';
+        }
+        $variables = [];
+        foreach ($comptes as $i => $compte) {
+            $variables[] = ':compte_'.$i;
+            $params['compte_'.$i] = $compte;
+        }
+        foreach (array_chunk($variables, 500) as $paquet) {
+            $conditions[] = 'dope.c_it IN ('.implode(', ', $paquet).')';
+        }
+        if ($conditions === []) {
+            return [];
+        }
+
+        return array_map(
+            static fn (array $l): array => array_change_key_case($l),
+            $this->databaseReader->executeQuery(
+                str_replace('{{comptes}}', implode(' OR ', $conditions), $this->chargerSql('correspondants-traitement-montants.sql')),
+                $params,
+            ),
+        );
+    }
+
+    /**
+     * Correspondants — règlements d'un compte pour une période et un sens.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function extraireCorrespondantsOperations(string $dateDebut, string $dateFin, string $compte, bool $depenses): array
+    {
+        return array_map(
+            static fn (array $l): array => array_change_key_case($l),
+            $this->databaseReader->executeQuery($this->chargerSql('correspondants-traitement-operations.sql'), [
+                'd_debut' => $dateDebut, 'd_fin' => $dateFin, 'compte' => $compte, 'depense' => $depenses ? 1 : 0,
+            ]),
+        );
+    }
+
     /** Libellé d'une nature de recette (GTR.NATU) ; null si absente. */
     public function libelleNature(string $table, string $nature): ?string
     {

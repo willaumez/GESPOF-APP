@@ -45,9 +45,9 @@ Il n'y a ni cron ni Scheduler. **Ce sont les utilisateurs connectés qui entreti
    - Sinon, il envoie, pour chaque plage active :
      - une **synchronisation Oracle → PostgreSQL par page** du catalogue (`SofPageOracleCatalogue`, 8 pages) ;
      - une **lecture Oracle par page à lecture directe** (`PrechargeurLecturesOracle`, 6 lectures) ;
-     - la **première extraction des quatre « Traitement du mois »** (`PrechargeurTraitementsMois` : douanes, pétrole, fiscal, TVA), écrite dans PostgreSQL. Mois ouvert et entier seulement. Un mois déjà extrait n'est jamais relu : « Relancer » reste manuel.
+     - la **première extraction des cinq « Traitement du mois »** (`PrechargeurTraitementsMois` : douanes, pétrole, fiscal, TVA, correspondants), écrite dans PostgreSQL. Mois ouvert et entier seulement. Un mois déjà extrait n'est jamais relu : « Relancer » reste manuel.
 
-     **Ordre** (`OrdrePrechargement`, décision du 2026-12-21) : recettes (douanes, pétrole, fiscal, TVA), puis dépenses, puis états d'exécution. Le fiscal attend la fin du pétrole, dont il retire les opérations.
+     **Ordre** (`OrdrePrechargement`, décision du 2026-12-21) : recettes (douanes, pétrole, fiscal, TVA, correspondants), puis dépenses, puis états d'exécution. Le fiscal attend la fin du pétrole, dont il retire les opérations.
 
      Si le mois n'existe pas en base (exercice non créé ou supprimé), rien n'est envoyé, même s'il est la dernière plage de l'utilisateur.
 

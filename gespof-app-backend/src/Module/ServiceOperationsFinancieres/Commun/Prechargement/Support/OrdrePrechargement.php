@@ -11,7 +11,7 @@ use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\RecettesDouanieresS
 use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Service\RecettesPetrolieresService;
 
 /**
- * Ordre des chargements d'une période : les recettes (douanes, pétrole, fiscal, TVA), puis les
+ * Ordre des chargements d'une période : les recettes (douanes, pétrole, fiscal, TVA, correspondants), puis les
  * dépenses, puis les états d'exécution qui en dépendent (décision du 2026-12-21).
  *
  * Les files Messenger rendent les messages dans l'ordre d'envoi : changer l'ordre se fait ici.
@@ -29,6 +29,7 @@ final class OrdrePrechargement
         ['type' => self::TRAITEMENT, 'code' => Traitement::PETROLE],
         ['type' => self::TRAITEMENT, 'code' => Traitement::FISCAL],
         ['type' => self::TRAITEMENT, 'code' => Traitement::TVA],
+        ['type' => self::TRAITEMENT, 'code' => Traitement::CORRESPONDANTS],
         // Recettes : pages SROT douanes et pétrole
         ['type' => self::LECTURE, 'code' => RecettesDouanieresService::LECTURE_LOT],
         ['type' => self::LECTURE, 'code' => RecettesDouanieresService::LECTURE_RUSID],

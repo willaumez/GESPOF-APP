@@ -54,6 +54,7 @@ class CorrespondantsService
         private readonly PeriodeRepository $periodeRepository,
         private readonly LotImportRepository $lotImportRepository,
         private readonly CorrespondantMouvementRepository $mouvementRepository,
+        private readonly TraitementCorrespondantsRepository $traitement,
         private readonly LigneFlecheeRepository $ligneFlecheeRepository,
         private readonly LotImportService $lotImportService,
         private readonly LotRemplacementService $lotRemplacementService,
@@ -222,7 +223,7 @@ class CorrespondantsService
         string $fichierNom,
         ?string $sha,
     ): LotImport {
-        $this->lotRemplacementService->remplacerPrecedents($periode, self::SOURCE, count($lignes));
+        $this->lotRemplacementService->remplacerPrecedents($periode, self::SOURCE, count($lignes), parametres: ['sens' => $sens->value]);
 
         $total = '0.00';
         foreach ($lignes as $l) {
@@ -300,6 +301,11 @@ class CorrespondantsService
             $compte = isset($map['C_IT']) ? $this->texte($row[$map['C_IT']] ?? null) : null;
             $libelle = isset($map['LIBELLE']) ? $this->texte($row[$map['LIBELLE']] ?? null) : null;
 
+            // Ligne de total du fichier : elle compterait tout une seconde fois.
+            if ($compte === null && preg_match('/^total\b/iu', $categorie ?? $libelle ?? '') === 1) {
+                continue;
+            }
+
             if ($categorie === null) {
                 $anomalies[] = ['ligne' => $numLigne, 'colonne' => 'CATÉGORIE', 'motif' => 'Catégorie vide'];
             } elseif ($connues !== [] && !isset($connues[$categorie])) {
@@ -361,7 +367,7 @@ class CorrespondantsService
                     $norm === 'CATEGORIE' => 'CATEGORIE',
                     $norm === 'C_IT' || $norm === 'COMPTE' => 'C_IT',
                     $norm === 'LIBELLE' => 'LIBELLE',
-                    (bool) preg_match('/^M0?([1-9]|1[0-2])$/', $norm, $mm) => 'M'.(int) $mm[1],
+                    (bool) preg_match('/^M?0?([1-9]|1[0-2])$/', $norm, $mm) => 'M'.(int) $mm[1],
                     default => null,
                 };
                 if ($canon !== null && !isset($map[$canon])) {
@@ -612,6 +618,10 @@ class CorrespondantsService
         }
 
         $nbLignes = 0;
+        // La chaîne du mois reporte déjà les correspondants dans la SROT.
+        if ($this->traitement->trouverExecution($annee) !== null) {
+            $agregats = [];
+        }
         foreach ($agregats as $a) {
             $periodeCible = $periodesParMois[$a['mois']] ?? $periodeRef;
             $this->em->persist(new LigneFlechee(

@@ -7,6 +7,8 @@ namespace App\Module\ServiceOperationsFinancieres\Commun\Prechargement\Service;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\LectureOracleException;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Service\SynchronisationAutomatiquePageService as Synchronisation;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Recettes\Correspondants\TraitementCorrespondantsRepository;
+use App\Module\ServiceOperationsFinancieres\Recettes\Correspondants\TraitementCorrespondantsService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\TraitementDouaneRepository;
 use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\TraitementDouaneService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\TraitementFiscalRepository;
@@ -18,7 +20,7 @@ use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TraitementTvaService;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**
- * Première extraction des « Traitement du mois » des recettes, écrite dans PostgreSQL en
+ * Première extraction des « Traitement du mois », écrite dans PostgreSQL en
  * arrière-plan. Une période déjà extraite n'est jamais relue ici : « Relancer » reste une action de
  * l'utilisateur, et ses décisions ne bougent pas.
  */
@@ -28,9 +30,10 @@ final class PrechargeurTraitementsMois
     public const PETROLE = 'traitement-petrole';
     public const FISCAL = 'traitement-fiscal';
     public const TVA = 'traitement-tva';
+    public const CORRESPONDANTS = 'traitement-correspondants';
 
     /** @var list<string> */
-    public const CIBLES = [self::DOUANES, self::PETROLE, self::FISCAL, self::TVA];
+    public const CIBLES = [self::DOUANES, self::PETROLE, self::FISCAL, self::TVA, self::CORRESPONDANTS];
 
     public function __construct(
         private readonly TraitementDouaneService $douanes,
@@ -41,6 +44,8 @@ final class PrechargeurTraitementsMois
         private readonly TraitementFiscalRepository $fiscalRepository,
         private readonly TraitementTvaService $tva,
         private readonly TraitementTvaRepository $tvaRepository,
+        private readonly TraitementCorrespondantsService $correspondants,
+        private readonly TraitementCorrespondantsRepository $correspondantsRepository,
     ) {
     }
 
@@ -54,6 +59,10 @@ final class PrechargeurTraitementsMois
             self::PETROLE => $this->petroleRepository->trouverExecution($plage->debut, $plage->fin),
             self::FISCAL => $this->fiscalRepository->trouverExecution($plage->debut, $plage->fin),
             self::TVA => $this->tvaRepository->trouverExecution((int) $plage->fin->format('Y')),
+            // Lue mois par mois : « déjà en base » seulement si ce mois l'est.
+            self::CORRESPONDANTS => $this->correspondants->moisDejaLu($plage)
+                ? $this->correspondantsRepository->trouverExecution((int) $plage->fin->format('Y'))
+                : null,
             default => throw new DonneesInvalidesException(sprintf('Traitement du mois inconnu : %s', $cible)),
         };
         if ($execution !== null) {
@@ -72,6 +81,7 @@ final class PrechargeurTraitementsMois
                 self::PETROLE => $this->petrole->extraire($plage),
                 self::FISCAL => $this->fiscal->extraire($plage),
                 self::TVA => $this->tva->extraire($plage),
+                self::CORRESPONDANTS => $this->correspondants->extraire($plage),
             };
         } catch (LectureOracleException $e) {
             throw $e;

@@ -63,6 +63,15 @@ final class ResolutionCorrespondant
         return null;
     }
 
+    /** Catégorie proposée par la racine surveillée d'un compte inconnu, si elle est encore active. */
+    public function categorieProposee(string $cIt): ?string
+    {
+        $racine = $this->referentiel['racines'][substr($cIt, 0, 4)] ?? null;
+        $categorie = $racine !== null && $racine['actif'] ? $racine['categorie'] : null;
+
+        return $categorie !== null && ($this->referentiel['categories'][$categorie]['actif'] ?? false) ? $categorie : null;
+    }
+
     /**
      * Ligne SROT dans un sens. $categorie : celle d'une ligne du fichier DSI ; à défaut, celle du
      * compte dans le référentiel.

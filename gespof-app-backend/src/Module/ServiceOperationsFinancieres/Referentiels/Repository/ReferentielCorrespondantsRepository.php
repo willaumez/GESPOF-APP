@@ -91,7 +91,7 @@ final class ReferentielCorrespondantsRepository
             $page = min($page, max(1, (int) ceil($total / $parPage)));
             $sql .= sprintf(' LIMIT %d OFFSET %d', $parPage, ($page - 1) * $parPage);
         }
-        $ailleurs = $ressource === 'comptes' ? $this->comptesSuivisAilleurs() : [];
+        $ailleurs = $ressource === 'comptes' ? $this->autresReferentiels() : [];
 
         return [
             'items' => array_map(
@@ -250,13 +250,13 @@ final class ReferentielCorrespondantsRepository
      *
      * @return list<array{motif: string, referentiel: string}>
      */
-    private function comptesSuivisAilleurs(): array
+    public function autresReferentiels(): array
     {
         $parReferentiel = array_fill_keys(array_keys(self::AUTRES_REFERENTIELS), []);
         foreach ($this->connexion->fetchAllAssociative(
             "SELECT compte, famille FROM sof_compte_extraction WHERE actif = true
              UNION SELECT compte, 'FISCAL' FROM sof_fiscal_compte WHERE actif = true
-             UNION SELECT compte, 'TVA' FROM sof_tva_compte WHERE actif = true",
+             UNION SELECT compte, 'TVA' FROM sof_tva_compte WHERE actif = true ORDER BY 2, 1",
         ) as $l) {
             if (isset($parReferentiel[$l['famille']])) {
                 $parReferentiel[$l['famille']][] = ['motif' => (string) $l['compte'], 'referentiel' => self::AUTRES_REFERENTIELS[$l['famille']]];
@@ -424,11 +424,13 @@ final class ReferentielCorrespondantsRepository
     }
 
     /**
-     * @param list<array{motif: string, referentiel: string}> $ailleurs
+     * Noms des autres référentiels qui suivent un compte.
+     *
+     * @param list<array{motif: string, referentiel: string}> $ailleurs {@see self::autresReferentiels()}
      *
      * @return list<string>
      */
-    private static function suiviAilleurs(string $compte, bool $inclutSousComptes, array $ailleurs): array
+    public static function suiviAilleurs(string $compte, bool $inclutSousComptes, array $ailleurs): array
     {
         $noms = [];
         foreach ($ailleurs as $a) {
