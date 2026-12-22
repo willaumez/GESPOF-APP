@@ -16,10 +16,11 @@ vi.mock("@/portails/Sof/pages/recettes/RapprochementDgi", () => ({ default: Adre
 vi.mock("@/portails/Sof/pages/recettes/TraitementTva", () => ({ default: Adresse }));
 vi.mock("@/portails/Sof/pages/recettes/RapTofeTva", () => ({ default: Adresse }));
 vi.mock("@/portails/Sof/pages/recettes/TraitementCorrespondants", () => ({ default: Adresse }));
+vi.mock("@/portails/Sof/pages/recettes/TraitementRetenues", () => ({ default: Adresse }));
 
 afterEach(cleanup);
 
-describe("anciennes adresses des recettes fiscales, de la TVA et des correspondants", () => {
+describe("anciennes adresses des recettes fiscales, de la TVA, des correspondants et des retenues", () => {
   it.each([
     ["/sof/recettes/impots", "/sof/recettes/fiscales/impots"],
     ["/sof/recettes/dgi/drhp", "/sof/recettes/fiscales/rapprochement?onglet=drhp"],
@@ -29,6 +30,8 @@ describe("anciennes adresses des recettes fiscales, de la TVA et des corresponda
     ["/sof/recettes/tva/rapprochement", "/sof/recettes/tva/traitement?onglet=appariement"],
     ["/sof/recettes/tva/rap", "/sof/recettes/tva/tofe?onglet=rap"],
     ["/sof/recettes/correspondants", "/sof/recettes/correspondants/traitement"],
+    ["/sof/recettes/retenues", "/sof/recettes/retenues/traitement"],
+    ["/sof/depenses/manuelles/retenues", "/sof/recettes/retenues/traitement"],
   ])("%s mène à %s", async (ancienne, nouvelle) => {
     render(
       <MemoryRouter initialEntries={[ancienne]}>

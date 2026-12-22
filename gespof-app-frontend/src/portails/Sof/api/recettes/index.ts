@@ -12,3 +12,4 @@ export * from "./traitement-petrole";
 export * from "./traitement-tva";
 export * from "./traitement-correspondants";
 export * from "./traitement-douane";
+export * from "./traitement-retenues";

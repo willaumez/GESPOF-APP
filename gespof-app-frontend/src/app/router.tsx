@@ -130,7 +130,9 @@ const SofManAgios = lazy(
 );
 const SofManCovid = lazy(() => import("@/portails/Sof/pages/depenses/manuelles/FondsCovid"));
 const SofManPersonnel = lazy(() => import("@/portails/Sof/pages/depenses/manuelles/Personnel"));
-const SofManRetenues = lazy(() => import("@/portails/Sof/pages/depenses/manuelles/Retenues"));
+const SofTraitementRetenues = lazy(() => import("@/portails/Sof/pages/recettes/TraitementRetenues"));
+const SofRetenuesSrot = lazy(() => import("@/portails/Sof/pages/recettes/RetenuesSrot"));
+const SofControlesRetenues = lazy(() => import("@/portails/Sof/pages/recettes/ControlesRetenues"));
 const SofManImputations = lazy(
   () => import("@/portails/Sof/pages/depenses/manuelles/Imputations"),
 );
@@ -473,7 +475,11 @@ export function AppRoutes() {
             path="recettes/appuis-avances-emprunts"
             element={<SofAppuisAvancesEmprunts />}
           />
-          <Route path="recettes/retenues" element={<SofManRetenues />} />
+          <Route path="recettes/retenues/traitement" element={<SofTraitementRetenues />} />
+          <Route path="recettes/retenues/srot" element={<SofRetenuesSrot />} />
+          <Route path="recettes/retenues/controles" element={<SofControlesRetenues />} />
+          {/* Anciennes adresses des retenues (grille de saisie des dépenses manuelles). */}
+          <Route path="recettes/retenues" element={<Navigate to="/sof/recettes/retenues/traitement" replace />} />
           <Route path="recettes/petrolieres/traitement" element={<SofTraitementPetrole />} />
           {/* Anciennes pages réunies dans « Traitement du mois ». */}
           <Route
@@ -555,7 +561,7 @@ export function AppRoutes() {
           <Route path="depenses/manuelles/personnel" element={<SofManPersonnel />} />
           <Route
             path="depenses/manuelles/retenues"
-            element={<Navigate to="/sof/recettes/retenues" replace />}
+            element={<Navigate to="/sof/recettes/retenues/traitement" replace />}
           />
           <Route path="depenses/manuelles/imputations" element={<SofManImputations />} />
           <Route path="srot/recettes" element={<SofSrotRecettes />} />

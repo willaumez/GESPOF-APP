@@ -270,13 +270,26 @@ export const MENU_SOF: MenuPortal = {
             Banknote,
           ),
           // Recettes affectées (annexe SROT, G : « Pensions », « Retenues assurance maladie »).
-          // La saisie reste la grille RETENUES des dépenses manuelles.
-          leaf(
-            "sof-rec-retenues",
-            "Retenues pension et CNAMGS",
-            "/sof/recettes/retenues",
-            HeartPulse,
-          ),
+          group("sof-rec-retenues", "Retenues pension et CNAMGS", "/sof/recettes/retenues", HeartPulse, [
+            leaf(
+              "sof-ret-traitement",
+              "Traitement du mois",
+              "/sof/recettes/retenues/traitement",
+              Layers,
+            ),
+            leaf(
+              "sof-ret-srot",
+              "Retenues et SROT",
+              "/sof/recettes/retenues/srot",
+              Table2,
+            ),
+            leaf(
+              "sof-ret-controles",
+              "Contrôles",
+              "/sof/recettes/retenues/controles",
+              ClipboardCheck,
+            ),
+          ]),
         ]),
         group("sof-depenses", "Dépenses", "/sof/depenses", Wallet, [
           leaf(
@@ -344,12 +357,6 @@ export const MENU_SOF: MenuPortal = {
                 "Solde, MONP et pensions",
                 "/sof/depenses/manuelles/personnel",
                 UserRound,
-              ),
-              leaf(
-                "sof-man-retenues",
-                "Retenues pension et CNAMGS",
-                "/sof/depenses/manuelles/retenues",
-                HeartPulse,
               ),
               leaf(
                 "sof-man-imputations",
