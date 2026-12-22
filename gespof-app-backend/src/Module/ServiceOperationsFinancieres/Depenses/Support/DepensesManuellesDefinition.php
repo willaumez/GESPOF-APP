@@ -89,12 +89,6 @@ final class DepensesManuellesDefinition
                 self::l('l48', 'Pensions', 'AF'),
                 self::l('l49', 'Autres transferts', null),
             ],
-            TypeGrille::RETENUES => [
-                self::l('l77', 'Régime Général (4311-1)', null),
-                self::l('l78', 'Régime Particulier (4311-2)', null),
-                self::l('l79', 'Régime Contractuel (7251-3)', null),
-                self::l('l80', 'Retenues assurance maladie (4663-317)', '420'),
-            ],
             TypeGrille::IMPUTATIONS => self::lignesImputation(),
             default => [],
         };
@@ -110,7 +104,6 @@ final class DepensesManuellesDefinition
             TypeGrille::AGIOS,
             TypeGrille::FONDS_COVID,
             TypeGrille::PERSONNEL,
-            TypeGrille::RETENUES,
         ];
     }
 

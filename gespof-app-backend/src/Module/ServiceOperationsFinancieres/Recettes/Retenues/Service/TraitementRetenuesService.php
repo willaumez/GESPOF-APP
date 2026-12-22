@@ -67,6 +67,7 @@ final class TraitementRetenuesService
         private readonly ReferentielCorrespondantsRepository $correspondants,
         private readonly ReferentielRetenuesService $referentielService,
         private readonly DepensesManuellesService $depensesManuelles,
+        private readonly MontantsRetenuesLecteur $montants,
         private readonly RdModelCumulService $rdModelCumulService,
         private readonly JournalAuditService $journalAuditService,
         private readonly Security $security,
@@ -592,11 +593,9 @@ final class TraitementRetenuesService
         $annee = $execution->getExerciceAnnee();
         $comptes = array_filter($this->comptes(), static fn (array $c): bool => $c['actif']);
         $periodes = $this->repository->periodesParMois($annee);
-        $retenus = array_map(static fn (array $l): array => ['compte' => $l['compte'], 'mois' => $l['mois'], 'retenu' => $l['retenu']], $this->repository->parCompteMois((int) $execution->getId(), 12));
-        $ajustements = array_map(static fn (array $a): array => ['compte' => (string) $a['compte'], 'mois' => (int) $a['mois'], 'montant' => (string) $a['montant']], $this->repository->ajustements($annee));
 
         $totaux = [];
-        foreach (Calcul::montantsDuMois($retenus, $ajustements) as $compte => $parMois) {
+        foreach ($this->montants->parCompte($annee) as $compte => $parMois) {
             $ligne = $comptes[$compte]['ligne_srot'] ?? null;
             foreach ($ligne !== null ? $parMois : [] as $mois => $montant) {
                 if (!isset($periodes[$mois])) {
@@ -624,8 +623,9 @@ final class TraitementRetenuesService
     }
 
     /**
-     * Montants saisis dans « Dépenses manuelles » (lignes du modèle Imputations dont le libellé porte un
-     * compte du référentiel) → ajustements, sans mouvement en face. Une seule fois par exercice.
+     * Montants saisis dans « Dépenses manuelles » avant la chaîne (lignes du modèle Imputations dont le
+     * libellé porte un compte du référentiel) → ajustements, sans mouvement en face. Une seule fois par
+     * exercice. Ces lignes ne se saisissent plus : la page Imputations en montre une copie de la chaîne.
      *
      * @return array{ajustements: int, montant: string}
      */
@@ -643,7 +643,7 @@ final class TraitementRetenuesService
         $nombre = 0;
         $total = '0.00';
         $le = new \DateTimeImmutable();
-        foreach ($this->depensesManuelles->montantsDesLignes($annee, array_keys($lignes)) as $ligne => $montants) {
+        foreach ($this->depensesManuelles->saisiesEnregistrees($annee, array_keys($lignes)) as $ligne => $montants) {
             foreach ($montants as $i => $montant) {
                 $mois = $i + 1;
                 $montant = bcadd($montant, '0', 2);

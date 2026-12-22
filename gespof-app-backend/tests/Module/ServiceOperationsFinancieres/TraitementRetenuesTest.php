@@ -11,6 +11,7 @@ use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\Extractio
 use App\Module\ServiceOperationsFinancieres\Imports\Format\FormatImportRegistry;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\LecteurFichierExcelImport;
 use App\Module\ServiceOperationsFinancieres\Imports\Service\DepotExcelTemporaireService;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Service\GrilleService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Retenues\Controller\TraitementRetenuesController;
 use App\Module\ServiceOperationsFinancieres\Recettes\Retenues\Service\TraitementRetenuesService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Retenues\Support\TraitementRetenuesCalcul as Calcul;
@@ -140,12 +141,9 @@ final class TraitementRetenuesTest extends KernelTestCase
 
     public function testLaSaisieDesDepensesManuellesEstRepriseEnAjustementsPuisLevee(): void
     {
-        $manuelles = self::getContainer()->get(DepensesManuellesService::class);
-        $mois = static fn (string ...$m): array => array_pad($m, 12, '0');
-        $manuelles->enregistrer(2032, 'RETENUES', ['unite_saisie' => 'FCFA', 'lignes' => [
-            ['code' => 'l77', 'mois' => $mois('1000', '2000')],
-            ['code' => 'l80', 'mois' => $mois('500.49')],
-        ]]);
+        // Saisies d'avant la chaîne : grille Imputations (l77) et ancienne grille Retenues (l80).
+        $this->ancienneSaisie('IMPUTATIONS', 'l77', ['1000', '2000']);
+        $this->ancienneSaisie('RETENUES', 'l80', ['500.49']);
         // État d'avant la chaîne : 410 et 420 saisis à la main dans la SROT.
         $this->connexion->executeStatement("INSERT INTO sof_montant_mensuel (exercice_annee, sens, rubrique_code, mois, origine, montant) VALUES (2032, 'RECETTE', '410', 1, 'MANUEL', 1000)");
         self::assertNotContains('410', DepensesManuellesDefinition::codesSrot(), 'La saisie n’alimente plus 410.');
@@ -165,6 +163,48 @@ final class TraitementRetenuesTest extends KernelTestCase
 
         $this->service()->extraire($this->plage(2));
         self::assertCount(2, $this->service()->ajustements($this->plage(2))['lignes'], 'Relire ne refait pas la reprise.');
+    }
+
+    public function testLes410Et420NeViennentQueDeLaChaineEtImputationsEnMontreUneCopie(): void
+    {
+        $manuelles = self::getContainer()->get(DepensesManuellesService::class);
+        $this->ancienneSaisie('IMPUTATIONS', 'l77', ['1000']);
+        $this->ancienneSaisie('RETENUES', 'l80', ['500']);
+        $this->deposer([['4311-1', '05/02/2032', 'B', 'Février', 0, 2100]]);
+        $this->service()->extraire($this->plage(2));
+
+        // Ni la page Imputations ni l'ancienne grille ne se saisissent plus.
+        $manuelles->enregistrer(2032, 'IMPUTATIONS', ['lignes' => [
+            ['code' => 'l77', 'mois' => array_fill(0, 12, '999')],
+            ['code' => 'l80', 'mois' => array_fill(0, 12, '999')],
+        ]]);
+        try {
+            $manuelles->enregistrer(2032, 'RETENUES', ['lignes' => [['code' => 'l77', 'mois' => array_fill(0, 12, '999')]]]);
+            self::fail('La grille Retenues ne se saisit plus.');
+        } catch (DonneesInvalidesException) {
+        }
+
+        $attendu = ['410 1 1000.00', '410 2 2100.00', '420 1 500.00'];
+        self::assertSame($attendu, $this->srot(), 'Reprise de janvier et mouvement de février, rien d’autre.');
+        self::assertSame(['retenues_traitement'], $this->connexion->fetchFirstColumn(
+            "SELECT DISTINCT lf.source_table FROM sof_ligne_flechee lf JOIN sof_periode p ON p.id = lf.periode_id
+             WHERE p.exercice_annee = 2032 AND lf.rubrique_code IN ('410', '420')",
+        ), '410 et 420 ne sont fléchés que par la chaîne.');
+        self::assertSame(0, (int) $this->connexion->fetchOne(
+            "SELECT count(*) FROM sof_montant_mensuel WHERE exercice_annee = 2032 AND rubrique_code IN ('410', '420') AND origine = 'MANUEL'",
+        ), 'Aucun montant saisi à la main.');
+        $manuelles->synchroniserMontantsManuels(2032);
+        self::assertSame($attendu, $this->srot(), 'La synchronisation des dépenses manuelles ne touche pas 410 ni 420.');
+
+        // Imputations : copie de la chaîne, en lecture seule ; la saisie d'avant reste en base.
+        $lignes = array_column($manuelles->obtenir(2032, 'IMPUTATIONS')['lignes'], null, 'code');
+        foreach (['l77', 'l78', 'l79', 'l80'] as $code) {
+            self::assertSame(['CHAINE', false, true], [$lignes[$code]['role'], $lignes[$code]['editable'], $lignes[$code]['calculable']], $code);
+        }
+        self::assertSame(['1000.00', '2100.00', '0.00'], \array_slice($lignes['l77']['mois'], 0, 3));
+        self::assertSame(['1000.00', '2100.00', '0.00'], \array_slice($lignes['l76']['mois'], 0, 3), 'Agrégat 76 = 77 + 78 + 79.');
+        self::assertSame(['500.00', '0.00'], \array_slice($lignes['l80']['mois'], 0, 2));
+        self::assertSame(['1000.00', '0.00'], \array_slice($manuelles->saisiesEnregistrees(2032, [77])[77], 0, 2), 'Saisie d’avant conservée, pas les 999.');
     }
 
     public function testLesDecisionsSontConserveesALaRelanceEtLaClotureFigeLeMois(): void
@@ -269,6 +309,19 @@ final class TraitementRetenuesTest extends KernelTestCase
         $contenu = json_decode((string) file_get_contents($meta), true);
         $contenu['depose_le'] = sprintf('2032-03-01T10:00:%02d+01:00', ++$this->depots);
         file_put_contents($meta, json_encode($contenu));
+    }
+
+    /**
+     * Saisie d'avant la chaîne, enregistrée telle quelle dans une grille (ces lignes ne se saisissent plus).
+     *
+     * @param list<string> $mois montants de janvier, février…
+     */
+    private function ancienneSaisie(string $type, string $code, array $mois): void
+    {
+        $grilles = self::getContainer()->get(GrilleService::class);
+        $lignes = array_values(array_filter($grilles->obtenir(2032, $type)['lignes'] ?? [], static fn (array $l): bool => $l['code'] !== $code));
+        $lignes[] = ['code' => $code, 'libelle' => 'Saisie '.$code, 'mois' => array_pad($mois, 12, '0')];
+        $grilles->enregistrer(2032, $type, ['unite_saisie' => 'FCFA', 'lignes' => $lignes]);
     }
 
     private function supprimerDossier(string $dossier): void

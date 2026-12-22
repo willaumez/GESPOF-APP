@@ -30,7 +30,7 @@ final class ImputationsCalculEngine
     /**
      * @param list<array<string, mixed>> $modele
      * @param array<string, array<string, string>> $auxiliaires type->codeLigne->montant
-     * @param array<int, string> $saisies ligne->montant déjà saisi
+     * @param array<int, string> $saisies ligne->montant déjà saisi (lignes CHAINE : copie de la chaîne)
      *
      * @return array<int, string> ligne -> montant FCFA
      */
@@ -41,7 +41,7 @@ final class ImputationsCalculEngine
         foreach ($modele as $m) {
             $ligne = (int) $m['ligne'];
             $role = (string) $m['role'];
-            if ($role === 'SAISIE' || $role === 'SAISIE_NON_EFFACEE') {
+            if (ImputationsModele::estValeurFournie($role)) {
                 $vals[$ligne] = $saisies[$ligne] ?? '0.00';
             } else {
                 $vals[$ligne] = '0.00';
@@ -54,7 +54,7 @@ final class ImputationsCalculEngine
             foreach ($modele as $m) {
                 $ligne = (int) $m['ligne'];
                 $role = (string) $m['role'];
-                if ($role === 'SAISIE' || $role === 'SAISIE_NON_EFFACEE') {
+                if (ImputationsModele::estValeurFournie($role)) {
                     continue;
                 }
                 $formule = $m['formule'] ?? null;

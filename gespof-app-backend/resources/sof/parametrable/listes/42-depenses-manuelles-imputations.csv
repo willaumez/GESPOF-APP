@@ -73,8 +73,8 @@ ligne;libelle;brute;role;code_srot;feuilles_sources;formule_janvier;remarque
 74;FMI;OUI;SAISIE;;;;
 75;AFD;OUI;SAISIE;;;;
 76;RETENUES PENSION;;AGREGAT;;;=+SUM(C77:C79);410 reporté par la chaîne Retenues pension et CNAMGS
-77;Régime Général (4311-1);OUI;SAISIE;;;;
-78;Régime Particulier (4311-2);OUI;SAISIE;;;;
-79;Régime Contractuel (7251-3);OUI;SAISIE;;;;
-80;RETENUES ASSURANCE MALADIE (4663-317);OUI;SAISIE;;;;420 reporté par la chaîne Retenues pension et CNAMGS
+77;Régime Général (4311-1);OUI;CHAINE;;;;Copie en lecture seule de la chaîne Retenues pension et CNAMGS
+78;Régime Particulier (4311-2);OUI;CHAINE;;;;Copie en lecture seule de la chaîne Retenues pension et CNAMGS
+79;Régime Contractuel (7251-3);OUI;CHAINE;;;;Copie en lecture seule de la chaîne Retenues pension et CNAMGS
+80;RETENUES ASSURANCE MALADIE (4663-317);OUI;CHAINE;;;;Copie en lecture seule de la chaîne Retenues pension et CNAMGS (420 reporté par la chaîne)
 81;TOTAL;;AGREGAT;;;=+SUM(C3,C22,C42,C47,C50,C54)-C63;

@@ -14,6 +14,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeGrille;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Service\GrilleService;
+use App\Module\ServiceOperationsFinancieres\Recettes\Retenues\Service\MontantsRetenuesLecteur;
 use App\Module\ServiceOperationsFinancieres\Srot\Support\SensRubrique;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,6 +29,7 @@ class DepensesManuellesService
         private readonly MontantMensuelRepository $montantMensuelRepository,
         private readonly ImputationsCalculEngine $calculEngine,
         private readonly EntityManagerInterface $em,
+        private readonly MontantsRetenuesLecteur $montantsRetenues,
     ) {
     }
 
@@ -122,8 +124,8 @@ class DepensesManuellesService
             }
         }
 
-        // PERSONNEL / RETENUES : miroir vers les lignes SAISIE Imputations.
-        if ($typeEnum === TypeGrille::PERSONNEL || $typeEnum === TypeGrille::RETENUES) {
+        // PERSONNEL : miroir vers les lignes SAISIE Imputations.
+        if ($typeEnum === TypeGrille::PERSONNEL) {
             $this->propagerVersImputations($exerciceAnnee, $lignesOut);
         }
 
@@ -190,7 +192,7 @@ class DepensesManuellesService
             'lignes' => $lignesOut,
         ]);
 
-        // Miroir PERSONNEL / RETENUES.
+        // Miroir PERSONNEL.
         $this->replierImputationsVersPages($exerciceAnnee, $lignesOut);
         $this->synchroniserMontantsManuels($exerciceAnnee);
 
@@ -292,7 +294,7 @@ class DepensesManuellesService
             for ($i = 0; $i < 12; ++$i) {
                 $mois[] = $calculees[$i][$ligne] ?? '0.00';
             }
-            $editable = $role === 'SAISIE' || $role === 'SAISIE_NON_EFFACEE';
+            $editable = ImputationsModele::estSaisie($role);
             $lignes[] = [
                 'id' => null,
                 'code' => 'l'.$ligne,
@@ -315,7 +317,7 @@ class DepensesManuellesService
             'lignes' => $lignes,
             'lecture_seule' => false,
             'saisie_partielle' => true,
-            'message' => 'Lignes SAISIE éditables ; CALCULEE / AGREGAT depuis auxiliaires (CSV 42).',
+            'message' => 'Lignes SAISIE éditables ; CALCULEE / AGREGAT depuis auxiliaires (CSV 42) ; CHAINE (77 à 80) : copie en lecture seule de la chaîne Retenues pension et CNAMGS.',
         ];
     }
 
@@ -354,8 +356,7 @@ class DepensesManuellesService
                 continue;
             }
             $num = (int) $mm[1];
-            $role = $roles[$num] ?? '';
-            if ($role !== 'SAISIE' && $role !== 'SAISIE_NON_EFFACEE') {
+            if (!ImputationsModele::estSaisie($roles[$num] ?? '')) {
                 continue;
             }
             $mois = $raw['mois'] ?? [];
@@ -398,20 +399,43 @@ class DepensesManuellesService
     }
 
     /**
-     * Montants calculés de lignes du modèle Imputations, mois par mois (pour la reprise des saisies
-     * par la chaîne des retenues pension et CNAMGS).
+     * Montants saisis avant la chaîne des retenues pension et CNAMGS, mois par mois, pour sa reprise : ceux
+     * de la grille Imputations, sinon ceux de l'ancienne grille « Retenues » (plus de page ni de saisie,
+     * mais ses données restent). Ces lignes sont maintenant une copie de la chaîne : la copie n'est pas
+     * enregistrée, la saisie d'avant reste en base.
      *
      * @param list<int> $lignes numéros de ligne du modèle
      *
      * @return array<int, list<string>> ligne → 12 montants (janvier à décembre)
      */
-    public function montantsDesLignes(int $exerciceAnnee, array $lignes): array
+    public function saisiesEnregistrees(int $exerciceAnnee, array $lignes): array
     {
-        $calculees = $this->calculerImputationsCompletes($exerciceAnnee);
+        $imputations = $this->valeursEnregistrees($exerciceAnnee, TypeGrille::IMPUTATIONS);
+        $anciennes = $this->valeursEnregistrees($exerciceAnnee, TypeGrille::RETENUES);
         $out = [];
         foreach ($lignes as $ligne) {
             for ($i = 0; $i < 12; ++$i) {
-                $out[$ligne][$i] = (string) ($calculees[$i][$ligne] ?? '0.00');
+                $v = $imputations[$ligne][$i] ?? '0.00';
+                $out[$ligne][$i] = bccomp($v, '0', 2) !== 0 ? $v : ($anciennes[$ligne][$i] ?? '0.00');
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return array<int, list<string>> ligne → 12 montants enregistrés
+     */
+    private function valeursEnregistrees(int $exerciceAnnee, TypeGrille $type): array
+    {
+        $out = [];
+        foreach ($this->grilleService->obtenir($exerciceAnnee, $type->value)['lignes'] ?? [] as $l) {
+            if (!\is_array($l) || !preg_match('/^l(\d+)$/', (string) ($l['code'] ?? ''), $mm)) {
+                continue;
+            }
+            $raw = \is_array($l['mois'] ?? null) ? $l['mois'] : [];
+            for ($i = 0; $i < 12; ++$i) {
+                $out[(int) $mm[1]][$i] = isset($raw[$i]) ? Montant::normaliser((string) $raw[$i]) : '0.00';
             }
         }
 
@@ -427,8 +451,10 @@ class DepensesManuellesService
         $aux = $this->chargerAuxiliaires($exerciceAnnee);
         $saisiesParMois = $this->chargerSaisiesImputations($exerciceAnnee);
 
-        // Bridge PERSONNEL / RETENUES → saisies si Imputations vides.
+        // Bridge PERSONNEL → saisies si Imputations vides.
         $this->injecterPontSaisie($exerciceAnnee, $saisiesParMois);
+        // Lignes CHAINE : copie de la chaîne, à la place de toute valeur enregistrée.
+        $this->injecterCopieChaine($exerciceAnnee, $modele, $saisiesParMois);
 
         $out = [];
         for ($i = 0; $i < 12; ++$i) {
@@ -493,7 +519,8 @@ class DepensesManuellesService
             $role = $m['role'];
             $mois = [];
             for ($i = 0; $i < 12; ++$i) {
-                if ($role === 'SAISIE' || $role === 'SAISIE_NON_EFFACEE') {
+                // Ligne CHAINE : la saisie d'avant la chaîne reste enregistrée (source de sa reprise).
+                if (ImputationsModele::estValeurFournie($role)) {
                     $mois[] = \is_array($saisies[$code] ?? null)
                         ? Montant::normaliser((string) (($saisies[$code][$i] ?? '0')))
                         : '0.00';
@@ -574,8 +601,7 @@ class DepensesManuellesService
                 continue;
             }
             $num = (int) $mm[1];
-            $role = $roles[$num] ?? '';
-            if ($role !== 'SAISIE' && $role !== 'SAISIE_NON_EFFACEE') {
+            if (!ImputationsModele::estSaisie($roles[$num] ?? '')) {
                 continue;
             }
             $raw = $l['mois'] ?? [];
@@ -592,7 +618,7 @@ class DepensesManuellesService
      */
     private function injecterPontSaisie(int $exerciceAnnee, array &$saisiesParMois): void
     {
-        foreach ([TypeGrille::PERSONNEL, TypeGrille::RETENUES] as $type) {
+        foreach ([TypeGrille::PERSONNEL] as $type) {
             $grille = $this->grilleService->obtenir($exerciceAnnee, $type->value);
             foreach ($grille['lignes'] ?? [] as $l) {
                 if (!\is_array($l)) {
@@ -614,6 +640,25 @@ class DepensesManuellesService
                         $saisiesParMois[$i][$num] = $v;
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * @param list<array<string, mixed>>      $modele
+     * @param array<int, array<int, string>> $saisiesParMois
+     */
+    private function injecterCopieChaine(int $exerciceAnnee, array $modele, array &$saisiesParMois): void
+    {
+        $libelles = [];
+        foreach ($modele as $m) {
+            if ($m['role'] === ImputationsModele::ROLE_CHAINE) {
+                $libelles[(int) $m['ligne']] = (string) $m['libelle'];
+            }
+        }
+        foreach ($this->montantsRetenues->copieDesLignes($exerciceAnnee, $libelles) as $ligne => $montants) {
+            foreach ($montants as $i => $montant) {
+                $saisiesParMois[$i][$ligne] = $montant;
             }
         }
     }
@@ -674,7 +719,7 @@ class DepensesManuellesService
         foreach ($lignesImp as $l) {
             $parCode[(string) ($l['code'] ?? '')] = $l;
         }
-        foreach ([TypeGrille::PERSONNEL, TypeGrille::RETENUES] as $type) {
+        foreach ([TypeGrille::PERSONNEL] as $type) {
             $out = [];
             $ordre = 0;
             foreach (DepensesManuellesDefinition::lignes($type) as $def) {
@@ -701,7 +746,7 @@ class DepensesManuellesService
         $t = TypeGrille::tryFrom(strtoupper(trim($type)));
         if (!$t instanceof TypeGrille || !DepensesManuellesDefinition::estTypeManuel($t)) {
             throw new DonneesInvalidesException(
-                'Type invalide (DETTE_BRUTE, RECAP_BTA_OTA, FACILITES, AGIOS, FONDS_COVID, PERSONNEL, RETENUES, IMPUTATIONS).',
+                'Type invalide (DETTE_BRUTE, RECAP_BTA_OTA, FACILITES, AGIOS, FONDS_COVID, PERSONNEL, IMPUTATIONS).',
             );
         }
 
