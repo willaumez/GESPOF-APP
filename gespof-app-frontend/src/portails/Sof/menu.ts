@@ -722,13 +722,6 @@ export const MENU_SOF: MenuPortal = {
               icon: ScrollText,
               roles: ["CHEF_SOF"],
             },
-            {
-              id: "sof-recette",
-              label: "Recette 2025",
-              path: "/sof/admin/recette",
-              icon: ClipboardList,
-              roles: ["CHEF_SOF"],
-            },
           ],
         },
       ],

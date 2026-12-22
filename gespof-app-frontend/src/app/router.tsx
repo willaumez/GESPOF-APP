@@ -86,9 +86,6 @@ const SofControleDsiCorrespondants = lazy(() => import("@/portails/Sof/pages/rec
 const SofTraitementFiscal = lazy(() => import("@/portails/Sof/pages/recettes/TraitementFiscal"));
 const SofFeuilleImpots = lazy(() => import("@/portails/Sof/pages/recettes/FeuilleImpots"));
 const SofRapprochementDgi = lazy(() => import("@/portails/Sof/pages/recettes/RapprochementDgi"));
-const SofRecetteAdmin = lazy(
-  () => import("@/portails/Sof/pages/admin/RecettePage"),
-);
 const SofAppuisAvancesEmprunts = lazy(
   () => import("@/portails/Sof/pages/recettes/AppuisAvancesEmprunts"),
 );
@@ -264,7 +261,6 @@ export function AppRoutes() {
           <Route path="utilisateurs" element={<SofUtilisateurs />} />
           <Route path="audit-connexions" element={<SofAuditConnexions />} />
           <Route path="audit-actions" element={<SofAuditActions />} />
-          <Route path="admin/recette" element={<SofRecetteAdmin />} />
           <Route path="mes-actions" element={<SofMesActions />} />
           <Route path="profile" element={<SofProfile />} />
           {/* Configuration › Référentiels — pages métier (design maquette inchangé) */}
