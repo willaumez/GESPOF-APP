@@ -116,6 +116,7 @@ describe("Référentiel Retenues pension et CNAMGS", () => {
     const source = within(formulaire).getByLabelText("Source des montants") as HTMLSelectElement;
     expect([...source.options].map((o) => o.text)).toEqual(["Fiche de compte importée", "Oracle (IG) (pas encore disponible)"]);
     expect(within(formulaire).getByRole("link", { name: "Imports › Fiches de comptes" }).getAttribute("href")).toBe("/sof/imports/services/fiches-comptes");
+    expect(within(formulaire).getByText(/Source Oracle : en attente du form de la fiche de compte\./)).toBeTruthy();
 
     fireEvent.change(source, { target: { value: "ORACLE" } });
     fireEvent.click(within(formulaire).getByRole("button", { name: "Enregistrer les paramètres" }));

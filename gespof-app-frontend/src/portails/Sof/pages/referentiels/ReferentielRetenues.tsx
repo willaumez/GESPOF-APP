@@ -365,7 +365,7 @@ function Parametres({ options, peutModifier }: { options: OptionsReferentielRete
             <Link className="font-semibold text-[#1e6650] underline" to={FICHES_COMPTES}>
               Imports › Fiches de comptes
             </Link>
-            . Oracle : la requête reste à écrire.
+            . Source Oracle : en attente du form de la fiche de compte.
           </>,
           options?.sources ?? [],
         )}

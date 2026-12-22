@@ -223,9 +223,13 @@ export const DEPOT_FICHES_COMPTES: ConfigImportDepot = {
     "Fiches Qualité Comptable (format F12). L'import validé remplace les données précédentes.",
   remplace: "Fiches de comptes",
   origine: "Service · Qualité Comptable",
-  filtres: [["Comptes", "7251-1, 7251-2, 7251-3, 4663-317"]],
-  colonnes: "7251-1, 7251-2, 7251-3, 4663-317".split(", "),
-  controles: ["Formulaire de 4 lignes."],
+  // La page remplace ce filtre par les comptes actifs du référentiel Retenues pension et CNAMGS.
+  filtres: [["Comptes", "Comptes actifs du référentiel Retenues pension et CNAMGS"]],
+  colonnes: ["COMPTE", "D_CPTA", "PIECE", "LIBELLE", "DEBIT", "CREDIT"],
+  controles: [
+    "Format FICHE-COMPTE : une ligne par écriture, colonnes COMPTE, D_CPTA (date comptable), PIECE, LIBELLE, DEBIT, CREDIT.",
+    "Comptes hors du référentiel ou inactifs : signalés dans le traitement, non comptés.",
+  ],
   note: "Format non confirmé : fiches non reçues.",
   sourceCode: "fiches-comptes",
   formatCode: "FICHE-COMPTE",
