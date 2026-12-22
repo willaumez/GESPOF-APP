@@ -31,6 +31,7 @@ import {
   DIALOG_CORPS,
   DIALOG_PIED,
   ENTETE,
+  FOND_MOIS_PERIODE,
   LIGNE_SURVOL,
   LIGNE_TOTAL,
   MONO,
@@ -38,7 +39,9 @@ import {
   TABLE,
   TD,
   TH,
+  TH_MOIS_PERIODE,
   dateHeureFr,
+  indexMoisPeriode,
   enPhrase,
   erreursChamps,
   messageErreur,
@@ -133,7 +136,7 @@ export default function FeuilleImpots() {
         ) : onglet === "feuille" ? (
           <OngletFeuille etat={etat.data} unite={unite} contexte={contexte} estChef={estChef} />
         ) : onglet === "nature" ? (
-          <OngletNature etat={etat.data} unite={unite} />
+          <OngletNature etat={etat.data} unite={unite} courant={indexMoisPeriode(contexte.fin, etat.data.annee)} />
         ) : (
           <OngletAjustements etat={etat.data} unite={unite} contexte={contexte} estChef={estChef} />
         )}
@@ -144,7 +147,9 @@ export default function FeuilleImpots() {
 
 // ------------------------------------------------------------------ Feuille Impôts
 
-function EnteteMois({ etat, premieres }: { etat: EtatImpots; premieres: string[] }) {
+const styleMois = (i: number, courant: number | null) => (i === courant ? { ...MONO, ...FOND_MOIS_PERIODE } : MONO);
+
+function EnteteMois({ etat, premieres, courant }: { etat: EtatImpots; premieres: string[]; courant: number | null }) {
   return (
     <thead>
       <tr className={ENTETE}>
@@ -154,7 +159,10 @@ function EnteteMois({ etat, premieres }: { etat: EtatImpots; premieres: string[]
           </th>
         ))}
         {etat.mois.map((m, i) => (
-          <th key={m} className={cn(TH, "text-right", !etat.mois_extraits.includes(i + 1) && "text-[#a7cfbf]")} title={etat.mois_extraits.includes(i + 1) ? undefined : "Mois non extrait"}>
+          <th
+            key={m}
+            className={cn(TH, "text-right", !etat.mois_extraits.includes(i + 1) && "text-[#a7cfbf]", i === courant && TH_MOIS_PERIODE)}
+            title={etat.mois_extraits.includes(i + 1) ? undefined : "Mois non extrait"}>
             {m}
           </th>
         ))}
@@ -169,6 +177,7 @@ function OngletFeuille({ etat, unite, contexte, estChef }: { etat: EtatImpots; u
   const lignes = useMemo(() => new Map(etat.lignes.map((l) => [l.code, l])), [etat.lignes]);
   const montant = (m: string) => (nul(m) ? "-" : formaterSelonUnite(m, unite));
   const ouverte = cellule ? lignes.get(cellule.code) : undefined;
+  const courant = indexMoisPeriode(contexte.fin, etat.annee);
 
   return (
     <>
@@ -190,7 +199,7 @@ function OngletFeuille({ etat, unite, contexte, estChef }: { etat: EtatImpots; u
       >
         <div className="overflow-x-auto">
           <table className={cn(TABLE, "min-w-[1500px] text-[12px]")}>
-            <EnteteMois etat={etat} premieres={["Ligne SROT"]} />
+            <EnteteMois etat={etat} premieres={["Ligne SROT"]} courant={courant} />
             <tbody>
               {etat.arbre.map((n) => {
                 const ligne = n.code ? lignes.get(n.code) : undefined;
@@ -205,7 +214,7 @@ function OngletFeuille({ etat, unite, contexte, estChef }: { etat: EtatImpots; u
                       {n.libelle}
                     </td>
                     {n.montants.map((m, i) => (
-                      <td key={etat.mois[i]} className={cn(TD, "p-0 text-right whitespace-nowrap")} style={MONO}>
+                      <td key={etat.mois[i]} className={cn(TD, "p-0 text-right whitespace-nowrap")} style={styleMois(i, courant)}>
                         {ligne ? (
                           <button
                             type="button"
@@ -231,7 +240,7 @@ function OngletFeuille({ etat, unite, contexte, estChef }: { etat: EtatImpots; u
               <tr className={LIGNE_TOTAL}>
                 <td className={cn(TD, FIGEE)}>TOTAL DES IMPÔTS HORS PÉTROLE</td>
                 {etat.total.montants.map((m, i) => (
-                  <td key={etat.mois[i]} className={cn(TD, "text-right whitespace-nowrap")} style={MONO}>
+                  <td key={etat.mois[i]} className={cn(TD, "text-right whitespace-nowrap")} style={styleMois(i, courant)}>
                     {montant(m)}
                   </td>
                 ))}
@@ -243,7 +252,7 @@ function OngletFeuille({ etat, unite, contexte, estChef }: { etat: EtatImpots; u
                 <tr className="text-[#b45309] [&>td]:bg-[#fffbeb]">
                   <td className={cn(TD, FIGEE)}>Non reporté : natures pétrolières</td>
                   {etat.non_reporte.montants.map((m, i) => (
-                    <td key={etat.mois[i]} className={cn(TD, "text-right whitespace-nowrap")} style={MONO}>
+                    <td key={etat.mois[i]} className={cn(TD, "text-right whitespace-nowrap")} style={styleMois(i, courant)}>
                       {montant(m)}
                     </td>
                   ))}
@@ -423,7 +432,7 @@ function DialogCellule({
 
 // ------------------------------------------------------------------ Par nature
 
-function OngletNature({ etat, unite }: { etat: EtatImpots; unite: UniteMontant }) {
+function OngletNature({ etat, unite, courant }: { etat: EtatImpots; unite: UniteMontant; courant: number | null }) {
   const [recherche, setRecherche] = useState<string>();
   const natures = useMemo(() => ventilationParNature(etat), [etat]);
   const terme = (recherche ?? "").toLowerCase();
@@ -439,7 +448,7 @@ function OngletNature({ etat, unite }: { etat: EtatImpots; unite: UniteMontant }
     >
       <div className="overflow-x-auto">
         <table className={cn(TABLE, "min-w-[1600px] text-[12px]")}>
-          <EnteteMois etat={etat} premieres={["Nature", "Code RF", "Ligne"]} />
+          <EnteteMois etat={etat} premieres={["Nature", "Code RF", "Ligne"]} courant={courant} />
           <tbody>
             {visibles.map((n) => (
               <tr key={n.cle} className={LIGNE_SURVOL}>
@@ -458,7 +467,7 @@ function OngletNature({ etat, unite }: { etat: EtatImpots; unite: UniteMontant }
                   {n.ligne_srot ?? "—"}
                 </td>
                 {n.montants.map((m, i) => (
-                  <td key={etat.mois[i]} className={cn(TD, "text-right whitespace-nowrap")} style={MONO}>
+                  <td key={etat.mois[i]} className={cn(TD, "text-right whitespace-nowrap")} style={styleMois(i, courant)}>
                     {montant(m)}
                   </td>
                 ))}

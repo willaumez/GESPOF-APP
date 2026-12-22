@@ -4,8 +4,9 @@ import { Download, FileSpreadsheet, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
 import { cn } from "@/shared/lib/utils";
-import { BOUTON, BOUTON_VERT, messageErreur } from "@/portails/Sof/components/traitement-recettes/styles";
+import { BOUTON, BOUTON_VERT, DIALOG_CLASSEUR, messageErreur } from "@/portails/Sof/components/traitement-recettes/styles";
 import type { Cellule } from "@/portails/Sof/lib/export-recettes";
+import { GrilleExcel } from "./GrilleExcel";
 
 /** Lignes de données montrées dans l'aperçu, sous les en-têtes. */
 const LIGNES_APERCU = 4;
@@ -86,7 +87,7 @@ function DialogExport({ titre, fichier, feuilles, note, onFermer }: Omit<Props, 
   const caseACocher = "size-3.5 accent-[#1e6650]";
   return (
     <Dialog open onOpenChange={(o) => (o || enCours ? undefined : onFermer())}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-auto min-w-[min(560px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[calc(100vw-2rem)]">
+      <DialogContent className={DIALOG_CLASSEUR}>
         <DialogHeader className="shrink-0 gap-1 space-y-0 border-b border-[#e2e8f0] px-5 py-4 text-left">
           <DialogTitle>Exporter · {titre}</DialogTitle>
           <DialogDescription className="text-[12.5px]">
@@ -124,6 +125,9 @@ function DialogExport({ titre, fichier, feuilles, note, onFermer }: Omit<Props, 
               <div className="flex items-center gap-2 border-b border-[#d0d0d0] bg-[#f2f2f2] px-3 py-1.5 text-[12px] text-[#475569]">
                 <FileSpreadsheet className="size-3.5 shrink-0 text-[#64748b]" strokeWidth={1.6} />
                 {fichier}.xlsx
+                {(courante.entetes ?? 1) === 1 ? (
+                  <span className="text-[11px] text-[#94a3b8]">· ligne 1 = en-têtes · lignes suivantes = {LIGNES_APERCU} premiers éléments</span>
+                ) : null}
               </div>
               <Apercu key={courante.id} feuille={courante} />
               <div className="flex items-end overflow-x-auto border-t border-[#d0d0d0] bg-[#f2f2f2] px-1 pt-1">
@@ -180,46 +184,7 @@ function Apercu({ feuille }: { feuille: FeuilleExport }) {
   const toutes = "lignes" in feuille ? feuille.lignes() : (requete.data ?? []);
   const lignes = toutes.slice(0, entetes + LIGNES_APERCU);
   if (lignes.length <= entetes) return message("Aucun élément dans cette liste.");
-  const colonnes = Array.from({ length: Math.max(...lignes.map((l) => l.length)) }, (_, i) => i);
-  const numero =
-    "sticky left-0 z-[1] w-9 border border-[#d4d4d4] bg-[#f3f3f3] px-1 py-1 text-center text-[10px] font-normal text-[#757575]";
-  return (
-    <div className="overflow-x-auto bg-white">
-      <table className="w-max min-w-full border-collapse text-left font-[Calibri,Arial,Helvetica,sans-serif] text-[12px]">
-        <thead>
-          <tr className="bg-[#f3f3f3]">
-            <th className={numero} />
-            {colonnes.map((c) => (
-              <th key={c} className="min-w-[96px] border border-[#d4d4d4] px-2 py-0.5 text-center text-[10px] font-normal text-[#757575]">
-                {String.fromCharCode(65 + c)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {lignes.map((ligne, i) => (
-            <tr key={i} className={i < entetes ? "bg-[#f3f3f3] font-semibold" : undefined}>
-              <td className={numero}>{i + 1}</td>
-              {colonnes.map((c) => {
-                const cellule = ligne[c] ?? "";
-                return (
-                  <td
-                    key={c}
-                    className={cn(
-                      "max-w-[320px] truncate border border-[#d4d4d4] px-2 py-1 whitespace-nowrap text-[#0f172a]",
-                      typeof cellule === "number" && "text-right tabular-nums",
-                    )}
-                  >
-                    {typeof cellule === "number" ? cellule.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) : cellule}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <GrilleExcel lignes={lignes} entetes={entetes} />;
 }
 
 /** Largeur de chaque colonne : son contenu le plus long, entre 10 et 50 caractères. */

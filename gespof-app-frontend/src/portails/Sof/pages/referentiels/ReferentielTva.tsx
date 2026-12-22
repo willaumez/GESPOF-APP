@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Plus, Upload } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { ExportExcel } from "@/portails/Sof/components/export/ExportExcel";
+import { feuilleReferentiel } from "@/portails/Sof/lib/export-referentiel";
 import { SofChargement, SOF_CHARGEMENT_DONNEES } from "@/portails/Sof/components/SofTableChargement";
 import {
   BadgeStatut,
@@ -231,10 +233,10 @@ export default function ReferentielTva() {
   const peutModifier = hasAnyRole(["CHEF_SOF"]);
   const [parametres, setParametres] = useSearchParams();
   const onglet: Onglet = ONGLETS.find((o) => o.id === parametres.get("onglet"))?.id ?? "comptes";
-  const [demandes, setDemandes] = useState({ creation: 0, import: 0, export: 0 });
+  const [demandes, setDemandes] = useState({ creation: 0, import: 0 });
 
   // Évite de rejouer une demande au retour sur la liste.
-  useEffect(() => setDemandes({ creation: 0, import: 0, export: 0 }), [onglet]);
+  useEffect(() => setDemandes({ creation: 0, import: 0 }), [onglet]);
   const demander = (action: keyof typeof demandes) => setDemandes((d) => ({ ...d, [action]: Date.now() }));
 
   const options = useQuery({ queryKey: clesReferentielTva.options(), queryFn: ({ signal }) => apiReferentielTva.options(signal) });
@@ -248,10 +250,12 @@ export default function ReferentielTva() {
         actions={
           onglet === "comptes" ? (
             <>
-              <button type="button" className={BOUTON_HEADER} onClick={() => demander("export")}>
-                <Download size={16} />
-                Exporter
-              </button>
+              <ExportExcel
+                titre="Remboursements TVA"
+                fichier="remboursements-tva-comptes"
+                note="Toutes les lignes, actives et inactives."
+                feuilles={[feuilleReferentiel("comptes", "Comptes et natures", clesReferentielTva, apiReferentielTva.exporter)]}
+              />
               {peutModifier ? (
                 <>
                   <button type="button" className={BOUTON_HEADER} onClick={() => demander("import")}>
@@ -305,7 +309,6 @@ export default function ReferentielTva() {
             masquerActionsGlobales
             demandeCreation={demandes.creation}
             demandeImport={demandes.import}
-            demandeExport={demandes.export}
           />
         ) : (
           <Parametres options={options.data} peutModifier={peutModifier} />

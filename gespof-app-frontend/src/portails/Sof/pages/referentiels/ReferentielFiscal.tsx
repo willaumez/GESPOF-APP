@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Plus, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { CompteurOnglet, type TotalListe } from "@/portails/Sof/components/referentiel/CompteurOnglet";
@@ -18,10 +18,23 @@ import {
   type OptionListe,
 } from "@/portails/Sof/components/referentiel/TableReferentielPagine";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
+import {
   apiReferentielFiscal,
   clesReferentielFiscal,
   type ChoixRef,
+  type CodeRfRef,
+  type CompteFiscalRef,
+  type GroupeFiscalRef,
   type LigneParRessourceFiscale,
+  type ModeReglementFiscalRef,
+  type NatureFiscaleRef,
   type OptionsReferentielFiscal,
   type ParametresFiscaux,
   type RessourceFiscale,
@@ -40,6 +53,15 @@ const ONGLETS: Array<{ id: Onglet; libelle: string }> = [
   { id: "matrice", libelle: "Matrice RF" },
   { id: "natures", libelle: "Natures" },
   { id: "identification", libelle: "Identification" },
+];
+
+/** Feuilles de l'export, dans l'ordre des onglets (« Identification » = modes de règlement). */
+const FEUILLES_EXPORT: Array<{ id: RessourceFiscale; libelle: string; feuille: string }> = [
+  { id: "groupes", libelle: "Groupes de comptes", feuille: "Groupes" },
+  { id: "comptes", libelle: "Comptes", feuille: "Comptes" },
+  { id: "matrice", libelle: "Matrice RF", feuille: "Matrice RF" },
+  { id: "natures", libelle: "Natures", feuille: "Natures" },
+  { id: "modes", libelle: "Modes de règlement", feuille: "Modes de règlement" },
 ];
 
 /** Paramètres de filtre de tous les onglets (retirés de l'URL au changement d'onglet). */
@@ -731,12 +753,14 @@ export default function ReferentielFiscal() {
   const peutModifier = hasAnyRole(["CHEF_SOF"]);
   const [parametres, setParametres] = useSearchParams();
   const onglet: Onglet = ONGLETS.find((o) => o.id === parametres.get("onglet"))?.id ?? "groupes";
-  const [demandes, setDemandes] = useState({ creation: 0, import: 0, export: 0 });
+  const [demandes, setDemandes] = useState({ creation: 0, import: 0 });
+  const [selectionExport, setSelectionExport] = useState<RessourceFiscale[] | null>(null);
+  const [exportEnCours, setExportEnCours] = useState(false);
   /** Nombre de lignes de la liste affichée, montré dans l'onglet actif. */
   const [compteur, setCompteur] = useState<TotalListe<RessourceFiscale> | null>(null);
 
   // Évite de rejouer une demande au montage d'un autre onglet.
-  useEffect(() => setDemandes({ creation: 0, import: 0, export: 0 }), [onglet]);
+  useEffect(() => setDemandes({ creation: 0, import: 0 }), [onglet]);
   const demander = (action: keyof typeof demandes) => setDemandes((d) => ({ ...d, [action]: Date.now() }));
 
   const options = useQuery({
@@ -758,7 +782,41 @@ export default function ReferentielFiscal() {
     masquerActionsGlobales: true,
     demandeCreation: demandes.creation,
     demandeImport: demandes.import,
-    demandeExport: demandes.export,
+  };
+
+  const exporterSelection = async (choisis: RessourceFiscale[]) => {
+    if (choisis.length === 0) return;
+    setExportEnCours(true);
+    setSelectionExport(null);
+    try {
+      const XLSX = await import("xlsx");
+      const classeur = XLSX.utils.book_new();
+      for (const f of FEUILLES_EXPORT.filter((o) => choisis.includes(o.id))) {
+        const blob = await apiReferentielFiscal.exporter(f.id, { statut: "tous" });
+        const source = XLSX.read(await blob.arrayBuffer(), { type: "array" });
+        const premiere = source.SheetNames[0];
+        if (!premiere || !source.Sheets[premiere]) continue;
+        XLSX.utils.book_append_sheet(classeur, source.Sheets[premiere], f.feuille.slice(0, 31));
+      }
+      if (classeur.SheetNames.length === 0) {
+        toast.error("Aucune feuille à exporter.");
+        return;
+      }
+      const out = XLSX.write(classeur, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+      telechargerBlob(
+        new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+        "recettes-fiscales.xlsx",
+      );
+      toast.success(
+        choisis.length === 1
+          ? `Export « ${FEUILLES_EXPORT.find((o) => o.id === choisis[0])?.feuille} » téléchargé.`
+          : `Export de ${choisis.length} feuilles téléchargé.`,
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Export impossible.");
+    } finally {
+      setExportEnCours(false);
+    }
   };
 
   return (
@@ -768,7 +826,12 @@ export default function ReferentielFiscal() {
         description="Recettes des impôts, hors pétrole et douanes. Compte → groupe (rôle, table) ; table et nature → code RF → ligne SROT."
         actions={
           <>
-            <button type="button" className={BOUTON_HEADER} onClick={() => demander("export")}>
+            <button
+              type="button"
+              className={BOUTON_HEADER}
+              disabled={exportEnCours}
+              onClick={() => setSelectionExport(FEUILLES_EXPORT.map((o) => o.id))}
+            >
               <Download size={16} />
               Exporter
             </button>
@@ -827,7 +890,299 @@ export default function ReferentielFiscal() {
           </>
         ) : null}
       </div>
+
+      <DialogExportFiscal
+        ouvert={selectionExport !== null}
+        selection={selectionExport ?? []}
+        onChange={setSelectionExport}
+        onFermer={() => setSelectionExport(null)}
+        enCours={exportEnCours}
+        onConfirmer={() => {
+          if (selectionExport) void exporterSelection(selectionExport);
+        }}
+      />
     </div>
+  );
+}
+
+function telechargerBlob(blob: Blob, nom: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nom;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Export                                                                     */
+/* -------------------------------------------------------------------------- */
+
+/** En-têtes et valeurs du fichier exporté (mêmes colonnes que l'import). */
+function cellulesApercuExport(
+  ressource: RessourceFiscale,
+  ligne: LigneParRessourceFiscale[RessourceFiscale],
+): Record<string, string> {
+  const oui = (v: boolean) => (v ? "Oui" : "Non");
+  const statut = (v: boolean) => (v ? "Actif" : "Inactif");
+  switch (ressource) {
+    case "groupes": {
+      const g = ligne as GroupeFiscalRef;
+      return {
+        Code: g.code,
+        Libellé: g.libelle,
+        Rôle: g.role.libelle,
+        Table: g.table_nature ?? "",
+        Ordre: String(g.ordre),
+        Statut: statut(g.actif),
+      };
+    }
+    case "comptes": {
+      const c = ligne as CompteFiscalRef;
+      return {
+        Compte: c.compte,
+        Libellé: c.libelle,
+        Groupe: c.groupe.code,
+        Exercice: c.exercice.libelle,
+        "Contrôle contentieux": oui(c.controle_contentieux),
+        "Disponibilité ordre": oui(c.disponibilite_ordre),
+        "Pétrolière probable": oui(c.petroliere_probable),
+        Ordre: String(c.ordre),
+        Statut: statut(c.actif),
+      };
+    }
+    case "matrice": {
+      const m = ligne as CodeRfRef;
+      return {
+        "Code RF": m.code_rf,
+        Libellé: m.libelle,
+        Niveau: m.niveau.libelle,
+        Parent: m.parent?.code ?? "",
+        "Ligne SROT": m.ligne_srot_heritee ? "" : (m.ligne_srot?.code ?? ""),
+        Pétrolière: oui(m.petroliere),
+        Correspondance: m.validee ? "Validée" : "À confirmer",
+        Ordre: String(m.ordre),
+        Statut: statut(m.actif),
+      };
+    }
+    case "natures": {
+      const n = ligne as NatureFiscaleRef;
+      return {
+        Table: n.table_nature,
+        Nature: n.nature,
+        Libellé: n.libelle,
+        "Code RF": n.code_rf?.code ?? "",
+        "Ligne SROT directe": n.ligne_srot_directe ?? "",
+        Pétrolière: oui(n.petroliere),
+        Correspondance: n.validee ? "Validée" : "À confirmer",
+        Statut: statut(n.actif),
+      };
+    }
+    case "modes": {
+      const m = ligne as ModeReglementFiscalRef;
+      return {
+        Code: m.code,
+        Libellé: m.libelle,
+        "Mode de recouvrement": m.mode_recouvrement.libelle,
+        "Prise en charge de transfert": oui(m.prise_en_charge_transfert),
+        Statut: statut(m.actif),
+      };
+    }
+  }
+}
+
+function DialogExportFiscal({
+  ouvert,
+  selection,
+  onChange,
+  onFermer,
+  enCours,
+  onConfirmer,
+}: {
+  ouvert: boolean;
+  selection: RessourceFiscale[];
+  onChange: (s: RessourceFiscale[] | null) => void;
+  onFermer: () => void;
+  enCours: boolean;
+  onConfirmer: () => void;
+}) {
+  const tous = FEUILLES_EXPORT.map((o) => o.id);
+  const toutCoche = selection.length === tous.length;
+  const feuillesChoisies = useMemo(() => FEUILLES_EXPORT.filter((o) => selection.includes(o.id)), [selection]);
+  const [feuilleActive, setFeuilleActive] = useState<RessourceFiscale | null>(null);
+
+  useEffect(() => {
+    if (!ouvert || feuillesChoisies.length === 0) {
+      setFeuilleActive(null);
+      return;
+    }
+    setFeuilleActive((actuelle) => (actuelle && selection.includes(actuelle) ? actuelle : feuillesChoisies[0]!.id));
+  }, [ouvert, selection, feuillesChoisies]);
+
+  const basculer = (id: RessourceFiscale) =>
+    onChange(selection.includes(id) ? selection.filter((r) => r !== id) : [...selection, id]);
+
+  const feuilleCourante = feuillesChoisies.find((o) => o.id === feuilleActive) ?? feuillesChoisies[0];
+  const ressourceApercu = feuilleCourante?.id;
+
+  const apercuExport = useQuery({
+    queryKey: [...clesReferentielFiscal.liste(ressourceApercu ?? "groupes", { statut: "tous" }), "apercu-export", 4],
+    queryFn: ({ signal }) =>
+      apiReferentielFiscal.lister(ressourceApercu!, { statut: "tous", page: 1, par_page: 4 }, signal),
+    enabled: ouvert && ressourceApercu !== undefined,
+  });
+
+  const lignesApercu = useMemo(() => {
+    if (!ressourceApercu) return [];
+    return (apercuExport.data?.items ?? []).slice(0, 4).map((l) => cellulesApercuExport(ressourceApercu, l));
+  }, [ressourceApercu, apercuExport.data?.items]);
+  const colonnes = lignesApercu[0] ? Object.keys(lignesApercu[0]) : [];
+  const lignes: Array<Record<string, string>> = [...lignesApercu];
+  while (lignes.length < 4) lignes.push({});
+
+  return (
+    <Dialog open={ouvert} onOpenChange={(o) => (!o ? onFermer() : undefined)}>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-auto min-w-[min(560px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[calc(100vw-2rem)]">
+        <DialogHeader className="shrink-0 gap-1 space-y-0 border-b border-[#e2e8f0] px-5 py-4 text-left">
+          <DialogTitle>Exporter · Recettes fiscales</DialogTitle>
+          <DialogDescription className="text-[12.5px]">
+            Un seul fichier Excel : une feuille par case cochée. Aperçu des 4 premières lignes.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <label className="flex cursor-pointer items-center gap-2 text-[13px] font-semibold text-[#0f172a]">
+              <input
+                type="checkbox"
+                className="size-3.5 accent-[#1e6650]"
+                checked={toutCoche}
+                onChange={() => onChange(toutCoche ? [] : [...tous])}
+              />
+              Tout sélectionner
+            </label>
+            {FEUILLES_EXPORT.map((o) => (
+              <label key={o.id} className="flex cursor-pointer items-center gap-1.5 text-[13px] text-[#334155]">
+                <input
+                  type="checkbox"
+                  className="size-3.5 accent-[#1e6650]"
+                  checked={selection.includes(o.id)}
+                  onChange={() => basculer(o.id)}
+                />
+                {o.libelle}
+              </label>
+            ))}
+          </div>
+
+          {feuilleCourante ? (
+            <div className="overflow-hidden rounded border border-[#b0b0b0] bg-white">
+              <div className="flex items-center gap-2 border-b border-[#d0d0d0] bg-[#f2f2f2] px-3 py-1.5">
+                <FileSpreadsheet className="size-3.5 shrink-0 text-[#64748b]" strokeWidth={1.6} />
+                <span className="text-[12px] text-[#475569]">recettes-fiscales.xlsx</span>
+                <span className="text-[11px] text-[#94a3b8]">
+                  · ligne 1 = en-têtes · lignes 2–5 = 4 premiers éléments
+                </span>
+              </div>
+
+              {apercuExport.isPending ? (
+                <p className="m-0 px-3 py-6 text-center text-[13px] text-[#94a3b8]">Chargement de l'aperçu…</p>
+              ) : colonnes.length === 0 ? (
+                <p className="m-0 px-3 py-6 text-center text-[13px] text-[#94a3b8]">Aucun élément dans cette liste.</p>
+              ) : (
+                <div className="overflow-x-auto bg-white">
+                  <table className="w-max min-w-full border-collapse text-left font-[Calibri,Arial,Helvetica,sans-serif] text-[12px]">
+                    <thead>
+                      <tr className="bg-[#f3f3f3]">
+                        <th className="sticky left-0 z-[1] w-9 border border-[#d4d4d4] bg-[#f3f3f3] px-1 py-0.5 text-center text-[10px] font-normal text-[#757575]" />
+                        {colonnes.map((c, i) => (
+                          <th
+                            key={`lettre-${c}`}
+                            className="min-w-[96px] border border-[#d4d4d4] px-2 py-0.5 text-center text-[10px] font-normal text-[#757575]"
+                          >
+                            {String.fromCharCode(65 + i)}
+                          </th>
+                        ))}
+                      </tr>
+                      <tr className="bg-[#f3f3f3]">
+                        <th className="sticky left-0 z-[1] border border-[#d4d4d4] bg-[#f3f3f3] px-1 py-1 text-center text-[10px] font-normal text-[#757575]">
+                          1
+                        </th>
+                        {colonnes.map((c) => (
+                          <th
+                            key={`entete-${c}`}
+                            className="border border-[#d4d4d4] bg-[#f3f3f3] px-2 py-1 text-[12px] font-semibold text-[#0f172a]"
+                          >
+                            {c}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lignes.map((ligne, i) => (
+                        <tr key={`ligne-${i + 2}`}>
+                          <td className="sticky left-0 z-[1] border border-[#d4d4d4] bg-[#f3f3f3] px-1 py-1 text-center text-[10px] text-[#757575]">
+                            {i + 2}
+                          </td>
+                          {colonnes.map((c) => (
+                            <td
+                              key={`cell-${i}-${c}`}
+                              className="border border-[#d4d4d4] bg-white px-2 py-1 text-[12px] text-[#0f172a]"
+                            >
+                              {ligne[c] || <span className="text-[#cbd5e1]">&nbsp;</span>}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="flex items-end gap-0 overflow-x-auto border-t border-[#d0d0d0] bg-[#f2f2f2] px-1 pt-1">
+                {feuillesChoisies.map((o) => {
+                  const active = o.id === feuilleCourante.id;
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      onClick={() => setFeuilleActive(o.id)}
+                      className={cn(
+                        "relative -mb-px max-w-[160px] truncate rounded-t-sm border px-3 py-1 text-[12px]",
+                        active
+                          ? "z-[1] border-[#b0b0b0] border-b-white bg-white font-semibold text-[#0f172a]"
+                          : "border-transparent bg-[#e8e8e8] text-[#475569] hover:bg-[#eeeeee]",
+                      )}
+                      title={o.feuille}
+                    >
+                      {o.feuille}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <p className="m-0 rounded border border-dashed border-[#d4d4d4] px-3 py-6 text-center text-[13px] text-[#94a3b8]">
+              Cochez au moins une feuille pour prévisualiser le format.
+            </p>
+          )}
+        </div>
+
+        <DialogFooter className="shrink-0 gap-2 rounded-none border-t border-[#e2e8f0] bg-transparent px-5 py-3.5 sm:justify-end">
+          <button type="button" className={BOUTON_HEADER} onClick={onFermer} disabled={enCours}>
+            Annuler
+          </button>
+          <button
+            type="button"
+            disabled={enCours || selection.length === 0}
+            onClick={onConfirmer}
+            className={BOUTON_VERT}
+            style={{ background: SOF_VERT, border: `1px solid ${SOF_VERT}` }}
+          >
+            Exporter
+          </button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

@@ -680,7 +680,7 @@ function DialogExportDouane({
 
   return (
     <Dialog open={ouvert} onOpenChange={(o) => (!o ? onFermer() : undefined)}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(760px,calc(100vw-2rem))]">
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-auto min-w-[min(560px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[calc(100vw-2rem)]">
         <DialogHeader className="shrink-0 gap-1 space-y-0 border-b border-[#e2e8f0] px-5 py-4 text-left">
           <DialogTitle>Exporter · Recettes douanes</DialogTitle>
           <DialogDescription className="text-[12.5px]">

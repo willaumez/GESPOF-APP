@@ -24,12 +24,15 @@ import {
   DIALOG_CORPS,
   DIALOG_PIED,
   ENTETE,
+  FOND_MOIS_PERIODE,
   LIGNE_SURVOL,
   LIGNE_TOTAL,
   MONO,
   TABLE,
   TD,
   TH,
+  TH_MOIS_PERIODE,
+  indexMoisPeriode,
   messageErreur,
   nul,
 } from "@/portails/Sof/components/traitement-recettes/styles";
@@ -37,7 +40,8 @@ import { AvisSource } from "./AvisSource";
 import { ListeMontantsCorrespondants } from "./MontantsCorrespondants";
 import { MOIS, SENS, TRAITEMENT, afficher, libelleSens } from "./commun";
 
-const FIGEE = "sticky left-0 z-[1]";
+/** Première colonne figée, à la largeur de son contenu : l'espace libre va aux mois. */
+const FIGEE = "sticky left-0 z-[1] w-px whitespace-nowrap";
 
 interface Cellule {
   titre: string;
@@ -67,12 +71,14 @@ export function EtatSrotSens({ contexte, sens, unite }: { contexte: ContexteRequ
     );
   }
 
+  const courant = indexMoisPeriode(contexte.fin, annee);
+  const styleMois = (i: number) => (i === courant ? { ...MONO, ...FOND_MOIS_PERIODE } : MONO);
   const entete = (premiere: string) => (
     <thead>
       <tr className={ENTETE}>
-        <th className={cn(TH, FIGEE, "z-[2] min-w-[300px] text-left")}>{premiere}</th>
+        <th className={cn(TH, FIGEE, "z-[2] text-left")}>{premiere}</th>
         {MOIS.map((m, i) => (
-          <th key={m} className={cn(TH, "text-right")} title={i < execution.mois_cloture ? "Mois clôturé" : undefined}>
+          <th key={m} className={cn(TH, "text-right", i === courant && TH_MOIS_PERIODE)} title={i < execution.mois_cloture ? "Mois clôturé" : undefined}>
             {i < execution.mois_cloture ? <Lock size={11} className="mr-1 inline" aria-label="Clôturé" /> : null}
             {m}
           </th>
@@ -88,7 +94,7 @@ export function EtatSrotSens({ contexte, sens, unite }: { contexte: ContexteRequ
   );
   const cellules = (montants: string[], titre: string, filtres: FiltresMontants) =>
     montants.map((m, i) => (
-      <td key={MOIS[i]} className={cn(TD, "p-0 text-right whitespace-nowrap")} style={MONO}>
+      <td key={MOIS[i]} className={cn(TD, "p-0 text-right whitespace-nowrap")} style={styleMois(i)}>
         {nul(m) ? (
           <span className="px-2 text-[#94a3b8]">-</span>
         ) : (
@@ -130,7 +136,7 @@ export function EtatSrotSens({ contexte, sens, unite }: { contexte: ContexteRequ
               <tr className={LIGNE_TOTAL}>
                 <td className={cn(TD, FIGEE)}>Total reporté dans la SROT</td>
                 {etat.total.mois.map((m, i) => (
-                  <td key={MOIS[i]} className={cn(TD, "text-right whitespace-nowrap")} style={MONO}>
+                  <td key={MOIS[i]} className={cn(TD, "text-right whitespace-nowrap")} style={styleMois(i)}>
                     {afficher(m, unite)}
                   </td>
                 ))}

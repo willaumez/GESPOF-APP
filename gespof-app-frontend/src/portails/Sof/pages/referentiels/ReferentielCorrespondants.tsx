@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Download, Plus, Upload } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { ExportExcel } from "@/portails/Sof/components/export/ExportExcel";
+import { feuilleReferentiel } from "@/portails/Sof/lib/export-referentiel";
 import { CompteurOnglet, type TotalListe } from "@/portails/Sof/components/referentiel/CompteurOnglet";
 import {
   BadgeStatut,
@@ -392,12 +394,12 @@ export default function ReferentielCorrespondants() {
   const peutModifier = hasAnyRole(["CHEF_SOF"]);
   const [parametres, setParametres] = useSearchParams();
   const onglet: RessourceCorrespondants = ONGLETS.find((o) => o.id === parametres.get("onglet"))?.id ?? "categories";
-  const [demandes, setDemandes] = useState({ creation: 0, import: 0, export: 0 });
+  const [demandes, setDemandes] = useState({ creation: 0, import: 0 });
   /** Nombre de lignes de la liste affichée, montré dans l'onglet actif. */
   const [compteur, setCompteur] = useState<TotalListe<RessourceCorrespondants> | null>(null);
 
   // Évite de rejouer une demande au montage d'un autre onglet.
-  useEffect(() => setDemandes({ creation: 0, import: 0, export: 0 }), [onglet]);
+  useEffect(() => setDemandes({ creation: 0, import: 0 }), [onglet]);
   const demander = (action: keyof typeof demandes) => setDemandes((d) => ({ ...d, [action]: Date.now() }));
 
   const options = useQuery({
@@ -419,7 +421,6 @@ export default function ReferentielCorrespondants() {
     onTotal: setCompteur,
     demandeCreation: demandes.creation,
     demandeImport: demandes.import,
-    demandeExport: demandes.export,
   };
 
   return (
@@ -429,10 +430,12 @@ export default function ReferentielCorrespondants() {
         description="Compte → catégorie → ligne SROT, en recettes et en dépenses. Une modification vaut pour tous les mois non clôturés."
         actions={
           <>
-            <button type="button" className={BOUTON_HEADER} onClick={() => demander("export")}>
-              <Download size={16} />
-              Exporter
-            </button>
+            <ExportExcel
+              titre="Correspondants"
+              fichier="correspondants"
+              note="Toutes les lignes, actives et inactives."
+              feuilles={ONGLETS.map((o) => feuilleReferentiel(o.id, o.libelle, clesReferentielCorrespondants, apiReferentielCorrespondants.exporter))}
+            />
             {peutModifier ? (
               <>
                 <button type="button" className={BOUTON_HEADER} onClick={() => demander("import")}>

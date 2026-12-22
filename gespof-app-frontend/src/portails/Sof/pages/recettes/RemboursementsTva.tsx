@@ -20,12 +20,15 @@ import {
   DIALOG_CORPS,
   DIALOG_PIED,
   ENTETE,
+  FOND_MOIS_PERIODE,
   LIGNE_SURVOL,
   LIGNE_TOTAL,
   MONO,
   TABLE,
   TD,
   TH,
+  TH_MOIS_PERIODE,
+  indexMoisPeriode,
   messageErreur,
   nul,
 } from "@/portails/Sof/components/traitement-recettes/styles";
@@ -99,8 +102,8 @@ export default function RemboursementsTva() {
         </Vide>
       ) : (
         <>
-          <TableauRemboursements etat={donnees} unite={unite} onCellule={setCellule} />
-          <TvaNette etat={donnees} unite={unite} />
+          <TableauRemboursements etat={donnees} unite={unite} courant={indexMoisPeriode(contexte.fin, donnees.annee)} onCellule={setCellule} />
+          <TvaNette etat={donnees} unite={unite} courant={indexMoisPeriode(contexte.fin, donnees.annee)} />
         </>
       )}
 
@@ -136,14 +139,14 @@ export default function RemboursementsTva() {
   );
 }
 
-function EnteteMois({ etat, titre }: { etat: EtatSrotTva; titre: string }) {
+function EnteteMois({ etat, titre, courant }: { etat: EtatSrotTva; titre: string; courant: number | null }) {
   const cloture = etat.execution?.mois_cloture ?? 0;
   return (
     <thead>
       <tr className={ENTETE}>
         <th className={cn(TH, FIGEE, "z-[2] min-w-[260px] text-left")}>{titre}</th>
         {etat.mois.map((m, i) => (
-          <th key={m} className={cn(TH, "text-right")} title={i < cloture ? "Mois clôturé" : undefined}>
+          <th key={m} className={cn(TH, "text-right", i === courant && TH_MOIS_PERIODE)} title={i < cloture ? "Mois clôturé" : undefined}>
             {i < cloture ? <Lock size={11} className="mr-1 inline" aria-label="Clôturé" /> : null}
             {m}
           </th>
@@ -157,11 +160,22 @@ function EnteteMois({ etat, titre }: { etat: EtatSrotTva; titre: string }) {
 /** Deux décimales au plus ; tiret pour un mois sans montant. */
 const afficher = (montant: string, unite: UniteMontant) => (nul(montant) ? "-" : formaterSelonUnite(montant, unite));
 const somme = (montants: string[]) => montants.reduce((s, m) => s + Number(m), 0).toFixed(2);
+const styleMois = (i: number, courant: number | null) => (i === courant ? { ...MONO, ...FOND_MOIS_PERIODE } : MONO);
 
-function TableauRemboursements({ etat, unite, onCellule }: { etat: EtatSrotTva; unite: UniteMontant; onCellule: (c: Cellule) => void }) {
+function TableauRemboursements({
+  etat,
+  unite,
+  courant,
+  onCellule,
+}: {
+  etat: EtatSrotTva;
+  unite: UniteMontant;
+  courant: number | null;
+  onCellule: (c: Cellule) => void;
+}) {
   const rangee = (ligne: LigneSrotTva, montants: string[], petrole?: "oui" | "non") =>
     montants.map((m, i) => (
-      <td key={etat.mois[i]} className={cn(TD, "p-0 text-right whitespace-nowrap")} style={MONO}>
+      <td key={etat.mois[i]} className={cn(TD, "p-0 text-right whitespace-nowrap")} style={styleMois(i, courant)}>
         {nul(m) ? (
           <span className="px-2 text-[#94a3b8]">-</span>
         ) : (
@@ -186,7 +200,7 @@ function TableauRemboursements({ etat, unite, onCellule }: { etat: EtatSrotTva; 
     <Section titre={`Remboursements ${etat.annee}`} sousTitre={`Montants en ${libelleUniteCourt(unite)}. Cliquez un montant pour voir ses mandats.`}>
       <div className="overflow-x-auto">
         <table className={cn(TABLE, "min-w-[1500px] text-[12px]")}>
-          <EnteteMois etat={etat} titre="Ligne SROT" />
+          <EnteteMois etat={etat} titre="Ligne SROT" courant={courant} />
           <tbody>
             {etat.lignes.map((l) => (
               <Fragment key={l.code}>
@@ -215,7 +229,7 @@ function TableauRemboursements({ etat, unite, onCellule }: { etat: EtatSrotTva; 
             <tr className={LIGNE_TOTAL}>
               <td className={cn(TD, FIGEE)}>Total des remboursements</td>
               {etat.total.montants.map((m, i) => (
-                <td key={etat.mois[i]} className={cn(TD, "text-right whitespace-nowrap")} style={MONO}>
+                <td key={etat.mois[i]} className={cn(TD, "text-right whitespace-nowrap")} style={styleMois(i, courant)}>
                   {afficher(m, unite)}
                 </td>
               ))}
@@ -228,7 +242,7 @@ function TableauRemboursements({ etat, unite, onCellule }: { etat: EtatSrotTva; 
   );
 }
 
-function TvaNette({ etat, unite }: { etat: EtatSrotTva; unite: UniteMontant }) {
+function TvaNette({ etat, unite, courant }: { etat: EtatSrotTva; unite: UniteMontant; courant: number | null }) {
   const nette = etat.tva_nette;
   if (!nette) return <Vide>La nomenclature SROT n’a pas de ligne T.V.A. qui retranche ces remboursements.</Vide>;
   const sansBrute = nette.mois_sans_brute.length === 12 ? ["toute l’année"] : nette.mois_sans_brute.map((m) => etat.mois[m - 1]?.toLowerCase());
@@ -248,7 +262,7 @@ function TvaNette({ etat, unite }: { etat: EtatSrotTva; unite: UniteMontant }) {
       ) : null}
       <div className="overflow-x-auto">
         <table className={cn(TABLE, "min-w-[1500px] text-[12px]")}>
-          <EnteteMois etat={etat} titre="Composante" />
+          <EnteteMois etat={etat} titre="Composante" courant={courant} />
           <tbody>
             {nette.composantes.map((c) => (
               <tr key={c.code} className={LIGNE_SURVOL}>
@@ -259,7 +273,7 @@ function TvaNette({ etat, unite }: { etat: EtatSrotTva; unite: UniteMontant }) {
                   {c.libelle}
                 </td>
                 {c.montants.map((m, i) => (
-                  <td key={etat.mois[i]} className={cn(TD, "text-right whitespace-nowrap")} style={MONO}>
+                  <td key={etat.mois[i]} className={cn(TD, "text-right whitespace-nowrap")} style={styleMois(i, courant)}>
                     {afficher(m, unite)}
                   </td>
                 ))}
@@ -271,7 +285,11 @@ function TvaNette({ etat, unite }: { etat: EtatSrotTva; unite: UniteMontant }) {
             <tr className={LIGNE_TOTAL}>
               <td className={cn(TD, FIGEE)}>TVA nette</td>
               {nette.montants.map((m, i) => (
-                <td key={etat.mois[i]} className={cn(TD, "text-right whitespace-nowrap", nette.mois_sans_brute.includes(i + 1) && "text-[#b45309]")} style={MONO}>
+                <td
+                  key={etat.mois[i]}
+                  className={cn(TD, "text-right whitespace-nowrap", nette.mois_sans_brute.includes(i + 1) && "text-[#b45309]")}
+                  style={styleMois(i, courant)}
+                >
                   {afficher(m, unite)}
                 </td>
               ))}

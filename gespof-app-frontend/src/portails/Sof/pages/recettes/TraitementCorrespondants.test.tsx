@@ -25,6 +25,7 @@ const etat = vi.hoisted(() => ({
   requete: vi.fn(),
   differee: vi.fn(),
   ecrire: vi.fn(),
+  importer: vi.fn(),
   contexte: { periodeId: 4 as number | null, periode: "2023-02", debut: "2023-02-01", fin: "2023-02-28" },
 }));
 
@@ -33,6 +34,10 @@ vi.mock("@/shared/lib/api", async (original) => {
   return { ...vrai, requeteApi: (...args: unknown[]) => etat.requete(...args) };
 });
 vi.mock("@/portails/Sof/lib/requete-differee", () => ({ requeteApiDifferee: (...args: unknown[]) => etat.differee(...args) }));
+vi.mock("@/portails/Sof/api/recettes/correspondants", async (original) => ({
+  ...(await original<typeof import("@/portails/Sof/api/recettes/correspondants")>()),
+  importerExcelCorrespondants: (...args: unknown[]) => etat.importer(...args),
+}));
 vi.mock("xlsx", async (original) => ({ ...(await original<typeof import("xlsx")>()), writeFile: etat.ecrire }));
 vi.mock("@/shared/hooks/use-auth", () => ({ useAuth: () => ({ hasAnyRole: () => etat.chef }) }));
 vi.mock("@/portails/Sof/hooks/useContexteRequetesSof", () => ({ useContexteRequetesSof: () => etat.contexte }));
@@ -238,6 +243,7 @@ afterEach(() => {
   etat.requete.mockReset();
   etat.differee.mockReset();
   etat.ecrire.mockReset();
+  etat.importer.mockReset();
 });
 
 const appels = (fragment: string) => etat.requete.mock.calls.filter(([url]) => (url as string).includes(fragment));
@@ -457,7 +463,29 @@ describe("Contrôle fichier DSI", () => {
     expect(screen.queryByText("AV")).toBeNull();
     fireEvent.click(screen.getByRole("checkbox"));
     expect(screen.getByText("AV")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Importer un fichier DSI" }).getAttribute("href")).toBe("/sof/imports/services/correspondants");
+    expect(screen.getByRole("link", { name: "Fichiers importés" }).getAttribute("href")).toBe("/sof/imports/services/correspondants");
+  });
+
+  it("importe un fichier DSI depuis un dialogue, qui reste ouvert avec la raison d’un refus", async () => {
+    rendre("/controle-dsi");
+    fireEvent.click(await screen.findByRole("button", { name: "Importer" }));
+    const dialogue = await screen.findByRole("dialog", { name: "Importer · Fichier DSI des correspondants" });
+    expect(within(dialogue).getByText("CATÉGORIE")).toBeTruthy();
+    expect(within(dialogue).getByText(/du même\s+sens déposé pour février 2023/)).toBeTruthy();
+    fireEvent.click(within(dialogue).getByLabelText("Dépenses"));
+    const deposer = () =>
+      fireEvent.change(dialogue.querySelector('input[type="file"]')!, { target: { files: [new File(["x"], "corr.xlsx")] } });
+
+    etat.importer.mockRejectedValueOnce(new Error("En-têtes introuvables."));
+    deposer();
+    expect(await within(dialogue).findByText("En-têtes introuvables.")).toBeTruthy();
+
+    etat.importer.mockResolvedValueOnce({ imports: { DEPENSE: { nb_lignes: 3 } } });
+    const avant = appels("/controle-dsi").length;
+    deposer();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(etat.importer.mock.calls[1]![0]).toMatchObject({ periode_id: 4, sens: "DEPENSE" });
+    expect(appels("/controle-dsi").length).toBeGreaterThan(avant);
   });
 
   it("liste les comptes en écart, et filtre par sens", async () => {
@@ -480,7 +508,7 @@ describe("Contrôle fichier DSI", () => {
     etat.chef = false;
     rendre("/controle-dsi?onglet=categories");
     expect(await screen.findByText("Organismes publics")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Prendre/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Prendre|Importer/ })).toBeNull();
   });
 
   it("sans fichier : un simple message", async () => {

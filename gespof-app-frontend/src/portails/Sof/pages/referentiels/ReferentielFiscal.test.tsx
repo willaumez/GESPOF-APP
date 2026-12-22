@@ -252,4 +252,19 @@ describe("Référentiel Recettes fiscales", () => {
     expect((within(formulaire).getByLabelText("Postes des receveurs des impôts") as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByRole("button", { name: "Exporter" })).toBeTruthy();
   });
+
+  it("ouvre le dialogue d'export multi-feuilles avec l'aperçu de la feuille", async () => {
+    afficher();
+    await screen.findByText("RECEVEURS DES IMPOTS");
+    fireEvent.click(screen.getByRole("button", { name: /^Exporter$/ }));
+    const dialogue = await screen.findByRole("dialog", { name: "Exporter · Recettes fiscales" });
+    for (const libelle of ["Groupes de comptes", "Comptes", "Matrice RF", "Natures", "Modes de règlement"]) {
+      expect((within(dialogue).getByRole("checkbox", { name: libelle }) as HTMLInputElement).checked).toBe(true);
+    }
+    expect(await within(dialogue).findByText("IMPOTS_COURANT")).toBeTruthy();
+    expect(within(dialogue).getByRole("columnheader", { name: "Rôle" })).toBeTruthy();
+
+    fireEvent.click(within(dialogue).getByRole("button", { name: "Natures" }));
+    expect(await within(dialogue).findByText("TAXE SUR LA VALEUR AJOUTEE")).toBeTruthy();
+  });
 });

@@ -4,12 +4,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import ReferentielCorrespondants from "./ReferentielCorrespondants";
 
-const etat = vi.hoisted(() => ({ chef: true, requete: vi.fn() }));
+const etat = vi.hoisted(() => ({ chef: true, requete: vi.fn(), exporter: vi.fn(), ecrire: vi.fn() }));
 
 vi.mock("@/shared/lib/api", async (original) => {
   const vrai = await original<typeof import("@/shared/lib/api")>();
-  return { ...vrai, requeteApi: (...args: unknown[]) => etat.requete(...args) };
+  return { ...vrai, requeteApi: (...args: unknown[]) => etat.requete(...args), requeteApiBlob: (...args: unknown[]) => etat.exporter(...args) };
 });
+vi.mock("xlsx", async (original) => ({ ...(await original<typeof import("xlsx")>()), writeFile: etat.ecrire }));
 vi.mock("@/shared/hooks/use-auth", () => ({ useAuth: () => ({ hasAnyRole: () => etat.chef }) }));
 
 const ligne = (code: string, libelle: string, exception = false) => ({ code, libelle, motif: null, exception });
@@ -141,6 +142,31 @@ describe("Référentiel Correspondants", () => {
         categorie: "10",
       });
     });
+  });
+
+  it("exporte les feuilles cochées dans un seul classeur, après un aperçu", async () => {
+    const XLSX = await import("xlsx");
+    etat.exporter.mockImplementation(async (url: string) => {
+      const classeur = XLSX.utils.book_new();
+      const lignes = url.includes("/comptes/") ? [["Compte", "Libellé"], ["4663-278", "FONDS"]] : [["Catégorie"], ["Fonds Communs"]];
+      XLSX.utils.book_append_sheet(classeur, XLSX.utils.aoa_to_sheet(lignes), "Export");
+      const contenu = XLSX.write(classeur, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+      return { arrayBuffer: async () => contenu };
+    });
+    afficher();
+    fireEvent.click(await screen.findByRole("button", { name: "Exporter" }));
+    const dialogue = await screen.findByRole("dialog", { name: "Exporter · Correspondants" });
+    expect(within(dialogue).getAllByRole("checkbox")).toHaveLength(4);
+    expect(await within(dialogue).findByText("Fonds Communs")).toBeTruthy();
+    fireEvent.click(within(dialogue).getByLabelText("Racines surveillées"));
+    fireEvent.click(within(dialogue).getByRole("button", { name: "Exporter" }));
+
+    await waitFor(() => expect(etat.ecrire).toHaveBeenCalledTimes(1));
+    const [classeur, nom] = etat.ecrire.mock.calls[0]!;
+    expect(nom).toBe("correspondants.xlsx");
+    expect(classeur.SheetNames).toEqual(["Catégories", "Comptes"]);
+    expect(classeur.Sheets.Comptes.A2.v).toBe("4663-278");
+    expect(String(etat.exporter.mock.calls[0]![0])).toContain("statut=tous");
   });
 
   it("masque l'édition sans le rôle chef SOF", async () => {

@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { AlertTriangle, ArrowDown, ArrowUp, Loader2, Undo2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
@@ -14,6 +14,7 @@ import {
   type DecisionCorrespondants,
   type FiltresMontants,
   type MontantCompte,
+  type PageOperations,
 } from "@/portails/Sof/api/recettes/traitement-correspondants";
 import { Champ, Chargement, Liste, Pagination, Recherche, SaisieMotif, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
 import {
@@ -235,6 +236,10 @@ function DialogMontant({
   const [ecart, setEcart] = useState(false);
   const [motif, setMotif] = useState("");
   const [erreur, setErreur] = useState<string>();
+  const [page, setPage] = useState(1);
+  const [parPage, setParPage] = useState(10);
+  // Lue ici : sa pagination va dans le pied du dialogue, avec les boutons.
+  const operations = useQuery(optionsOperationsCompte(contexte, { compte: m.compte, mois: m.mois, sens: m.sens, page, par_page: parPage }));
 
   async function lancer(decision: DecisionCorrespondants) {
     setErreur(undefined);
@@ -250,7 +255,7 @@ function DialogMontant({
     <Dialog open onOpenChange={(ouvert) => (ouvert || decider.isPending ? undefined : onFermer())}>
       <DialogContent className={DIALOG_LARGE}>
         <div className={DIALOG_CORPS}>
-          <DialogHeader>
+          <DialogHeader className="flex-row flex-wrap items-baseline gap-x-3 gap-y-1 pr-8">
             <DialogTitle>Compte {m.compte}</DialogTitle>
             <DialogDescription>
               {m.libelle || "Sans libellé"} · {libelleSens(m.sens)} de {nomMois(m.mois)} {contexte.fin?.slice(0, 4)}
@@ -274,7 +279,7 @@ function DialogMontant({
             </p>
           ) : null}
 
-          <OperationsCompte m={m} contexte={contexte} unite={unite} />
+          <OperationsCompte m={m} requete={operations} unite={unite} />
 
           {ecart ? <SaisieMotif valeur={motif} onChange={setMotif} erreur={erreur} /> : null}
           {erreur && !ecart ? (
@@ -284,10 +289,28 @@ function DialogMontant({
           ) : null}
           {m.cloture ? <p className="m-0 text-[12.5px] text-[#64748b]">Mois clôturé : ce montant ne se modifie plus.</p> : null}
         </div>
-        <DialogFooter className={DIALOG_PIED}>
-          <button type="button" className={BOUTON} disabled={decider.isPending} onClick={ecart ? () => setEcart(false) : onFermer}>
-            {ecart ? "Retour" : "Fermer"}
-          </button>
+        <DialogFooter className={cn(DIALOG_PIED, "flex-wrap items-center bg-[#f8fafc] sm:flex-wrap")}>
+          {aDesOperations(m.compte) && operations.data ? (
+            <Pagination
+              className="mr-auto min-w-0 flex-1 border-t-0 bg-transparent p-0"
+              page={operations.data.page}
+              pages={operations.data.pages}
+              total={operations.data.total}
+              parPage={operations.data.par_page}
+              chargement={operations.isFetching}
+              libelle={<>opération(s) · {formaterSelonUnite(operations.data.montant, unite)}</>}
+              onPage={setPage}
+              onParPage={(n) => {
+                setParPage(n);
+                setPage(1);
+              }}
+            />
+          ) : null}
+          {ecart ? (
+            <button type="button" className={BOUTON} disabled={decider.isPending} onClick={() => setEcart(false)}>
+              Retour
+            </button>
+          ) : null}
           {modifiable && m.motif_ecart ? (
             <button type="button" className={BOUTON} disabled={decider.isPending} onClick={() => void lancer({ action: "annuler", ids: [m.id] })}>
               <Undo2 size={16} />
@@ -310,18 +333,26 @@ function DialogMontant({
               {decider.isPending ? <Loader2 size={16} className="animate-spin" /> : null}
               Écarter
             </button>
-          ) : null}
+          ) : (
+            <button type="button" className={BOUTON} disabled={decider.isPending} onClick={onFermer}>
+              Fermer
+            </button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
-function OperationsCompte({ m, contexte, unite }: { m: MontantCompte; contexte: ContexteRequetesSof; unite: UniteMontant }) {
-  const [page, setPage] = useState(1);
-  const [parPage, setParPage] = useState(10);
-  const requete = useQuery(optionsOperationsCompte(contexte, { compte: m.compte, mois: m.mois, sens: m.sens, page, par_page: parPage }));
-
+function OperationsCompte({
+  m,
+  requete,
+  unite,
+}: {
+  m: MontantCompte;
+  requete: UseQueryResult<PageOperations>;
+  unite: UniteMontant;
+}) {
   if (!aDesOperations(m.compte)) {
     return <p className="m-0 text-[13px] text-[#64748b]">Montant suivi pour toute la racine : il n’a pas d’opérations propres à afficher.</p>;
   }
@@ -330,7 +361,6 @@ function OperationsCompte({ m, contexte, unite }: { m: MontantCompte; contexte: 
   const { data } = requete;
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="m-0 text-[12px] font-semibold tracking-[0.04em] text-[#64748b] uppercase">Opérations Oracle</h3>
       {Math.abs(Number(data.montant) - Number(m.montant)) >= 0.01 ? (
         <p role="alert" className="m-0 flex items-start gap-2 rounded-md border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-[12.5px] text-[#92400e]">
           <AlertTriangle size={15} className="mt-0.5 flex-none" />
@@ -387,19 +417,6 @@ function OperationsCompte({ m, contexte, unite }: { m: MontantCompte; contexte: 
             </tbody>
           </table>
         </div>
-        <Pagination
-          page={data.page}
-          pages={data.pages}
-          total={data.total}
-          parPage={data.par_page}
-          chargement={requete.isFetching}
-          libelle={<>opération(s) · {formaterSelonUnite(data.montant, unite)}</>}
-          onPage={setPage}
-          onParPage={(n) => {
-            setParPage(n);
-            setPage(1);
-          }}
-        />
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { FileSpreadsheet } from "lucide-react";
+import { FileSpreadsheet, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
@@ -13,7 +13,8 @@ import { formaterSelonUnite, UNITE_MONTANT_DEFAUT, type UniteMontant } from "@/p
 import { PRESENCES, feuilleCategoriesDsi, feuilleEcartsComptes, feuilleEcartsLignes } from "@/portails/Sof/lib/export-correspondants";
 import type { ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
 import { optionsControleDsi, useDeciderCorrespondants, type ControleDsi, type SensCompte } from "@/portails/Sof/api/recettes/traitement-correspondants";
-import { MOIS, SENS, libelleSens } from "@/portails/Sof/components/recettes-correspondants/commun";
+import { DialogImportDsi } from "@/portails/Sof/components/recettes-correspondants/DialogImportDsi";
+import { MOIS, SENS, libelleSens, nomMois } from "@/portails/Sof/components/recettes-correspondants/commun";
 import { BarreOnglets, Chargement, DialogConfirmation, Liste, Pagination, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
 import {
   BOUTON,
@@ -40,6 +41,8 @@ const COULEUR_ECART = "font-semibold text-[#b45309]";
  */
 export default function ControleDsiCorrespondants() {
   const contexte = useContexteRequetesSof();
+  const { hasAnyRole } = useAuth();
+  const [importOuvert, setImportOuvert] = useState(false);
   const [parametres, setParametres] = useSearchParams();
   const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [sens, setSens] = useState<SensCompte>();
@@ -79,8 +82,14 @@ export default function ControleDsiCorrespondants() {
           <div className="flex flex-wrap items-end gap-3">
             <Link className={BOUTON} to="/sof/imports/services/correspondants">
               <FileSpreadsheet size={16} />
-              Importer un fichier DSI
+              Fichiers importés
             </Link>
+            {hasAnyRole(["CHEF_SOF"]) ? (
+              <button type="button" className={BOUTON} disabled={contexte.periodeId === null} onClick={() => setImportOuvert(true)}>
+                <Upload size={16} />
+                Importer
+              </button>
+            ) : null}
             <ExportExcel
               titre="Contrôle fichier DSI"
               fichier={`Controle-DSI-Correspondants-${donnees?.annee ?? ""}`}
@@ -142,6 +151,14 @@ export default function ControleDsiCorrespondants() {
           )}
         </div>
       )}
+
+      {importOuvert && contexte.periodeId !== null ? (
+        <DialogImportDsi
+          periodeId={contexte.periodeId}
+          mois={`${nomMois(Number(contexte.periode?.slice(5, 7)))} ${contexte.periode?.slice(0, 4)}`}
+          onFermer={() => setImportOuvert(false)}
+        />
+      ) : null}
     </div>
   );
 }

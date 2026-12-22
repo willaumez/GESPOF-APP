@@ -14,6 +14,7 @@ import {
   ZoneDepotFichier,
   type ZoneDepotFichierHandle,
 } from "@/portails/Sof/components/ZoneDepotFichier";
+import { DIALOG_CLASSEUR } from "@/portails/Sof/components/traitement-recettes/styles";
 import { cn } from "@/shared/lib/utils";
 import {
   lireFichierReferentiel,
@@ -357,10 +358,9 @@ export function DialogImportReferentiel({
     >
       <DialogContent
         className={cn(
-          "flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0",
           etape === "depot"
-            ? "sm:max-w-[min(760px,calc(100vw-2rem))]"
-            : "sm:max-w-[min(1180px,calc(100vw-3rem))]",
+            ? DIALOG_CLASSEUR
+            : "flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1180px,calc(100vw-3rem))]",
         )}
       >
         <div className="relative flex max-h-[min(92dvh,860px)] min-h-0 flex-1 flex-col overflow-hidden">
