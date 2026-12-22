@@ -212,7 +212,7 @@ Garde `sof_compte_extraction` comme table unique des comptes et retire `sof_comp
 | CREDITS\_DELEGUES | 4742-% | C\_NOP N ou B ; préfixe AD | VIDR |
 | RECETTES\_FISCALES | 1812%, 4781%, 4783% ; 1812-211 = précompte TVA | Traitement `RecettesImpots` | VIDR |
 | MOUVEMENTS\_FONDS | Regroupements 181, 512, 581, 582, 583, 584 | 3 premiers caractères de C\_IT | Mouvements Fonds et Effets |
-| RETENUES | 4311-1, 4311-2, 7251-3 (pensions) ; 4663-317 (assurance maladie) | Codes 410 et 420 | Dépenses Manuelles › Imputations |
+| RETENUES | Sortie de cette table : comptes et ligne SROT (410, 420) dans `sof_retenue_compte`, page Référentiels › Retenues pension et CNAMGS | Chaîne Recettes › Retenues (fiche de compte → SROT) | Fiches de comptes importées |
 
 Le dépôt a 15 comptes pétrole, dont 8 que le classeur 2025 marque inactifs (4781-11, 4781-12, 4783-1 et 4783-2 en natures 1, 6, 23). Il lui manque les **24 couples actifs** : 4781-51 à 4781-55 (IS régularisé, contentieux et pénalités, courant et antérieur), 4783-51 à 4783-55 en natures 1, 6, 23 (et 21 pour 4783-51), 4751-101 N83 (vente État gaz), 4751-101 N48 (PIPES), 4751-227 N2 (contrôle RMP). Reprendre les 39 couples avec `actif` ; la date de bascule de l'ancienne nomenclature reste à obtenir.
 

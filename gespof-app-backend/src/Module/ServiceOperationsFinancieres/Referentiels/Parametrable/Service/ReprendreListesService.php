@@ -458,27 +458,6 @@ class ReprendreListesService
             ];
             $out[] = ['cle' => implode('|', [$famille, $compte, $nature]), 'valeurs' => $valeurs];
         }
-        // RETENUES (spec §6.1)
-        foreach ([
-            ['4311-1', '', 'Pensions 4311-1', '410'],
-            ['4311-2', '', 'Pensions 4311-2', '410'],
-            ['7251-3', '', 'Pensions 7251-3', '410'],
-            ['4663-317', '', 'Assurance maladie', '420'],
-        ] as [$compte, $nature, $lib, $code]) {
-            $out[] = [
-                'cle' => implode('|', ['RETENUES', $compte, $nature]),
-                'valeurs' => [
-                    'FAMILLE' => 'RETENUES',
-                    'COMPTE' => $compte,
-                    'NATURE' => $nature,
-                    'TYPE' => '',
-                    'LIBELLE' => $lib,
-                    'ACTIF' => 'vrai',
-                    'BANCAIRE_SEULEMENT' => 'faux',
-                    'CODE_SROT' => $code,
-                ],
-            ];
-        }
 
         return $out;
     }
