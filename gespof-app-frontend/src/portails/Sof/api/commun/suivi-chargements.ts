@@ -38,7 +38,17 @@ export interface FileChargements {
 
 export interface SuiviChargements {
   maintenant: string;
-  cycle: { actif: boolean; motif: string | null; dernier: string | null; prochain: string | null; sessions: number };
+  cycle: {
+    actif: boolean;
+    motif: string | null;
+    /** Dernier cycle, quel qu'en soit le déclencheur (connexion, plage choisie, cycle automatique). */
+    dernier: string | null;
+    /** Prochain cycle automatique. */
+    prochain: string | null;
+    /** Durée entre deux cycles automatiques (SOF_SYNC_INTERVAL). */
+    intervalle_secondes: number;
+    sessions: number;
+  };
   files: FileChargements[];
   elements: ElementChargement[];
 }

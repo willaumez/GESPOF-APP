@@ -15,6 +15,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
 use App\Module\ServiceOperationsFinancieres\Message\ExecuterTraitementDiffereMessage;
 use App\Module\ServiceOperationsFinancieres\Message\PrechargerLectureOracleMessage;
 use App\Module\ServiceOperationsFinancieres\Message\SynchroniserPageSofMessage;
+use App\Shared\Config\AppConfig;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Clock\ClockInterface;
 
@@ -35,6 +36,7 @@ final class SuiviChargementsLecteur
         private readonly AnnulationChargements $annulation,
         private readonly Connection $connexion,
         private readonly ClockInterface $horloge,
+        private readonly AppConfig $config,
     ) {
     }
 
@@ -62,6 +64,7 @@ final class SuiviChargementsLecteur
                 'motif' => $chaine['motif'] ?? null,
                 'dernier' => self::iso($chaine['dernier_cycle'] ?? null),
                 'prochain' => self::iso($chaine['prochain'] ?? null),
+                'intervalle_secondes' => $this->config->prechargementIntervalleSecondes(),
                 'sessions' => $etat['sessions'],
             ],
             'files' => $files,
