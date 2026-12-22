@@ -282,8 +282,8 @@ final class TraitementDouaneTest extends KernelTestCase
             );
         }
         $this->connexion->executeStatement(
-            "INSERT INTO sof_ligne_flechee (source_table, source_id, periode_id, rubrique_code, mois, montant)
-             VALUES ('ig-douanes', '300#1', :p, '300', 1, 12345)",
+            "INSERT INTO sof_ligne_flechee (source_table, source_id, periode_id, sens, rubrique_code, mois, montant)
+             VALUES ('ig-douanes', '300#1', :p, 'RECETTE', '300', 1, 12345)",
             ['p' => $this->periode(1)],
         );
     }

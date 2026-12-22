@@ -137,11 +137,11 @@ final class ExtractionRegistry
         $nbPetrole = count($petroleCouples);
         $aujourdhui = new \DateTimeImmutable();
         $comptesTva = $this->motifsFamille(FamilleCompteExtraction::TVA, $aujourdhui, ['4781-31']);
-        $naturesTva = $this->comptesExtractionProvider?->naturesTva($aujourdhui) ?? [81];
+        $naturesTva = $this->comptesExtractionProvider?->naturesTva() ?? [81];
         $comptesFiscales = $this->motifsFamille(
             FamilleCompteExtraction::RECETTES_FISCALES,
             $aujourdhui,
-            ['1812%', '4781%', '4783%'],
+            [],
         );
         $comptesCdel = $this->motifsFamille(FamilleCompteExtraction::CREDITS_DELEGUES, $aujourdhui, ['4742-%']);
         $compteAvanceEtat = $this->motifParType(FamilleCompteExtraction::AVANCES, 'ETAT', $aujourdhui, '4701-5%');
@@ -246,7 +246,7 @@ final class ExtractionRegistry
                 format: 'DGI-MODE',
                 sqlFile: null,
                 periode: PeriodeParDefaut::MOIS,
-                alimente: ['libelle' => 'Recettes › Fiscales › Par mode', 'route' => '/sof/recettes/fiscales/mode'],
+                alimente: ['libelle' => 'Recettes › Fiscales › Rapprochement DGI', 'route' => '/sof/recettes/fiscales/rapprochement'],
                 pageDepot: '/sof/imports/extractions?preset=dgi-rapprochement',
                 disponible: true,
                 depotExcelUniquement: true,
@@ -256,7 +256,7 @@ final class ExtractionRegistry
             ),
             new ExtractionDefinition(
                 code: 'ig-recettes-fiscales',
-                libelle: sprintf('Recettes fiscales (%s)', implode(', ', $comptesFiscales)),
+                libelle: sprintf('Recettes fiscales (%d comptes du référentiel)', count($comptesFiscales)),
                 source: SourceExtraction::IG,
                 categorie: CategorieExtraction::RECETTES,
                 groupe: 'fiscales-dgi',
@@ -264,7 +264,7 @@ final class ExtractionRegistry
                 format: 'F1',
                 sqlFile: 'recettes-fiscales-1812-4781-4783-vidr.sql',
                 periode: PeriodeParDefaut::EXERCICE_A_DATE,
-                alimente: ['libelle' => 'Recettes › Fiscales › Appariement', 'route' => '/sof/recettes/fiscales/appariement'],
+                alimente: ['libelle' => 'Recettes › Fiscales › Traitement du mois', 'route' => '/sof/recettes/fiscales/traitement'],
                 pageDepot: '/sof/imports/extractions?preset=ig-recettes-fiscales',
                 comptes: $comptesFiscales,
                 typesOperation: ['X', 'S'],
@@ -290,7 +290,7 @@ final class ExtractionRegistry
                 format: 'F1',
                 sqlFile: 'ig-operations-vidr.sql',
                 periode: PeriodeParDefaut::EXERCICE_A_DATE,
-                alimente: ['libelle' => 'Recettes › TVA', 'route' => '/sof/recettes/tva/rapprochement'],
+                alimente: ['libelle' => 'Recettes › TVA › Traitement du mois', 'route' => '/sof/recettes/tva/traitement'],
                 refManuel: 'SROT p. 13',
                 comptes: $comptesTva,
                 natures: $naturesTva,
@@ -320,7 +320,7 @@ final class ExtractionRegistry
                 format: 'F5',
                 sqlFile: 'depenses-reste-a-payer-4781-31.sql',
                 periode: PeriodeParDefaut::EXERCICE_A_DATE,
-                alimente: ['libelle' => 'Recettes › TVA › RAP', 'route' => '/sof/recettes/tva/rap'],
+                alimente: ['libelle' => 'Recettes › TVA › RAP', 'route' => '/sof/recettes/tva/tofe?onglet=rap'],
                 refManuel: 'SROT p. 9-10',
                 sourceLot: 'dc-rap-tva',
             ),

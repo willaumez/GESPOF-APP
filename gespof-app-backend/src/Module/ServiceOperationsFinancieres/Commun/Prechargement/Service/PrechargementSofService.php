@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Commun\Prechargement\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\AnnulationChargements;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ChargementAnnuleException;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
-use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Repository\PageActualisationRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Service\SynchronisationAutomatiquePageService;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Service\PeriodeService;
 use App\Module\ServiceOperationsFinancieres\Commun\Prechargement\Support\EtatPrechargement;
+use App\Module\ServiceOperationsFinancieres\Commun\Prechargement\Support\OrdrePrechargement;
 use App\Module\ServiceOperationsFinancieres\Commun\Prechargement\Support\PlanificationPrechargementCalcul as Planification;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
@@ -26,6 +28,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
+use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 
 /**
  * Préchargement SOF en arrière-plan, entretenu par les utilisateurs connectés (pas de cron) :
@@ -35,11 +38,18 @@ use Symfony\Component\Messenger\Stamp\DelayStamp;
  *     tourne jusqu'à la prochaine connexion. Sinon il envoie, en parallèle sur les workers
  *     sof_prechargement, une synchronisation Oracle → PostgreSQL par page (périodes ouvertes)
  *     et une lecture Oracle par page à lecture directe, puis se reprogramme (SOF_SYNC_INTERVAL).
- *  3. Une plage choisie dans la topbar et pas encore préchargée déclenche un cycle pour elle.
+ *  3. Une plage choisie dans la topbar déclenche un cycle pour elle, dans la file prioritaire :
+ *     elle passe devant les cycles automatiques. Si l'utilisateur change encore de plage, ce qui
+ *     attendait pour la précédente retourne dans la file normale.
  * Jamais dans une requête HTTP : la requête ne fait qu'envoyer un message.
  */
 final class PrechargementSofService
 {
+    /** Transport des chargements de la plage affichée, lu avant `sof_prechargement` par les workers. */
+    public const FILE_PRIORITAIRE = 'sof_prechargement_prioritaire';
+
+    private const ATTENTE_PETROLE_SECONDES = 15;
+
     /** Les jobs automatiques sans écart sont gardés 24 h (suivi par un utilisateur), puis purgés. */
     private const CONSERVATION_JOBS_SANS_ECART = '-24 hours';
 
@@ -52,6 +62,8 @@ final class PrechargementSofService
         private readonly PeriodeService $periodeService,
         private readonly SynchronisationAutomatiquePageService $synchronisation,
         private readonly PrechargeurLecturesOracle $lectures,
+        private readonly PrechargeurTraitementsMois $traitements,
+        private readonly AnnulationChargements $annulation,
         private readonly PageActualisationRepository $actualisations,
         private readonly SofOracleLignesCache $oracleCache,
         #[Autowire(service: 'sof.lock.factory')]
@@ -69,19 +81,20 @@ final class PrechargementSofService
         }
         $plage = $this->etat->dernierePlageUtilisateur($utilisateurId) ?? $this->plageParDefaut();
         if ($plage !== null) {
-            $this->marquerPlage($plage['debut'], $plage['fin'], precharge: true);
+            $this->marquerPlage($plage['debut'], $plage['fin'], precharge: $this->moisExiste($plage['fin']));
         }
-        $this->bus->dispatch(new CyclePrechargementSofMessage(
+        $this->envoyer(new CyclePrechargementSofMessage(
             $plage['debut'] ?? null,
             $plage['fin'] ?? null,
             CyclePrechargementSofMessage::CONNEXION,
+            utilisateurId: $utilisateurId,
         ));
     }
 
     /**
      * Requête SOF d'un utilisateur avec la plage de la topbar (listener kernel.request) : la plage
-     * entre dans le registre (une écriture par minute au plus) et, si elle n'a pas été préchargée
-     * depuis un intervalle, un cycle est envoyé pour elle.
+     * entre dans le registre (une écriture par minute au plus) et, si l'utilisateur vient de la
+     * choisir ou si elle n'a pas été préchargée depuis un intervalle, un cycle est envoyé pour elle.
      */
     public function noterPlage(int $utilisateurId, string $debut, string $fin): void
     {
@@ -90,7 +103,10 @@ final class PrechargementSofService
         }
         $maintenant = $this->maintenant();
         $entree = $this->etat->plages()[Planification::clePlage($debut, $fin)] ?? null;
-        $aPrecharger = Planification::plageAPrecharger($entree, $maintenant, $this->config->prechargementIntervalleSecondes());
+        $changement = $this->etat->dernierePlageUtilisateur($utilisateurId) !== ['debut' => $debut, 'fin' => $fin];
+        $aPrecharger = Planification::plageAPrecharger($entree, $maintenant, $this->config->prechargementIntervalleSecondes(), $changement)
+            // Mois absent (exercice non créé ou supprimé) : rien à charger. Noté dès son ouverture.
+            && $this->moisExiste($fin);
         $vueRecente = $entree !== null && $maintenant - (int) $entree['vue_le'] < Planification::NOTE_PLAGE_SECONDES;
 
         $this->etat->noterPlageUtilisateur($utilisateurId, $debut, $fin);
@@ -99,7 +115,7 @@ final class PrechargementSofService
         }
         $this->marquerPlage($debut, $fin, precharge: $aPrecharger);
         if ($aPrecharger) {
-            $this->bus->dispatch(new CyclePrechargementSofMessage($debut, $fin, CyclePrechargementSofMessage::NOUVELLE_PLAGE));
+            $this->envoyer(new CyclePrechargementSofMessage($debut, $fin, CyclePrechargementSofMessage::NOUVELLE_PLAGE, utilisateurId: $utilisateurId));
         }
     }
 
@@ -153,7 +169,7 @@ final class PrechargementSofService
             $envoyes = 0;
             $resume = [];
             foreach ($plages as $p) {
-                [$nb, $info] = $this->planifierPlage($p['debut'], $p['fin'], $cycleDebut, $maintenant);
+                [$nb, $info] = $this->planifierPlage($p['debut'], $p['fin'], $cycleDebut, $maintenant, $message->utilisateurId ?? null);
                 $envoyes += $nb;
                 $resume[] = $info;
             }
@@ -192,6 +208,11 @@ final class PrechargementSofService
 
     public function synchroniserPage(SynchroniserPageSofMessage $message): void
     {
+        if ($this->plageQuittee($message)) {
+            $this->envoyer(new SynchroniserPageSofMessage($message->pageCode, $message->debut, $message->fin, $message->lectureOracleDepuis));
+
+            return;
+        }
         $cle = EtatPrechargement::cleUnite('page', $message->pageCode, $message->debut, $message->fin);
         $this->executerUnite($cle, fn (): array => $this->synchronisation->synchroniser(
             $message->pageCode,
@@ -202,13 +223,60 @@ final class PrechargementSofService
 
     public function prechargerLecture(PrechargerLectureOracleMessage $message): void
     {
-        $cle = EtatPrechargement::cleUnite('lecture', $message->cible, $message->debut, $message->fin);
+        if ($this->plageQuittee($message)) {
+            $this->envoyer(new PrechargerLectureOracleMessage($message->cible, $message->debut, $message->fin, $message->lectureOracleDepuis));
+
+            return;
+        }
+        $type = OrdrePrechargement::typeCible($message->cible);
+        $cle = EtatPrechargement::cleUnite($type, $message->cible, $message->debut, $message->fin);
+        if ($type === OrdrePrechargement::TRAITEMENT) {
+            if ($message->cible === PrechargeurTraitementsMois::FISCAL && $this->petroleEnCours($message)) {
+                $this->envoyer($message, self::ATTENTE_PETROLE_SECONDES);
+
+                return;
+            }
+            $this->executerUnite($cle, fn (): array => $this->traitements->precharger($message->cible, $this->plageDates($message->debut, $message->fin)));
+
+            return;
+        }
         $this->executerUnite($cle, fn (): array => $this->lectures->precharger(
             $message->cible,
             $message->debut,
             $message->fin,
             new \DateTimeImmutable($message->lectureOracleDepuis),
         ));
+    }
+
+    /** Demandé pour un utilisateur : file prioritaire. Sinon, routage de messenger.yaml. */
+    private function envoyer(CyclePrechargementSofMessage|SynchroniserPageSofMessage|PrechargerLectureOracleMessage $message, int $delaiSecondes = 0): void
+    {
+        $this->bus->dispatch($message, [
+            ...(($message->utilisateurId ?? null) !== null ? [new TransportNamesStamp([self::FILE_PRIORITAIRE])] : []),
+            ...($delaiSecondes > 0 ? [new DelayStamp($delaiSecondes * 1000)] : []),
+        ]);
+    }
+
+    /**
+     * Le calcul fiscal retire les opérations de la chaîne pétrole : il attend la fin de son
+     * extraction pour la même période. Au-delà de 30 min, son worker a disparu : ne plus attendre.
+     */
+    private function petroleEnCours(PrechargerLectureOracleMessage $message): bool
+    {
+        $enFile = $this->etat->unite(
+            EtatPrechargement::cleUnite(OrdrePrechargement::TRAITEMENT, PrechargeurTraitementsMois::PETROLE, $message->debut, $message->fin),
+        )['en_file_depuis'] ?? null;
+
+        return $enFile !== null && $this->maintenant() - (int) $enFile < 1800;
+    }
+
+    /** L'utilisateur qui a demandé ce chargement affiche maintenant une autre plage. */
+    private function plageQuittee(SynchroniserPageSofMessage|PrechargerLectureOracleMessage $message): bool
+    {
+        $utilisateurId = $message->utilisateurId ?? null;
+        $affichee = $utilisateurId !== null ? $this->etat->dernierePlageUtilisateur($utilisateurId) : null;
+
+        return $affichee !== null && $affichee !== ['debut' => $message->debut, 'fin' => $message->fin];
     }
 
     /**
@@ -230,11 +298,8 @@ final class PrechargementSofService
 
         $unites = [];
         foreach ($plagesSuivies as $p) {
-            foreach (array_keys(SofPageOracleCatalogue::tous()) as $page) {
-                $unites[] = ['type' => 'page', 'code' => $page, ...$p, 'unite' => $this->etat->unite(EtatPrechargement::cleUnite('page', $page, $p['debut'], $p['fin']))];
-            }
-            foreach (PrechargeurLecturesOracle::CIBLES as $cible) {
-                $unites[] = ['type' => 'lecture', 'code' => $cible, ...$p, 'unite' => $this->etat->unite(EtatPrechargement::cleUnite('lecture', $cible, $p['debut'], $p['fin']))];
+            foreach (OrdrePrechargement::UNITES as $u) {
+                $unites[] = [...$u, ...$p, 'unite' => $this->etat->unite(EtatPrechargement::cleUnite($u['type'], $u['code'], $p['debut'], $p['fin']))];
             }
         }
 
@@ -249,39 +314,41 @@ final class PrechargementSofService
     /**
      * @return array{0: int, 1: array<string, mixed>}
      */
-    private function planifierPlage(string $debut, string $fin, string $cycleDebut, int $maintenant): array
+    private function planifierPlage(string $debut, string $fin, string $cycleDebut, int $maintenant, ?int $utilisateurId): array
     {
         $plage = $this->plageDates($debut, $fin);
-        $statut = $plage->periode?->getStatut();
+        // Mois absent (exercice non créé ou supprimé, mais gardé comme dernière plage) : rien à charger.
+        if ($plage->periode === null) {
+            return [0, ['debut' => $debut, 'fin' => $fin, 'periode' => 'aucune', 'pages_ecrites' => false, 'envoyes' => 0]];
+        }
+        $statut = $plage->periode->getStatut();
         $intervalle = $this->config->prechargementIntervalleSecondes();
         $envoyes = 0;
 
-        // Écriture automatique dans PostgreSQL : périodes ouvertes seulement (sinon chaque page
-        // serait sautée par SynchronisationAutomatiquePageService).
-        if ($statut === StatutPeriode::OUVERTE) {
-            foreach (array_keys(SofPageOracleCatalogue::tous()) as $page) {
-                $cle = EtatPrechargement::cleUnite('page', $page, $debut, $fin);
-                if (Planification::aSynchroniser($this->etat->unite($cle), $maintenant, $intervalle)) {
-                    $this->etat->marquerEnFile($cle, $maintenant);
-                    $this->bus->dispatch(new SynchroniserPageSofMessage($page, $debut, $fin, $cycleDebut));
-                    ++$envoyes;
-                }
+        // Écriture dans PostgreSQL : périodes ouvertes seulement (sinon chaque page serait sautée par
+        // SynchronisationAutomatiquePageService). Extraction du mois : mois entier seulement, deux
+        // extractions ne pouvant pas se recouper. Lectures Oracle : rien n'est écrit, quel que soit le statut du mois.
+        $ouverte = $statut === StatutPeriode::OUVERTE;
+        $moisEntier = Planification::estMoisEntier($debut, $fin);
+        foreach (OrdrePrechargement::UNITES as ['type' => $type, 'code' => $code]) {
+            if (($type === OrdrePrechargement::PAGE && !$ouverte) || ($type === OrdrePrechargement::TRAITEMENT && !($ouverte && $moisEntier))) {
+                continue;
             }
-        }
-        // Lectures Oracle directes : rien n'est écrit en base, toutes périodes.
-        foreach (PrechargeurLecturesOracle::CIBLES as $cible) {
-            $cle = EtatPrechargement::cleUnite('lecture', $cible, $debut, $fin);
-            if (Planification::aSynchroniser($this->etat->unite($cle), $maintenant, $intervalle)) {
-                $this->etat->marquerEnFile($cle, $maintenant);
-                $this->bus->dispatch(new PrechargerLectureOracleMessage($cible, $debut, $fin, $cycleDebut));
-                ++$envoyes;
+            $cle = EtatPrechargement::cleUnite($type, $code, $debut, $fin);
+            if (!Planification::aSynchroniser($this->etat->unite($cle), $maintenant, $intervalle)) {
+                continue;
             }
+            $this->etat->marquerEnFile($cle, $maintenant);
+            $this->envoyer($type === OrdrePrechargement::PAGE
+                ? new SynchroniserPageSofMessage($code, $debut, $fin, $cycleDebut, $utilisateurId)
+                : new PrechargerLectureOracleMessage($code, $debut, $fin, $cycleDebut, $utilisateurId));
+            ++$envoyes;
         }
 
         return [$envoyes, [
             'debut' => $debut,
             'fin' => $fin,
-            'periode' => $statut?->libelle() ?? 'aucune',
+            'periode' => $statut->libelle(),
             'pages_ecrites' => $statut === StatutPeriode::OUVERTE,
             'envoyes' => $envoyes,
         ]];
@@ -292,6 +359,8 @@ final class PrechargementSofService
      */
     private function executerUnite(string $cle, callable $action): void
     {
+        // Comme les autres lectures Oracle volumineuses : 128 Mo (php.ini) arrêteraient le worker.
+        @ini_set('memory_limit', '2048M');
         $debut = microtime(true);
         // Tous les utilisateurs se sont déconnectés depuis le cycle : rien de plus n'est lu.
         if ($this->sessions->compterActivesParRoles(Planification::ROLES_SOF, $this->horloge->now()) === 0) {
@@ -305,7 +374,9 @@ final class PrechargementSofService
             return;
         }
         try {
-            $resultat = $action();
+            $resultat = $this->annulation->suivre($action);
+        } catch (ChargementAnnuleException $e) {
+            $resultat = ['statut' => SynchronisationAutomatiquePageService::SAUTE, 'message' => $e->getMessage()];
         } catch (\Throwable $e) {
             $this->logger->warning('Préchargement SOF : {cle} en échec : {erreur}', ['cle' => $cle, 'erreur' => $e->getMessage(), 'exception' => $e]);
             $resultat = ['statut' => SynchronisationAutomatiquePageService::ERREUR, 'message' => $e->getMessage()];
@@ -315,6 +386,11 @@ final class PrechargementSofService
             'le' => $this->maintenant(),
             'duree' => (int) round(microtime(true) - $debut),
         ]);
+    }
+
+    private function moisExiste(string $fin): bool
+    {
+        return $this->plageDates($fin, $fin)->periode !== null;
     }
 
     private function marquerPlage(string $debut, string $fin, bool $precharge): void

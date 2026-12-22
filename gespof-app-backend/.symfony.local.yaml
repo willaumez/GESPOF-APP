@@ -13,18 +13,32 @@ http:
 workers:
     # Démarrés et surveillés par Symfony CLI avec le serveur, relancés si le code change.
     # --time-limit / --memory-limit : le worker s'arrête proprement APRÈS le message en cours
-    # (jamais au milieu d'un calcul) et Symfony CLI le relance, ce qui libère la mémoire.
+    # (jamais au milieu d'un calcul) et repart 5 s plus tard, ce qui libère la mémoire. Symfony CLI ne
+    # relance qu'un worker fini en erreur : bin/worker-dev.php s'en charge, ne pas l'enlever.
     #
-    # Deux workers lisent `sof_long` (actualisation des pages, productions RAP / exécution /
-    # résumé) : deux traitements longs peuvent tourner en parallèle ; le premier sert aussi `async`.
+    # Cinq workers, assez pour développer seul. Pour en ajouter : copier un bloc sous un autre nom ET
+    # changer son --time-limit, puis redémarrer le serveur. Symfony CLI identifie un worker par sa
+    # commande (SHA-1), pas par son nom : deux commandes identiques comptent pour une seule.
+    #
+    # Traitements longs (`sof_long` : actualisation des pages, productions RAP / exécution / résumé),
+    # l'un après l'autre. Sert aussi `async`, et aide la page ouverte quand il est libre.
     messenger_consume_async:
-        cmd: ['symfony', 'console', 'messenger:consume', 'async', 'sof_long', '--time-limit=3600', '--memory-limit=256M']
+        cmd: ['php', 'bin/worker-dev.php', 'messenger:consume', 'async', 'sof_page_active', 'sof_long', '--time-limit=3600', '--memory-limit=256M']
         watch: ['config', 'src', 'vendor/composer']
-    messenger_sof_long:
-        cmd: ['symfony', 'console', 'messenger:consume', 'sof_long', '--time-limit=3600', '--memory-limit=256M']
+    # Réservé à la page ouverte (extractions et imports attendus par l'utilisateur) : il reste libre
+    # même quand le worker ci-dessus produit un RAP ou actualise une page.
+    messenger_sof_page_active:
+        cmd: ['php', 'bin/worker-dev.php', 'messenger:consume', 'sof_page_active', '--time-limit=3600', '--memory-limit=256M']
         watch: ['config', 'src', 'vendor/composer']
     # Préchargement SOF en arrière-plan (cycles toutes les SOF_SYNC_INTERVAL minutes tant qu'un
     # utilisateur SOF est connecté) : file à part, pour ne pas retarder les Actualiser.
-    messenger_sof_prechargement:
-        cmd: ['symfony', 'console', 'messenger:consume', 'sof_prechargement', '--time-limit=3600', '--memory-limit=256M']
+    # Trois workers sur la même file = trois chargements Oracle en parallèle.
+    messenger_sof_prechargement_1:
+        cmd: ['php', 'bin/worker-dev.php', 'messenger:consume', 'sof_prechargement_prioritaire', 'sof_prechargement', '--time-limit=3600', '--memory-limit=256M']
+        watch: ['config', 'src', 'vendor/composer']
+    messenger_sof_prechargement_2:
+        cmd: ['php', 'bin/worker-dev.php', 'messenger:consume', 'sof_prechargement_prioritaire', 'sof_prechargement', '--time-limit=3660', '--memory-limit=256M']
+        watch: ['config', 'src', 'vendor/composer']
+    messenger_sof_prechargement_3:
+        cmd: ['php', 'bin/worker-dev.php', 'messenger:consume', 'sof_prechargement_prioritaire', 'sof_prechargement', '--time-limit=3720', '--memory-limit=256M']
         watch: ['config', 'src', 'vendor/composer']

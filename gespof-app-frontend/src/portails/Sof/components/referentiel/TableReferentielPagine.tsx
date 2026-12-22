@@ -127,6 +127,8 @@ export type ChampConfig = {
   aide?: string;
   placeholder?: string;
   pleineLargeur?: boolean;
+  /** Bouton sous le champ : remplace sa valeur par le résultat (ex. libellé lu dans Oracle). */
+  action?: { libelle: string; executer: (valeurs: Record<string, string>) => Promise<string> };
   /** Met à jour d'autres champs quand celui-ci change (ex. NIF → matricule proposé). */
   auChangement?: (
     valeur: string,
@@ -449,6 +451,12 @@ type Props<R extends keyof M & string, M extends Record<string, unknown>> = {
   demandeImport?: number;
   /** Incrémenter pour lancer l'export depuis l'extérieur. */
   demandeExport?: number;
+  /**
+   * Reçoit le nombre de lignes de la liste filtrée (`null` pendant le premier chargement), pour
+   * l'afficher ailleurs (ex. dans l'onglet). Le compteur de la barre de filtres est alors masqué.
+   * Fonction stable attendue (ex. un `setState`).
+   */
+  onTotal?: (compteur: { ressource: R; total: number | null }) => void;
 };
 
 export function TableReferentielPagine<
@@ -462,6 +470,7 @@ export function TableReferentielPagine<
   demandeCreation = 0,
   demandeImport = 0,
   demandeExport = 0,
+  onTotal,
 }: Props<R, M>) {
   const queryClient = useQueryClient();
   const liste = useListePaginee(config.ressource, config.filtres, api);
@@ -471,6 +480,11 @@ export function TableReferentielPagine<
   const total = donnees?.total ?? 0;
   const pages = donnees?.pages ?? 1;
   const pageAffichee = donnees?.page ?? liste.page;
+
+  const enAttente = requete.isPending;
+  useEffect(() => {
+    onTotal?.({ ressource: config.ressource, total: enAttente ? null : total });
+  }, [onTotal, config.ressource, enAttente, total]);
 
   const [formulaire, setFormulaire] = useState<{
     ligne: M[R] | null;
@@ -660,15 +674,17 @@ export function TableReferentielPagine<
       {/* Titre + filtres + tableau — une seule carte */}
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-b border-[#e2e8f0] bg-white px-4 py-3">
-          <label className={cn(etiquetteCls, "shrink-0 text-center")}>
-            {config.titre}
-            <span
-              className={cn(champCls, "inline-flex min-w-[72px] items-center justify-center text-center font-semibold tabular-nums")}
-              data-testid="compteur"
-            >
-              {requete.isPending ? "…" : total}
-            </span>
-          </label>
+          {onTotal ? null : (
+            <label className={cn(etiquetteCls, "shrink-0 text-center")}>
+              {config.titre}
+              <span
+                className={cn(champCls, "inline-flex min-w-[72px] items-center justify-center text-center font-semibold tabular-nums")}
+                data-testid="compteur"
+              >
+                {enAttente ? "…" : total}
+              </span>
+            </label>
+          )}
 
           <div className="flex min-w-0 flex-1 flex-wrap items-end justify-end gap-x-3.5 gap-y-3">
             <label className={cn(etiquetteCls, "min-w-[180px] flex-1 basis-[200px]")}>
@@ -1417,6 +1433,18 @@ function ChampFormulaire({
   onChange: (v: string) => void;
 }) {
   const id = `champ-${champ.cle}`;
+  const [actionEnCours, setActionEnCours] = useState(false);
+  const executerAction = async () => {
+    if (!champ.action) return;
+    setActionEnCours(true);
+    try {
+      onChange(await champ.action.executer(valeurs ?? {}));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Lecture impossible.");
+    } finally {
+      setActionEnCours(false);
+    }
+  };
   const style = champ.mono ? { fontFamily: MONO } : undefined;
   const classe = cn(champCls, "w-full", erreur && "border-[#dc2626]", champ.majuscules && "uppercase");
   const optionsListe = champ.optionsDepuis && valeurs ? champ.optionsDepuis(valeurs) : (champ.options ?? []);
@@ -1497,6 +1525,17 @@ function ChampFormulaire({
         {champ.requis ? <span className="text-[#b91c1c]"> *</span> : null}
       </label>
       {saisie}
+      {champ.action ? (
+        <button
+          type="button"
+          onClick={() => void executerAction()}
+          disabled={actionEnCours}
+          className="inline-flex w-fit items-center gap-1.5 rounded text-[12px] font-medium text-[#1e6650] hover:underline disabled:opacity-60"
+        >
+          <Download size={13} />
+          {actionEnCours ? "Lecture d'Oracle…" : champ.action.libelle}
+        </button>
+      ) : null}
       {codes.length > 0 ? (
         <div className="flex flex-wrap gap-1">
           {codes.map((c) => (

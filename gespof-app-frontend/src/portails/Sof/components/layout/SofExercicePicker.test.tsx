@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { creerQueryClient } from "@/shared/lib/query-client";
 import {
@@ -7,6 +7,7 @@ import {
   creerExercice,
   listerExercices,
   listerPeriodes,
+  ouvrirPeriode,
 } from "@/portails/Sof/api/referentiels/referentiel";
 import type { ExerciceSof, PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 import { SofExercicePicker } from "./SofExercicePicker";
@@ -34,6 +35,7 @@ vi.mock("@/portails/Sof/api/referentiels/referentiel", () => ({
   listerExercices: vi.fn(),
   listerPeriodes: vi.fn(),
   creerExercice: vi.fn(),
+  ouvrirPeriode: vi.fn(),
   apercuSuppressionExercice: vi.fn(),
   apercuSuppressionPeriode: vi.fn(),
   supprimerExercice: vi.fn(),
@@ -115,6 +117,34 @@ describe("SofExercicePicker (exercice puis mois, comme le sélecteur de journée
 
     await waitFor(() => expect(creerExercice).toHaveBeenCalled());
     expect(vi.mocked(creerExercice).mock.calls[0][0]).toBe(2024);
+  });
+
+  it("le chef SOF ouvre par double-clic le mois qui suit un mois ouvert", async () => {
+    vi.mocked(ouvrirPeriode).mockResolvedValue({ periode: periodeSof(2026, 11) });
+    rendre();
+    fireEvent.click(await screen.findByText("Exercice 2026"));
+
+    const novembre = await screen.findByRole("button", { name: "Ouvrir nov. 2026" });
+    fireEvent.click(novembre);
+    expect(ouvrirPeriode).not.toHaveBeenCalled();
+    fireEvent.doubleClick(novembre);
+    await waitFor(() => expect(ouvrirPeriode).toHaveBeenCalledWith(2026, 11));
+    expect(ouvrirPeriode).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(periode.setPeriodeSof).toHaveBeenCalledWith(expect.objectContaining({ exercice_annee: 2026, mois: 11 })));
+  });
+
+  it("seuls janvier et le mois suivant s'ouvrent ; un agent n'en ouvre aucun", async () => {
+    rendre();
+    fireEvent.click(await screen.findByText("Exercice 2026"));
+    await screen.findByRole("button", { name: "Ouvrir nov. 2026" });
+    expect(screen.getAllByRole("button", { name: /^Ouvrir / }).map((b) => b.getAttribute("aria-label"))).toEqual(["Ouvrir janv. 2026", "Ouvrir nov. 2026"]);
+
+    cleanup();
+    auth.roles = ["AGENT_SOF"];
+    rendre();
+    fireEvent.click(await screen.findByText("Exercice 2026"));
+    await screen.findByRole("button", { name: /oct\./ });
+    expect(screen.queryAllByRole("button", { name: /^Ouvrir / })).toHaveLength(0);
   });
 
   it("un agent sans droit de création ne voit pas « Définir un exercice »", async () => {

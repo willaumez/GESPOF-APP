@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\AnnulationChargements;
 use App\Module\ServiceOperationsFinancieres\Commun\TraitementDiffere\Exception\TraitementDiffereIntrouvableException;
 use App\Module\ServiceOperationsFinancieres\Commun\TraitementDiffere\TraitementDiffereService;
 use App\Module\ServiceOperationsFinancieres\Message\ExecuterTraitementDiffereMessage;
@@ -39,10 +40,12 @@ final class TraitementDiffereServiceTest extends TestCase
     private Utilisateur $utilisateur;
     /** @var list<ExecuterTraitementDiffereMessage> */
     private array $messages = [];
+    private InMemoryStore $verrous;
 
     protected function setUp(): void
     {
         $this->cache = new ArrayAdapter();
+        $this->verrous = new InMemoryStore();
         $this->router = $this->createMock(RouterInterface::class);
         $this->router->method('getContext')->willReturn(new RequestContext());
         $this->bus = $this->createMock(MessageBusInterface::class);
@@ -160,17 +163,79 @@ final class TraitementDiffereServiceTest extends TestCase
         self::assertStringContainsString('worker Messenger', (string) $fin['message']);
     }
 
+    public function testUnTraitementDontLeWorkerADisparuEstRemplaceAussitot(): void
+    {
+        $this->router->method('match')->willReturn(['_route' => 'sof_recettes_douanieres_extraction_lot']);
+        $service = $this->service();
+        $mort = $service->creer($this->utilisateur, 'GET', self::CHEMIN, null, new Request());
+        // Pris par un worker, puis processus tué : état « en cours », mais plus de verrou.
+        $this->modifier($mort['id'], ['etat' => TraitementDiffereService::EN_COURS, 'debut_le' => (new \DateTimeImmutable('-10 seconds'))->format(\DateTimeInterface::ATOM)]);
+
+        $nouveau = $service->creer($this->utilisateur, 'GET', self::CHEMIN, null, new Request());
+
+        self::assertNotSame($mort['id'], $nouveau['id']);
+        self::assertSame(TraitementDiffereService::EN_ATTENTE, $nouveau['etat']);
+        self::assertCount(2, $this->messages);
+        self::assertSame(TraitementDiffereService::ERREUR, $service->statut($mort['id'], $this->utilisateur)['etat']);
+    }
+
+    public function testPendantLExecutionLeMemeAppelRejointLeTraitementEnCours(): void
+    {
+        $this->router->method('match')->willReturn(['_route' => 'sof_recettes_douanieres_extraction_lot']);
+        $service = $this->service();
+        $cree = $service->creer($this->utilisateur, 'GET', self::CHEMIN, null, new Request());
+        $this->kernel->expects(self::once())->method('handle')->willReturnCallback(function () use ($cree): JsonResponse {
+            // Requête web pendant le travail du worker.
+            $web = $this->service();
+            self::assertSame($cree['id'], $web->creer($this->utilisateur, 'GET', self::CHEMIN, null, new Request())['id']);
+            self::assertSame(TraitementDiffereService::EN_COURS, $web->statut($cree['id'], $this->utilisateur)['etat']);
+
+            return new JsonResponse([]);
+        });
+
+        $service->executer($cree['id']);
+
+        self::assertSame(TraitementDiffereService::OK, $service->statut($cree['id'], $this->utilisateur)['etat']);
+        self::assertCount(1, $this->messages);
+    }
+
+    public function testAttendreDerriereUnAutreTraitementNEstPasUnePanne(): void
+    {
+        $this->router->method('match')->willReturn(['_route' => 'sof_recettes_douanieres_extraction_lot']);
+        $service = $this->service();
+        $long = $service->creer($this->utilisateur, 'GET', self::CHEMIN, null, new Request());
+        $attente = $service->creer($this->utilisateur, 'GET', self::CHEMIN.'&page=2', null, new Request());
+        $this->modifier($attente['id'], ['cree_le' => (new \DateTimeImmutable('-3 minutes'))->format(\DateTimeInterface::ATOM)]);
+        $this->kernel->method('handle')->willReturnCallback(function () use ($attente): JsonResponse {
+            self::assertSame(TraitementDiffereService::EN_ATTENTE, $this->service()->statut($attente['id'], $this->utilisateur)['etat']);
+
+            return new JsonResponse([]);
+        });
+
+        $service->executer($long['id']);
+
+        self::assertSame(TraitementDiffereService::ERREUR, $service->statut($attente['id'], $this->utilisateur)['etat'], 'Workers libres et toujours pas pris.');
+    }
+
+    /** @param array<string, mixed> $valeurs */
+    private function modifier(string $id, array $valeurs): void
+    {
+        $item = $this->cache->getItem('traitement_'.$id);
+        $this->cache->save($item->set([...$item->get(), ...$valeurs]));
+    }
+
     private function service(): TraitementDiffereService
     {
         return new TraitementDiffereService(
             $this->cache,
             $this->router,
             $this->bus,
-            new LockFactory(new InMemoryStore()),
+            new LockFactory($this->verrous),
             $this->kernel,
             $this->tokenStorage,
             $this->utilisateurs,
             new NullLogger(),
+            new AnnulationChargements($this->cache),
         );
     }
 

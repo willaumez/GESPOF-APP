@@ -8,7 +8,6 @@ use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
 use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesOracleService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\RecettesDouanieresService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Service\RecettesPetrolieresService;
-use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TvaOracleService;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**
@@ -25,16 +24,12 @@ final class PrechargeurLecturesOracle
         RecettesPetrolieresService::LECTURE_OP_BEAC,
         RecettesPetrolieresService::LECTURE_ETAT_PAR_COMPTE,
         RecettesPetrolieresService::LECTURE_1812_201,
-        TvaOracleService::LECTURE_RAP,
-        TvaOracleService::LECTURE_REMBOURSEMENTS_DC,
-        TvaOracleService::LECTURE_REMBOURSEMENTS_IG,
         DepensesOracleService::LECTURE_ETATS_LIQUIDATION,
     ];
 
     public function __construct(
         private readonly RecettesDouanieresService $douanes,
         private readonly RecettesPetrolieresService $petrole,
-        private readonly TvaOracleService $tva,
         private readonly DepensesOracleService $depenses,
         private readonly SofOracleLignesCache $oracleCache,
     ) {
@@ -60,9 +55,6 @@ final class PrechargeurLecturesOracle
             RecettesPetrolieresService::LECTURE_OP_BEAC => $this->petrole->extraireOpBeac($debut, $fin, true),
             RecettesPetrolieresService::LECTURE_ETAT_PAR_COMPTE => $this->petrole->extraireEtatParCompte($debut, $fin, true),
             RecettesPetrolieresService::LECTURE_1812_201 => $this->petrole->extraireCompte1812201($debut, $fin, true),
-            TvaOracleService::LECTURE_RAP => $this->tva->extraireRap($debut, $fin, true),
-            TvaOracleService::LECTURE_REMBOURSEMENTS_DC => $this->tva->extraireRemboursementsDc($debut, $fin, true),
-            TvaOracleService::LECTURE_REMBOURSEMENTS_IG => $this->tva->extraireRemboursementsIg($debut, $fin, true),
             DepensesOracleService::LECTURE_ETATS_LIQUIDATION => $this->depenses->extraireEtatsLiquidation($debut, $fin, true),
             default => throw new DonneesInvalidesException(sprintf('Cible de préchargement inconnue : %s', $cible)),
         };

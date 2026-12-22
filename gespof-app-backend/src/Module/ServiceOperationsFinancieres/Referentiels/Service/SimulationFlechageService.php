@@ -7,8 +7,6 @@ namespace App\Module\ServiceOperationsFinancieres\Referentiels\Service;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesAutomatiseesService;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
-use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
-use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\NonRegressionService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReferentielLecteur;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\TableDecision;
@@ -30,16 +28,14 @@ final class SimulationFlechageService
         7 => 'juillet', 8 => 'août', 9 => 'septembre', 10 => 'octobre', 11 => 'novembre', 12 => 'décembre',
     ];
 
-    /** Pages relues (et sens des correspondants) selon la table modifiée. */
+    /** Pages relues selon la table modifiée. */
     private const PAGES_PAR_TABLE = [
-        'REGLEMENTS' => [['ordonnances', null], ['avances', null]],
-        'ABCD' => [['avances', null]],
-        'TITRE_AVANCES' => [['avances', null]],
-        'TITRE_AB' => [['avances', null], ['credits-delegues', null]],
-        'CDEL_CODE' => [['credits-delegues', null]],
-        'CDEL_EXERCICE' => [['credits-delegues', null]],
-        'CORR_DEPENSES' => [['correspondants', 'D']],
-        'CORR_RECETTES' => [['correspondants', 'R']],
+        'REGLEMENTS' => ['ordonnances', 'avances'],
+        'ABCD' => ['avances'],
+        'TITRE_AVANCES' => ['avances'],
+        'TITRE_AB' => ['avances', 'credits-delegues'],
+        'CDEL_CODE' => ['credits-delegues'],
+        'CDEL_EXERCICE' => ['credits-delegues'],
     ];
 
     private const EXEMPLES = 6;
@@ -120,8 +116,8 @@ final class SimulationFlechageService
 
         $pages = [];
         foreach ($codes as $code) {
-            foreach (self::PAGES_PAR_TABLE[$code] ?? [] as [$page, $sens]) {
-                $pages[$page.'|'.($sens ?? '')] = [$page, $sens];
+            foreach (self::PAGES_PAR_TABLE[$code] ?? [] as $page) {
+                $pages[$page] = $page;
             }
         }
         $compareTitre = array_intersect($codes, ['TITRE_AB', 'TITRE_AVANCES']) !== [];
@@ -130,15 +126,9 @@ final class SimulationFlechageService
 
         /** @var array<string, array<string, mixed>> $repartition */
         $repartition = [];
-        foreach ($pages as [$page, $sens]) {
-            $domaine = $sens === 'R' ? DomaineFlechage::CORRESP_RECETTE : $this->depenses->domainePage($page);
-            $nomenclature = $sens === 'R' ? 'R' : 'D';
-            $lignes = $this->depenses->lignesLocales(
-                $page,
-                $periode,
-                $sens === 'R' ? SensMontantCompte::RECETTE : null,
-            );
-            foreach ($lignes as $ligne) {
+        foreach ($pages as $page) {
+            $domaine = $this->depenses->domainePage($page);
+            foreach ($this->depenses->lignesLocales($page, $periode) as $ligne) {
                 $mois = (int) ($ligne['mois'] ?? 0);
                 if ($mois < $moisDebut || $mois > $moisFin || !empty($ligne['doublon'])) {
                     continue;
@@ -158,8 +148,8 @@ final class SimulationFlechageService
                 $resultat['montant_change'] = bcadd($resultat['montant_change'], $montant, 2);
                 $cle = $deCode.'→'.$versCode;
                 $repartition[$cle] ??= [
-                    'de' => $this->ligneSrot($nomenclature, $a['code'], $compareTitre ? $a['titre'] : null),
-                    'vers' => $this->ligneSrot($nomenclature, $b['code'], $compareTitre ? $b['titre'] : null),
+                    'de' => $this->ligneSrot('D', $a['code'], $compareTitre ? $a['titre'] : null),
+                    'vers' => $this->ligneSrot('D', $b['code'], $compareTitre ? $b['titre'] : null),
                     'nombre' => 0,
                     'montant' => '0.00',
                 ];

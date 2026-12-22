@@ -8,6 +8,9 @@ framework:
                     # Workers longue durée : reconnecte la connexion Doctrine si elle a été coupée
                     # entre deux messages (n'agit que dans `messenger:consume`, pas dans les requêtes HTTP).
                     - doctrine_ping_connection
+                    # Verrou par message pendant son traitement : révèle un worker mort (après le ping,
+                    # le verrou tenant à la connexion).
+                    - App\Module\ServiceOperationsFinancieres\Commun\Prechargement\Service\WorkerVivantMiddleware
 
         transports:
             async:
@@ -33,6 +36,16 @@ framework:
                     redeliver_timeout: 7200
                 retry_strategy:
                     max_retries: 0
+            # Extractions et imports demandés par la page ouverte : l'utilisateur attend le résultat.
+            # Un worker lui est réservé ; ceux de sof_long la lisent aussi, avant leur propre file.
+            sof_page_active:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options:
+                    auto_setup: true
+                    queue_name: sof_page_active
+                    redeliver_timeout: 7200
+                retry_strategy:
+                    max_retries: 0
             # Préchargement SOF en arrière-plan (docs/architecture/cache-prechargement.md) : cycles
             # différés (DelayStamp) et synchronisations Oracle → PostgreSQL page par page. File à
             # part pour ne pas retarder les Actualiser et productions de sof_long ; plusieurs
@@ -47,6 +60,17 @@ framework:
                     redeliver_timeout: 7200
                 retry_strategy:
                     max_retries: 0
+            # Même travail que sof_prechargement, pour la plage qu'un utilisateur vient de choisir. Les
+            # workers lisent les deux files dans cet ordre : `messenger:consume
+            # sof_prechargement_prioritaire sof_prechargement` (la seconde seulement si la première est vide).
+            sof_prechargement_prioritaire:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options:
+                    auto_setup: true
+                    queue_name: sof_prechargement_prioritaire
+                    redeliver_timeout: 7200
+                retry_strategy:
+                    max_retries: 0
             failed: 'doctrine://default?queue_name=failed'
             sync: 'sync://'
 
@@ -57,7 +81,7 @@ framework:
             'App\Module\ServiceOperationsFinancieres\Message\CyclePrechargementSofMessage': sof_prechargement
             'App\Module\ServiceOperationsFinancieres\Message\SynchroniserPageSofMessage': sof_prechargement
             'App\Module\ServiceOperationsFinancieres\Message\PrechargerLectureOracleMessage': sof_prechargement
-            'App\Module\ServiceOperationsFinancieres\Message\ExecuterTraitementDiffereMessage': sof_long
+            'App\Module\ServiceOperationsFinancieres\Message\ExecuterTraitementDiffereMessage': sof_page_active
             'App\Module\ServiceOperationsFinancieres\Message\ProduireEtatBrutRapMessage': sof_long
             'App\Module\ServiceOperationsFinancieres\Message\ProduireEtatFinalRapMessage': sof_long
             'App\Module\ServiceOperationsFinancieres\Message\ProduireExecutionDepensesMessage': sof_long
@@ -69,4 +93,6 @@ when@test:
             transports:
                 async: 'in-memory://'
                 sof_long: 'in-memory://'
+                sof_page_active: 'in-memory://'
                 sof_prechargement: 'in-memory://'
+                sof_prechargement_prioritaire: 'in-memory://'

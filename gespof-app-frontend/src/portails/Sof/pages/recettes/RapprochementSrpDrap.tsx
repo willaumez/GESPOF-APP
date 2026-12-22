@@ -4,6 +4,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, MessageSquare, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
+import { ExportExcel } from "@/portails/Sof/components/export/ExportExcel";
+import {
+  feuilleRapprochementPetrole,
+  nomFichier,
+} from "@/portails/Sof/lib/export-recettes";
 import { SofChargement, SOF_CHARGEMENT_DONNEES } from "@/portails/Sof/components/SofTableChargement";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import {
@@ -196,8 +201,19 @@ export default function RapprochementSrpDrap() {
     );
   };
 
+  const boutonExport = (
+    <ExportExcel
+      titre="Rapprochement SRP/DRAP"
+      fichier={nomFichier("Rapprochement-SRP-DRAP", contexte)}
+      disabled={lignes.length === 0}
+      note="Montants enregistrés, en FCFA."
+      feuilles={[{ id: "rapprochement", libelle: "Rapprochement", lignes: () => feuilleRapprochementPetrole(lignes) }]}
+    />
+  );
+
   const actions = estChef ? (
     <div className="flex flex-wrap gap-2">
+      {boutonExport}
       <button
         type="button"
         className={BOUTON}
@@ -231,7 +247,9 @@ export default function RapprochementSrpDrap() {
         Valider
       </button>
     </div>
-  ) : null;
+  ) : (
+    boutonExport
+  );
 
   return (
     <div className="flex flex-col gap-[18px]">

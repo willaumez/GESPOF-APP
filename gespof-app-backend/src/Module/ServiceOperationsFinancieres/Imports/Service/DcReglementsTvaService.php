@@ -262,10 +262,7 @@ class DcReglementsTvaService
 
         try {
             $brutes = $type === TypeDcMandat::RAP
-                ? $this->scriptPoolSof->extraireDepensesResteAPayer478131(
-                    $debut->format('d/m/Y'),
-                    $fin->format('d/m/Y'),
-                )
+                ? $this->scriptPoolSof->extraireDepensesResteAPayer478131($fin->format('d/m/Y'))
                 : $this->scriptPoolSof->extraireDepensesRemboursementsTvaExercice(
                     $debut->format('d/m/Y'),
                     $fin->format('d/m/Y'),

@@ -114,7 +114,7 @@ export interface FiltresOperationsDouane {
   recherche?: string;
   page?: number;
   par_page?: number;
-  /** Agrégation SQL par compte (vue Hors RUSID) — ne renvoie pas les lignes détail. */
+  /** Agrégation SQL par compte (onglet Opérations) — ne renvoie pas les lignes détail. */
   resume_comptes?: boolean;
 }
 
@@ -218,9 +218,10 @@ export function lireRdModelDouane(
 
 /** Extraire / Relancer : Oracle Hors RUSID, RUSID et contrôle, en traitement différé. */
 export function extraireDouane(
+  contexte: ContexteRequetesSof,
   surProgression?: (t: TraitementDiffere) => void,
 ): Promise<SyntheseDouane> {
-  return requeteApiDifferee(`${BASE}/extraire`, { method: "POST", surProgression });
+  return requeteApiDifferee(`${BASE}/extraire`, { method: "POST", surProgression, contexteSof: enTetesSof(contexte) });
 }
 
 export function cloturerDouane(contexte: ContexteRequetesSof): Promise<SyntheseDouane> {
@@ -283,10 +284,10 @@ function useInvaliderTraitementDouane() {
   return () => queryClient.invalidateQueries({ queryKey: clesTraitementDouane.racine });
 }
 
-export function useExtraireDouaneMutation(surProgression?: (t: TraitementDiffere) => void) {
+export function useExtraireDouaneMutation(contexte: ContexteRequetesSof, surProgression?: (t: TraitementDiffere) => void) {
   const invalider = useInvaliderTraitementDouane();
   return useMutation({
-    mutationFn: () => extraireDouane(surProgression),
+    mutationFn: () => extraireDouane(contexte, surProgression),
     onSuccess: () => invalider(),
   });
 }

@@ -6,6 +6,8 @@ namespace App\Module\ServiceOperationsFinancieres\Entite\Referentiel;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
+use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\SensRubrique;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -32,6 +34,10 @@ class LigneFlechee
     #[ORM\ManyToOne(targetEntity: Periode::class)]
     #[ORM\JoinColumn(name: 'periode_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     private Periode $periode;
+
+    /** Nomenclature du code : neuf codes existent dans les deux avec un sens différent ({@see SensRubrique}). */
+    #[ORM\Column(name: 'sens', type: Types::STRING, length: 8, enumType: SensMontantCompte::class)]
+    private SensMontantCompte $sens;
 
     #[ORM\Column(name: 'rubrique_code', type: Types::STRING, length: 16)]
     private string $rubriqueCode;
@@ -61,6 +67,7 @@ class LigneFlechee
         string $sourceTable,
         string $sourceId,
         Periode $periode,
+        SensMontantCompte $sens,
         string $rubriqueCode,
         int $mois,
         string $montant,
@@ -72,6 +79,7 @@ class LigneFlechee
         $this->sourceTable = $sourceTable;
         $this->sourceId = $sourceId;
         $this->periode = $periode;
+        $this->sens = $sens;
         $this->rubriqueCode = $rubriqueCode;
         $this->mois = $mois;
         $this->montant = $montant;
@@ -99,6 +107,11 @@ class LigneFlechee
     public function getPeriode(): Periode
     {
         return $this->periode;
+    }
+
+    public function getSens(): SensMontantCompte
+    {
+        return $this->sens;
     }
 
     public function getRubriqueCode(): string

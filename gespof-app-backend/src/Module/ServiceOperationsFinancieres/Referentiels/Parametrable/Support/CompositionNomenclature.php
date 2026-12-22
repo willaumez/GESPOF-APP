@@ -65,6 +65,38 @@ final class CompositionNomenclature
         return $total;
     }
 
+    /**
+     * Montants de toutes les lignes RD : ceux des feuilles, puis chaque agrégat selon sa composition.
+     * Un agrégat est calculé après ses composants, où qu'ils soient dans la nomenclature (« Recettes
+     * hors pétrole », ligne 13, additionne les lignes 15, 52 et 79).
+     *
+     * @param array<int, string> $compositions composition par ligne RD (agrégats seulement)
+     * @param array<int, string> $feuilles     montant par ligne RD
+     *
+     * @return array<int, string>
+     */
+    public static function totaliser(array $compositions, array $feuilles, int $scale = 2): array
+    {
+        $montants = $feuilles;
+        $enCours = [];
+        $calculer = static function (int $ligne) use (&$calculer, &$montants, &$enCours, $compositions, $scale): void {
+            // Déjà connue, sans composition, ou référence circulaire.
+            if (isset($montants[$ligne]) || !isset($compositions[$ligne]) || isset($enCours[$ligne])) {
+                return;
+            }
+            $enCours[$ligne] = true;
+            foreach (self::parser($compositions[$ligne]) as $terme) {
+                $calculer($terme['ligne']);
+            }
+            $montants[$ligne] = self::evaluer($compositions[$ligne], $montants, $scale);
+        };
+        foreach (array_keys($compositions) as $ligne) {
+            $calculer($ligne);
+        }
+
+        return $montants;
+    }
+
     public static function normaliserMontant(mixed $valeur, int $scale = 2): string
     {
         if ($valeur === null || $valeur === '') {

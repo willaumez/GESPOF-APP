@@ -36,10 +36,6 @@ export function saisieDepuisGroupe(groupe: GroupeATraiter): Partial<SaisieRegleF
   const v = groupe.valeurs;
   const exercice = v.exercice === "anterieur" ? "anterieur" : "exercice";
   switch (groupe.domaine) {
-    case "corresp_depense":
-      return { type: "CORR_DEPENSES", categorie: v.categorie ?? "" };
-    case "corresp_recette":
-      return { type: "CORR_RECETTES", categorie: v.categorie ?? "" };
     case "avance": {
       const nature = (v.nature_ig ?? "").trim();
       if (nature.length > 0 && nature.length <= 2) {

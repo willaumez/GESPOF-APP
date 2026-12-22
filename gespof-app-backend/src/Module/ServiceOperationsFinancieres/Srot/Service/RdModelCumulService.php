@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Srot\Service;
 
-use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\MontantMensuel;
-use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RubriqueDepense;
-use App\Module\ServiceOperationsFinancieres\Entite\Recette\RubriqueRecette;
-use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
+use App\Module\ServiceOperationsFinancieres\Entite\Recette\RubriqueRecette;
+use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\MontantMensuel;
+use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RubriqueDepense;
+use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
+use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\CompositionNomenclature;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\RubriqueDepenseRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\RubriqueRecetteRepository;
-use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\CompositionNomenclature;
 use App\Module\ServiceOperationsFinancieres\Srot\Support\NomenclatureSrotLoader;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\SensRubrique;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -74,6 +76,7 @@ class RdModelCumulService
             }
             $this->em->persist(new MontantMensuel(
                 $exerciceAnnee,
+                $a['sens'],
                 $code,
                 $mois,
                 OrigineMontantMensuel::AUTO,
@@ -151,6 +154,7 @@ class RdModelCumulService
             throw new DonneesInvalidesException('Code rubrique requis.');
         }
 
+        $sensDemande = strtoupper($sens) === 'DEPENSE' ? SensMontantCompte::DEPENSE : SensMontantCompte::RECETTE;
         $parts = [
             OrigineMontantMensuel::AUTO->value => '0.00',
             OrigineMontantMensuel::MANUEL->value => '0.00',
@@ -158,6 +162,9 @@ class RdModelCumulService
         ];
         foreach ($this->montantMensuelRepository->listerParExercice($annee) as $m) {
             if ($m->getRubriqueCode() !== $code || $m->getMois() !== $moisCible) {
+                continue;
+            }
+            if ($m->getSens() !== $sensDemande && SensRubrique::partage($code)) {
                 continue;
             }
             if ($m->getOrigine() === OrigineMontantMensuel::N1) {
@@ -209,8 +216,8 @@ class RdModelCumulService
         [$annee, $mois] = $this->resoudreAnneeMois($periodeId);
         $consolide = strtolower($mode) === 'srot';
         $index = $consolide
-            ? $this->indexMontantsConsolides($annee)
-            : $this->indexMontantsRdModel($annee);
+            ? $this->indexMontantsConsolides($annee, SensMontantCompte::from($sens))
+            : $this->indexMontantsRdModel($annee, SensMontantCompte::from($sens));
 
         $nomen = NomenclatureSrotLoader::charger($sens);
         $parLigneMois = [];
@@ -230,7 +237,15 @@ class RdModelCumulService
             $parLigneCumul[$meta['ligne_rd']] = $cumulMt;
         }
 
-        // 2) Ordre croissant : AGREGAT/TOTAL via composition (composants déjà connus).
+        // 2) AGREGAT/TOTAL via composition, chacun après ses composants.
+        $compositions = [];
+        foreach ($nomen as $meta) {
+            if (\in_array($meta['type'], ['AGREGAT', 'TOTAL'], true) && $meta['composition'] !== '') {
+                $compositions[$meta['ligne_rd']] = $meta['composition'];
+            }
+        }
+        $parLigneMois = CompositionNomenclature::totaliser($compositions, $parLigneMois);
+        $parLigneCumul = CompositionNomenclature::totaliser($compositions, $parLigneCumul);
         usort($nomen, static fn (array $a, array $b): int => $a['ligne_rd'] <=> $b['ligne_rd']);
 
         foreach ($nomen as $meta) {
@@ -246,18 +261,8 @@ class RdModelCumulService
                 continue;
             }
 
-            if (\in_array($type, ['AGREGAT', 'TOTAL'], true) && $meta['composition'] !== '') {
-                $moisMt = CompositionNomenclature::evaluer($meta['composition'], $parLigneMois, 2);
-                $cumulMt = CompositionNomenclature::evaluer($meta['composition'], $parLigneCumul, 2);
-                $parLigneMois[$meta['ligne_rd']] = $moisMt;
-                $parLigneCumul[$meta['ligne_rd']] = $cumulMt;
-            } elseif ($type === 'FEUILLE' && $meta['code'] !== '') {
-                $moisMt = $parLigneMois[$meta['ligne_rd']] ?? '0.00';
-                $cumulMt = $parLigneCumul[$meta['ligne_rd']] ?? '0.00';
-            } else {
-                $moisMt = $parLigneMois[$meta['ligne_rd']] ?? '0.00';
-                $cumulMt = $parLigneCumul[$meta['ligne_rd']] ?? '0.00';
-            }
+            $moisMt = $parLigneMois[$meta['ligne_rd']] ?? '0.00';
+            $cumulMt = $parLigneCumul[$meta['ligne_rd']] ?? '0.00';
 
             $lignes[] = $this->serialiserLigne($meta, $moisMt, $cumulMt, $sens);
 
@@ -377,19 +382,9 @@ class RdModelCumulService
      *
      * @return array<string, array<int, string>>
      */
-    private function indexMontantsRdModel(int $annee): array
+    private function indexMontantsRdModel(int $annee, SensMontantCompte $sens): array
     {
-        $out = [];
-        foreach ($this->montantMensuelRepository->listerParExercice($annee) as $m) {
-            if (!\in_array($m->getOrigine(), [OrigineMontantMensuel::AUTO, OrigineMontantMensuel::MANUEL], true)) {
-                continue;
-            }
-            $code = $m->getRubriqueCode();
-            $mois = $m->getMois();
-            $out[$code][$mois] = bcadd($out[$code][$mois] ?? '0.00', $m->getMontant(), 2);
-        }
-
-        return $out;
+        return $this->montantMensuelRepository->index($annee, $sens, [OrigineMontantMensuel::AUTO, OrigineMontantMensuel::MANUEL]);
     }
 
     /**
@@ -397,19 +392,9 @@ class RdModelCumulService
      *
      * @return array<string, array<int, string>>
      */
-    private function indexMontantsConsolides(int $annee): array
+    private function indexMontantsConsolides(int $annee, SensMontantCompte $sens): array
     {
-        $out = [];
-        foreach ($this->montantMensuelRepository->listerParExercice($annee) as $m) {
-            if ($m->getOrigine() === OrigineMontantMensuel::N1) {
-                continue;
-            }
-            $code = $m->getRubriqueCode();
-            $mois = $m->getMois();
-            $out[$code][$mois] = bcadd($out[$code][$mois] ?? '0.00', $m->getMontant(), 2);
-        }
-
-        return $out;
+        return $this->montantMensuelRepository->index($annee, $sens, OrigineMontantMensuel::SROT);
     }
 
     /**

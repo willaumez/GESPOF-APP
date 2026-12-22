@@ -50,7 +50,6 @@ type Famille =
   | "TVA"
   | "AVANCES"
   | "CREDITS_DELEGUES"
-  | "RECETTES_FISCALES"
   | "MOUVEMENTS_FONDS"
   | "FICHES_COMPTES"
   | "DEVERSEMENTS";
@@ -105,13 +104,11 @@ const MONO = '"IBM Plex Mono", ui-monospace, monospace';
 const champCls =
   "h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[13px] text-[#0f172a] outline-none";
 
-// Les comptes douane se gèrent dans Référentiels › Recettes douanes (types de comptes, nature, préfixes).
+// Les comptes douane, fiscaux et TVA se gèrent dans Référentiels › Recettes douanes, Recettes fiscales et Remboursements TVA.
 const ONGLET: Array<{ id: Famille; label: string }> = [
   { id: "PETROLE", label: "Pétrole" },
-  { id: "TVA", label: "TVA" },
   { id: "AVANCES", label: "Avances" },
   { id: "CREDITS_DELEGUES", label: "Crédits délégués" },
-  { id: "RECETTES_FISCALES", label: "Recettes fiscales" },
   { id: "MOUVEMENTS_FONDS", label: "Mouvements de fonds" },
   { id: "FICHES_COMPTES", label: "Fiches de comptes" },
   { id: "DEVERSEMENTS", label: "Déversements" },
@@ -253,7 +250,7 @@ export default function ComptesExtraction({
   const { hasRole } = useAuth();
   const queryClient = useQueryClient();
   const estChef = hasRole("CHEF_SOF");
-  const [onglet, setOnglet] = useState<Famille>(familleFixe ?? "TVA");
+  const [onglet, setOnglet] = useState<Famille>(familleFixe ?? "AVANCES");
   const [q, setQ] = useState("");
   const [actifsSeulement, setActifsSeulement] = useState(true);
   const [comptes, setComptes] = useState<CompteExtraction[]>([]);
@@ -590,13 +587,13 @@ export default function ComptesExtraction({
               <SelectContent
                 position="popper"
                 align="start"
-                className="rounded-md border border-[#bfdccf] bg-white p-1 shadow-md ring-0"
+                className="liste-sof p-1 ring-0"
               >
                 {ongletsVisibles.map((o) => (
                   <SelectItem
                     key={o.id}
                     value={o.id}
-                    className="rounded-[5px] py-1.5 pl-2.5 text-[13px] text-[#0f172a] focus:!bg-[#e3f1ea] focus:!text-[#1e6650] focus:**:!text-[#1e6650] data-[highlighted]:!bg-[#e3f1ea] data-[highlighted]:!text-[#1e6650] data-[highlighted]:**:!text-[#1e6650] data-[state=checked]:text-[#1e6650] [&_svg]:text-[#1e6650]"
+                    className="rounded-[5px] py-1.5 pl-2.5 text-[13px] data-[state=checked]:font-semibold"
                   >
                     {o.label}
                   </SelectItem>
@@ -1235,9 +1232,9 @@ export default function ComptesExtraction({
         colonnes={[
           {
             cle: "famille",
-            libelle: "TVA, AVANCES, CREDITS_DELEGUES…",
+            libelle: "AVANCES, CREDITS_DELEGUES…",
             obligatoire: true,
-            exemple: "TVA",
+            exemple: "AVANCES",
           },
           {
             cle: "compte",

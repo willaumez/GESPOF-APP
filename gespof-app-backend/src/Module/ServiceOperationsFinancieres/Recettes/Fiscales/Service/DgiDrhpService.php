@@ -4,24 +4,19 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Service;
 
-use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
-use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\MontantMensuel;
-use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Support\DrhpMontantsReference;
-use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
+use App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\TraitementFiscalService;
 use App\Shared\Exception\DonneesInvalidesException;
-use Doctrine\ORM\EntityManagerInterface;
 
 /**
- * Montant DRHP du mois → code SROT 200 (lot 14 A).
+ * Montant DRHP du mois → ligne SROT des recettes à répartir. Conservé dans sof_fiscal_saisie et
+ * reporté par la chaîne des recettes fiscales, si ses paramètres le demandent.
  */
 class DgiDrhpService
 {
     public function __construct(
-        private readonly MontantMensuelRepository $montantMensuelRepository,
-        private readonly EntityManagerInterface $em,
-        private readonly RdModelCumulService $rdModelCumulService,
+        private readonly TraitementFiscalService $traitementFiscal,
     ) {
     }
 
@@ -30,14 +25,7 @@ class DgiDrhpService
      */
     public function obtenir(int $exerciceAnnee): array
     {
-        $index = [];
-        foreach ($this->montantMensuelRepository->listerParExercice($exerciceAnnee, OrigineMontantMensuel::AUTO) as $m) {
-            if ($m->getRubriqueCode() !== DrhpMontantsReference::CODE_SROT) {
-                continue;
-            }
-            $index[$m->getMois()] = $m->getMontant();
-        }
-
+        $index = $this->traitementFiscal->montantsDrhp($exerciceAnnee);
         $mois = [];
         $cumul = '0.00';
         for ($m = 1; $m <= 12; ++$m) {
@@ -73,52 +61,20 @@ class DgiDrhpService
             throw new DonneesInvalidesException('Aucune ligne DRHP.');
         }
 
-        foreach ($this->montantMensuelRepository->listerParExercice($exerciceAnnee, OrigineMontantMensuel::AUTO) as $e) {
-            if ($e->getRubriqueCode() === DrhpMontantsReference::CODE_SROT) {
-                $this->em->remove($e);
-            }
-        }
-        $this->em->flush();
-
+        $parMois = [];
         foreach ($lignes as $i => $raw) {
             $mois = (int) ($raw['mois'] ?? 0);
             if ($mois < 1 || $mois > 12) {
                 throw new DonneesInvalidesException(sprintf('Ligne %d : mois invalide.', $i + 1));
             }
-            if (isset($raw['montant_millions']) && $raw['montant_millions'] !== '' && $raw['montant_millions'] !== null) {
-                $fcfa = bcmul(Montant::normaliser((string) $raw['montant_millions']), '1000000', 2);
-            } else {
-                $fcfa = Montant::normaliser((string) ($raw['montant_fcfa'] ?? '0'));
-            }
-            if (bccomp($fcfa, '0.00', 2) === 0) {
-                continue;
-            }
-            $this->em->persist(new MontantMensuel(
-                $exerciceAnnee,
-                DrhpMontantsReference::CODE_SROT,
-                $mois,
-                OrigineMontantMensuel::AUTO,
-                $fcfa,
-            ));
+            $fcfa = ($raw['montant_millions'] ?? '') !== ''
+                ? bcmul(Montant::normaliser((string) $raw['montant_millions']), '1000000', 2)
+                : Montant::normaliser((string) ($raw['montant_fcfa'] ?? '0'));
+            $justificatif = trim((string) ($raw['justificatif'] ?? ''));
+            $parMois[$mois] = ['montant' => $fcfa, 'motif' => $justificatif !== '' ? mb_substr($justificatif, 0, 500) : null];
         }
-        $this->em->flush();
-        $this->rdModelCumulService->recalculerAuto($exerciceAnnee);
+        $this->traitementFiscal->enregistrerDrhp($exerciceAnnee, $parMois);
 
         return $this->obtenir($exerciceAnnee);
-    }
-
-    /**
-     * Charge la série de référence 2025 (critères d'acceptation).
-     *
-     * @return array<string, mixed>
-     */
-    public function chargerReference2025(): array
-    {
-        $lignes = [];
-        foreach (DrhpMontantsReference::serieFcfa(2025) as $mois => $fcfa) {
-            $lignes[] = ['mois' => $mois, 'montant_fcfa' => $fcfa];
-        }
-
-        return $this->enregistrer(2025, $lignes);
     }
 }

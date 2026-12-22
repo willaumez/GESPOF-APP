@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import type { ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
-import { optionsValeursFlechage, useMutationsBrouillonFlechage } from "@/portails/Sof/api/referentiels/queries";
+import { useMutationsBrouillonFlechage } from "@/portails/Sof/api/referentiels/queries";
 import { simulerBrouillon } from "@/portails/Sof/api/referentiels/regles-flechage";
 import type {
   ArbreFlechageVue,
@@ -24,7 +24,9 @@ export type EditeurOuvert =
   | { mode: "ajout"; saisie: Partial<SaisieRegleFlechage> }
   | { mode: "ligne"; regle: RegleFlechageSimple };
 
-type TypeAjout = Exclude<TypeOperationCode, "CDEL_CODE">;
+/** Crédits délégués : deux règles fixes. Correspondants : règles de leur référentiel. */
+type TypeAjout = Exclude<TypeOperationCode, "CDEL_CODE" | "CORR_DEPENSES" | "CORR_RECETTES">;
+const estAjoutable = (t: TypeOperationCode): t is TypeAjout => t === "REGLEMENTS" || t === "ABCD";
 
 type Formulaire = {
   type: TypeAjout;
@@ -33,23 +35,19 @@ type Formulaire = {
   naturesMode: "toutes" | "commencant" | "exactes";
   natures: string;
   naturesIg: string;
-  categorie: string;
-  compte: string;
   code: string;
   note: string;
 };
 
 function formulaireInitial(sens: SensFlechage, saisie: Partial<SaisieRegleFlechage>): Formulaire {
-  const types = typesDuSens(sens).filter((t): t is TypeAjout => t !== "CDEL_CODE");
+  const types = typesDuSens(sens).filter(estAjoutable);
   return {
-    type: saisie.type && types.includes(saisie.type) ? saisie.type : types[0],
+    type: types.find((t) => t === saisie.type) ?? types[0],
     exercice: saisie.exercice ?? "exercice",
     titre: saisie.titre ?? 3,
     naturesMode: saisie.natures?.mode ?? "commencant",
     natures: saisie.natures?.valeurs ?? "",
     naturesIg: saisie.natures_ig ?? "",
-    categorie: saisie.categorie ?? "",
-    compte: saisie.compte ?? "",
     code: saisie.code ?? "",
     note: saisie.note ?? "",
   };
@@ -68,10 +66,6 @@ export function saisieDepuisFormulaire(f: Formulaire): SaisieRegleFlechage {
       };
     case "ABCD":
       return { ...base, exercice: f.exercice, natures_ig: f.naturesIg };
-    case "CORR_DEPENSES":
-      return { ...base, categorie: f.categorie, compte: f.compte.trim() || undefined };
-    case "CORR_RECETTES":
-      return { ...base, categorie: f.categorie };
   }
 }
 
@@ -151,20 +145,14 @@ function ContenuEditeur({
     staleTime: 60_000,
   });
 
-  const domaineCategorie = f.type === "CORR_RECETTES" ? "corresp_recette" : "corresp_depense";
-  const categories = useQuery({
-    ...optionsValeursFlechage(contexte, "CATEGORIE", domaineCategorie),
-    enabled: !changement && (f.type === "CORR_DEPENSES" || f.type === "CORR_RECETTES"),
-  });
-
-  const sensRegle: SensFlechage = changement ? (changement.table === "CORR_RECETTES" ? "R" : "D") : TYPES[f.type].sens;
+  const sensRegle: SensFlechage = changement ? "D" : TYPES[f.type].sens;
   const lignes = useMemo(() => lignesChoisissables(arbre?.noeuds ?? []), [arbre]);
   const lignesFiltrees = useMemo(() => {
     const q = rechercheLigne.trim().toLowerCase();
     return q ? lignes.filter((l) => `${l.code} ${l.libelle}`.toLowerCase().includes(q)) : lignes;
   }, [lignes, rechercheLigne]);
   const ligneChoisie = lignes.find((l) => l.code === code) ?? null;
-  const typesAjout = typesDuSens(sens).filter((t): t is TypeAjout => t !== "CDEL_CODE");
+  const typesAjout = typesDuSens(sens).filter(estAjoutable);
 
   function maj(p: Partial<Formulaire>) {
     setF((avant) => ({ ...avant, ...p }));
@@ -207,7 +195,7 @@ function ContenuEditeur({
       ? `${apercu.data.phrase} → ${libelleLigne}`
       : null;
   const numero = (n: number) => (changement ? "" : `${n}. `);
-  const nbQuestions = f.type === "CORR_RECETTES" ? 2 : f.type === "ABCD" ? 3 : f.type === "CORR_DEPENSES" ? 3 : 4;
+  const nbQuestions = f.type === "ABCD" ? 3 : 4;
 
   return (
     <>
@@ -299,38 +287,6 @@ function ContenuEditeur({
                 onChange={(e) => maj({ naturesIg: e.target.value })}
               />
             </Question>
-          ) : null}
-
-          {f.type === "CORR_DEPENSES" || f.type === "CORR_RECETTES" ? (
-            <>
-              <Question titre="2. Quelle catégorie de correspondant ?" pour="editeur-categorie">
-                <input
-                  id="editeur-categorie"
-                  className={CHAMP}
-                  list="editeur-categories"
-                  value={f.categorie}
-                  placeholder="Choisir ou saisir une catégorie"
-                  onChange={(e) => maj({ categorie: e.target.value })}
-                />
-                <datalist id="editeur-categories">
-                  {(categories.data?.valeurs ?? []).map((v) => (
-                    <option key={v.valeur} value={v.valeur} />
-                  ))}
-                </datalist>
-                <span className="mt-1 block text-[13px] text-[#64748b]">Le libellé doit être celui du lot DSI, à l'identique.</span>
-              </Question>
-              {f.type === "CORR_DEPENSES" ? (
-                <Question titre="3. Seulement pour un compte ? (facultatif)" pour="editeur-compte">
-                  <input
-                    id="editeur-compte"
-                    className={CHAMP}
-                    value={f.compte}
-                    placeholder="ex. 4663-278"
-                    onChange={(e) => maj({ compte: e.target.value })}
-                  />
-                </Question>
-              ) : null}
-            </>
           ) : null}
         </>
       )}

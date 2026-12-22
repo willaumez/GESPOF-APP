@@ -22,9 +22,10 @@ Navigateur ── HTTPS ──► Nginx
                          ├─ /assets, /fonts, logos, index.html  →  gespof-app-frontend/dist
                          └─ /api/…  →  PHP-FPM (pool gespof)  →  public/index.php
 Workers systemd (utilisateur gespof)
-   messenger:consume async + sof_long          ×1
-   messenger:consume sof_long                  ×1
-   messenger:consume sof_prechargement         ×2
+   messenger:consume async sof_page_active sof_long  ×1
+   messenger:consume sof_page_active sof_long        ×1
+   messenger:consume sof_page_active                 ×1   (réservé à la page ouverte)
+   messenger:consume sof_prechargement_prioritaire sof_prechargement  ×2
         ├─ PostgreSQL 16   (données, files Messenger, verrous)
         └─ Oracle sgp      (lecture seule, extension oci8)
 ```
@@ -491,7 +492,7 @@ Quatre surcharges, une par processus. Le premier worker prend aussi la file cour
 ```ini
 [Service]
 ExecStart=
-ExecStart=/usr/bin/php bin/console messenger:consume async sof_long --time-limit=3600 --memory-limit=256M --no-interaction
+ExecStart=/usr/bin/php bin/console messenger:consume async sof_page_active sof_long --time-limit=3600 --memory-limit=256M --no-interaction
 ```
 
 `/etc/systemd/system/gespof-worker@2.service.d/consume.conf` :
@@ -499,7 +500,15 @@ ExecStart=/usr/bin/php bin/console messenger:consume async sof_long --time-limit
 ```ini
 [Service]
 ExecStart=
-ExecStart=/usr/bin/php bin/console messenger:consume sof_long --time-limit=3600 --memory-limit=256M --no-interaction
+ExecStart=/usr/bin/php bin/console messenger:consume sof_page_active sof_long --time-limit=3600 --memory-limit=256M --no-interaction
+```
+
+`/etc/systemd/system/gespof-worker@5.service.d/consume.conf` (réservé à la page ouverte) :
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/usr/bin/php bin/console messenger:consume sof_page_active --time-limit=3600 --memory-limit=256M --no-interaction
 ```
 
 `/etc/systemd/system/gespof-worker@3.service.d/consume.conf` et `@4` (préchargement, deux processus) :
@@ -507,14 +516,14 @@ ExecStart=/usr/bin/php bin/console messenger:consume sof_long --time-limit=3600 
 ```ini
 [Service]
 ExecStart=
-ExecStart=/usr/bin/php bin/console messenger:consume sof_prechargement --time-limit=3600 --memory-limit=256M --no-interaction
+ExecStart=/usr/bin/php bin/console messenger:consume sof_prechargement_prioritaire sof_prechargement --time-limit=3600 --memory-limit=256M --no-interaction
 ```
 
 Le `--memory-limit=256M` de Messenger arrête le processus **entre deux messages**. Pendant un message, le code peut monter à 2 Go. `Restart=always` relance le worker.
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now gespof-worker@1 gespof-worker@2 gespof-worker@3 gespof-worker@4
+sudo systemctl enable --now gespof-worker@1 gespof-worker@2 gespof-worker@3 gespof-worker@4 gespof-worker@5
 ```
 
 Journaux : `journalctl -u gespof-worker@1 -f`. Le canal `sof_sync` écrit en plus `gespof-app-backend/var/log/sof_sync.log`.

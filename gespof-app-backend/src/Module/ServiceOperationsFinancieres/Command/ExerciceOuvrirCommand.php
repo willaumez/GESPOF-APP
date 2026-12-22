@@ -44,7 +44,7 @@ final class ExerciceOuvrirCommand extends Command
         }
 
         $io->success(sprintf(
-            'Exercice %d ouvert · %d périodes · @annee2=%d · topbar %s',
+            'Exercice %d ouvert · %d mois ouvert · @annee2=%d · topbar %s',
             $res['exercice']['annee'],
             $res['periodes_creees'],
             $res['annee2'],

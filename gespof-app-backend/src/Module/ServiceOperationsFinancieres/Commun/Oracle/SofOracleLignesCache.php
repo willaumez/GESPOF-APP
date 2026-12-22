@@ -43,6 +43,7 @@ final class SofOracleLignesCache
         private readonly AppConfig $config,
         private readonly ClockInterface $horloge,
         private readonly LoggerInterface $logger,
+        private readonly ?AnnulationChargements $annulation = null,
     ) {
     }
 
@@ -110,6 +111,7 @@ final class SofOracleLignesCache
                 return [...$entree, 'depuis_cache' => true];
             }
 
+            $this->annulation?->verifier();
             try {
                 $valeur = $factory();
             } catch (DonneesInvalidesException $e) {
@@ -129,6 +131,8 @@ final class SofOracleLignesCache
 
                 return [...$entree, 'depuis_cache' => true];
             }
+
+            $this->annulation?->verifier();
 
             $extraitLe = $this->horloge->now();
             if ($conserver === null || $conserver($valeur)) {

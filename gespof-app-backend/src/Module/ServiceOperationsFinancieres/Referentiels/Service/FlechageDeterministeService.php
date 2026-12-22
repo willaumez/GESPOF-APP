@@ -12,7 +12,9 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\Re
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\VarianteFlechageService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\TableDecision;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\Valeur;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielCorrespondantsRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\DepensesManuelles;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ResolutionCorrespondant;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
@@ -21,11 +23,19 @@ use Symfony\Contracts\Service\ResetInterface;
  * Les règles appliquées sont celles en vigueur à la date passée à flecher() : date de
  * l'opération (règlement, comptabilisation), à défaut fin de la période traitée. Sans date,
  * la ligne est datée par dateOperation(), puis à défaut aujourd'hui (testeur seulement).
+ *
+ * Correspondants : la ligne SROT vient du référentiel « Correspondants », qui n'est pas daté.
  */
 class FlechageDeterministeService implements ResetInterface
 {
     /** Motif d'un « NONE » quand aucune version d'une table n'est en vigueur à la date. */
     public const MOTIF_AUCUNE_VERSION = 'AUCUNE_VERSION';
+
+    /** Correspondant : catégorie absente du référentiel (libellé exact), donc à traiter. */
+    public const MOTIF_CATEGORIE_INCONNUE = 'CATEGORIE_SANS_REGLE';
+
+    /** Correspondant : ligne « Hors SROT », jamais comptée ; le motif saisi est dans meta.motif_regle. */
+    public const MOTIF_HORS_SROT = 'HORS_SROT';
 
     /** Crédit délégué : n° d'AD (C_REF1) sans ses 10 chiffres. */
     public const ANOMALIE_AD_FORMAT = 'AD_FORMAT_ANORMAL';
@@ -57,10 +67,14 @@ class FlechageDeterministeService implements ResetInterface
      */
     private array $numerosSurcharges = [];
 
+    /** Référentiel « Correspondants », lu une fois par requête ou message. */
+    private ?ResolutionCorrespondant $correspondants = null;
+
     public function __construct(
         private readonly FlechageParametrableService $flechageParametrable,
         private readonly ReferentielLecteur $lecteur,
         private readonly VarianteFlechageService $variantes,
+        private readonly ReferentielCorrespondantsRepository $referentielCorrespondants,
     ) {
     }
 
@@ -76,6 +90,12 @@ class FlechageDeterministeService implements ResetInterface
         $this->cacheVersionParTableDate = [];
         $this->derniereTrace = [];
         $this->etapePrealable = null;
+        $this->correspondants = null;
+    }
+
+    public function correspondants(): ResolutionCorrespondant
+    {
+        return $this->correspondants ??= new ResolutionCorrespondant($this->referentielCorrespondants->referentielComplet());
     }
 
     /**
@@ -132,8 +152,8 @@ class FlechageDeterministeService implements ResetInterface
                 DomaineFlechage::REGLEMENT => $this->flecherReglement($ligne, $date),
                 DomaineFlechage::AVANCE => $this->flecherAvance($ligne, $date),
                 DomaineFlechage::CREDIT_DELEGUE => $this->flecherCreditDelegue($ligne, $date),
-                DomaineFlechage::CORRESP_DEPENSE => $this->flecherCorrespondantD($ligne, $date),
-                DomaineFlechage::CORRESP_RECETTE => $this->flecherCorrespondantR($ligne, $date),
+                DomaineFlechage::CORRESP_DEPENSE => $this->flecherCorrespondant('D', $ligne),
+                DomaineFlechage::CORRESP_RECETTE => $this->flecherCorrespondant('R', $ligne),
             };
         } catch (AucuneVersionEnVigueurException $e) {
             // Opération antérieure à la première date d'effet : non fléchée, motivée, sans
@@ -344,59 +364,55 @@ class FlechageDeterministeService implements ResetInterface
     }
 
     /**
+     * @param 'R'|'D'              $sens
      * @param array<string, mixed> $ligne
      *
      * @return array{code: string, motif: ?string, titre: ?int, meta: array<string, mixed>}
      */
-    private function flecherCorrespondantD(array $ligne, \DateTimeImmutable $date): array
+    private function flecherCorrespondant(string $sens, array $ligne): array
     {
-        $categorie = isset($ligne['categorie']) ? (string) $ligne['categorie'] : (isset($ligne['Catégorie']) ? (string) $ligne['Catégorie'] : '');
-        $cIt = isset($ligne['compte']) ? (string) $ligne['compte'] : (isset($ligne['C_IT']) ? (string) $ligne['C_IT'] : '');
+        $categorie = (string) ($ligne['categorie'] ?? $ligne['Catégorie'] ?? '');
+        $compte = (string) ($ligne['compte'] ?? $ligne['C_IT'] ?? '');
+        $resolution = $this->correspondants()->resoudre($sens, $compte, $categorie);
+        $inconnue = $resolution['statut'] === ResolutionCorrespondant::INCONNU;
 
-        $res = $this->flechageParametrable->executerChaine(
-            'CORRESPONDANTS_DEPENSES',
-            [
-                'Catégorie' => $categorie,
-                'CATEGORIE' => $categorie,
-                'C_IT' => $cIt,
-            ],
-            $date,
-            $this->variante($date),
-        );
-
-        $out = $this->resultatDepuisChaine($res, null, 'CORR_DEPENSES', $date);
-        if ($out['code'] === 'NONE') {
-            $out['motif'] = 'CATEGORIE_SANS_REGLE';
+        $priorite = null;
+        foreach ($inconnue ? [] : $this->correspondants()->regles($sens) as $regle) {
+            $duCompte = $regle['comptes'] !== [];
+            if ($resolution['exception']
+                ? $duCompte && in_array($this->correspondants()->compte($compte)['compte'] ?? '', $regle['comptes'], true)
+                : !$duCompte && $regle['categorie'] === $resolution['categorie']) {
+                $priorite = $regle['priorite'];
+                break;
+            }
         }
+        $table = $sens === 'R' ? 'CORR_RECETTES' : 'CORR_DEPENSES';
+        $this->derniereTrace = [[
+            'table' => $table,
+            'version' => null,
+            'priorite' => $priorite,
+            'motif' => $resolution['motif'],
+            // Vide : jamais comptée. NONE : à traiter.
+            'sorties' => ['CODE' => $inconnue ? 'NONE' : (string) $resolution['ligne']],
+        ]];
 
-        return $out;
-    }
-
-    /**
-     * @param array<string, mixed> $ligne
-     *
-     * @return array{code: string, motif: ?string, titre: ?int, meta: array<string, mixed>}
-     */
-    private function flecherCorrespondantR(array $ligne, \DateTimeImmutable $date): array
-    {
-        $categorie = isset($ligne['categorie']) ? (string) $ligne['categorie'] : (isset($ligne['Catégorie']) ? (string) $ligne['Catégorie'] : '');
-
-        $res = $this->flechageParametrable->executerChaine(
-            'CORRESPONDANTS_RECETTES',
-            [
-                'Catégorie' => $categorie,
-                'CATEGORIE' => $categorie,
+        return [
+            'code' => $resolution['ligne'] ?? 'NONE',
+            'motif' => match ($resolution['statut']) {
+                ResolutionCorrespondant::INCONNU => self::MOTIF_CATEGORIE_INCONNUE,
+                ResolutionCorrespondant::HORS_SROT => self::MOTIF_HORS_SROT,
+                default => null,
+            },
+            'titre' => null,
+            'meta' => [
+                'table' => $table,
+                'version' => null,
+                'regle' => $priorite,
+                'motif_regle' => $resolution['motif'],
+                'table_code' => null,
+                'regle_code' => null,
             ],
-            $date,
-            $this->variante($date),
-        );
-
-        $out = $this->resultatDepuisChaine($res, null, 'CORR_RECETTES', $date);
-        if ($out['code'] === 'NONE') {
-            $out['motif'] = 'CATEGORIE_SANS_REGLE';
-        }
-
-        return $out;
+        ];
     }
 
     /**
@@ -554,7 +570,17 @@ class FlechageDeterministeService implements ResetInterface
     {
         $date ??= new \DateTimeImmutable('today');
         $out = [];
-        foreach (['CORR_RECETTES' => 'correspondants_r', 'CORR_DEPENSES' => 'correspondants_d', 'CDEL_CODE' => 'credits_delegues', 'REGLEMENTS' => 'reglements'] as $code => $cle) {
+        foreach (['R' => 'correspondants_r', 'D' => 'correspondants_d'] as $sens => $cle) {
+            $out[$cle] = array_map(static fn (array $r): array => [
+                'CATEGORIE' => $r['categorie'],
+                ...($sens === 'D' ? ['C_IT' => implode('|', $r['comptes'])] : []),
+                'CODE' => $r['ligne'] ?? 'NONE',
+                'priorite' => $r['priorite'],
+                'variante' => VarianteRegle::TOUTES->value,
+                'motif' => $r['motif'],
+            ], $this->correspondants()->regles($sens));
+        }
+        foreach (['CDEL_CODE' => 'credits_delegues', 'REGLEMENTS' => 'reglements'] as $code => $cle) {
             try {
                 $lignes = $this->lecteur->lignes($code, $date);
             } catch (\Throwable) {

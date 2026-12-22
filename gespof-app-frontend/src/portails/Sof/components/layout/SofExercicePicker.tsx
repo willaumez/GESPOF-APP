@@ -8,6 +8,7 @@ import {
   optionsExercices,
   optionsPeriodesExercice,
   useCreerExerciceMutation,
+  useOuvrirPeriodeMutation,
 } from "@/portails/Sof/api/referentiels/queries";
 import {
   ecrirePeriodeDevStockee,
@@ -62,7 +63,8 @@ function dernierJourMoisIso(annee: number, mois: number): string {
 /**
  * Sélecteur d'exercice SOF (barre du haut), sur le modèle du sélecteur de journée du SP :
  * liste des exercices, puis choix du mois de l'exercice ; « Définir un exercice » crée une
- * année absente et ses 12 mois (chef SOF, administrateur). « Plage personnalisée… » garde la
+ * année absente et n'ouvre qu'un mois (chef SOF, administrateur) ; les suivants s'ouvrent un par
+ * un dans la grille, par double-clic. « Plage personnalisée… » garde la
  * saisie libre de deux dates (l'année de la date de fin devient l'exercice). L'administrateur
  * peut supprimer un exercice ou un mois, avec toutes ses données (confirmation forte).
  */
@@ -97,6 +99,7 @@ export function SofExercicePicker() {
   const exercices = useQuery({ ...optionsExercices(), enabled: ouvert });
   const periodes = useQuery({ ...optionsPeriodesExercice(anneeListe), enabled: ouvert });
   const creation = useCreerExerciceMutation();
+  const ouverture = useOuvrirPeriodeMutation();
 
   const listeExercices = exercices.data ?? [];
   const anneeCourante = listeExercices.filter((e) => e.ouvert).reduce<number | null>(
@@ -104,6 +107,10 @@ export function SofExercicePicker() {
     null,
   );
   const exerciceListe = listeExercices.find((e) => e.annee === anneeListe) ?? null;
+  const moisOuverts = new Map((periodes.data ?? []).map((p) => [p.mois, p]));
+  const peutOuvrirMois = peutCreer && exerciceListe?.ouvert === true && !modeSuppressionMois;
+  /** Janvier, ou le mois qui suit un mois ouvert (règle du serveur). */
+  const ouvrable = (mois: number) => peutOuvrirMois && !moisOuverts.has(mois) && (mois === 1 || moisOuverts.has(mois - 1));
 
   // Persiste la plage par défaut si aucune valeur stockée (1re visite).
   useEffect(() => {
@@ -151,6 +158,16 @@ export function SofExercicePicker() {
     changerOuverture(false);
   }
 
+  async function ouvrirMois(mois: number) {
+    try {
+      const { periode } = await ouverture.mutateAsync({ annee: anneeListe, mois });
+      choisirMois(periode);
+      toast.success(`${MOIS_COURTS[mois - 1]} ${anneeListe} ouvert.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : `Impossible d'ouvrir ${MOIS_COURTS[mois - 1]} ${anneeListe}.`);
+    }
+  }
+
   async function definirExercice(e: FormEvent) {
     e.preventDefault();
     const annee = Number(saisieAnnee);
@@ -168,7 +185,7 @@ export function SofExercicePicker() {
       await creation.mutateAsync(annee);
       setAnneeChoisie(annee);
       setSaisieAnnee("");
-      toast.success(`Exercice ${annee} créé avec ses 12 mois : choisissez un mois.`);
+      toast.success(`Exercice ${annee} créé, avec un seul mois ouvert : choisissez-le ci-dessous.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : `Impossible de créer l'exercice ${annee}.`);
     }
@@ -363,7 +380,7 @@ export function SofExercicePicker() {
                 <Loader2 className="size-3.5 animate-spin" />
                 Chargement des mois…
               </p>
-            ) : (periodes.data ?? []).length === 0 ? (
+            ) : moisOuverts.size === 0 && !peutOuvrirMois ? (
               <p className="py-2 text-[12px] text-muted-foreground">
                 {exerciceListe
                   ? `Aucun mois ouvert pour l'exercice ${anneeListe}.`
@@ -372,13 +389,14 @@ export function SofExercicePicker() {
             ) : (
               <div className="grid grid-cols-4 gap-1.5" role="group" aria-label={`Mois de l'exercice ${anneeListe}`}>
                 {MOIS_COURTS.map((libelle, i) => {
-                  const p = (periodes.data ?? []).find((x) => x.mois === i + 1);
+                  const p = moisOuverts.get(i + 1);
+                  const aOuvrir = ouvrable(i + 1);
                   const actif = p != null && periodeSof?.id === p.id;
                   return (
                     <button
                       key={libelle}
                       type="button"
-                      disabled={!p}
+                      disabled={(!p && !aOuvrir) || ouverture.isPending}
                       onClick={() => {
                         if (!p) return;
                         if (modeSuppressionMois) {
@@ -387,16 +405,31 @@ export function SofExercicePicker() {
                           choisirMois(p);
                         }
                       }}
+                      onDoubleClick={() => {
+                        if (aOuvrir) void ouvrirMois(i + 1);
+                      }}
+                      onKeyDown={(e) => {
+                        // Équivalent clavier du double-clic.
+                        if (aOuvrir && e.key === "Enter" && !e.repeat) void ouvrirMois(i + 1);
+                      }}
                       aria-current={actif ? "true" : undefined}
-                      aria-label={modeSuppressionMois && p ? `Supprimer ${libelle} ${anneeListe}` : undefined}
-                      title={p ? `${libelle} ${anneeListe} · ${p.statut_libelle}` : "Mois non ouvert"}
+                      aria-label={
+                        modeSuppressionMois && p
+                          ? `Supprimer ${libelle} ${anneeListe}`
+                          : aOuvrir
+                            ? `Ouvrir ${libelle} ${anneeListe}`
+                            : undefined
+                      }
+                      title={p ? `${libelle} ${anneeListe} · ${p.statut_libelle}` : aOuvrir ? `Double-cliquez pour ouvrir ${libelle} ${anneeListe}` : "Mois non ouvert"}
                       className="flex h-11 flex-col items-center justify-center rounded-lg border text-[12px] font-semibold capitalize transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-40"
                       style={
                         modeSuppressionMois && p
                           ? { borderColor: "#fca5a5", borderStyle: "dashed", color: "#b91c1c" }
                           : actif
                             ? { background: theme.topColor, color: "#fff", borderColor: theme.topColor }
-                            : { borderColor: "#e2e8f0" }
+                            : aOuvrir
+                              ? { borderColor: `${theme.topColor}88`, borderStyle: "dashed", color: theme.topColor }
+                              : { borderColor: "#e2e8f0" }
                       }
                     >
                       <span>{libelle}</span>
@@ -406,12 +439,17 @@ export function SofExercicePicker() {
                           style={{ background: actif ? "#fff" : POINT_PERIODE[p.statut] }}
                           aria-hidden
                         />
+                      ) : aOuvrir ? (
+                        <Plus className="mt-0.5 size-3" aria-hidden />
                       ) : null}
                     </button>
                   );
                 })}
               </div>
             )}
+            {MOIS_COURTS.some((_, i) => ouvrable(i + 1)) ? (
+              <p className="mt-2 text-[11px] text-[#64748b]">Double-cliquez un mois « + » pour l&apos;ouvrir.</p>
+            ) : null}
             {periodeSof ? (
               <p className="mt-2 flex items-center gap-1 text-[10.5px] font-semibold" style={{ color: theme.hoverColor }}>
                 <CheckCircle2 className="size-3" />

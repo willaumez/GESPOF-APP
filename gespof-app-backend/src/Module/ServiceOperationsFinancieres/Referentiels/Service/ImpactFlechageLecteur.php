@@ -16,19 +16,17 @@ use App\Shared\Exception\DonneesInvalidesException;
  * contrôle) dont des lignes fléchées (ligne_flechee) portent une version plus ancienne que celle
  * en vigueur à la fin de la période.
  *
- * ligne_flechee garde la version de la table de la dernière étape appliquée (REGLEMENTS, CORR_*,
+ * ligne_flechee garde la version de la table de la dernière étape appliquée (REGLEMENTS,
  * TITRE_AVANCES, TITRE_AB) : une publication d'une table intermédiaire (ABCD, CDEL_CODE,
  * CDEL_EXERCICE) n'y est pas visible.
  */
 final class ImpactFlechageLecteur
 {
-    /** Page à recalculer pour chaque source de ligne_flechee (null : Recettes › Correspondants). */
+    /** Page à recalculer pour chaque source de ligne_flechee. */
     public const PAGE_PAR_SOURCE = [
         'dep_auto_ordonnances' => 'ordonnances',
         'dep_auto_avances' => 'avances',
         'dep_auto_credits_delegues' => 'credits-delegues',
-        'dep_auto_correspondants' => 'correspondants',
-        'corr_recettes' => null,
     ];
 
     public function __construct(

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Commun\TraitementDiffere;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\AnnulationChargements;
 use App\Module\ServiceOperationsFinancieres\Commun\TraitementDiffere\Exception\TraitementDiffereIntrouvableException;
 use App\Module\ServiceOperationsFinancieres\Message\ExecuterTraitementDiffereMessage;
 use App\Shared\Entite\Utilisateur;
@@ -15,6 +16,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\SharedLockInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Exception\ExceptionInterface as ExceptionRoutage;
 use Symfony\Component\Routing\RouterInterface;
@@ -25,7 +27,7 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
  * Exécution différée d'appels d'API SOF longs (lectures et imports Oracle de 2 à 3 minutes).
  *
  * Les endpoints concernés restent inchangés (même URL, même réponse). Au lieu de les appeler
- * directement, le front demande leur exécution différée : le worker Messenger (`sof_long`)
+ * directement, le front demande leur exécution différée : le worker Messenger (`sof_page_active`)
  * rejoue l'appel à l'identique (sous-requête HTTP, même utilisateur, mêmes en-têtes de période),
  * puis le front récupère la réponse JSON telle quelle via GET …/traitements-differes/{id}.
  * Le serveur web n'est donc plus bloqué plusieurs minutes par ces appels.
@@ -67,6 +69,12 @@ final class TraitementDiffereService
         'sof_pet_traitement_extraire',
         // Recettes douanières › Traitement du mois : extraction Hors RUSID, RUSID, contrôle et report SROT.
         'sof_dou_traitement_extraire',
+        // Recettes fiscales › Traitement du mois : extraction VIDR (≈ 30 000 lignes, 2 à 3 min), calcul et report SROT.
+        'sof_fis_traitement_extraire',
+        // Remboursements TVA › Traitement du mois : trois lectures Oracle sur l'exercice, calcul et report SROT.
+        'sof_tva_traitement_extraire',
+        // Correspondants › Traitement du mois : environ 4 min par mois jamais lu, calcul et report SROT.
+        'sof_corr_traitement_extraire',
         // Couverture des règles de fléchage : fléchage de toutes les lignes de la période.
         'sof_regles_flechage_couverture',
         // « Recalculer » après publication de règles : relecture Oracle de la page.
@@ -87,6 +95,10 @@ final class TraitementDiffereService
 
     private const TAILLE_CORPS_MAX = 1_048_576;
 
+    /** Derniers traitements listés par le suivi de développement (SuiviChargementsLecteur). */
+    private const CLE_RECENTS = 'traitements_recents';
+    private const RECENTS_MAX = 20;
+
     public function __construct(
         #[Autowire(service: 'sof.traitements_differes.cache')]
         private readonly CacheItemPoolInterface $cache,
@@ -99,6 +111,7 @@ final class TraitementDiffereService
         private readonly TokenStorageInterface $tokenStorage,
         private readonly UtilisateurRepository $utilisateurRepository,
         private readonly LoggerInterface $logger,
+        private readonly AnnulationChargements $annulation,
     ) {
     }
 
@@ -142,6 +155,8 @@ final class TraitementDiffereService
             $index = $this->cache->getItem('traitement_cle_'.$empreinte);
             if ($index->isHit()) {
                 $existant = $this->charger((string) $index->get());
+                // Un traitement dont le worker a disparu n'est pas « en cours » : un nouveau est créé.
+                $existant = $existant !== null ? $this->constaterInterruption($existant) : null;
                 if ($existant !== null && \in_array($existant['etat'], [self::EN_ATTENTE, self::EN_COURS], true)) {
                     return $this->serialiser($existant);
                 }
@@ -167,6 +182,7 @@ final class TraitementDiffereService
             $index->set($traitement['id']);
             $index->expiresAfter(self::DUREE_CONSERVATION_SECONDES);
             $this->cache->save($index);
+            $this->noterRecent($traitement['id']);
 
             $this->messageBus->dispatch(new ExecuterTraitementDiffereMessage($traitement['id']));
 
@@ -188,22 +204,124 @@ final class TraitementDiffereService
             throw new TraitementDiffereIntrouvableException('Traitement introuvable ou expiré.');
         }
 
+        return $this->serialiser($this->constaterInterruption($traitement));
+    }
+
+    /**
+     * Met en erreur un traitement qui n'aboutira pas : jamais pris alors que les workers sont
+     * libres, worker disparu en cours de route, ou durée maximale dépassée.
+     *
+     * @param array<string, mixed> $traitement
+     *
+     * @return array<string, mixed>
+     */
+    private function constaterInterruption(array $traitement): array
+    {
         $maintenant = time();
         if ($traitement['etat'] === self::EN_ATTENTE
             && $maintenant - strtotime($traitement['cree_le']) > self::DELAI_ATTENTE_MAX_SECONDES
+            && !$this->workerOccupe()
         ) {
-            $traitement = $this->terminer($traitement, self::ERREUR, null, null, sprintf(
+            return $this->terminer($traitement, self::ERREUR, null, null, sprintf(
                 'Traitement non démarré après %d s : aucun worker Messenger disponible '
-                .'(messenger:consume sof_long arrêté, ou occupé par d\'autres traitements longs). Relancez l\'opération.',
+                .'(messenger:consume sof_page_active arrêté). Relancez l\'opération.',
                 self::DELAI_ATTENTE_MAX_SECONDES,
             ));
-        } elseif ($traitement['etat'] === self::EN_COURS
-            && $maintenant - strtotime((string) $traitement['debut_le']) > self::DUREE_EXECUTION_MAX_SECONDES
-        ) {
-            $traitement = $this->terminer($traitement, self::ERREUR, null, null, 'Traitement interrompu (worker arrêté ou délai dépassé). Relancez l\'opération.');
+        }
+        if ($traitement['etat'] !== self::EN_COURS) {
+            return $traitement;
+        }
+        if (!$this->workerVivant((string) $traitement['id'])) {
+            // Relu après le test du verrou : le worker a pu terminer normalement entre-temps.
+            $traitement = $this->charger((string) $traitement['id']) ?? $traitement;
+
+            return $traitement['etat'] === self::EN_COURS
+                ? $this->terminer($traitement, self::ERREUR, null, null, 'Traitement interrompu : le worker s\'est arrêté avant la fin. Relancez l\'opération.')
+                : $traitement;
         }
 
-        return $this->serialiser($traitement);
+        return $maintenant - strtotime((string) $traitement['debut_le']) > self::DUREE_EXECUTION_MAX_SECONDES
+            ? $this->terminer($traitement, self::ERREUR, null, null, 'Traitement interrompu (délai dépassé). Relancez l\'opération.')
+            : $traitement;
+    }
+
+    /**
+     * Le worker garde ce verrou pendant tout le traitement. C'est un verrou de session PostgreSQL :
+     * il tombe de lui-même si le processus meurt (mémoire, arrêt), sans attendre un délai.
+     */
+    private function verrouExecution(string $id): SharedLockInterface
+    {
+        return $this->verrous->createLock('sof_traitement_execution:'.$id, (float) self::DUREE_EXECUTION_MAX_SECONDES);
+    }
+
+    private function workerVivant(string $id): bool
+    {
+        $verrou = $this->verrouExecution($id);
+        if (!$verrou->acquire()) {
+            return true;
+        }
+        $verrou->release();
+
+        return false;
+    }
+
+    /** Un autre traitement tourne : celui qui attend aura son tour, ce n'est pas une panne. */
+    private function workerOccupe(): bool
+    {
+        foreach ($this->recents() as $id) {
+            if (($this->charger($id)['etat'] ?? null) === self::EN_COURS && $this->workerVivant($id)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Identifiants des derniers traitements créés, tous utilisateurs confondus.
+     *
+     * @return list<string>
+     */
+    public function recents(): array
+    {
+        $item = $this->cache->getItem(self::CLE_RECENTS);
+
+        return $item->isHit() && \is_array($item->get()) ? $item->get() : [];
+    }
+
+    /**
+     * État d'un traitement sans son contenu (ni corps ni réponse), ou null s'il a expiré.
+     *
+     * @return array{route: string, etat: string, message: string|null, cree_le: string, debut_le: string|null, fin_le: string|null, duree_secondes: int|null, debut: string|null, fin: string|null}|null
+     */
+    public function resume(string $id): ?array
+    {
+        $traitement = $this->charger($id);
+        if ($traitement === null) {
+            return null;
+        }
+        $etat = $this->serialiser($this->constaterInterruption($traitement));
+
+        return [
+            'route' => $etat['route'],
+            'etat' => $etat['etat'],
+            'message' => $etat['message'],
+            'cree_le' => $etat['cree_le'],
+            'debut_le' => $etat['debut_le'],
+            'fin_le' => $etat['fin_le'],
+            'duree_secondes' => $etat['duree_secondes'],
+            'debut' => $traitement['en_tetes']['X-SOF-Date-Debut'] ?? null,
+            'fin' => $traitement['en_tetes']['X-SOF-Date-Fin'] ?? null,
+        ];
+    }
+
+    /** Annule un traitement encore en attente. En cours, il s'arrête de lui-même (AnnulationChargements). */
+    public function annuler(string $id): void
+    {
+        $traitement = $this->charger($id);
+        if ($traitement !== null && $traitement['etat'] === self::EN_ATTENTE) {
+            $this->terminer($traitement, self::ERREUR, null, null, 'Chargement annulé.');
+        }
     }
 
     /**
@@ -212,6 +330,19 @@ final class TraitementDiffereService
      * des contrôleurs sont, eux, vérifiés avec le jeton de l'utilisateur d'origine.
      */
     public function executer(string $id): void
+    {
+        $verrou = $this->verrouExecution($id);
+        if (!$verrou->acquire()) {
+            return;
+        }
+        try {
+            $this->annulation->suivre(fn () => $this->rejouer($id));
+        } finally {
+            $verrou->release();
+        }
+    }
+
+    private function rejouer(string $id): void
     {
         $traitement = $this->charger($id);
         // Expiré, déjà déclaré en échec, ou message relivré après une interruption : ne pas rejouer.
@@ -243,6 +374,8 @@ final class TraitementDiffereService
         $this->tokenStorage->setToken(new UsernamePasswordToken($utilisateur, 'api', $utilisateur->getRoles()));
         try {
             @set_time_limit(0);
+            // Extractions de dizaines de milliers de lignes : 128 Mo (php.ini) arrêtaient le worker.
+            @ini_set('memory_limit', '2048M');
             $reponse = $this->httpKernel->handle($requete, HttpKernelInterface::SUB_REQUEST, true);
             $contenu = (string) $reponse->getContent();
             $statut = $reponse->getStatusCode();
@@ -267,6 +400,15 @@ final class TraitementDiffereService
             // Les contrôleurs rejoués posent set_time_limit(180/300) : ne pas le laisser au worker.
             @set_time_limit(0);
         }
+    }
+
+    /** Sans verrou : au pire, un traitement créé au même instant manque dans le suivi. */
+    private function noterRecent(string $id): void
+    {
+        $item = $this->cache->getItem(self::CLE_RECENTS);
+        $item->set(\array_slice([$id, ...$this->recents()], 0, self::RECENTS_MAX));
+        $item->expiresAfter(self::DUREE_CONSERVATION_SECONDES);
+        $this->cache->save($item);
     }
 
     private function routeAutorisee(string $methode, string $chemin): string

@@ -28,7 +28,6 @@ final class InvalidationFlechageListener
         SofPageOracleCatalogue::DEPENSES_ORDONNANCES,
         SofPageOracleCatalogue::DEPENSES_AVANCES,
         SofPageOracleCatalogue::DEPENSES_CDEL,
-        SofPageOracleCatalogue::DEPENSES_CORRESPONDANTS,
         SofPageOracleCatalogue::EXECUTION_DEPENSES,
     ];
 

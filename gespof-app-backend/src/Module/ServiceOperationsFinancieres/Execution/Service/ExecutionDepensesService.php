@@ -4,38 +4,39 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Execution\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleExtractionParallele;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
+use App\Module\ServiceOperationsFinancieres\Commun\Page\Service\PageSnapshotLecteur;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
+use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
+use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesAutomatiseesService;
+use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesManuellesService;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\NatureAjustement;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
+use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeGrille;
-use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\LoiFinancesRepository;
-use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
-use App\Module\ServiceOperationsFinancieres\Srot\Repository\OperationAjustementRepository;
-use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
-use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\RapAnterieurLotRepository;
-use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesCalcul;
 use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesCatalogue;
 use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesOracleMapper;
 use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesParametres;
 use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDotations;
-use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
-use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
-use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleExtractionParallele;
-use App\Module\ServiceOperationsFinancieres\Commun\Page\Service\PageSnapshotLecteur;
-use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
-use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
-use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\LoiFinancesRepository;
+use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\RapAnterieurLotRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDeterministeService;
+use App\Module\ServiceOperationsFinancieres\Srot\Repository\OperationAjustementRepository;
+use App\Module\ServiceOperationsFinancieres\Srot\Service\SrotSituationService;
 use App\Module\ServiceOperationsFinancieres\Srot\Support\SrotAgregats;
 use App\Shared\Exception\DonneesInvalidesException;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Writer\XLSX\Writer as XlsxWriter;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
-use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDeterministeService;
-use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesAutomatiseesService;
-use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesManuellesService;
-use App\Module\ServiceOperationsFinancieres\Srot\Service\SrotSituationService;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
@@ -1179,18 +1180,7 @@ class ExecutionDepensesService implements ResetInterface
      */
     private function construireBlocs(int $annee, int $mois, ?int $periodeId = null): array
     {
-        $index = [];
-        foreach ($this->montantMensuelRepository->listerParExercice($annee) as $m) {
-            if ($m->getOrigine() === OrigineMontantMensuel::N1) {
-                continue;
-            }
-            $code = $m->getRubriqueCode();
-            $index[$code][$m->getMois()] = bcadd(
-                $index[$code][$m->getMois()] ?? '0.00',
-                $m->getMontant(),
-                2,
-            );
-        }
+        $index = $this->montantMensuelRepository->index($annee, SensMontantCompte::DEPENSE, OrigineMontantMensuel::SROT);
         $cumul = static fn (array $codes): string => SrotAgregats::somme($index, $codes, $mois, true);
 
         // Avances (4701∥4706) + CDEL (4742) en parallèle — évite ~3× Oracle séquentiel au 1er load.

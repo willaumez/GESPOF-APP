@@ -51,22 +51,12 @@ final class SaisieRegleTraductionTest extends TestCase
         self::assertNull($toutes['note']);
     }
 
-    public function testAvanceEtCorrespondants(): void
+    public function testAvance(): void
     {
         $avance = SaisieRegleTraduction::traduire([
             'type' => 'ABCD', 'exercice' => 'anterieur', 'natures_ig' => '54; 55', 'code' => 'D',
         ]);
         self::assertSame(['AVANCE_EXERCICE' => 'faux', 'C_NAT' => '54|55', 'CODE' => 'D'], $avance['cellules']);
-
-        $depense = SaisieRegleTraduction::traduire([
-            'type' => 'CORR_DEPENSES', 'categorie' => ' Fonds de Garantie ', 'compte' => '4663-278', 'code' => 'AO',
-        ]);
-        self::assertSame(['CATEGORIE' => 'Fonds de Garantie', 'C_IT' => '4663-278', 'CODE' => 'AO'], $depense['cellules']);
-
-        $recette = SaisieRegleTraduction::traduire([
-            'type' => 'CORR_RECETTES', 'categorie' => 'Fonds de Garantie', 'compte' => '4663-278', 'code' => 'AAA',
-        ]);
-        self::assertSame(['CATEGORIE' => 'Fonds de Garantie', 'CODE' => 'AAA'], $recette['cellules']);
     }
 
     /**
@@ -77,13 +67,13 @@ final class SaisieRegleTraductionTest extends TestCase
         return [
             'crédits délégués' => [['type' => 'CDEL_CODE', 'code' => 'AI'], 'deux règles fixes'],
             'type inconnu' => [['type' => 'TITRE_AB', 'code' => 'X'], "type d'opération"],
-            'sans ligne' => [['type' => 'CORR_DEPENSES', 'categorie' => 'X'], 'ligne SROT'],
+            'sans ligne' => [['type' => 'ABCD', 'natures_ig' => '51'], 'ligne SROT'],
             'sans exercice' => [['type' => 'REGLEMENTS', 'titre' => 3, 'code' => 'X'], "l'exercice"],
             'titre 7' => [['type' => 'REGLEMENTS', 'exercice' => 'exercice', 'titre' => 7, 'code' => 'X'], 'titre'],
             'longueurs mêlées' => [['type' => 'REGLEMENTS', 'exercice' => 'exercice', 'titre' => 3, 'natures' => ['mode' => 'commencant', 'valeurs' => '611 6131'], 'code' => 'X'], '3 ou 4 chiffres'],
             'nature exacte courte' => [['type' => 'REGLEMENTS', 'exercice' => 'exercice', 'titre' => 3, 'natures' => ['mode' => 'exactes', 'valeurs' => '6131'], 'code' => 'X'], '6 chiffres'],
             'nature IG à 3 chiffres' => [['type' => 'ABCD', 'exercice' => 'exercice', 'natures_ig' => '510', 'code' => 'X'], '2 chiffres'],
-            'catégorie avec |' => [['type' => 'CORR_DEPENSES', 'categorie' => 'A|B', 'code' => 'X'], 'signes'],
+            'correspondant' => [['type' => 'CORR_DEPENSES', 'categorie' => 'X', 'code' => 'AO'], 'Référentiels › Correspondants'],
         ];
     }
 

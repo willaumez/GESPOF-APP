@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Commun\Consolidation;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LigneFlechee;
+use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -47,22 +48,22 @@ class LigneFlecheeRepository extends ServiceEntityRepository
     }
 
     /**
-     * Agrégats code × mois pour un exercice (toutes sources ligne_flechee).
+     * Agrégats sens × code × mois pour un exercice (toutes sources ligne_flechee).
      *
-     * @return list<array{rubrique_code: string, mois: int, montant: string}>
+     * @return list<array{sens: SensMontantCompte, rubrique_code: string, mois: int, montant: string}>
      */
     public function agregatsParExercice(int $exerciceAnnee): array
     {
-        /** @var list<array{rubrique_code: string, mois: int|string, montant: string}> $rows */
+        /** @var list<array{sens: SensMontantCompte|string, rubrique_code: string, mois: int|string, montant: string}> $rows */
         $rows = $this->createQueryBuilder('l')
-            ->select('l.rubriqueCode AS rubrique_code', 'l.mois AS mois', 'SUM(l.montant) AS montant')
+            ->select('l.sens AS sens', 'l.rubriqueCode AS rubrique_code', 'l.mois AS mois', 'SUM(l.montant) AS montant')
             ->innerJoin('l.periode', 'p')
             ->innerJoin('p.exercice', 'e')
             ->andWhere('e.annee = :annee')
             ->andWhere('l.rubriqueCode <> :none')
             ->setParameter('annee', $exerciceAnnee)
             ->setParameter('none', 'NONE')
-            ->groupBy('l.rubriqueCode', 'l.mois')
+            ->groupBy('l.sens', 'l.rubriqueCode', 'l.mois')
             ->orderBy('l.rubriqueCode', 'ASC')
             ->addOrderBy('l.mois', 'ASC')
             ->getQuery()
@@ -70,6 +71,7 @@ class LigneFlecheeRepository extends ServiceEntityRepository
 
         return array_map(
             static fn (array $r): array => [
+                'sens' => $r['sens'] instanceof SensMontantCompte ? $r['sens'] : SensMontantCompte::from((string) $r['sens']),
                 'rubrique_code' => (string) $r['rubrique_code'],
                 'mois' => (int) $r['mois'],
                 'montant' => number_format((float) $r['montant'], 2, '.', ''),

@@ -10,6 +10,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRep
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LigneFlechee;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
+use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -111,6 +112,7 @@ class AppuisAvancesEmpruntsService
                     self::SOURCE,
                     $codeSrot.'-'.$m,
                     $cible,
+                    SensMontantCompte::RECETTE,
                     $codeSrot,
                     $m,
                     $montant,
@@ -133,18 +135,12 @@ class AppuisAvancesEmpruntsService
      */
     private function indexMontants(int $annee): array
     {
-        $out = [];
-        foreach ($this->montantMensuelRepository->listerParExercice($annee) as $m) {
-            // AUTO + MANUEL (pas AJUSTEMENT) pour les CodeM.
-            if ($m->getOrigine() === OrigineMontantMensuel::AJUSTEMENT) {
-                continue;
-            }
-            $code = $m->getRubriqueCode();
-            $mois = $m->getMois();
-            $out[$code][$mois] = bcadd($out[$code][$mois] ?? '0.00', $m->getMontant(), 2);
-        }
-
-        return $out;
+        // CodeM des dépenses manuelles : AAB et AAC y sont des remboursements.
+        return $this->montantMensuelRepository->index(
+            $annee,
+            SensMontantCompte::DEPENSE,
+            [OrigineMontantMensuel::AUTO, OrigineMontantMensuel::MANUEL, OrigineMontantMensuel::N1],
+        );
     }
 
     /**

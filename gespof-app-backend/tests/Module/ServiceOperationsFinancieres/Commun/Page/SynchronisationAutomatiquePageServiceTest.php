@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Commun\Page;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\AnnulationChargements;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Repository\OracleSnapshotRepository;
@@ -18,6 +20,8 @@ use App\Module\ServiceOperationsFinancieres\Entite\Page\PageActualisation;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
 use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionPrerequis;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionProvider;
 use App\Shared\Config\AppConfig;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
@@ -52,7 +56,7 @@ final class SynchronisationAutomatiquePageServiceTest extends TestCase
         $this->em->expects(self::never())->method('persist');
 
         $resultat = $this->service()->synchroniser(
-            SofPageOracleCatalogue::RECETTES_TVA_RAP,
+            SofPageOracleCatalogue::DEPENSES_ORDONNANCES,
             $this->plage(StatutPeriode::VALIDEE),
         );
 
@@ -66,7 +70,7 @@ final class SynchronisationAutomatiquePageServiceTest extends TestCase
         $this->em->expects(self::never())->method('persist');
 
         $resultat = $this->service()->synchroniser(
-            SofPageOracleCatalogue::RECETTES_TVA_RAP,
+            SofPageOracleCatalogue::DEPENSES_ORDONNANCES,
             new PlageDates(new \DateTimeImmutable('2022-03-01'), new \DateTimeImmutable('2022-03-31')),
         );
 
@@ -76,11 +80,11 @@ final class SynchronisationAutomatiquePageServiceTest extends TestCase
     public function testUneActualisationDejaOuverteEstLaissee(): void
     {
         $plage = $this->plage(StatutPeriode::OUVERTE);
-        $ouverte = new PageActualisation(SofPageOracleCatalogue::RECETTES_TVA_RAP, $plage->debut, $plage->fin);
+        $ouverte = new PageActualisation(SofPageOracleCatalogue::DEPENSES_ORDONNANCES, $plage->debut, $plage->fin);
         $this->repository->method('enCoursPourPage')->willReturn($ouverte);
         $this->em->expects(self::never())->method('persist');
 
-        $resultat = $this->service()->synchroniser(SofPageOracleCatalogue::RECETTES_TVA_RAP, $plage);
+        $resultat = $this->service()->synchroniser(SofPageOracleCatalogue::DEPENSES_ORDONNANCES, $plage);
 
         self::assertSame(SynchronisationAutomatiquePageService::SAUTE, $resultat['statut']);
         self::assertSame(PageActualisation::ETAT_EN_COURS, $ouverte->getEtat());
@@ -107,15 +111,18 @@ final class SynchronisationAutomatiquePageServiceTest extends TestCase
             $sansConstructeur(PageMetierBridge::class),
             $sansConstructeur(OracleLectureDirecteService::class),
             $this->createStub(RapprochementService::class),
+            new ComptesExtractionPrerequis($this->createStub(ComptesExtractionProvider::class)),
             $this->em,
             $this->bus,
             new LockFactory(new InMemoryStore()),
             new AppConfig('/projet', 'test', 'http://localhost', '.*'),
+            new AnnulationChargements(new ArrayAdapter()),
         );
 
         return new SynchronisationAutomatiquePageService(
             $actualisations,
             $pageSnapshots,
+            new ComptesExtractionPrerequis($this->createStub(ComptesExtractionProvider::class)),
             $this->em,
             $this->createStub(ManagerRegistry::class),
             new NullLogger(),

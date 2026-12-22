@@ -11,6 +11,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\HorsSrotValeur;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RapportCommentaire;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
+use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
 use App\Module\ServiceOperationsFinancieres\Execution\Service\ExecutionDepensesService;
@@ -77,7 +78,7 @@ class RapportsService
         }
         $rap = $this->executionRapService->situation($periode->getId());
         $get = static fn (string $id, string $col = 'mois'): string => (string) ($byId[$id][$col] ?? '0.00');
-        $index = $this->indexConsolide($annee);
+        $index = $this->indexConsolide($annee, SensMontantCompte::DEPENSE);
         $amort = bcadd(
             SrotAgregats::somme($index, SrotAgregats::codesCapitalDetteExt(), $mois, false),
             SrotAgregats::somme($index, SrotAgregats::codesCapitalDetteInt(), $mois, false),
@@ -249,7 +250,8 @@ class RapportsService
         $periode = $this->exigerPeriode($periodeId);
         $annee = $periode->getExercice()->getAnnee();
         $mois = $periode->getMois();
-        $index = $this->indexConsolide($annee);
+        $indexDepenses = $this->indexConsolide($annee, SensMontantCompte::DEPENSE);
+        $indexRecettes = $this->indexConsolide($annee, SensMontantCompte::RECETTE);
         $lfi = $this->totauxLoi($annee, TypeLoiFinances::LFI);
         $lfr = $this->totauxLoi($annee, TypeLoiFinances::LFR);
         if ($lfr === '0.00') {
@@ -265,7 +267,7 @@ class RapportsService
 
         $recettes = [];
         foreach (DgbfipRecettesMapping::articles() as $article => $def) {
-            $exec = SrotAgregats::somme($index, $def['codes'], $mois, true);
+            $exec = SrotAgregats::somme($indexRecettes, $def['codes'], $mois, true);
             // E-17 : prévision par article depuis lf_recette (pas LFR ÷ 29).
             $partPrev = '0.00';
             foreach ($def['codes'] as $code) {
@@ -309,8 +311,8 @@ class RapportsService
         $tresorerie = [
             ['libelle' => 'Tirages / financement', 'execution' => $byId['F']['cumul'] ?? '0.00'],
             ['libelle' => 'Amortissements (dette)', 'execution' => bcadd(
-                SrotAgregats::somme($index, SrotAgregats::codesCapitalDetteExt(), $mois, true),
-                SrotAgregats::somme($index, SrotAgregats::codesCapitalDetteInt(), $mois, true),
+                SrotAgregats::somme($indexDepenses, SrotAgregats::codesCapitalDetteExt(), $mois, true),
+                SrotAgregats::somme($indexDepenses, SrotAgregats::codesCapitalDetteInt(), $mois, true),
                 2,
             )],
             ['libelle' => 'Solde avec financement', 'execution' => $byId['G']['cumul'] ?? '0.00'],
@@ -322,8 +324,8 @@ class RapportsService
 
         // Amortissements en millions (SPEC §11 ÷ 1e6).
         $amortCumul = bcadd(
-            SrotAgregats::somme($index, SrotAgregats::codesCapitalDetteExt(), $mois, true),
-            SrotAgregats::somme($index, SrotAgregats::codesCapitalDetteInt(), $mois, true),
+            SrotAgregats::somme($indexDepenses, SrotAgregats::codesCapitalDetteExt(), $mois, true),
+            SrotAgregats::somme($indexDepenses, SrotAgregats::codesCapitalDetteInt(), $mois, true),
             2,
         );
         $tresorerie[] = [
@@ -563,19 +565,9 @@ HTML;
     /**
      * @return array<string, array<int, string>>
      */
-    private function indexConsolide(int $annee): array
+    private function indexConsolide(int $annee, SensMontantCompte $sens): array
     {
-        $out = [];
-        foreach ($this->montantMensuelRepository->listerParExercice($annee) as $m) {
-            if ($m->getOrigine() === OrigineMontantMensuel::N1) {
-                continue;
-            }
-            $code = $m->getRubriqueCode();
-            $mois = $m->getMois();
-            $out[$code][$mois] = bcadd($out[$code][$mois] ?? '0.00', $m->getMontant(), 2);
-        }
-
-        return $out;
+        return $this->montantMensuelRepository->index($annee, $sens, OrigineMontantMensuel::SROT);
     }
 
     /**

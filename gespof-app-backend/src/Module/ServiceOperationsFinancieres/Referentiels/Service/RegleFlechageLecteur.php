@@ -99,7 +99,8 @@ final class RegleFlechageLecteur
             static fn (array $e): string => (string) $e['table'],
             OngletsFlechage::etapesAvantChaine($domaine),
         );
-        foreach ($this->lecteur->chaine(OngletsFlechage::chaine($domaine)) as $etape) {
+        $chaine = OngletsFlechage::chaine($domaine);
+        foreach ($chaine !== null ? $this->lecteur->chaine($chaine) : [] as $etape) {
             $tables[] = $etape->table;
         }
 

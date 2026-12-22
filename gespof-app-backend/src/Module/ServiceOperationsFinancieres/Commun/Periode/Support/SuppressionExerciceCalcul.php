@@ -34,7 +34,6 @@ final class SuppressionExerciceCalcul
         'sof_rapport_commentaire' => 'Commentaires de rapport',
         'sof_rapprochement' => 'Rapprochements',
         'sof_recette_fiscale_mode' => 'Recettes fiscales par mode',
-        'sof_tva_rapprochement' => 'Rapprochements TVA',
     ];
 
     /** Rattachés à la période par periode_id, sans clé étrangère ou en RESTRICT / NO ACTION. */
@@ -56,7 +55,11 @@ final class SuppressionExerciceCalcul
         'sof_hors_srot_valeur' => 'Valeurs hors SROT',
         'sof_srot_archive' => 'Archives SROT',
         'sof_taux_change' => 'Taux de change',
+        'sof_fiscal_saisie' => 'Ajustements et reprises des impôts',
     ];
+
+    /** Chaîne des recettes fiscales : rattachée par ses dates ; les opérations suivent en cascade. */
+    private const EXECUTION_FISCALE = 'sof_fiscal_execution';
 
     /** Rattachés à l'exercice seulement : colonne d'année propre à chaque table. */
     private const PAR_EXERCICE = [
@@ -71,6 +74,11 @@ final class SuppressionExerciceCalcul
         'sof_resume_execution_production' => ['exercice', 'Productions du résumé d\'exécution'],
         'sof_exec_depenses_production' => ['exercice', 'Productions de l\'exécution des dépenses'],
         'sof_rap_production' => ['exercice', 'Productions RAP'],
+        // Mandats, règlements et restes à payer suivent en cascade.
+        'sof_tva_execution' => ['exercice_annee', 'Extraction des remboursements de TVA'],
+        // Les montants suivent en cascade.
+        'sof_correspondant_execution' => ['exercice_annee', 'Extraction des correspondants'],
+        'sof_tva_decision' => ['exercice_annee', 'Décisions sur les remboursements de TVA'],
     ];
 
     /**
@@ -88,6 +96,10 @@ final class SuppressionExerciceCalcul
         foreach (self::PAR_MOIS as $table => $libelle) {
             $plan[] = ['table' => $table, 'libelle' => $libelle, ...$parMois, 'mode' => self::SUPPRIMER];
         }
+        array_push($plan, ...self::executionFiscale(
+            'EXTRACT(YEAR FROM date_debut) = :annee AND EXTRACT(MONTH FROM date_debut) = :mois',
+            $parMois['params'],
+        ));
         $plan[] = ['table' => 'sof_periode', 'libelle' => 'Mois', 'condition' => 'id = :periode', 'params' => ['periode' => $periodeId], 'mode' => self::SUPPRIMER];
 
         return $plan;
@@ -123,6 +135,7 @@ final class SuppressionExerciceCalcul
                 'mode' => self::SUPPRIMER,
             ];
         }
+        array_push($plan, ...self::executionFiscale('EXTRACT(YEAR FROM date_debut) = :annee', ['annee' => $annee]));
         $plan[] = ['table' => 'sof_periode', 'libelle' => 'Mois', ...$parAnnee, 'mode' => self::SUPPRIMER];
         $plan[] = ['table' => 'sof_exercice', 'libelle' => 'Exercice', 'condition' => 'annee = :annee', 'params' => ['annee' => $annee], 'mode' => self::SUPPRIMER];
 
@@ -139,6 +152,31 @@ final class SuppressionExerciceCalcul
     public static function confirmationMois(int $annee, int $mois): string
     {
         return sprintf('%04d-%02d', $annee, $mois);
+    }
+
+    /**
+     * @param array<string, int> $params
+     *
+     * @return list<array{table: string, libelle: string, condition: string, params: array<string, int>, mode: string}>
+     */
+    private static function executionFiscale(string $condition, array $params): array
+    {
+        return [
+            [
+                'table' => 'sof_fiscal_operation',
+                'libelle' => 'Opérations des recettes fiscales',
+                'condition' => 'execution_id IN (SELECT id FROM '.self::EXECUTION_FISCALE.' WHERE '.$condition.')',
+                'params' => $params,
+                'mode' => self::CASCADE,
+            ],
+            [
+                'table' => self::EXECUTION_FISCALE,
+                'libelle' => 'Extractions des recettes fiscales',
+                'condition' => $condition,
+                'params' => $params,
+                'mode' => self::SUPPRIMER,
+            ],
+        ];
     }
 
     /**

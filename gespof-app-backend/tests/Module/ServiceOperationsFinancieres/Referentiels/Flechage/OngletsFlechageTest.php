@@ -30,8 +30,9 @@ final class OngletsFlechageTest extends TestCase
                 $chaines[] = $c['code'];
             }
         }
-        self::assertCount(5, $chaines);
-        self::assertSame(['corr', 'av', 'ord', 'cd'], array_column(OngletsFlechage::onglets(), 'onglet'));
+        self::assertCount(3, $chaines);
+        self::assertSame(['av', 'ord', 'cd'], array_column(OngletsFlechage::onglets(), 'onglet'));
+        self::assertNull(OngletsFlechage::chaine(DomaineFlechage::CORRESP_DEPENSE), 'Lu dans le référentiel.');
         self::assertSame('recettes', OngletsFlechage::nomenclature(DomaineFlechage::CORRESP_RECETTE));
         self::assertSame('depenses', OngletsFlechage::nomenclature(DomaineFlechage::CREDIT_DELEGUE));
         self::assertSame('CDEL_EXERCICE', OngletsFlechage::etapesAvantChaine(DomaineFlechage::CREDIT_DELEGUE)[0]['table']);

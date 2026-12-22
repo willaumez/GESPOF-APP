@@ -12,7 +12,7 @@ use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Service\IgMouveme
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\ExtractionRegistry;
 use App\Module\ServiceOperationsFinancieres\Recettes\Douanes\RecettesDouanieresService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\Service\RecettesPetrolieresService;
-use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TvaOracleService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielFiscalRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionPrerequis;
 use App\Shared\Exception\DonneesInvalidesException;
 
@@ -31,12 +31,12 @@ final class OracleLectureDirecteService
         private readonly RecettesDouanieresService $recettesDouanieresService,
         private readonly RecettesPetrolieresService $recettesPetrolieresService,
         private readonly DepensesOracleService $depensesOracleService,
-        private readonly TvaOracleService $tvaOracleService,
         private readonly IgMouvementsFondsService $igMouvementsFondsService,
         private readonly SofOracleLignesCache $oracleCache,
         private readonly OracleExtractionParallele $extractionParallele,
         private readonly OracleSnapshotRepository $oracleSnapshotRepository,
         private readonly ComptesExtractionPrerequis $comptesExtractionPrerequis,
+        private readonly ReferentielFiscalRepository $referentielFiscal,
     ) {
     }
 
@@ -272,7 +272,7 @@ final class OracleLectureDirecteService
         PlageDates $plage,
         bool $relireOracle = true,
     ): array {
-        // Les lectures passées par un service (douanes, BEAC, TVA IG) ont leur propre cache :
+        // Les lectures passées par un service (douanes, BEAC) ont leur propre cache :
         // la demande de relecture leur est transmise.
         return match ($preset) {
             'ig-douanes' => $this->aplatirDouanes(
@@ -282,10 +282,14 @@ final class OracleLectureDirecteService
             'ig-beac' => (array) ($this->recettesPetrolieresService->extraireOpBeac($debut, $fin, $relireOracle)['lignes'] ?? []),
             'ig-petrole-1812-201' => $this->scriptPoolSof->extraireRecettesPetrolieres1812201($debutFr, $finFr),
             'ig-petrole-comptes' => $this->scriptPoolSof->extraireRecettesPetrolieresEtatParCompte($debutFr, $finFr),
-            'ig-recettes-fiscales' => $this->scriptPoolSof->extraireRecettesFiscalesVidr($debutFr, $finFr),
-            'ig-tva' => (array) ($this->tvaOracleService->extraireRemboursementsIg($debut, $fin, $relireOracle)['lignes'] ?? []),
+            'ig-recettes-fiscales' => $this->scriptPoolSof->extraireRecettesFiscalesVidr(
+                $debutFr,
+                $finFr,
+                ...array_values($this->referentielFiscal->comptesAExtraire()),
+            ),
+            'ig-tva' => $this->scriptPoolSof->extraireDepensesReglementsTvaIg($debutFr, $finFr),
             'dc-xrgm-tva' => $this->scriptPoolSof->extraireDepensesRemboursementsTvaExercice($debutFr, $finFr),
-            'dc-xram-tva' => $this->scriptPoolSof->extraireDepensesResteAPayer478131($debutFr, $finFr),
+            'dc-xram-tva' => $this->scriptPoolSof->extraireDepensesResteAPayer478131($finFr),
             'dc-xrgv' => $this->scriptPoolSof->extraireDepensesReglementsOrdonnancesXrgv($debutFr, $finFr),
             // Via DepensesOracleService → même clé sof.ora.{preset}.* (évite double extract).
             // force=true : extraire() n’est appelé que pendant Actualiser (éviter relecture PG vide).

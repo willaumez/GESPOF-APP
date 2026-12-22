@@ -283,6 +283,7 @@ export function listerPeriodes(
   return requeteApi(`${ENDPOINTS_REFERENTIELS.PERIODES}${q}`, options);
 }
 
+/** Ouvre un mois (chef SOF) ; le mois précédent doit déjà être ouvert, sauf pour janvier. */
 export function ouvrirPeriode(
   exerciceAnnee: number,
   mois: number,
@@ -335,8 +336,8 @@ export function ouvrirNouvelExercice(
 }
 
 /**
- * « Définir l'exercice » (barre du haut) : crée l'exercice d'une année absente et ses 12 mois
- * ouverts, sans clôturer d'exercice (POST existant, champ « annee »).
+ * « Définir l'exercice » (barre du haut) : crée l'exercice d'une année absente et ouvre un seul
+ * mois (le mois en cours, sinon janvier), sans clôturer d'exercice (POST existant, champ « annee »).
  */
 export function creerExercice(annee: number): Promise<{ exercice: ExerciceSof }> {
   return requeteApi(ENDPOINTS_REFERENTIELS.EXERCICES, {

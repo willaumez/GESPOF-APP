@@ -118,6 +118,14 @@ final class EtatPrechargement
         $this->ecrire($cle, $unite, self::DUREE_UNITE);
     }
 
+    /** Chargement annulé avant d'avoir commencé : la dernière synchronisation reste connue. */
+    public function retirerDeLaFile(string $cle): void
+    {
+        $unite = $this->unite($cle) ?? [];
+        $unite['en_file_depuis'] = null;
+        $this->ecrire($cle, $unite, self::DUREE_UNITE);
+    }
+
     /**
      * @param array<string, mixed> $resultat statut, message, ecarts, le, duree…
      */

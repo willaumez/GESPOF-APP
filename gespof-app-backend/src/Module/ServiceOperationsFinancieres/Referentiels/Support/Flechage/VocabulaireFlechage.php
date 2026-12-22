@@ -56,16 +56,16 @@ final class VocabulaireFlechage
             'court' => 'Correspondant',
             'sujet' => 'Correspondants',
             'sens' => 'D',
-            'description' => 'Opérations des comptes de correspondants, côté dépenses.',
-            'ajout' => true,
+            'description' => 'Opérations des comptes de correspondants, côté dépenses. Ces règles se modifient dans Référentiels › Correspondants.',
+            'ajout' => false,
         ],
         'CORR_RECETTES' => [
             'libelle' => 'Correspondants (recettes)',
             'court' => 'Correspondant',
             'sujet' => 'Correspondants',
             'sens' => 'R',
-            'description' => 'Opérations des comptes de correspondants, côté recettes.',
-            'ajout' => true,
+            'description' => 'Opérations des comptes de correspondants, côté recettes. Ces règles se modifient dans Référentiels › Correspondants.',
+            'ajout' => false,
         ],
     ];
 

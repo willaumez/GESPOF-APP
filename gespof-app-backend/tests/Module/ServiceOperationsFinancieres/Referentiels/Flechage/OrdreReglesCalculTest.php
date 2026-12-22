@@ -83,7 +83,7 @@ final class OrdreReglesCalculTest extends TestCase
 
     public function testCorrespondantsAvantLaRegleParDefaut(): void
     {
-        $table = self::$csv->compilerTable('CORR_DEPENSES');
+        $table = AncienneTableCorrespondants::table();
         $place = OrdreReglesCalcul::placer($table, ['CATEGORIE' => 'Fonds de Garantie']);
 
         self::assertSame(900, $place['avant']?->priorite);
@@ -109,7 +109,7 @@ final class OrdreReglesCalculTest extends TestCase
 
     public function testSansPlaceEntreLesVoisinesIlFautRenumeroter(): void
     {
-        $colonnes = self::$csv->compilerTable('CORR_DEPENSES')->colonnes;
+        $colonnes = AncienneTableCorrespondants::table()->colonnes;
         $table = new TableDecision('CORR_DEPENSES', $colonnes, [
             new RegleDecision(100, VarianteRegle::TOUTES, ['CATEGORIE' => 'A', 'CODE' => 'AJ']),
             new RegleDecision(101, VarianteRegle::TOUTES, ['CODE' => 'NONE']),
@@ -139,7 +139,7 @@ final class OrdreReglesCalculTest extends TestCase
 
     public function testDifferencesDUnBrouillonParContenu(): void
     {
-        $base = self::$csv->compilerTable('CORR_DEPENSES');
+        $base = AncienneTableCorrespondants::table();
         $regles = [];
         foreach ($base->regles as $r) {
             $cellules = $r->cellules;

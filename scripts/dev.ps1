@@ -37,12 +37,12 @@
     Nombre de php-cgi derrière Caddy (requêtes traitées en parallèle). 4 par défaut.
 
 .PARAMETER WorkersLongs
-    Nombre de workers lisant la file `sof_long` (traitements longs en parallèle). 2 par défaut.
+    Nombre de workers lisant la file `sof_long` (traitements longs en parallèle). 1 par défaut.
 
 .PARAMETER WorkersPrechargement
     Nombre de workers lisant la file `sof_prechargement` (préchargement SOF en arrière-plan :
     synchronisations Oracle → PostgreSQL en parallèle, tant qu'un utilisateur SOF est connecté).
-    2 par défaut ; 0 désactive la consommation (les cycles attendent dans la file).
+    3 par défaut ; 0 désactive la consommation (les cycles attendent dans la file).
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
@@ -56,8 +56,8 @@ param(
     [switch]$SansFront,
     [switch]$SymfonyCli,
     [ValidateRange(1, 16)][int]$ProcessusPhp = 4,
-    [ValidateRange(1, 8)][int]$WorkersLongs = 2,
-    [ValidateRange(0, 8)][int]$WorkersPrechargement = 2
+    [ValidateRange(1, 8)][int]$WorkersLongs = 1,
+    [ValidateRange(0, 8)][int]$WorkersPrechargement = 3
 )
 
 $racine = Split-Path -Parent $PSScriptRoot
@@ -269,18 +269,23 @@ function Start-ServeurCaddy {
 
     $superviseur = Join-Path $PSScriptRoot 'dev-worker.ps1'
     for ($i = 1; $i -le $WorkersLongs; $i++) {
-        $transports = if ($i -eq 1) { 'async sof_long' } else { 'sof_long' }
+        $transports = if ($i -eq 1) { '"async sof_page_active sof_long"' } else { '"sof_page_active sof_long"' }
         $journal = Join-Path $dossierLog "worker-$i.log"
         $lances += Start-Process -FilePath 'powershell.exe' -ArgumentList @(
             '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$superviseur`"",
             '-Back', "`"$back`"", '-Php', "`"$php`"", '-Transports', "`"$transports`"", '-Journal', "`"$journal`""
         ) -WindowStyle Hidden -PassThru
     }
+    # Réservé à la page ouverte : jamais occupé par une production ou une actualisation.
+    $lances += Start-Process -FilePath 'powershell.exe' -ArgumentList @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$superviseur`"",
+        '-Back', "`"$back`"", '-Php', "`"$php`"", '-Transports', 'sof_page_active', '-Journal', "`"$(Join-Path $dossierLog 'worker-page-active.log')`""
+    ) -WindowStyle Hidden -PassThru
     for ($i = 1; $i -le $WorkersPrechargement; $i++) {
         $journal = Join-Path $dossierLog "worker-prechargement-$i.log"
         $lances += Start-Process -FilePath 'powershell.exe' -ArgumentList @(
             '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$superviseur`"",
-            '-Back', "`"$back`"", '-Php', "`"$php`"", '-Transports', 'sof_prechargement', '-Journal', "`"$journal`""
+            '-Back', "`"$back`"", '-Php', "`"$php`"", '-Transports', '"sof_prechargement_prioritaire sof_prechargement"', '-Journal', "`"$journal`""
         ) -WindowStyle Hidden -PassThru
     }
 
@@ -301,7 +306,7 @@ function Start-ServeurCaddy {
         return $false
     }
     Write-Host "  API      : http://127.0.0.1:$port  (Caddy → $ProcessusPhp php-cgi : $($adresses -join ', '))"
-    Write-Host "  Workers  : $WorkersLongs (async + sof_long, journaux var\log\worker-N.log)"
+    Write-Host "  Workers  : $WorkersLongs (async + sof_long) + 1 réservé à la page ouverte (journaux var\log\worker-*.log)"
     Write-Host "  Préchargement : $WorkersPrechargement worker(s) sof_prechargement (var\log\worker-prechargement-N.log)"
     Write-Host "  Profiler : http://127.0.0.1:$port/_profiler"
     return $true
@@ -343,7 +348,7 @@ try {
         }
         & symfony server:status
     } else {
-        Write-Etape "Démarrage de Caddy, $ProcessusPhp php-cgi et $($WorkersLongs + $WorkersPrechargement) workers Messenger"
+        Write-Etape "Démarrage de Caddy, $ProcessusPhp php-cgi et $($WorkersLongs + 1 + $WorkersPrechargement) workers Messenger"
         if (-not (Start-ServeurCaddy)) {
             return
         }

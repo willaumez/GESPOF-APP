@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Commun\Prechargement;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\AnnulationChargements;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Repository\PageActualisationRepository;
@@ -13,7 +14,9 @@ use App\Module\ServiceOperationsFinancieres\Commun\Periode\Service\PeriodeServic
 use App\Module\ServiceOperationsFinancieres\Commun\Prechargement\EventListener\PrechargementConnexionListener;
 use App\Module\ServiceOperationsFinancieres\Commun\Prechargement\Service\PrechargementSofService;
 use App\Module\ServiceOperationsFinancieres\Commun\Prechargement\Service\PrechargeurLecturesOracle;
+use App\Module\ServiceOperationsFinancieres\Commun\Prechargement\Service\PrechargeurTraitementsMois;
 use App\Module\ServiceOperationsFinancieres\Commun\Prechargement\Support\EtatPrechargement;
+use App\Module\ServiceOperationsFinancieres\Commun\Prechargement\Support\OrdrePrechargement;
 use App\Module\ServiceOperationsFinancieres\Entite\Exercice;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
@@ -35,6 +38,7 @@ use Symfony\Component\Lock\Store\InMemoryStore;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
+use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
 use Symfony\Component\Security\Http\Authenticator\AuthenticatorInterface;
@@ -56,6 +60,7 @@ final class PrechargementSofServiceTest extends TestCase
     private SessionConnexionRepository&MockObject $sessions;
     private PeriodeRepository&MockObject $periodes;
     private int $sessionsActives = 1;
+    private bool $moisExiste = true;
     private StatutPeriode $statut = StatutPeriode::OUVERTE;
     /** @var list<Envelope> */
     private array $envois = [];
@@ -69,7 +74,7 @@ final class PrechargementSofServiceTest extends TestCase
         $this->sessions = $this->createMock(SessionConnexionRepository::class);
         $this->sessions->method('compterActivesParRoles')->willReturnCallback(fn (): int => $this->sessionsActives);
         $this->periodes = $this->createMock(PeriodeRepository::class);
-        $this->periodes->method('trouver')->willReturnCallback(fn (): Periode => $this->periode());
+        $this->periodes->method('trouver')->willReturnCallback(fn (): ?Periode => $this->moisExiste ? $this->periode() : null);
         $this->periodes->method('find')->willReturnCallback(fn (): Periode => $this->periode());
     }
 
@@ -92,9 +97,10 @@ final class PrechargementSofServiceTest extends TestCase
         $nbPages = \count(SofPageOracleCatalogue::tous());
         $nbLectures = \count(PrechargeurLecturesOracle::CIBLES);
         self::assertSame('ok', $resultat['statut']);
-        self::assertSame($nbPages + $nbLectures, $resultat['envoyes']);
+        $nbTraitements = \count(PrechargeurTraitementsMois::CIBLES);
+        self::assertSame($nbPages + $nbLectures + $nbTraitements, $resultat['envoyes']);
         self::assertCount($nbPages, $this->messages(SynchroniserPageSofMessage::class));
-        self::assertCount($nbLectures, $this->messages(PrechargerLectureOracleMessage::class));
+        self::assertCount($nbLectures + $nbTraitements, $this->messages(PrechargerLectureOracleMessage::class));
 
         $differes = $this->cyclesDifferes();
         self::assertCount(1, $differes);
@@ -103,6 +109,73 @@ final class PrechargementSofServiceTest extends TestCase
         self::assertSame('active', $chaine['statut']);
         self::assertSame($chaine['id'], $differes[0]->getMessage()->chaineId);
         self::assertSame($this->horloge->now()->getTimestamp() + 1800, $chaine['prochain']);
+    }
+
+    public function testLesRecettesPartentAvantLesDepenses(): void
+    {
+        $this->service()->executerCycle(new CyclePrechargementSofMessage(self::DEBUT, self::FIN, CyclePrechargementSofMessage::CONNEXION));
+
+        $codes = [];
+        foreach ($this->envois as $e) {
+            $m = $e->getMessage();
+            if (!$m instanceof CyclePrechargementSofMessage) {
+                $codes[] = $m instanceof SynchroniserPageSofMessage ? $m->pageCode : $m->cible;
+            }
+        }
+        self::assertSame(['traitement-douanes', 'traitement-petrole', 'traitement-fiscal', 'traitement-tva'], \array_slice($codes, 0, 4));
+        self::assertSame(array_column(OrdrePrechargement::UNITES, 'code'), $codes);
+    }
+
+    public function testLOrdreContientChaqueChargementUneFois(): void
+    {
+        $attendus = [...array_keys(SofPageOracleCatalogue::tous()), ...PrechargeurLecturesOracle::CIBLES, ...PrechargeurTraitementsMois::CIBLES];
+        self::assertEqualsCanonicalizing($attendus, array_column(OrdrePrechargement::UNITES, 'code'));
+    }
+
+    public function testLeFiscalAttendLaFinDuPetrole(): void
+    {
+        $service = $this->service();
+        $service->executerCycle(new CyclePrechargementSofMessage(self::DEBUT, self::FIN, CyclePrechargementSofMessage::CONNEXION));
+        $fiscal = array_values(array_filter($this->messages(PrechargerLectureOracleMessage::class), static fn ($m): bool => $m->cible === PrechargeurTraitementsMois::FISCAL))[0];
+        $this->envois = [];
+
+        $service->prechargerLecture($fiscal);
+        self::assertCount(1, $this->envois);
+        self::assertSame($fiscal, $this->envois[0]->getMessage());
+        self::assertSame(15000, $this->envois[0]->last(DelayStamp::class)?->getDelay());
+
+        // Pétrole terminé : le fiscal ne se remet plus en file.
+        $this->etat()->terminerUnite(EtatPrechargement::cleUnite('traitement', PrechargeurTraitementsMois::PETROLE, self::DEBUT, self::FIN), ['statut' => 'enregistre', 'le' => 1]);
+        $this->sessionsActives = 0;
+        $this->envois = [];
+        $service->prechargerLecture($fiscal);
+        self::assertSame([], $this->envois);
+    }
+
+    public function testSansMoisEnBaseRienNEstChargeNiALaConnexionNiALaConsultation(): void
+    {
+        $service = $this->service();
+        $this->moisExiste = false;
+
+        $service->noterPlage(7, self::DEBUT, self::FIN);
+        self::assertSame([], $this->envois, 'Consulter une période absente ne charge rien.');
+        $service->surConnexion(7);
+        $resultat = $service->executerCycle($this->messages(CyclePrechargementSofMessage::class)[0]);
+        self::assertSame(0, $resultat['envoyes']);
+
+        // Le mois est ouvert : la même plage se charge aussitôt, sans attendre 30 min.
+        $this->moisExiste = true;
+        $this->envois = [];
+        $service->noterPlage(7, self::DEBUT, self::FIN);
+        self::assertCount(1, $this->messages(CyclePrechargementSofMessage::class));
+    }
+
+    public function testUnePlagePartielleNExtraitPasLeMois(): void
+    {
+        $this->service()->executerCycle(new CyclePrechargementSofMessage('2022-03-01', '2022-03-15', CyclePrechargementSofMessage::CONNEXION));
+
+        $cibles = array_column($this->messages(PrechargerLectureOracleMessage::class), 'cible');
+        self::assertSame([], array_intersect(PrechargeurTraitementsMois::CIBLES, $cibles));
     }
 
     public function testUnePeriodeValideeNePrechargeQueLesLecturesOracle(): void
@@ -164,6 +237,56 @@ final class PrechargementSofServiceTest extends TestCase
         self::assertCount(1, $cycles);
         self::assertSame(CyclePrechargementSofMessage::NOUVELLE_PLAGE, $cycles[0]->declencheur);
         self::assertSame('2022-02-01', $cycles[0]->debut);
+    }
+
+    public function testLaPlageChoisiePasseParLaFilePrioritaireEtLeCycleAutomatiqueNon(): void
+    {
+        $service = $this->service();
+        $service->noterPlage(7, self::DEBUT, self::FIN);
+        $service->executerCycle($this->messages(CyclePrechargementSofMessage::class)[0]);
+
+        foreach ($this->envois as $envoi) {
+            $prioritaire = $envoi->last(TransportNamesStamp::class)?->getTransportNames() === [PrechargementSofService::FILE_PRIORITAIRE];
+            self::assertSame($envoi->last(DelayStamp::class) === null, $prioritaire, $envoi->getMessage()::class);
+        }
+    }
+
+    public function testRevenirSurUnMoisRepriseCeQuiAEteSaute(): void
+    {
+        $service = $this->service();
+        $service->noterPlage(7, self::DEBUT, self::FIN);
+        $service->executerCycle($this->messages(CyclePrechargementSofMessage::class)[0]);
+        // Déconnexion pendant le chargement : tout est sauté.
+        $this->sessionsActives = 0;
+        foreach ($this->messages(SynchroniserPageSofMessage::class) as $m) {
+            $service->synchroniserPage($m);
+        }
+        $this->sessionsActives = 1;
+        $service->noterPlage(7, '2022-02-01', '2022-02-28');
+        $this->horloge->sleep(120);
+        $this->envois = [];
+
+        $service->noterPlage(7, self::DEBUT, self::FIN);
+        $service->executerCycle($this->messages(CyclePrechargementSofMessage::class)[0]);
+
+        self::assertCount(\count(SofPageOracleCatalogue::tous()), $this->messages(SynchroniserPageSofMessage::class));
+    }
+
+    public function testChangerEncoreDeMoisRenvoieLAncienDansLaFileNormale(): void
+    {
+        $service = $this->service();
+        $service->noterPlage(7, self::DEBUT, self::FIN);
+        $service->executerCycle($this->messages(CyclePrechargementSofMessage::class)[0]);
+        $enAttente = $this->messages(SynchroniserPageSofMessage::class)[0];
+        $service->noterPlage(7, '2022-02-01', '2022-02-28');
+        $this->envois = [];
+
+        $service->synchroniserPage($enAttente);
+
+        self::assertCount(1, $this->envois);
+        self::assertNull($this->envois[0]->last(TransportNamesStamp::class));
+        self::assertSame($enAttente->pageCode, $this->envois[0]->getMessage()->pageCode);
+        self::assertNull($this->envois[0]->getMessage()->utilisateurId);
     }
 
     public function testLaConnexionPrechargeLaDernierePlageDeLUtilisateur(): void
@@ -280,6 +403,8 @@ final class PrechargementSofServiceTest extends TestCase
             $periodeService,
             $sansConstructeur(SynchronisationAutomatiquePageService::class),
             $sansConstructeur(PrechargeurLecturesOracle::class),
+            $sansConstructeur(PrechargeurTraitementsMois::class),
+            new AnnulationChargements($this->poolEtat),
             $this->createStub(PageActualisationRepository::class),
             new SofOracleLignesCache(new TagAwareAdapter(new ArrayAdapter()), new LockFactory($this->verrous), $config, $this->horloge, new NullLogger()),
             new LockFactory($this->verrous),

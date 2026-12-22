@@ -21,11 +21,6 @@ TITRE_AVANCES;;;CODE;ENTREE;texte;;2
 TITRE_AVANCES;;;TITRE;ENTREE;entier;;3
 TITRE_AVANCES;;;CODE_RENSEIGNE;DERIVEE;booleen;superieur(longueur(CODE),0);4
 TITRE_AVANCES;;;TITRE_BUD;SORTIE;entier;;5
-CORR_RECETTES;Code SROT d'un compte de correspondant (recettes);VBA CorrespondantsR;CATEGORIE;ENTREE;texte;;1
-CORR_RECETTES;;;CODE;SORTIE;texte;;2
-CORR_DEPENSES;Code SROT d'un compte de correspondant (dépenses);VBA CorrespondantsD;CATEGORIE;ENTREE;texte;;1
-CORR_DEPENSES;;;C_IT;ENTREE;texte;;2
-CORR_DEPENSES;;;CODE;SORTIE;texte;;3
 CDEL_EXERCICE;Exercice d'un crédit délégué;Power Query Crédits délégués;C_REF1;ENTREE;entier;;1
 CDEL_EXERCICE;;;PREFIXE;DERIVEE;entier;ent(C_REF1/100000000);2
 CDEL_EXERCICE;;;EST_COURANT;DERIVEE;booleen;egal(PREFIXE,@prefixe_ad);3

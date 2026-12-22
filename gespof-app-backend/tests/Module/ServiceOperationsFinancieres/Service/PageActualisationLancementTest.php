@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\AnnulationChargements;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Repository\OracleSnapshotRepository;
@@ -17,7 +19,10 @@ use App\Module\ServiceOperationsFinancieres\Entite\Page\PageActualisation;
 use App\Module\ServiceOperationsFinancieres\Message\ActualiserPageMessage;
 use App\Module\ServiceOperationsFinancieres\Message\RelireOraclePageMessage;
 use App\Module\ServiceOperationsFinancieres\Recettes\RapprochementService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionPrerequis;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionProvider;
 use App\Shared\Config\AppConfig;
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -46,7 +51,7 @@ final class PageActualisationLancementTest extends TestCase
         $this->bus = $this->createMock(MessageBusInterface::class);
         $this->store = new InMemoryStore();
         $this->plage = new PlageDates(new \DateTimeImmutable('2025-01-01'), new \DateTimeImmutable('2025-01-31'), null);
-        $this->pageCode = SofPageOracleCatalogue::RECETTES_TVA_RAPPROCHEMENT;
+        $this->pageCode = SofPageOracleCatalogue::DEPENSES_ORDONNANCES;
     }
 
     public function testCreeLeJobEtEnvoieLeMessageSansProcessusDetache(): void
@@ -93,6 +98,22 @@ final class PageActualisationLancementTest extends TestCase
         self::assertSame(PageActualisation::ETAT_ERREUR, $bloque->getEtat());
         self::assertStringContainsString('worker Messenger', (string) $bloque->getMessage());
         self::assertVerrouLibere();
+    }
+
+    public function testUnJobQuiAttendDerriereUnWorkerOccupeNEstPasEnPanne(): void
+    {
+        $enAttente = $this->job(ageSecondes: 300);
+        (new \ReflectionProperty(PageActualisation::class, 'id'))->setValue($enAttente, 8);
+        $this->repository->method('enCoursPourPage')->willReturn($enAttente);
+        $connexion = $this->createStub(Connection::class);
+        $connexion->method('fetchOne')->willReturn(1);
+        $this->em->method('getConnection')->willReturn($connexion);
+        $this->bus->expects(self::never())->method('dispatch');
+
+        $reponse = $this->service()->lancer($this->pageCode, $this->plage);
+
+        self::assertSame(8, $reponse['id']);
+        self::assertSame(PageActualisation::ETAT_EN_COURS, $enAttente->getEtat());
     }
 
     public function testRelireOracleEnvoieLeMessageDeRelecture(): void
@@ -259,6 +280,15 @@ final class PageActualisationLancementTest extends TestCase
         return $job;
     }
 
+    /** « Undefined variable $estDouane » : toute comparaison sans libellé de montant échouait. */
+    public function testConstruitLaComparaisonDUnePageSansLibelleDeMontant(): void
+    {
+        $tableau = (new \ReflectionMethod(PageActualisationService::class, 'construireTableauComparaison'))
+            ->invoke($this->service(), $this->pageCode, [], []);
+
+        self::assertContains('Nouveau', array_column($tableau['colonnes'], 'libelle'));
+    }
+
     private function service(): PageActualisationService
     {
         $sansConstructeur = static fn (string $classe): object => (new \ReflectionClass($classe))->newInstanceWithoutConstructor();
@@ -271,10 +301,12 @@ final class PageActualisationLancementTest extends TestCase
             $sansConstructeur(PageMetierBridge::class),
             $sansConstructeur(OracleLectureDirecteService::class),
             $this->createStub(RapprochementService::class),
+            new ComptesExtractionPrerequis($this->createStub(ComptesExtractionProvider::class)),
             $this->em,
             $this->bus,
             new LockFactory($this->store),
             new AppConfig('/projet', 'test', 'http://localhost', '.*'),
+            new AnnulationChargements(new ArrayAdapter()),
         );
     }
 }

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import type { FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
   Eye,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/shared/hooks/use-auth";
+import { useBoutonDeplacable } from "@/shared/hooks/use-bouton-deplacable";
 import { serviceAuthentification } from "@/shared/lib/auth.service";
 import type { RoleUtilisateur } from "@/shared/hooks/auth-context";
 import { AuthCard } from "@/shared/components/auth/AuthCard";
@@ -190,10 +192,30 @@ export default function Login() {
   const [loginErr, setLoginErr] = useState("");
   const [vueDialogComptes, setVueDialogComptes] =
     useState<VueDialogComptes | null>(null);
+  const boutonComptes = useBoutonDeplacable("auth.comptes-test.position", 48);
 
   const { activerSession, isAuthenticated, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const animerEntree = useAuthEntranceAnimee();
+  const boutonComptesTest = (
+    <button
+      type="button"
+      className={
+        boutonComptes.position
+          ? "am-tests-fab am-tests-fab--libre"
+          : `am-tests-fab ${animerEntree ? "am-tests-fab--enter" : ""}`
+      }
+      style={boutonComptes.position ? { left: boutonComptes.position.x, top: boutonComptes.position.y } : undefined}
+      onPointerDown={boutonComptes.onPointerDown}
+      onClick={() => {
+        if (boutonComptes.clicAutorise()) setVueDialogComptes("menu");
+      }}
+      aria-label="Ouvrir les comptes de test"
+      title={"Comptes de test\nGlisser pour déplacer, cliquer pour ouvrir"}
+    >
+      <Users size={20} strokeWidth={1.9} aria-hidden />
+    </button>
+  );
   const groupeDialog =
     vueDialogComptes && vueDialogComptes !== "menu"
       ? GROUPES_COMPTES_PORTAIL.find((g) => g.id === vueDialogComptes)
@@ -602,17 +624,11 @@ export default function Login() {
             )}
       </div>
 
-      {AFFICHER_COMPTES_TEST && etape === "connexion" && (
-        <button
-          type="button"
-          className={`am-tests-fab ${animerEntree ? "am-tests-fab--enter" : ""}`}
-          onClick={() => setVueDialogComptes("menu")}
-          aria-label="Ouvrir les comptes de test"
-          title="Comptes de test"
-        >
-          <Users size={20} strokeWidth={1.9} aria-hidden />
-        </button>
-      )}
+      {AFFICHER_COMPTES_TEST && etape === "connexion" && !boutonComptes.position && boutonComptesTest}
+      {/* Déplacé : hors du panneau animé (son transform fausserait position: fixed). */}
+      {AFFICHER_COMPTES_TEST && etape === "connexion" && boutonComptes.position
+        ? createPortal(<div className="auth-maquette">{boutonComptesTest}</div>, document.body)
+        : null}
 
       {AFFICHER_COMPTES_TEST && (
         <Dialog

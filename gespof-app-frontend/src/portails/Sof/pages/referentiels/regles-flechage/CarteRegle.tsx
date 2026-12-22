@@ -1,5 +1,6 @@
 import type { RegleFlechageSimple } from "@/portails/Sof/types/regles-flechage.interface";
 import { cn } from "@/shared/lib/utils";
+import { estRegleCorrespondant, LienCorrespondants } from "./LienCorrespondants";
 import { TEXTES } from "./libelles";
 import { BOUTON_PETIT } from "./styles";
 
@@ -37,7 +38,9 @@ export function CarteRegle({
         </p>
         {regle.note ? <p className="mt-0.5 text-[13px] text-[#64748b]">{regle.note}</p> : null}
       </div>
-      {estChef ? (
+      {estRegleCorrespondant(regle.table) ? (
+        <LienCorrespondants>{TEXTES.correspondantsLien}</LienCorrespondants>
+      ) : estChef ? (
         <div className="flex flex-wrap gap-1.5">
           <button type="button" className={BOUTON_PETIT} onClick={() => onChangerLigne(regle)}>
             {TEXTES.changerLigne}

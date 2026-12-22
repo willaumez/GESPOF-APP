@@ -67,14 +67,14 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
         $this->expectException(DonneesInvalidesException::class);
         $this->expectExceptionMessage("n'existe pas dans la Nomenclature SROT");
 
-        $this->editeur->ajouter(['type' => 'CORR_DEPENSES', 'categorie' => 'Fonds de Garantie', 'code' => 'ZZZ'], $this->date, null);
+        $this->editeur->ajouter(['type' => 'ABCD', 'exercice' => 'exercice', 'natures_ig' => '48', 'code' => 'ZZZ'], $this->date, null);
     }
 
     public function testUneLigneProvisoireOuUnRegroupementEstRefuse(): void
     {
         foreach (['DEP-G04' => 'code SROT définitif', 'G1' => 'code SROT définitif', 'J' => 'ligne de détail', 'DEP-G11' => "n'existe pas"] as $code => $message) {
             try {
-                $this->editeur->ajouter(['type' => 'CORR_DEPENSES', 'categorie' => 'Fonds de Garantie', 'code' => $code], $this->date, null);
+                $this->editeur->ajouter(['type' => 'ABCD', 'exercice' => 'exercice', 'natures_ig' => '48', 'code' => $code], $this->date, null);
                 self::fail($code.' accepté');
             } catch (DonneesInvalidesException $e) {
                 self::assertStringContainsString($message, $e->getMessage(), $code);
@@ -127,31 +127,47 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
 
     public function testChangerDeLigneEtDeNotePuisRetirer(): void
     {
-        $res = $this->editeur->modifier('CORR_DEPENSES', '00130', ['code' => 'AP', 'note' => 'Essai'], $this->date, null);
+        $res = $this->editeur->modifier('ABCD', '00110', ['code' => 'AP', 'note' => 'Essai'], $this->date, null);
         self::assertSame('AP', $res['regle']['code']);
         self::assertSame('Essai', $res['regle']['note']);
 
-        $brouillon = $this->brouillon('CORR_DEPENSES');
-        $ligne = self::getContainer()->get(ReferentielLigneRepository::class)->findOneParCle($brouillon, '00130');
+        $brouillon = $this->brouillon('ABCD');
+        $ligne = self::getContainer()->get(ReferentielLigneRepository::class)->findOneParCle($brouillon, '00110');
         self::assertSame('AP', $ligne?->getValeurs()['CODE']);
         self::assertSame('Essai', $ligne?->getMotif());
 
         $modifs = $this->editeur->lister($this->date)['brouillon']['modifications'];
-        self::assertStringStartsWith('Changement : Correspondants catégorie « Autres Correspondants » : AO', $modifs[0]['phrase']);
+        self::assertStringStartsWith('Changement : Avances au budget', $modifs[0]['phrase']);
 
         // Une règle publiée ne se retire pas.
         try {
-            $this->editeur->retirer('CORR_DEPENSES', '00130', $this->date, null);
+            $this->editeur->retirer('ABCD', '00110', $this->date, null);
             self::fail('Règle publiée retirée');
         } catch (DonneesInvalidesException $e) {
             self::assertStringContainsString('ajoutées', $e->getMessage());
         }
 
         // Une règle ajoutée se retire ; le brouillon revenu à l'identique est abandonné.
-        $ajout = $this->editeur->ajouter(['type' => 'CORR_DEPENSES', 'categorie' => 'Fonds de Garantie', 'code' => 'AO'], $this->date, null);
-        $this->editeur->modifier('CORR_DEPENSES', '00130', ['code' => 'AO', 'note' => ''], $this->date, null);
-        $this->editeur->retirer('CORR_DEPENSES', (string) $ajout['regle']['cle'], $this->date, null);
+        $ajout = $this->editeur->ajouter(['type' => 'ABCD', 'exercice' => 'exercice', 'natures_ig' => '48', 'code' => 'AO'], $this->date, null);
+        $this->editeur->modifier('ABCD', '00110', ['code' => 'X', 'note' => ''], $this->date, null);
+        $this->editeur->retirer('ABCD', (string) $ajout['regle']['cle'], $this->date, null);
         self::assertNull($this->editeur->lister($this->date)['brouillon']);
+    }
+
+    public function testLesCorrespondantsSeModifientDansLeurReferentiel(): void
+    {
+        foreach ([
+            fn () => $this->editeur->ajouter(['type' => 'CORR_DEPENSES', 'categorie' => 'Fonds de Garantie', 'code' => 'AO'], $this->date, null),
+            fn () => $this->editeur->simuler(['saisie' => ['type' => 'CORR_RECETTES', 'categorie' => 'X', 'code' => 'AAA']], $this->date),
+            fn () => $this->editeur->modifier('CORR_DEPENSES', '00130', ['code' => 'AP'], $this->date, null),
+        ] as $action) {
+            try {
+                $action();
+                self::fail('Règle de correspondant acceptée');
+            } catch (DonneesInvalidesException $e) {
+                self::assertStringContainsString('Référentiels › Correspondants', $e->getMessage());
+            }
+        }
     }
 
     public function testCreditsDelegues_SeuleLaLigneSrotChange(): void
@@ -164,9 +180,9 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
 
     public function testLaPublicationEstAtomiqueSurPlusieursTables(): void
     {
-        $this->editeur->ajouter(['type' => 'CORR_DEPENSES', 'categorie' => 'Fonds de Garantie', 'code' => 'AO'], $this->date, null);
-        $corr = $this->brouillon('CORR_DEPENSES');
-        $idCorr = $corr->getId();
+        $this->editeur->ajouter(['type' => 'ABCD', 'exercice' => 'exercice', 'natures_ig' => '48', 'code' => 'AO'], $this->date, null);
+        $avances = $this->brouillon('ABCD');
+        $idAvances = $avances->getId();
 
         // Seconde « table » invalide (une version déjà publiée) : rien n'est publié.
         $publiee = self::getContainer()->get(ReferentielVersionRepository::class)
@@ -174,7 +190,7 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
         self::assertNotNull($publiee);
         try {
             self::getContainer()->get(ReferentielVersionService::class)->publierEnsemble(
-                [$corr, $publiee],
+                [$avances, $publiee],
                 new \DateTimeImmutable('2025-07-01'),
                 null,
                 'Essai',
@@ -183,18 +199,18 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
         } catch (DonneesInvalidesException) {
         }
 
-        $relu = $this->em->find(ReferentielVersion::class, $idCorr);
+        $relu = $this->em->find(ReferentielVersion::class, $idAvances);
         self::assertSame(StatutVersionReferentiel::BROUILLON, $relu?->getStatut());
 
         // Publication réelle : tous les brouillons ensemble, même date d'effet.
         $this->editeur->modifier('REGLEMENTS', '00370', ['code' => 'Y'], $this->date, null);
-        $res = $this->editeur->publier('2025-07-01', 'Fonds de Garantie rangé en AO', null);
+        $res = $this->editeur->publier('2025-07-01', 'Nature 48 rangée en AO', null);
         self::assertSame('2025-07-01', $res['date_effet']);
-        self::assertEqualsCanonicalizing(['CORR_DEPENSES', 'REGLEMENTS'], array_column($res['publie'], 'table'));
+        self::assertEqualsCanonicalizing(['ABCD', 'REGLEMENTS'], array_column($res['publie'], 'table'));
         self::assertNull($this->editeur->lister($this->date)['brouillon']);
 
         $tables = self::getContainer()->get(TablesFlechageLecteur::class);
-        $vue = $tables->vue('CORR_DEPENSES', new \DateTimeImmutable('2025-07-01'), false);
+        $vue = $tables->vue('ABCD', new \DateTimeImmutable('2025-07-01'), false);
         self::assertSame('2025-07-01', $vue['en_vigueur']?->getDateEffet()->format('Y-m-d'));
         $priorites = array_map(static fn ($r): int => $r->priorite, $vue['table']->regles);
         foreach ($priorites as $p) {
@@ -204,7 +220,7 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
 
     public function testPublierExigeUnMotifEtUneDate(): void
     {
-        $this->editeur->ajouter(['type' => 'CORR_DEPENSES', 'categorie' => 'Fonds de Garantie', 'code' => 'AO'], $this->date, null);
+        $this->editeur->ajouter(['type' => 'ABCD', 'exercice' => 'exercice', 'natures_ig' => '48', 'code' => 'AO'], $this->date, null);
 
         try {
             $this->editeur->publier('2025-07-01', '  ', null);

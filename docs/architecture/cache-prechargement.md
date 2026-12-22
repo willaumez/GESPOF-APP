@@ -26,7 +26,7 @@ API Symfony → React (TanStack Query : cache navigateur de 30 s, une clé par p
 | Donnée | Où | Durée |
 |---|---|---|
 | Lignes Oracle d'une extraction (preset × plage) | `sof_oracle_snapshot` (PostgreSQL) | dernière extraction |
-| Données affichées d'une page | `sof_page_snapshot`, plus les tables métier (`sof_rapprochement`, `sof_recap_beac`, `sof_tva_rapprochement`, `sof_depense`…) | dernière version validée |
+| Données affichées d'une page | `sof_page_snapshot`, plus les tables métier (`sof_rapprochement`, `sof_recap_beac`, `sof_depense`…) | dernière version validée |
 | Saisies et traitements locaux | `sof_operation_ajustement`, `sof_ligne_flechee`, `observation`, productions RAP, publications SROT… | permanent |
 | Trace des actualisations | `sof_page_actualisation` : qui, quand, état, comptes d'écarts | permanent (sauf jobs automatiques sans écart : 24 h) |
 | Lectures Oracle récentes | pool `sof.oracle.cache` (`var/sof-cache`) | fraîches 30 min, gardées 1 h |
@@ -43,12 +43,17 @@ Il n'y a ni cron ni Scheduler. **Ce sont les utilisateurs connectés qui entreti
    - Il compte les sessions SOF actives : ouvertes et jeton non expiré, rôles administrateur, agent SOF, chef SOF ou directeur DOMF.
    - **Aucune session : la chaîne s'arrête** et ne se reprogramme pas. La prochaine connexion la relance.
    - Sinon, il envoie, pour chaque plage active :
-     - une **synchronisation Oracle → PostgreSQL par page** du catalogue (`SofPageOracleCatalogue`, 19 pages) ;
-     - une **lecture Oracle par page à lecture directe** (`PrechargeurLecturesOracle`, 9 lectures).
+     - une **synchronisation Oracle → PostgreSQL par page** du catalogue (`SofPageOracleCatalogue`, 8 pages) ;
+     - une **lecture Oracle par page à lecture directe** (`PrechargeurLecturesOracle`, 6 lectures) ;
+     - la **première extraction des cinq « Traitement du mois »** (`PrechargeurTraitementsMois` : douanes, pétrole, fiscal, TVA, correspondants), écrite dans PostgreSQL. Mois ouvert et entier seulement. Un mois déjà extrait n'est jamais relu : « Relancer » reste manuel.
+
+     **Ordre** (`OrdrePrechargement`, décision du 2026-12-21) : recettes (douanes, pétrole, fiscal, TVA, correspondants), puis dépenses, puis états d'exécution. Le fiscal attend la fin du pétrole, dont il retire les opérations.
+
+     Si le mois n'existe pas en base (exercice non créé ou supprimé), rien n'est envoyé, même s'il est la dernière plage de l'utilisateur.
 
      Ces messages sont traités **en parallèle** par les workers `sof_prechargement`.
    - Il se **reprogramme** 30 min plus tard (`DelayStamp`, `SOF_SYNC_INTERVAL`).
-3. **Nouvelle plage** choisie dans la barre du haut : chaque lecture SOF porte les en-têtes `X-SOF-Date-*` (`PlageConsulteeListener`). Une plage jamais préchargée, ou pas depuis un intervalle, déclenche aussitôt un cycle pour elle.
+3. **Nouvelle plage** choisie dans la barre du haut : chaque lecture SOF porte les en-têtes `X-SOF-Date-*` (`PlageConsulteeListener`). Quand l'utilisateur change de plage, un cycle part aussitôt pour elle, dans la file **prioritaire** (`sof_prechargement_prioritaire`) : il passe devant le cycle automatique. Il ne renvoie que ce qui manque, a été sauté ou a échoué ; les données de moins de 30 min sont gardées. Si l'utilisateur change encore de plage, ce qui attendait pour la précédente retourne dans la file normale.
 4. **Plages rafraîchies par le cycle** : celles consultées dans les 60 dernières minutes, **2 au plus**, les plus récentes d'abord.
 
 **Synchronisation automatique d'une page** (`SynchronisationAutomatiquePageService`). C'est le même chemin qu'Actualiser puis Valider, sans validation humaine. Décision du 2026-12-08 : Oracle → PostgreSQL automatiquement.
@@ -71,6 +76,8 @@ Il n'y a ni cron ni Scheduler. **Ce sont les utilisateurs connectés qui entreti
 - **« Relire Oracle maintenant »**, dans la fenêtre de comparaison, envoie `POST /api/v1/sof/pages/{page}/actualiser?relire_oracle=1`. Chaque source est relue dans Oracle. Le paramètre est optionnel ; l'URL, la méthode et le JSON sont inchangés.
 - **Pages qui lisent Oracle à l'ouverture** (Recettes douanières et pétrolières SROT, RAP et remboursements TVA, états de liquidation) : l'ouverture reçoit la lecture préchargée. « Rafraîchir », « Extraire » et l'actualisation d'onglet envoient `relire_oracle=1`.
 
+- **« Traitement du mois »** (pétrole, douanes, fiscal, TVA) : à l'ouverture, si PostgreSQL n'a aucune extraction pour la période, l'extraction Oracle part d'elle-même (`hooks/useExtractionMois.ts`). Conditions : droit d'extraire (chef SOF), mois ouvert et plage d'un mois entier. Après un échec, pas de nouvel essai automatique avant un rechargement de l'application. Elle passe par `sof_page_active`, qui a son worker réservé : elle n'attend ni le préchargement, ni les productions.
+
 ## 4. Front : lazy loading et cache navigateur
 
 - **Dialog Actualiser** : il est chargé au premier clic (`React.lazy` dans `SofOraclePageChrome`), en fichier séparé.
@@ -78,7 +85,7 @@ Il n'y a ni cron ni Scheduler. **Ce sont les utilisateurs connectés qui entreti
   - Revenir sur la page dans les 30 s ne rappelle pas l'API.
   - Un changement de période annule les lectures de l'ancienne.
 - **Après Actualiser ou Valider**, seule la clé de la page concernée est invalidée puis relue. Les onglets se rechargent à leur ouverture.
-- **Survol du menu** : il précharge les données des 19 pages Oracle (`lib/pages-oracle.ts`).
+- **Survol du menu** : il précharge les données des 8 pages Oracle (`lib/pages-oracle.ts`).
 
 ## 5. Gestion du cache Symfony
 
@@ -94,6 +101,8 @@ Comportement de `SofOracleLignesCache` :
 - **Erreurs métier** (`DonneesInvalidesException`, par exemple des dates invalides) : jamais masquées.
 - **Extraction partielle** (par exemple un compte douanier en erreur) : renvoyée, mais pas conservée.
 - **Purge** des fichiers expirés à chaque cycle. À la main : `php bin/console cache:pool:prune`.
+
+**Suivi en développement.** Une icône flottante, déplaçable, s'affiche sur les pages SOF (`components/dev/SuiviChargements.tsx`, front en mode dev seulement). Elle ouvre la liste des chargements et leur état : cycle, files Messenger, présence d'un worker, pages, lectures, extractions, actualisations et productions. Les données viennent de `GET /api/v1/dev/sof/chargements`, une route qui n'existe qu'en `APP_ENV=dev`. Elle ne lance rien et ne lit pas Oracle. Deux actions, pour le chef SOF : **Vider l'historique** (la liste seulement) et **Tout annuler** (`AnnulateurChargements` : retire des files ce qui attend ; ce qui tourne s'arrête à la fin de la lecture Oracle en cours, sans rien écrire). Les productions et le prochain cycle automatique ne sont pas touchés.
 
 Commandes utiles :
 
@@ -118,15 +127,15 @@ Toutes ces valeurs sont lues par `AppConfig`. Elles ont une valeur par défaut d
 | `SOF_PRECHARGEMENT_PLAGES_MAX` | 2 | plages rafraîchies par cycle |
 | `SOF_PRECHARGEMENT_FENETRE_MINUTES` | 60 | une plage vue depuis moins longtemps est « active » |
 
-Workers : au moins **2 processus `sof_prechargement`**, en plus de ceux de `sof_long` (voir `deploiement-perf.md` § 4). En dev : `scripts\dev.ps1 -WorkersPrechargement 2`. Avec 0 worker, les cycles attendent dans la file.
+Workers : au moins **2 processus `sof_prechargement`**, en plus de ceux de `sof_long` (voir `deploiement-perf.md` § 4). En dev : 3, avec `scripts\dev.ps1` (`-WorkersPrechargement N` pour changer) comme avec `symfony server:start` (`.symfony.local.yaml`). Avec 0 worker, les cycles attendent dans la file.
 
 ## 7. Charge Oracle et mesures
 
-Un cycle lit, par plage, les **18 presets** distincts du catalogue et les **9 lectures** des pages à lecture directe. Une extraction prend de quelques secondes à environ 160 s (`mesures-perf.md` § 5). Avec 2 workers et 2 plages, un cycle peut approcher l'intervalle. Les gardes « en file » et « déjà lu dans ce cycle » empêchent l'empilement : il faut alors augmenter les workers, ou réduire `SOF_PRECHARGEMENT_PLAGES_MAX`.
+Un cycle lit, par plage, les **9 presets** distincts du catalogue et les **6 lectures** des pages à lecture directe. Une extraction prend de quelques secondes à environ 160 s (`mesures-perf.md` § 5). Avec 2 workers et 2 plages, un cycle peut approcher l'intervalle. Les gardes « en file » et « déjà lu dans ce cycle » empêchent l'empilement : il faut alors augmenter les workers, ou réduire `SOF_PRECHARGEMENT_PLAGES_MAX`.
 
 ### Mesures en dev (2026-12-08)
 
-Conditions : plage 2022-03-01 → 2022-03-31, période ouverte, Oracle `sgp` de dev, 2 workers `sof_prechargement`, Symfony CLI (un seul `php-cgi`).
+Mesuré avec le catalogue de l'époque (19 pages, 18 presets, 9 lectures). Conditions : plage 2022-03-01 → 2022-03-31, période ouverte, Oracle `sgp` de dev, 2 workers `sof_prechargement`, Symfony CLI (un seul `php-cgi`).
 
 | Mesure | Résultat |
 |---|---|

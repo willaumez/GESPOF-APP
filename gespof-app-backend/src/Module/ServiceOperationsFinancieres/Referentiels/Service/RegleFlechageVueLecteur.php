@@ -14,6 +14,7 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\Va
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\RegleDecision;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\TableDecision;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\OngletsFlechage;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\LignesSrotCorrespondants;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\PhraseRegleCalcul;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\SegmentsFlechage;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\VocabulaireFlechage;
@@ -37,6 +38,7 @@ final class RegleFlechageVueLecteur
         private readonly ExerciceRepository $exerciceRepository,
         private readonly ReferentielLecteur $lecteur,
         private readonly ReferentielVersionRepository $versionRepository,
+        private readonly FlechageDeterministeService $flechage,
     ) {
     }
 
@@ -93,7 +95,9 @@ final class RegleFlechageVueLecteur
         $sens = strtoupper($sens);
         $types = [];
         foreach (VocabulaireFlechage::tablesDuSens($sens) as $code) {
-            $vue = $this->tables->vue($code, $date, $avecBrouillon);
+            $vue = \in_array($code, OngletsFlechage::TABLES_REMPLACEES, true)
+                ? ['en_vigueur' => null, 'brouillon' => null]
+                : $this->tables->vue($code, $date, $avecBrouillon);
             $regles = $this->reglesAffichees($code, $date, $avecBrouillon, $sens, $vue);
             $exclusions = [];
             $comptees = [];
@@ -146,7 +150,7 @@ final class RegleFlechageVueLecteur
     public function phrases(string $table, ?int $numero, \DateTimeImmutable $date): array
     {
         $table = strtoupper(trim($table));
-        if (!\in_array($table, OngletsFlechage::TABLES, true)) {
+        if (!\in_array($table, [...OngletsFlechage::TABLES, ...OngletsFlechage::TABLES_REMPLACEES], true)) {
             throw new DonneesInvalidesException(sprintf('« %s » n\'est pas une table de fléchage.', $table));
         }
         $ref = $this->lecteur->referentiel($table);
@@ -183,12 +187,48 @@ final class RegleFlechageVueLecteur
      */
     public function reglesAffichees(string $code, \DateTimeImmutable $date, bool $avecBrouillon, string $sens, ?array $vue = null): array
     {
+        if (\in_array($code, OngletsFlechage::TABLES_REMPLACEES, true)) {
+            return $this->reglesCorrespondants($code, $sens);
+        }
         $vue ??= $this->tables->vue($code, $date, $avecBrouillon);
         if (!$vue['table'] instanceof TableDecision) {
             return [];
         }
 
         return $this->regles($vue['table'], $sens, $vue['etats'], $this->variantes->variante($date));
+    }
+
+    /**
+     * Correspondants : règles tirées du référentiel, dans la même forme que celles d'une table.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function reglesCorrespondants(string $code, string $sens): array
+    {
+        $lignes = LignesSrotCorrespondants::libelles($sens);
+
+        return array_map(static function (array $r) use ($code, $lignes): array {
+            $comptes = $r['comptes'];
+            $exclusion = $r['ligne'] === null;
+
+            return [
+                'table' => $code,
+                'type' => $code,
+                'court' => VocabulaireFlechage::TYPES[$code]['court'],
+                'cle' => sprintf('%05d', $r['priorite']),
+                'priorite' => $r['priorite'],
+                'variante' => VarianteRegle::TOUTES->value,
+                'segment' => $exclusion ? SegmentsFlechage::EXCLUSION : SegmentsFlechage::PRINCIPAL,
+                'phrase' => sprintf('Correspondants catégorie « %s »', $r['categorie'])
+                    .($comptes !== [] ? sprintf(', %s %s', \count($comptes) > 1 ? 'comptes' : 'compte', implode(', ', $comptes)) : ''),
+                'note' => $r['motif'],
+                'code' => $r['ligne'] ?? '',
+                'sortie' => PhraseRegleCalcul::sortieEnMots($code, $r['ligne'] ?? ''),
+                'libelle_code' => $exclusion ? null : ($lignes[$r['ligne']] ?? null),
+                'exclusion' => $exclusion,
+                'etat' => 'en_vigueur',
+            ];
+        }, $this->flechage->correspondants()->regles($sens === 'R' ? 'R' : 'D'));
     }
 
     /**

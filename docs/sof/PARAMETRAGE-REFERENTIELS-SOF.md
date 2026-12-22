@@ -288,13 +288,15 @@ Champs : `sens`, `categorie`, `code`, `condition_compte` (seul cas : Fonds commu
 
 ### 7.4 Tables des recettes fiscales (`sof_table_fiscale_compte`, `sof_table_fiscale_ligne`)
 
+> **Débloqué le 18/12/2026.** Le classeur n'est plus nécessaire : groupes, comptes, matrice RF, natures, modes de règlement et paramètres sont reconstitués dans `resources/sof/referentiel/fiscal/` (24 à 28) et gérés dans Configuration › Référentiels › Recettes fiscales (tables `sof_fiscal_*`). La table de nature d'une opération est celle du groupe de son compte, pas `C_TYPNAT` (22, 32, 62 pour 52 ; 23, 33, 63 pour 53). Les deux anciennes tables, vides, sont supprimées par la migration `Version20261218200000`. Le texte ci-dessous décrit l'état antérieur.
+
 Structure en place, **aucune donnée** : elles viennent des feuilles `Comptes` (compte → table) et `Tables` (table × nature → code RF) du classeur « Suivi des recettes fiscales.xlsm », que le Python lit mais qui n'a pas été transmis. Codes fixes déjà connus : RF5 (précompte TVA 1812-211), RF137 (recettes à répartir, table introuvable), RF36 / RF76 / RF80 (opération pétrolière IS / dividendes / autre). Il manque aussi la table **code RF → code SROT** de la feuille Impôts. Tant que ce classeur manque, les recettes fiscales restent une saisie par code et par mois : c'est le blocage principal de ton prochain module (DGI).
 
 ### 7.5 Nomenclature des ajustements
 
 Déjà dans le dépôt (`ajustements-nomenclature-*.csv`, `correspondance-ajustements-*.csv`) et conforme au classeur. À compléter : refuser les 23 codes de regroupement (1, 2, 2B, 2B1, 2I…) ; relier les 9 lignes de la section 4.3 à leur nouveau code SROT ; garder le décalage de lignes du Reporting (ligne *n* + 1 en recettes, *n* en dépenses) dans la table de correspondance, pas dans le code.
 
-Fichier : `30-correspondants-categories.csv` (catégorie, sens, code, nombre de comptes 2025).
+Correspondants : catégories, comptes et racines se gèrent dans Configuration › Référentiels › Correspondants (tables `sof_correspondant_*`, amorçage dans `resources/sof/referentiel/correspondants/`). L’ancien fichier `30-correspondants-categories.csv` et les tables de décision CORR_RECETTES et CORR_DEPENSES sont supprimés depuis le 21/12/2026.
 
 ## 8. Données de début d'exercice et structures de grilles
 
@@ -498,7 +500,6 @@ Fichiers : `resources/sof/parametrable/` (définitions, 8 tables dans `tables/`,
 | 21-blocs-petrole-rd-model.csv | 12 | Blocs, code SROT, sociétés de chaque bloc | RD Model › Pétrole |
 | 22-societes-petrolieres.csv | 28 | Union des listes, NIF, noms, usages | Analyse TVA, Suivi Pétrole, RD Model |
 | 23-comptes-douanes-rd-model.csv | 40 | 34 comptes et 6 lignes de total | RD Model › Douanes |
-| 30-correspondants-categories.csv | 54 | Catégorie, sens, code, comptes 2025 | Macros CorrespondantsR / D, RD Model |
 | 31-postes-comptables-oracle.csv | 324 | Référentiel Oracle des postes | Suivi Pétrole › POSTES COMPTABLES |
 | 40-fiche-depots-lignes.csv | 48 | Lignes, blocs, montants au 01/01 et au 30/11 | RD Synthèse › Fiche de dépôts |
 | 41-recettes-affectees-taux.csv | 90 | Code, taux, bénéficiaire | RD Synthèse › Recettes affectées |

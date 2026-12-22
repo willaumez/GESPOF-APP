@@ -36,8 +36,14 @@ final class CompletudeReferentielsService
             ),
             $this->item(
                 'sof-ref-fiscal',
-                'Tables des recettes fiscales',
-                $this->compter('sof_table_fiscale_compte') + $this->compter('sof_table_fiscale_ligne'),
+                'Recettes fiscales',
+                min($this->compter('sof_fiscal_compte'), $this->compter('sof_fiscal_nature')),
+            ),
+            $this->item('sof-ref-tva', 'Remboursements TVA', $this->compter('sof_tva_compte')),
+            $this->item(
+                'sof-ref-correspondants',
+                'Correspondants',
+                min($this->compter('sof_correspondant_categorie'), $this->compter('sof_correspondant_compte')),
             ),
             $this->item(
                 'sof-ref-recette-petrole',

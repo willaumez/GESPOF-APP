@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres\Referentiels\Flechage;
 
-use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Controller\RegleFlechageController;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Controller\ReferentielParametrableController;
-use App\Module\ServiceOperationsFinancieres\Referentiels\Service\RegleFlechageLecteur;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\RegleFlechageService;
 use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -38,10 +36,9 @@ final class RegleFlechageServiceTest extends KernelTestCase
 
         self::assertSame('2025-06-15', $vue['date']);
         self::assertContains($vue['variante']['variante'], ['COMPAT', 'CORRIGEE']);
-        self::assertSame(['corr', 'av', 'ord', 'cd'], array_column($vue['domaines'], 'onglet'));
+        self::assertSame(['av', 'ord', 'cd'], array_column($vue['domaines'], 'onglet'));
 
         $parOnglet = array_column($vue['domaines'], null, 'onglet');
-        self::assertSame(['CORRESPONDANTS_RECETTES', 'CORRESPONDANTS_DEPENSES'], array_column($parOnglet['corr']['chaines'], 'code'));
         self::assertSame(['TITRE_AB', 'ABCD', 'REGLEMENTS', 'TITRE_AVANCES'], array_column($parOnglet['av']['tables'], 'code'));
         self::assertSame(['CDEL_EXERCICE', 'CDEL_CODE', 'TITRE_AB'], array_column($parOnglet['cd']['tables'], 'code'));
         self::assertTrue($parOnglet['cd']['chaines'][0]['etapes'][0]['avant_chaine']);
@@ -78,7 +75,7 @@ final class RegleFlechageServiceTest extends KernelTestCase
         self::assertSame('2025-06-15', $res['date']);
         self::assertNotEmpty($res['trace']);
         self::assertSame('CORR_DEPENSES', $res['trace'][0]['table']);
-        self::assertNotNull($res['trace'][0]['version']);
+        self::assertNull($res['trace'][0]['version'], 'Référentiel « Correspondants » : pas de version.');
         self::assertNotNull($res['trace'][0]['priorite']);
 
         $cd = $this->service->tester([
@@ -108,11 +105,11 @@ final class RegleFlechageServiceTest extends KernelTestCase
 
     public function testValeursConnuesDesRegles(): void
     {
-        // Catégories citées par les règles en vigueur (la base de test n'a pas le schéma à jour
-        // des mouvements de correspondants : le complément « dernier lot » n'est pas lu ici).
-        $lecteur = self::getContainer()->get(RegleFlechageLecteur::class);
-        $categories = $lecteur->valeursCitees(DomaineFlechage::CORRESP_DEPENSE, 'CATEGORIE', new \DateTimeImmutable('2025-06-15'));
+        $categories = array_column($this->service->valeurs('CATEGORIE', 'corresp_depense', '2025-06-15')['valeurs'], 'valeur');
         self::assertContains('Assurance Maladie CNAMGS', $categories);
+
+        $duReferentiel = array_column($this->service->valeurs('C_IT', 'corresp_depense', '2025-06-15')['valeurs'], 'valeur');
+        self::assertContains('4663-278', $duReferentiel);
 
         $res = $this->service->valeurs('CATEG', 'reglement', '2025-06-15');
         self::assertSame(['REG', 'TPG'], array_column($res['valeurs'], 'valeur'));

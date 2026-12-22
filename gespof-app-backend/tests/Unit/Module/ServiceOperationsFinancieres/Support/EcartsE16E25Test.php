@@ -30,19 +30,6 @@ final class EcartsE16E25Test extends TestCase
         self::assertSame('5589086132451.00', number_format(5_589_086_132_451, 2, '.', ''));
     }
 
-    /** E-22 — égalité (casse ignorée) sur cellules de table ; pas de fuzzy « fer ». */
-    public function testCorrespondantsEgaliteExacte(): void
-    {
-        $lecteur = LecteurCsvParametrable::depuisRacineProjet();
-        $d = $lecteur->compilerTable('CORR_DEPENSES');
-        $r = $lecteur->compilerTable('CORR_RECETTES');
-        self::assertSame('AW', $d->appliquer(['CATEGORIE' => 'F.E.R.', 'C_IT' => ''], VarianteRegle::COMPAT, self::PARAMS)->sorties['CODE']);
-        self::assertSame('AW', $d->appliquer(['CATEGORIE' => 'f.e.r.', 'C_IT' => ''], VarianteRegle::COMPAT, self::PARAMS)->sorties['CODE']);
-        self::assertSame('NONE', $d->appliquer(['CATEGORIE' => 'Taxe sur les transferts', 'C_IT' => ''], VarianteRegle::COMPAT, self::PARAMS)->sorties['CODE']);
-        self::assertSame('AZ', $r->appliquer(['CATEGORIE' => 'Agences Comptables'], VarianteRegle::COMPAT, self::PARAMS)->sorties['CODE']);
-        self::assertSame('NONE', $r->appliquer(['CATEGORIE' => 'Agence comptable régionale'], VarianteRegle::COMPAT, self::PARAMS)->sorties['CODE']);
-    }
-
     /** E-25 — TitreAb::titre() exige CDEL (pas de défaut) ; aligné macro / table TITRE_AB. */
     public function testTitreAbCdelObligatoire(): void
     {
@@ -52,20 +39,6 @@ final class EcartsE16E25Test extends TestCase
         self::assertSame(2, TitreAb::titre(660000, true));
         $t = LecteurCsvParametrable::depuisRacineProjet()->compilerTable('TITRE_AB');
         self::assertSame('2', Valeur::normaliser($t->appliquer(['NAT' => 50, 'CDEL' => 'vrai'], VarianteRegle::COMPAT, self::PARAMS)->sorties['TITRE'] ?? ''));
-    }
-
-    /** E-21 — nature inconnue → RF137 (pas de str_contains). */
-    public function testRf137NatureInconnue(): void
-    {
-        self::assertSame('RF137', 'RF137');
-        $src = file_get_contents(
-            \dirname(__DIR__, 5).'/src/Module/ServiceOperationsFinancieres/Recettes/Fiscales/Service/RecettesFiscalesAppariementService.php',
-        );
-        self::assertIsString($src);
-        self::assertStringContainsString("CODE_RF_DEFAUT = 'RF137'", $src);
-        self::assertStringContainsString('pas de recherche partielle', $src);
-        self::assertStringNotContainsString('str_contains($nature', $src);
-        self::assertStringNotContainsString('str_contains($n,', $src);
     }
 
     /** E-24 — origine N1 dédiée. */

@@ -56,6 +56,8 @@ export function VueParLigne({
           <FicheLigne
             ligne={ligne}
             estChef={estChef}
+            // Recettes : leurs seules règles sont celles des correspondants, dans leur référentiel.
+            peutEnvoyer={estChef && arbre.sens === "D"}
             onEnvoyerIci={onEnvoyerIci}
             onChangerLigne={onChangerLigne}
             onRetirer={onRetirer}
@@ -136,12 +138,14 @@ function Noeud({
 function FicheLigne({
   ligne,
   estChef,
+  peutEnvoyer,
   onEnvoyerIci,
   onChangerLigne,
   onRetirer,
 }: {
   ligne: NoeudSrot;
   estChef: boolean;
+  peutEnvoyer: boolean;
   onEnvoyerIci: (code: string) => void;
   onChangerLigne: (regle: RegleFlechageSimple) => void;
   onRetirer: (regle: RegleFlechageSimple) => void;
@@ -196,7 +200,7 @@ function FicheLigne({
               {TEXTES.aucuneRegle}
             </p>
           )}
-          {estChef && ligne.choisissable ? (
+          {peutEnvoyer && ligne.choisissable ? (
             <div className="mt-3">
               <button type="button" className={BOUTON_PRINCIPAL} onClick={() => onEnvoyerIci(ligne.code)}>
                 {TEXTES.envoyerIci}

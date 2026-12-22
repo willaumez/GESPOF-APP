@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { QueryFunctionContext } from "@tanstack/react-query";
 import { requeteApi } from "@/shared/lib/api";
-import { extraireRapTva } from "@/portails/Sof/api/recettes/tva";
+import { extraireEtatsLiquidation } from "@/portails/Sof/api/depenses/depenses";
 import { extraireLotDouane } from "@/portails/Sof/api/recettes/recettes-douanieres";
 import { contexteDeCle } from "./contexte-requetes";
 import { clesPagesDonnees } from "./keys";
@@ -68,8 +68,8 @@ describe("pages qui lisent Oracle à l'ouverture", () => {
     expect(paramRelireOracle({ relireOracle: false })).toEqual({});
     expect(paramRelireOracle({ relireOracle: true })).toEqual({ relire_oracle: "1" });
 
-    await extraireRapTva("2022-01-01", "2022-03-31");
-    await extraireRapTva("2022-01-01", "2022-03-31", { relireOracle: true });
+    await extraireEtatsLiquidation("2022-01-01", "2022-03-31");
+    await extraireEtatsLiquidation("2022-01-01", "2022-03-31", { relireOracle: true });
 
     expect(requete.mock.calls[0][0]).not.toContain("relire_oracle");
     expect(requete.mock.calls[1][0]).toContain("relire_oracle=1");

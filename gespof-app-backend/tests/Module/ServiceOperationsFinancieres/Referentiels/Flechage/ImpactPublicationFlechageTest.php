@@ -13,6 +13,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Repository\ReferentielRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReferentielVersionService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ImpactFlechageLecteur;
+use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -55,7 +56,7 @@ final class ImpactPublicationFlechageTest extends KernelTestCase
         $this->em->persist($septembre);
         $this->em->persist($octobre);
         foreach ([$septembre, $octobre] as $periode) {
-            $this->em->persist(new LigneFlechee('dep_auto_ordonnances', 'test-'.$periode->getMois(), $periode, 'B', $periode->getMois(), '100.00', null, 'REGLEMENTS', 1, 210));
+            $this->em->persist(new LigneFlechee('dep_auto_ordonnances', 'test-'.$periode->getMois(), $periode, SensMontantCompte::DEPENSE, 'B', $periode->getMois(), '100.00', null, 'REGLEMENTS', 1, 210));
         }
         $avant = new PageSnapshot(SofPageOracleCatalogue::DEPENSES_ORDONNANCES, new \DateTimeImmutable('2025-01-01'), new \DateTimeImmutable('2025-06-30'));
         $apres = new PageSnapshot(SofPageOracleCatalogue::DEPENSES_ORDONNANCES, new \DateTimeImmutable('2025-01-01'), new \DateTimeImmutable('2025-09-30'));

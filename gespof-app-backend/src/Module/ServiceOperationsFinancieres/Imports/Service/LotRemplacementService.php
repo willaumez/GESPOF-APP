@@ -35,6 +35,7 @@ class LotRemplacementService
      * @param int         $nbLignesAcceptees Nombre de lignes du nouveau snapshot (0 = vide)
      * @param bool        $forcerLotVide    Contournement CHEF_SOF (motif obligatoire)
      * @param string|null $motifForce       Motif du contournement
+     * @param array<string, string> $parametres seuls les snapshots avec ces paramètres sont remplacés (ex. sens)
      */
     public function remplacerPrecedents(
         Periode $periode,
@@ -42,15 +43,16 @@ class LotRemplacementService
         int $nbLignesAcceptees = 0,
         bool $forcerLotVide = false,
         ?string $motifForce = null,
+        array $parametres = [],
     ): void {
         self::assertRemplacementAutorise($nbLignesAcceptees, $forcerLotVide, $motifForce);
 
         $portee = $this->porteePourSource($sourceLot);
 
         if ($portee === PorteeExtraction::CUMUL || $portee === PorteeExtraction::UNE_FOIS) {
-            $this->supprimerDansExercice($periode, $sourceLot);
+            $this->supprimerDansExercice($periode, $sourceLot, $parametres);
         } else {
-            $this->supprimerDansPeriode($periode, $sourceLot);
+            $this->supprimerDansPeriode($periode, $sourceLot, $parametres);
         }
     }
 
@@ -128,27 +130,43 @@ class LotRemplacementService
         return PorteeExtraction::MOIS;
     }
 
-    private function supprimerDansPeriode(Periode $periode, string $sourceLot): void
+    /**
+     * @param array<string, string> $parametres
+     */
+    private static function concerne(LotImport $lot, string $sourceLot, array $parametres): bool
+    {
+        $p = $lot->getParametres();
+
+        return (string) ($p['source'] ?? '') === $sourceLot && array_intersect_key($p, $parametres) == $parametres;
+    }
+
+    /**
+     * @param array<string, string> $parametres
+     */
+    private function supprimerDansPeriode(Periode $periode, string $sourceLot, array $parametres): void
     {
         $pid = $periode->getId();
         if ($pid === null) {
             return;
         }
         foreach ($this->lotImportRepository->lister($pid, StatutLotImport::ACTIF) as $lot) {
-            if ((string) ($lot->getParametres()['source'] ?? '') === $sourceLot) {
+            if (self::concerne($lot, $sourceLot, $parametres)) {
                 $this->em->remove($lot);
             }
         }
         // Anciens REMPLACE résiduels : purge définitive.
         foreach ($this->lotImportRepository->lister($pid, StatutLotImport::REMPLACE) as $lot) {
-            if ((string) ($lot->getParametres()['source'] ?? '') === $sourceLot) {
+            if (self::concerne($lot, $sourceLot, $parametres)) {
                 $this->em->remove($lot);
             }
         }
         $this->em->flush();
     }
 
-    private function supprimerDansExercice(Periode $periode, string $sourceLot): void
+    /**
+     * @param array<string, string> $parametres
+     */
+    private function supprimerDansExercice(Periode $periode, string $sourceLot, array $parametres): void
     {
         $annee = $periode->getExercice()->getAnnee();
 
@@ -164,7 +182,7 @@ class LotRemplacementService
             ->getResult();
 
         foreach ($lots as $lot) {
-            if ((string) ($lot->getParametres()['source'] ?? '') === $sourceLot) {
+            if (self::concerne($lot, $sourceLot, $parametres)) {
                 $this->em->remove($lot);
             }
         }
