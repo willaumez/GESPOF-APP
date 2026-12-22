@@ -25,7 +25,6 @@ final class PurgerLotsImportCommand extends Command
     private const TABLES_LIGNES = [
         'sof_extraction_element',
         'sof_extraction_lancement',
-        'sof_tva_rapprochement',
         'sof_ig_operation',
         'sof_ig_deversement',
         'sof_dc_reglement',

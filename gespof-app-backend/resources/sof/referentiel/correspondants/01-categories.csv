@@ -1,0 +1,38 @@
+ordre;categorie;ligne_srot_recettes;ligne_srot_depenses;motif_hors_srot_recettes;motif_hors_srot_depenses;actif
+1;Agences Comptables;AZ;AJ;;;oui
+2;ANGT;AZ;AJ;;;oui
+3;Assurance Maladie CNAMGS;AAA;AL;;;oui
+4;Correspondants : Fonds de Dev. du Sport;AAA;AM;;;oui
+5;Correspondants : CNSS;AAA;AN;;;oui
+6;Autres Correspondants;AAA;AO;;;oui
+7;Cautions;AAB;AP;;;oui
+8;Consignations;AAC;AQ;;;oui
+9;Excédents;AAD;AR;;;oui
+10;Fonds Communs;AAE;AU;;;oui
+11;Collectivités Locales;AAG;AX;;;oui
+12;Dettes Croisées;;W;Non retenue dans le classeur (fonction CorrespondantsR);;oui
+13;Bonus Collecteurs;;AS;Non retenue dans le classeur (fonction CorrespondantsR);;oui
+14;Bonus Gestionnaires;;AS;Non retenue dans le classeur (fonction CorrespondantsR);;oui
+15;Bonus Sces Centraux;;AS;Non retenue dans le classeur (fonction CorrespondantsR);;oui
+16;Primes d'incitation;;AT;Non retenue dans le classeur (fonction CorrespondantsR);;oui
+17;Fonds Divers;;AV;Règle AAF désactivée dans le classeur (ligne en commentaire);;oui
+18;Fonds Divers : Appui action du Gvt;;AV;Règle AAF désactivée dans le classeur (ligne en commentaire);;oui
+19;F.E.R.;;AW;Non retenue dans le classeur (fonction CorrespondantsR);;oui
+20;Autres Op. de Trésorerie : Fds de sécurité;;AY;Non retenue dans le classeur (fonction CorrespondantsR);;oui
+21;Agios BEAC;;;Non retenue dans le classeur (fonction CorrespondantsR);Agios comptés dans Dépenses manuelles › Agios et frais bancaires;oui
+22;Chèques et Effets impayés;;;Non retenue dans le classeur (fonction CorrespondantsR);Non retenue dans le classeur (fonction CorrespondantsD);oui
+23;Dépenses à Régulariser : 4712-601;;;Non retenue dans le classeur (fonction CorrespondantsR);Non retenue dans le classeur (fonction CorrespondantsD);oui
+24;Réguls Swifts;;;Régularisation de transferts (1812-201), suivie dans les recettes pétrolières et fiscales;Régularisation de transferts (1812-201);oui
+25;Réguls Transferts Douanes;;;Transfert de recettes douanières (1812-1), suivi dans les recettes douanières;Non retenue dans le classeur (fonction CorrespondantsD);oui
+26;Virements Divers;;;Non retenue dans le classeur (fonction CorrespondantsR);Non retenue dans le classeur (fonction CorrespondantsD);oui
+27;Autres avances;;;Non retenue dans le classeur (fonction CorrespondantsR);Non retenue dans le classeur (fonction CorrespondantsD);oui
+28;Avances au Budget;;;Non retenue dans le classeur (fonction CorrespondantsR);Comptées dans Dépenses › Avances au budget;oui
+29;Bourses et Accessoires;;;Non retenue dans le classeur (fonction CorrespondantsR);Règle AA désactivée dans le classeur (ligne en commentaire);oui
+30;CREDITS DELEGUES;;;Non retenue dans le classeur (fonction CorrespondantsR);Comptés dans Dépenses › Crédits délégués;oui
+31;Capital Dette Intérieure;;;Non retenue dans le classeur (fonction CorrespondantsR);Comptée dans Dépenses manuelles › Dette publique;oui
+32;Dette Publique;;;Non retenue dans le classeur (fonction CorrespondantsR);Comptée dans Dépenses manuelles › Dette publique;oui
+33;Dépenses CARTES TRESOR;;;Non retenue dans le classeur (fonction CorrespondantsR);Non retenue dans le classeur (fonction CorrespondantsD);oui
+34;Intérets BTA;;;Non retenue dans le classeur (fonction CorrespondantsR);Comptés dans Dépenses manuelles › BTA / OTA;oui
+35;Intérets OTA;;;Non retenue dans le classeur (fonction CorrespondantsR);Comptés dans Dépenses manuelles › BTA / OTA;oui
+36;Précomptes TVA;;;Non retenue dans le classeur (fonction CorrespondantsR);Suivis dans les recettes fiscales (précompte 1812-211);oui
+37;Remboursements TVA;;;Non retenue dans le classeur (fonction CorrespondantsR);Comptés dans Recettes › TVA (lignes 400 / 401);oui

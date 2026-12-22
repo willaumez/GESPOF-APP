@@ -8,6 +8,8 @@ use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelR
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\MontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
+use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
+use App\Module\ServiceOperationsFinancieres\Srot\Support\SensRubrique;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -45,6 +47,9 @@ class ExecutionN1Service
         /** @var array<string, array{rubrique_code: string, mois: list<string>}> $parRubrique */
         $parRubrique = [];
         foreach ($rows as $m) {
+            if (!self::affiche($m)) {
+                continue;
+            }
             $code = $m->getRubriqueCode();
             if (!isset($parRubrique[$code])) {
                 $parRubrique[$code] = [
@@ -77,10 +82,11 @@ class ExecutionN1Service
             throw new DonneesInvalidesException('Le tableau « lignes » est obligatoire.');
         }
 
-        $this->montantMensuelRepository->supprimerParExerciceEtOrigine(
-            $exerciceCourant,
-            OrigineMontantMensuel::N1,
-        );
+        foreach ($this->montantMensuelRepository->listerParExercice($exerciceCourant, OrigineMontantMensuel::N1) as $m) {
+            if (self::affiche($m)) {
+                $this->em->remove($m);
+            }
+        }
         $this->em->flush();
 
         foreach ($lignes as $raw) {
@@ -104,6 +110,7 @@ class ExecutionN1Service
                 }
                 $this->em->persist(new MontantMensuel(
                     $exerciceCourant,
+                    SensRubrique::pour($code, SensMontantCompte::RECETTE),
                     $code,
                     $m,
                     OrigineMontantMensuel::N1,
@@ -115,5 +122,11 @@ class ExecutionN1Service
         $this->em->flush();
 
         return $this->obtenir($exerciceCourant);
+    }
+
+    /** Un code partagé n'est montré que pour les recettes, seules saisies sur cette page. */
+    private static function affiche(MontantMensuel $m): bool
+    {
+        return $m->getSens() === SensMontantCompte::RECETTE || !SensRubrique::partage($m->getRubriqueCode());
     }
 }

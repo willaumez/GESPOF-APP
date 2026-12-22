@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Recettes\Douanes;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Recette\CompteDouane;
-use App\Module\ServiceOperationsFinancieres\Enum\TypeCompteDouane;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -53,7 +52,7 @@ class CompteDouaneRepository extends ServiceEntityRepository
     /**
      * @return list<CompteDouane>
      */
-    public function trouverParType(TypeCompteDouane $type): array
+    public function trouverParType(string $type): array
     {
         /** @var list<CompteDouane> $comptes */
         $comptes = $this->createQueryBuilder('c')

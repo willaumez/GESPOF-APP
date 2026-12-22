@@ -89,11 +89,6 @@ export default function Page() {
           ? "SROT consolidé (§8.1) : AUTO + MANUEL + ajustements. Cliquez un code pour le drill."
           : "RD Model (§6.6) : AUTO + MANUEL. Totaux via composition signée."
       }
-      remplace={
-        mode === "srot"
-          ? "RD Synthèse Analyse · Dépenses · srot-depenses"
-          : "RD Model › Dépenses"
-      }
       etat={etat}
       chargement={chargement}
       mode={mode}

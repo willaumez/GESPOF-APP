@@ -198,6 +198,24 @@ export function listerSocietesPetrolieres(): Promise<{
   return requeteApi(ENDPOINTS_REFERENTIELS.SOCIETES_PETROLIERES);
 }
 
+/** Page Recette-pétrole : comptes PETROLE + sociétés + alerte NIF. */
+export function chargerRecettePetrole(options?: {
+  actifs?: "oui" | "tous" | "non";
+  q?: string;
+}): Promise<{
+  comptes: Array<Record<string, unknown>>;
+  societes: SocietePetroliereSof[];
+  alerte_nif: { present: boolean; nif: string } | null;
+}> {
+  const params = new URLSearchParams();
+  if (options?.actifs) params.set("actifs", options.actifs);
+  if (options?.q?.trim()) params.set("q", options.q.trim());
+  const qs = params.toString();
+  return requeteApi(
+    `${ENDPOINTS_REFERENTIELS.RECETTE_PETROLE}${qs ? `?${qs}` : ""}`,
+  );
+}
+
 export function creerSocietePetroliere(
   donnees: SocietePetroliereSaisie,
 ): Promise<{ societe: SocietePetroliereSof }> {
@@ -265,6 +283,7 @@ export function listerPeriodes(
   return requeteApi(`${ENDPOINTS_REFERENTIELS.PERIODES}${q}`, options);
 }
 
+/** Ouvre un mois (chef SOF) ; le mois précédent doit déjà être ouvert, sauf pour janvier. */
 export function ouvrirPeriode(
   exerciceAnnee: number,
   mois: number,
@@ -317,8 +336,8 @@ export function ouvrirNouvelExercice(
 }
 
 /**
- * « Définir l'exercice » (barre du haut) : crée l'exercice d'une année absente et ses 12 mois
- * ouverts, sans clôturer d'exercice (POST existant, champ « annee »).
+ * « Définir l'exercice » (barre du haut) : crée l'exercice d'une année absente et ouvre un seul
+ * mois (le mois en cours, sinon janvier), sans clôturer d'exercice (POST existant, champ « annee »).
  */
 export function creerExercice(annee: number): Promise<{ exercice: ExerciceSof }> {
   return requeteApi(ENDPOINTS_REFERENTIELS.EXERCICES, {

@@ -108,6 +108,7 @@ class CompteExtractionService
     public function supprimer(int $id): array
     {
         $entite = $this->exiger($id);
+        $this->refuserPetrole($entite->getFamille());
         $avant = $this->serialiser($entite, true);
         $nbLots = $this->repository->compterLotsParCompte($entite->getCompte(), $this->natureOuNull($entite));
 
@@ -297,6 +298,7 @@ class CompteExtractionService
         if (!$famille instanceof FamilleCompteExtraction) {
             throw new DonneesInvalidesException('Famille de compte invalide.');
         }
+        $this->refuserPetrole($famille);
         $compte = trim((string) ($donnees['compte'] ?? ''));
         $this->verifierMotifCompte($compte, $famille);
         $libelle = trim((string) ($donnees['libelle'] ?? ''));
@@ -327,6 +329,7 @@ class CompteExtractionService
      */
     private function appliquer(CompteExtraction $entite, array $donnees): void
     {
+        $this->refuserPetrole($entite->getFamille());
         if (array_key_exists('libelle', $donnees)) {
             $libelle = trim((string) $donnees['libelle']);
             if ($libelle === '') {
@@ -423,6 +426,34 @@ class CompteExtractionService
                 $entite->getCompte(),
                 $entite->getNature() ?? '—',
             ));
+        }
+    }
+
+    /**
+     * Les comptes PETROLE, DOUANE, RECETTES_FISCALES et TVA se gèrent dans leur référentiel, pas dans
+     * cet écran.
+     */
+    private function refuserPetrole(FamilleCompteExtraction $famille): void
+    {
+        if ($famille === FamilleCompteExtraction::PETROLE) {
+            throw new DonneesInvalidesException(
+                'Les comptes pétroliers se gèrent dans Configuration › Référentiels › Recettes pétrolières.',
+            );
+        }
+        if ($famille === FamilleCompteExtraction::DOUANE) {
+            throw new DonneesInvalidesException(
+                'Les comptes douaniers se gèrent dans Configuration › Référentiels › Recettes douanes.',
+            );
+        }
+        if ($famille === FamilleCompteExtraction::RECETTES_FISCALES) {
+            throw new DonneesInvalidesException(
+                'Les comptes des recettes fiscales se gèrent dans Configuration › Référentiels › Recettes fiscales.',
+            );
+        }
+        if ($famille === FamilleCompteExtraction::TVA) {
+            throw new DonneesInvalidesException(
+                'Les comptes de TVA se gèrent dans Configuration › Référentiels › Remboursements TVA.',
+            );
         }
     }
 

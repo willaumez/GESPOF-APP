@@ -7,8 +7,7 @@ import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 export type DepenseAutomatiseeSlug =
   | "ordonnances"
   | "credits-delegues"
-  | "avances"
-  | "correspondants";
+  | "avances";
 
 export type VueDepensesAutomatisees = "agregee" | "detail";
 export type AffichageDepensesAutomatisees = "mois" | "cumul";

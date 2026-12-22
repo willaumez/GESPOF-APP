@@ -174,11 +174,10 @@ export function DialogLignesCompte({
                       <TableCell>{ligne.origine ?? "—"}</TableCell>
                       <TableCell className="text-right font-mono">
                         {formaterMontant(ligne.m_oper)}
-                        {montantRusid ? " M" : ""}
                       </TableCell>
                       <TableCell className="text-right font-mono">
                         {montantRusid
-                          ? formaterMontant(ligne.m_oper) + " M"
+                          ? formaterMontant(ligne.m_oper)
                           : formaterMontant(ligne.m_regl)}
                       </TableCell>
                     </TableRow>
@@ -193,7 +192,7 @@ export function DialogLignesCompte({
             >
               <p className="text-[12px] text-foreground/55">
                 {montantRusid
-                  ? "Montants RUSID exprimés en millions."
+                  ? "Montants RUSID en FCFA, par mois et par poste comptable."
                   : `${groupe.lignes.length} opération(s) du compte ${groupe.compte}.`}
               </p>
               <Button

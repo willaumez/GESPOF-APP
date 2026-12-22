@@ -45,7 +45,10 @@ export const CHAMPS: Record<TypeOperationCode, ChampTest[]> = {
     { cle: "categorie", libelle: "Catégorie", suggestions: "CATEGORIE" },
     { cle: "compte", libelle: "Compte" },
   ],
-  CORR_RECETTES: [{ cle: "categorie", libelle: "Catégorie", suggestions: "CATEGORIE" }],
+  CORR_RECETTES: [
+    { cle: "categorie", libelle: "Catégorie", suggestions: "CATEGORIE" },
+    { cle: "compte", libelle: "Compte" },
+  ],
 };
 
 export const SAISIES_DEFAUT: Record<TypeOperationCode, Record<string, string>> = {
@@ -53,7 +56,7 @@ export const SAISIES_DEFAUT: Record<TypeOperationCode, Record<string, string>> =
   ABCD: { compte: "", nature: "", c_nop: "N" },
   CDEL_CODE: { c_ref1: "", c_nop: "N" },
   CORR_DEPENSES: { categorie: "Assurance Maladie CNAMGS", compte: "" },
-  CORR_RECETTES: { categorie: "Assurance Maladie CNAMGS" },
+  CORR_RECETTES: { categorie: "Assurance Maladie CNAMGS", compte: "" },
 };
 
 /** Entrées du moteur pour un type d'opération ; l'année sert à l'exercice des avances. */
@@ -67,9 +70,8 @@ export function entreesTest(type: TypeOperationCode, saisie: Record<string, stri
     case "CDEL_CODE":
       return { c_ref1: v("c_ref1"), c_nop: v("c_nop") };
     case "CORR_DEPENSES":
-      return { categorie: v("categorie"), compte: v("compte") };
     case "CORR_RECETTES":
-      return { categorie: v("categorie") };
+      return { categorie: v("categorie"), compte: v("compte") };
   }
 }
 

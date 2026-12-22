@@ -11,7 +11,8 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Rapprochement DOMF / DRPHP (plan phase 1 — rapprochement).
+ * Rapprochement DOMF / externe (plan phase 1 — rapprochement) : SRP/DRAP pour le pétrole,
+ * DRPHP pour les douanes.
  * Unique (periode, domaine, cle) ; écart = montant_domf − montant_externe.
  */
 #[ORM\Entity(repositoryClass: RapprochementRepository::class)]

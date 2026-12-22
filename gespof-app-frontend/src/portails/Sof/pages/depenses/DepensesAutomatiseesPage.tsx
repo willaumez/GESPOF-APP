@@ -41,7 +41,7 @@ import {
 } from "@/portails/Sof/components/SofCards";
 import {
   formaterSelonUnite,
-  type UniteMontant,
+  UNITE_MONTANT_DEFAUT, type UniteMontant,
 } from "@/portails/Sof/lib/unite-montant";
 import { cn } from "@/shared/lib/utils";
 import type { DepensesAutomatiseesPageConfig } from "./depensesAutomatiseesConfig";
@@ -113,7 +113,7 @@ export function DepensesAutomatiseesPage({
   );
   const [affichage, setAffichage] =
     useState<AffichageDepensesAutomatisees>("mois");
-  const [unite, setUnite] = useState<UniteMontant>("M");
+  const [unite, setUnite] = useState<UniteMontant>(UNITE_MONTANT_DEFAUT);
   const [lignesFilter, setLignesFilter] =
     useState<FiltreLignesDepenses>(filtreInitial);
   const [search, setSearch] = useState("");

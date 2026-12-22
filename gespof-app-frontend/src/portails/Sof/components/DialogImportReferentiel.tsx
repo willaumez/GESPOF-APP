@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FileSpreadsheet, Upload, X } from "lucide-react";
+import { FileSpreadsheet, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -10,6 +10,11 @@ import {
   DialogFooter,
 } from "@/shared/components/ui/dialog";
 import { GespofLoaderOverlay } from "@/shared/components/GespofLoader";
+import {
+  ZoneDepotFichier,
+  type ZoneDepotFichierHandle,
+} from "@/portails/Sof/components/ZoneDepotFichier";
+import { DIALOG_CLASSEUR } from "@/portails/Sof/components/traitement-recettes/styles";
 import { cn } from "@/shared/lib/utils";
 import {
   lireFichierReferentiel,
@@ -17,6 +22,8 @@ import {
 } from "@/portails/Sof/lib/import-referentiel-fichier";
 
 const SOF_VERT = "#2a7f62";
+const BOUTON =
+  "inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50";
 
 export type ColonneImportReferentiel = {
   cle: string;
@@ -129,7 +136,7 @@ export function DialogImportReferentiel({
   preparerApercu,
   onValider,
 }: Props) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const depotRef = useRef<ZoneDepotFichierHandle>(null);
   const [etape, setEtape] = useState<Etape>("depot");
   const [fichierNom, setFichierNom] = useState<string | null>(null);
   const [lignes, setLignes] = useState<LigneImport[]>([]);
@@ -137,7 +144,6 @@ export function DialogImportReferentiel({
   const [apercuServeur, setApercuServeur] =
     useState<ApercuImportServeur | null>(null);
   const [filtre, setFiltre] = useState<FiltreApercu>("tous");
-  const [glisse, setGlisse] = useState(false);
   const [chargement, setChargement] = useState(false);
   const [validation, setValidation] = useState(false);
   const [progression, setProgression] = useState<{
@@ -153,12 +159,10 @@ export function DialogImportReferentiel({
     setResume(null);
     setApercuServeur(null);
     setFiltre("tous");
-    setGlisse(false);
     setChargement(false);
     setValidation(false);
     setProgression(null);
     progressionManuelleRef.current = false;
-    if (inputRef.current) inputRef.current.value = "";
   }, []);
 
   useEffect(() => {
@@ -352,7 +356,13 @@ export function DialogImportReferentiel({
         if (!o && !chargement && !validation) onFermer();
       }}
     >
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1180px,calc(100vw-3rem))]">
+      <DialogContent
+        className={cn(
+          etape === "depot"
+            ? DIALOG_CLASSEUR
+            : "flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1180px,calc(100vw-3rem))]",
+        )}
+      >
         <div className="relative flex max-h-[min(92dvh,860px)] min-h-0 flex-1 flex-col overflow-hidden">
         {(chargement || validation) && (
           <GespofLoaderOverlay
@@ -366,10 +376,8 @@ export function DialogImportReferentiel({
             className="z-[60] rounded-[inherit]"
           />
         )}
-        <DialogHeader className="shrink-0 border-b border-[#e2e8f0] px-5 py-4 text-left">
-          <DialogTitle className="text-[17px] font-semibold text-[#0f172a]">
-            {titre}
-          </DialogTitle>
+        <DialogHeader className="shrink-0 gap-1 space-y-0 border-b border-[#e2e8f0] px-5 py-4 text-left">
+          <DialogTitle>{titre}</DialogTitle>
           {etape === "apercu" ? (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div className="flex min-w-0 flex-col gap-0.5">
@@ -396,154 +404,104 @@ export function DialogImportReferentiel({
                 <X size={14} /> Changer de fichier
               </button>
             </div>
-          ) : description ? (
-            <DialogDescription className="text-[13px] text-[#64748b]">
-              {description}
+          ) : (
+            <DialogDescription className="text-[12.5px]">
+              {description ??
+                "Un seul fichier Excel ou CSV : ligne 1 = en-têtes (noms exacts ci-dessous), ligne 2 = exemple."}
             </DialogDescription>
-          ) : null}
+          )}
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4">
           {etape === "depot" ? (
-            <div className="flex flex-col gap-4">
-              <div className="overflow-hidden rounded-lg border border-[#c5c5c5] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)]">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#d0d0d0] bg-[#f3f3f3] px-3 py-2">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <FileSpreadsheet
-                      className="size-4 shrink-0 text-[#217346]"
-                      strokeWidth={1.8}
-                    />
-                    <p className="m-0 truncate text-[12.5px] font-semibold text-[#0f172a]">
-                      Format attendu · {exempleNomFichier}
-                    </p>
-                  </div>
-                  <p className="m-0 text-[11.5px] text-[#64748b]">
-                    Excel (.xlsx) ou CSV · 1ʳᵉ ligne = en-têtes
-                  </p>
+            <>
+              <div className="overflow-hidden rounded border border-[#b0b0b0] bg-white">
+                <div className="flex items-center gap-2 border-b border-[#d0d0d0] bg-[#f2f2f2] px-3 py-1.5">
+                  <FileSpreadsheet
+                    className="size-3.5 shrink-0 text-[#64748b]"
+                    strokeWidth={1.6}
+                  />
+                  <span className="text-[12px] text-[#475569]">{exempleNomFichier}</span>
+                  <span className="text-[11px] text-[#94a3b8]">
+                    · ligne 1 = en-têtes · ligne 2 = exemple
+                  </span>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-max min-w-full border-collapse text-left font-[Arial,Helvetica,sans-serif] text-[12px]">
+                <div className="overflow-x-auto bg-white">
+                  <table className="w-max min-w-full border-collapse text-left font-[Calibri,Arial,Helvetica,sans-serif] text-[12px]">
                     <thead>
-                      <tr className="bg-[#e7e6e6]">
-                        <th className="sticky left-0 z-[1] w-10 border border-[#c5c5c5] bg-[#e7e6e6] px-1.5 py-1 text-center text-[10.5px] font-semibold text-[#64748b]">
-                          {/* coin Excel */}
-                        </th>
+                      <tr className="bg-[#f3f3f3]">
+                        <th className="sticky left-0 z-[1] w-9 border border-[#d4d4d4] bg-[#f3f3f3] px-1 py-0.5 text-center text-[10px] font-normal text-[#757575]" />
                         {colonnes.map((c, i) => (
                           <th
                             key={`lettre-${c.cle}`}
-                            className="min-w-[108px] border border-[#c5c5c5] px-2 py-1 text-center text-[10.5px] font-semibold tracking-wide text-[#475569]"
+                            className="min-w-[96px] border border-[#d4d4d4] px-2 py-0.5 text-center text-[10px] font-normal text-[#757575]"
                           >
                             {String.fromCharCode(65 + i)}
                           </th>
                         ))}
                       </tr>
-                      <tr className="bg-[#217346] text-white">
-                        <th className="sticky left-0 z-[1] border border-[#1a5c38] bg-[#1e6650] px-1.5 py-1.5 text-center text-[10.5px] font-semibold text-white/90">
+                      <tr className="bg-[#f3f3f3]">
+                        <th className="sticky left-0 z-[1] border border-[#d4d4d4] bg-[#f3f3f3] px-1 py-1 text-center text-[10px] font-normal text-[#757575]">
                           1
                         </th>
                         {colonnes.map((c) => (
                           <th
                             key={`entete-${c.cle}`}
-                            className="border border-[#1a5c38] px-2.5 py-1.5 text-[11.5px] font-semibold"
+                            className="border border-[#d4d4d4] bg-[#f3f3f3] px-2 py-1 text-[12px] font-semibold text-[#0f172a]"
                             title={c.libelle}
                           >
-                            <span className="inline-flex items-center gap-1">
-                              {c.cle}
-                              {c.obligatoire ? (
-                                <span className="text-[#fecaca]">*</span>
-                              ) : null}
-                            </span>
+                            {c.cle}
+                            {c.obligatoire ? (
+                              <span className="text-[#b91c1c]"> *</span>
+                            ) : null}
                           </th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="bg-[#fffbeb]">
-                        <td className="sticky left-0 z-[1] border border-[#c5c5c5] bg-[#f8fafc] px-1.5 py-1.5 text-center text-[10.5px] font-semibold text-[#64748b]">
+                      <tr>
+                        <td className="sticky left-0 z-[1] border border-[#d4d4d4] bg-[#f3f3f3] px-1 py-1 text-center text-[10px] text-[#757575]">
                           2
                         </td>
                         {colonnes.map((c) => (
                           <td
                             key={`ex-${c.cle}`}
-                            className="border border-[#c5c5c5] px-2.5 py-1.5 text-[#92400e]"
+                            className="border border-[#d4d4d4] bg-white px-2 py-1 text-[12px] text-[#0f172a]"
                           >
-                            {c.exemple ?? (
-                              <span className="text-[#cbd5e1]">…</span>
+                            {c.exemple || (
+                              <span className="text-[#cbd5e1]">&nbsp;</span>
                             )}
                           </td>
                         ))}
                       </tr>
-                      <tr className="bg-white">
-                        <td className="sticky left-0 z-[1] border border-[#c5c5c5] bg-[#f8fafc] px-1.5 py-1.5 text-center text-[10.5px] font-semibold text-[#64748b]">
-                          3
-                        </td>
-                        {colonnes.map((c) => (
-                          <td
-                            key={`lib-${c.cle}`}
-                            className="border border-[#c5c5c5] px-2.5 py-1.5 text-[11px] text-[#64748b]"
-                          >
-                            {c.libelle}
-                            {c.obligatoire ? " (obligatoire)" : ""}
+                      {[3, 4, 5].map((n) => (
+                        <tr key={n}>
+                          <td className="sticky left-0 z-[1] border border-[#d4d4d4] bg-[#f3f3f3] px-1 py-1 text-center text-[10px] text-[#757575]">
+                            {n}
                           </td>
-                        ))}
-                      </tr>
+                          {colonnes.map((c) => (
+                            <td
+                              key={`vide-${n}-${c.cle}`}
+                              className="border border-[#d4d4d4] bg-white px-2 py-1 text-[12px] text-[#cbd5e1]"
+                            >
+                              &nbsp;
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
-                <p className="m-0 border-t border-[#e2e8f0] bg-[#fafafa] px-3 py-2 text-[11.5px] text-[#64748b]">
-                  Ligne 1 = en-têtes exacts · Ligne 2 = exemple · Ligne 3 =
-                  description (ne pas importer la description)
-                </p>
               </div>
 
-              <input
-                ref={inputRef}
-                type="file"
-                accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void traiterFichier(f);
-                }}
-              />
-
-              <button
-                type="button"
+              <ZoneDepotFichier
+                ref={depotRef}
                 disabled={chargement}
-                onClick={() => inputRef.current?.click()}
-                onDragEnter={(e) => {
-                  e.preventDefault();
-                  setGlisse(true);
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setGlisse(true);
-                }}
-                onDragLeave={() => setGlisse(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setGlisse(false);
-                  const f = e.dataTransfer.files?.[0];
-                  if (f) void traiterFichier(f);
-                }}
-                className={cn(
-                  "flex min-h-[160px] w-full flex-col items-center justify-center gap-2 rounded-[12px] border-2 border-dashed px-6 py-8 text-center transition-colors",
-                  glisse
-                    ? "border-[#2a7f62] bg-[#f0f7f4]"
-                    : "border-[#cbd5e1] bg-white hover:border-[#94a3b8] hover:bg-[#f8fafc]",
-                  chargement && "pointer-events-none opacity-70",
-                )}
-              >
-                <Upload className="size-8 text-[#64748b]" strokeWidth={1.6} />
-                <span className="text-[14px] font-semibold text-[#0f172a]">
-                  Glissez-déposez le fichier ici
-                </span>
-                <span className="text-[12.5px] text-[#64748b]">
-                  ou cliquez pour parcourir · .xlsx / .csv
-                </span>
-              </button>
-            </div>
+                ariaLabel="Déposer le fichier à importer"
+                onFichier={(f) => void traiterFichier(f)}
+              />
+            </>
           ) : (
             <div className="flex flex-col gap-3.5">
               <div className="overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
@@ -726,16 +684,26 @@ export function DialogImportReferentiel({
           )}
         </div>
 
-        <DialogFooter className="shrink-0 gap-2 border-t border-[#e2e8f0] px-5 py-3.5 sm:justify-end">
+        <DialogFooter className="shrink-0 gap-2 rounded-none border-t border-[#e2e8f0] bg-transparent px-5 py-3.5 sm:justify-end">
           <button
             type="button"
             disabled={chargement || validation}
             onClick={onFermer}
-            className="inline-flex h-10 items-center rounded-[10px] border border-[#e2e8f0] bg-white px-4 text-[13.5px] font-medium text-[#475569] hover:bg-[#f8fafc]"
+            className={BOUTON}
           >
             Annuler
           </button>
-          {etape === "apercu" ? (
+          {etape === "depot" ? (
+            <button
+              type="button"
+              disabled={chargement}
+              onClick={() => depotRef.current?.ouvrir()}
+              className="inline-flex h-[38px] items-center gap-2 rounded-md px-3.5 text-[13.5px] font-semibold text-white hover:brightness-95 disabled:opacity-50"
+              style={{ background: SOF_VERT, border: `1px solid ${SOF_VERT}` }}
+            >
+              Choisir un fichier…
+            </button>
+          ) : (
             <button
               type="button"
               disabled={
@@ -747,8 +715,8 @@ export function DialogImportReferentiel({
                   stats.total > 0)
               }
               onClick={() => void valider()}
-              className="relative inline-flex h-10 min-w-[168px] items-center justify-center gap-2 overflow-hidden rounded-[10px] px-4 text-[13.5px] font-semibold text-white disabled:opacity-50"
-              style={{ background: SOF_VERT }}
+              className="relative inline-flex h-[38px] min-w-[168px] items-center justify-center gap-2 overflow-hidden rounded-md px-3.5 text-[13.5px] font-semibold text-white disabled:opacity-50"
+              style={{ background: SOF_VERT, border: `1px solid ${SOF_VERT}` }}
               title={
                 validation && progression
                   ? `${progression.faits} / ${progression.total} élément(s)`
@@ -777,7 +745,7 @@ export function DialogImportReferentiel({
                 )}
               </span>
             </button>
-          ) : null}
+          )}
         </DialogFooter>
         </div>
       </DialogContent>

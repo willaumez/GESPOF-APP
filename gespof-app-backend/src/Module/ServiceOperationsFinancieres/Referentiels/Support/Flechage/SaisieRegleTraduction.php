@@ -10,8 +10,8 @@ use App\Shared\Exception\DonneesInvalidesException;
  * Saisie métier de l'éditeur guidé → cellules de la table de décision (brief §4.2). Les
  * erreurs sont des phrases pour l'utilisateur. Pur.
  *
- * Saisie : {type, exercice?, titre?, natures?: {mode, valeurs}, natures_ig?, categorie?,
- * compte?, code, note?}.
+ * Saisie : {type, exercice?, titre?, natures?: {mode, valeurs}, natures_ig?, code,
+ * note?}. Les correspondants se saisissent dans leur référentiel.
  */
 final class SaisieRegleTraduction
 {
@@ -41,7 +41,7 @@ final class SaisieRegleTraduction
         $cellules = match ($table) {
             'REGLEMENTS' => self::reglement($saisie),
             'ABCD' => self::avance($saisie),
-            default => self::correspondant($saisie, $table === 'CORR_DEPENSES'),
+            default => throw new DonneesInvalidesException('Ces règles se modifient dans Référentiels › Correspondants.'),
         };
         $cellules['CODE'] = $code;
 
@@ -109,35 +109,6 @@ final class SaisieRegleTraduction
             'AVANCE_EXERCICE' => self::exercice($s) === 'anterieur' ? 'faux' : 'vrai',
             'C_NAT' => implode('|', $valeurs),
         ];
-    }
-
-    /**
-     * @param array<string, mixed> $s
-     *
-     * @return array<string, string>
-     */
-    private static function correspondant(array $s, bool $avecCompte): array
-    {
-        $categorie = trim((string) ($s['categorie'] ?? ''));
-        if ($categorie === '') {
-            throw new DonneesInvalidesException('Choisissez ou saisissez la catégorie du correspondant.');
-        }
-        if (preg_match('/[|!]/', $categorie) === 1) {
-            throw new DonneesInvalidesException('La catégorie ne peut pas contenir les signes | ou !.');
-        }
-        $cellules = ['CATEGORIE' => $categorie];
-
-        $comptes = $avecCompte ? self::valeurs($s['compte'] ?? []) : [];
-        foreach ($comptes as $compte) {
-            if (preg_match('/^[0-9A-Za-z][0-9A-Za-z.\-]*$/', $compte) !== 1) {
-                throw new DonneesInvalidesException(sprintf('Le compte « %s » n\'est pas valide.', $compte));
-            }
-        }
-        if ($comptes !== []) {
-            $cellules['C_IT'] = implode('|', $comptes);
-        }
-
-        return $cellules;
     }
 
     /**

@@ -7,9 +7,17 @@ namespace App\Module\ServiceOperationsFinancieres\Recettes\Douanes;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\LectureOracleException;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
-use App\Module\ServiceOperationsFinancieres\Enum\TypeCompteDouane;
+use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\TypeCompteDouanier;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielDouaneRepository;
 use App\Shared\Exception\DonneesInvalidesException;
 
+/**
+ * Lectures Oracle des recettes douanières (Imports › Extractions IG, pages Oracle) à partir du
+ * référentiel « Recettes douanes » : comptes actifs des types actifs, requête selon la nature
+ * du type (Hors RUSID ou RUSID), disponibilité selon « opérations bancaires seulement ».
+ *
+ * @phpstan-import-type CompteActif from ReferentielDouaneRepository
+ */
 class RecettesDouanieresService
 {
     /** Cible de préchargement (SofOracleLignesCache::cleLecture). */
@@ -18,7 +26,7 @@ class RecettesDouanieresService
     public const LECTURE_RUSID = 'douanes-rusid';
 
     public function __construct(
-        private readonly CompteDouaneLecteur $compteDouaneLecteur,
+        private readonly ReferentielDouaneRepository $referentielDouane,
         private readonly ScriptPoolSof $scriptPoolSof,
         private readonly SofOracleLignesCache $oracleCache,
     ) {
@@ -32,26 +40,29 @@ class RecettesDouanieresService
     public function listerComptes(): array
     {
         $parType = [];
-        foreach (TypeCompteDouane::cases() as $type) {
-            $parType[$type->value] = [
-                'type' => $type->value,
-                'type_libelle' => $type->libelle(),
+        foreach ($this->referentielDouane->comptesActifs() as $compte) {
+            $parType[$compte['type']] ??= [
+                'type' => $compte['type'],
+                'type_libelle' => $compte['type_libelle'],
                 'comptes' => [],
             ];
-        }
-
-        foreach ($this->compteDouaneLecteur->actifs() as $compte) {
-            $cle = $compte->getType()->value;
-            $parType[$cle]['comptes'][] = [
-                'compte' => $compte->getCompte(),
-                'libelle_compte' => $compte->getLibelleCompte(),
+            $parType[$compte['type']]['comptes'][] = [
+                'compte' => $compte['compte'],
+                'libelle_compte' => $compte['libelle'],
             ];
         }
 
-        return array_values(array_filter(
-            $parType,
-            static fn (array $groupe): bool => $groupe['comptes'] !== [],
-        ));
+        return array_values($parType);
+    }
+
+    /**
+     * Lignes Oracle brutes des comptes RUSID du référentiel (preset « ig-rusid »).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function lireRusidBrut(string $dateDebutFr, string $dateFinFr): array
+    {
+        return $this->scriptPoolSof->extraireRecettesDouanieresRusid($dateDebutFr, $dateFinFr, $this->numeros($this->comptesRusid()));
     }
 
     /**
@@ -66,8 +77,14 @@ class RecettesDouanieresService
         bool $force = false,
     ): array {
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
-        $compte = $this->compteDouaneLecteur->trouver(trim($numeroCompte));
-        if ($compte === null || !$compte->isActif()) {
+        $compte = null;
+        foreach ($this->referentielDouane->comptesActifs() as $actif) {
+            if ($actif['compte'] === trim($numeroCompte)) {
+                $compte = $actif;
+                break;
+            }
+        }
+        if ($compte === null) {
             throw new DonneesInvalidesException(
                 sprintf('Compte douane inconnu : %s.', trim($numeroCompte)),
             );
@@ -75,8 +92,8 @@ class RecettesDouanieresService
 
         $dateDeb = $debut->format('d/m/Y');
         $dateFinFmt = $fin->format('d/m/Y');
-        $estRusid = $compte->getType() === TypeCompteDouane::RUSID;
-        $numero = $compte->getCompte();
+        $estRusid = $compte['nature'] === TypeCompteDouanier::NATURE_RUSID;
+        $numero = $compte['compte'];
         $cle = 'sof.ora.douanes-compte.'.preg_replace('/[^a-zA-Z0-9._-]/', '_', $numero)
             .'.'.$debut->format('Ymd').'.'.$fin->format('Ymd');
 
@@ -89,12 +106,13 @@ class RecettesDouanieresService
         ): array {
             try {
                 if ($estRusid) {
-                    $lignes = $this->scriptPoolSof->extraireRecettesDouanieresRusid($dateDeb, $dateFinFmt);
+                    $lignes = $this->scriptPoolSof->extraireRecettesDouanieresRusid($dateDeb, $dateFinFmt, [$numero]);
                 } else {
                     $lignes = $this->scriptPoolSof->extraireRecettesDouanieresCompte(
                         $dateDeb,
                         $dateFinFmt,
                         [$numero],
+                        $compte['bancaire_seulement'] ? [$numero] : [],
                     );
                 }
             } catch (\Throwable $e) {
@@ -125,9 +143,9 @@ class RecettesDouanieresService
                 'date_debut' => $dateDeb,
                 'date_fin' => $dateFinFmt,
                 'compte' => $numero,
-                'libelle_compte' => $compte->getLibelleCompte(),
-                'type' => $compte->getType()->value,
-                'type_libelle' => $compte->getType()->libelle(),
+                'libelle_compte' => $compte['libelle'],
+                'type' => $compte['type'],
+                'type_libelle' => $compte['type_libelle'],
                 'operations' => $operations,
                 'rusid' => $rusid,
                 'nombre' => $nombre,
@@ -195,33 +213,18 @@ class RecettesDouanieresService
         $dateDeb = $debut->format('d/m/Y');
         $dateFinFmt = $fin->format('d/m/Y');
 
-        $referentiel = $this->compteDouaneLecteur->actifs();
+        $referentiel = $this->referentielDouane->comptesActifs();
         if ($referentiel === []) {
             throw new DonneesInvalidesException('Aucun compte douane dans le référentiel.');
         }
 
-        $horsRusid = [];
-        $rusidCompte = null;
-        foreach ($referentiel as $compte) {
-            if ($compte->getType() === TypeCompteDouane::RUSID) {
-                $rusidCompte = $compte;
-                continue;
-            }
-            $horsRusid[] = $compte;
-        }
-
-        usort(
-            $horsRusid,
-            static fn ($a, $b): int => strcmp($a->getCompte(), $b->getCompte()),
-        );
-
         $parCompte = [];
-        foreach ($horsRusid as $compte) {
-            $parCompte[$compte->getCompte()] = [
-                'compte' => $compte->getCompte(),
-                'libelle_compte' => $compte->getLibelleCompte(),
-                'type' => $compte->getType()->value,
-                'type_libelle' => $compte->getType()->libelle(),
+        foreach ($referentiel as $compte) {
+            $parCompte[$compte['compte']] = [
+                'compte' => $compte['compte'],
+                'libelle_compte' => $compte['libelle'],
+                'type' => $compte['type'],
+                'type_libelle' => $compte['type_libelle'],
                 'operations' => [],
                 'rusid' => [],
                 'nombre' => 0,
@@ -229,30 +232,29 @@ class RecettesDouanieresService
             ];
         }
 
-        $numeros = array_map(static fn ($c): string => $c->getCompte(), $horsRusid);
-        $this->remplirOperationsHorsRusid($dateDeb, $dateFinFmt, $numeros, $parCompte);
+        $horsRusid = $this->comptesHorsRusid();
+        $bancaires = $this->numeros(array_values(array_filter(
+            $horsRusid,
+            static fn (array $c): bool => $c['bancaire_seulement'],
+        )));
+        $this->remplirOperationsHorsRusid($dateDeb, $dateFinFmt, $this->numeros($horsRusid), $bancaires, $parCompte);
 
-        if ($rusidCompte !== null) {
-            $entreeRusid = [
-                'compte' => $rusidCompte->getCompte(),
-                'libelle_compte' => $rusidCompte->getLibelleCompte(),
-                'type' => $rusidCompte->getType()->value,
-                'type_libelle' => $rusidCompte->getType()->libelle(),
-                'operations' => [],
-                'rusid' => [],
-                'nombre' => 0,
-                'erreur' => null,
-            ];
+        $rusid = $this->numeros($this->comptesRusid());
+        if ($rusid !== []) {
             try {
-                $lignes = $this->scriptPoolSof->extraireRecettesDouanieresRusid($dateDeb, $dateFinFmt);
-                foreach ($lignes as $ligne) {
-                    $entreeRusid['rusid'][] = $this->normaliserRusid($ligne);
+                foreach ($this->scriptPoolSof->extraireRecettesDouanieresRusid($dateDeb, $dateFinFmt, $rusid) as $ligne) {
+                    $ligneRusid = $this->normaliserRusid($ligne);
+                    $cp = (string) ($ligneRusid['c_it'] ?? '');
+                    if (isset($parCompte[$cp])) {
+                        $parCompte[$cp]['rusid'][] = $ligneRusid;
+                        $parCompte[$cp]['nombre'] = \count($parCompte[$cp]['rusid']);
+                    }
                 }
-                $entreeRusid['nombre'] = \count($entreeRusid['rusid']);
             } catch (\Throwable $e) {
-                $entreeRusid['erreur'] = $e->getMessage();
+                foreach ($rusid as $cp) {
+                    $parCompte[$cp]['erreur'] = $e->getMessage();
+                }
             }
-            $parCompte[$rusidCompte->getCompte()] = $entreeRusid;
         }
 
         $comptes = array_values($parCompte);
@@ -284,12 +286,14 @@ class RecettesDouanieresService
 
     /**
      * @param list<string>                                                              $numeros
+     * @param list<string>                                                              $bancaires comptes en disponibilité B seulement
      * @param array<string, array{compte: string, libelle_compte: string, type: string, type_libelle: string, operations: list<array<string, mixed>>, rusid: list<array<string, mixed>>, nombre: int, erreur: ?string}> $parCompte
      */
     private function remplirOperationsHorsRusid(
         string $dateDeb,
         string $dateFinFmt,
         array $numeros,
+        array $bancaires,
         array &$parCompte,
     ): void {
         if ($numeros === []) {
@@ -297,7 +301,7 @@ class RecettesDouanieresService
         }
 
         try {
-            $lignes = $this->scriptPoolSof->extraireRecettesDouanieresCompte($dateDeb, $dateFinFmt, $numeros);
+            $lignes = $this->scriptPoolSof->extraireRecettesDouanieresCompte($dateDeb, $dateFinFmt, $numeros, $bancaires);
             $this->repartirOperations($lignes, $parCompte);
 
             return;
@@ -317,7 +321,7 @@ class RecettesDouanieresService
         $tailleLot = max(1, (int) ceil(\count($numeros) / 4));
         foreach (array_chunk($numeros, $tailleLot) as $paquet) {
             try {
-                $lignes = $this->scriptPoolSof->extraireRecettesDouanieresCompte($dateDeb, $dateFinFmt, $paquet);
+                $lignes = $this->scriptPoolSof->extraireRecettesDouanieresCompte($dateDeb, $dateFinFmt, $paquet, $bancaires);
                 $this->repartirOperations($lignes, $parCompte);
             } catch (\Throwable $e) {
                 if (!$this->estCoupureOracle($e) || \count($paquet) <= 1) {
@@ -334,6 +338,7 @@ class RecettesDouanieresService
                             $dateDeb,
                             $dateFinFmt,
                             [$numero],
+                            $bancaires,
                         );
                         $this->repartirOperations($lignes, $parCompte);
                     } catch (\Throwable $erreurCompte) {
@@ -378,7 +383,7 @@ class RecettesDouanieresService
     }
 
     /**
-     * Requête RUSID dédiée (V_FMI / PCAG / VBAL, compte 4663-218).
+     * Requête RUSID dédiée (V_FMI / PCAG / VBAL) sur les comptes des types RUSID.
      *
      * @return array<string, mixed>
      */
@@ -405,11 +410,12 @@ class RecettesDouanieresService
         $dateDeb = $debut->format('d/m/Y');
         $dateFinFmt = $fin->format('d/m/Y');
 
+        $comptes = $this->comptesRusid();
         try {
-            $lignes = $this->scriptPoolSof->extraireRecettesDouanieresRusid($dateDeb, $dateFinFmt);
+            $lignes = $this->scriptPoolSof->extraireRecettesDouanieresRusid($dateDeb, $dateFinFmt, $this->numeros($comptes));
         } catch (\Throwable $e) {
             throw new LectureOracleException(
-                'Impossible d\'extraire le RUSID (4663-218) : '.$e->getMessage(),
+                sprintf('Impossible d\'extraire le RUSID (%s) : %s', implode(', ', $this->numeros($comptes)), $e->getMessage()),
             );
         }
 
@@ -421,10 +427,10 @@ class RecettesDouanieresService
         return [
             'date_debut' => $dateDeb,
             'date_fin' => $dateFinFmt,
-            'compte' => '4663-218',
-            'libelle_compte' => 'RUSID',
-            'type' => TypeCompteDouane::RUSID->value,
-            'type_libelle' => TypeCompteDouane::RUSID->libelle(),
+            'compte' => implode(', ', $this->numeros($comptes)),
+            'libelle_compte' => implode(', ', array_column($comptes, 'libelle')),
+            'type' => implode(', ', array_unique(array_column($comptes, 'type'))),
+            'type_libelle' => implode(', ', array_unique(array_column($comptes, 'type_libelle'))),
             'operations' => [],
             'rusid' => $rusid,
             'nombre' => \count($rusid),
@@ -432,6 +438,38 @@ class RecettesDouanieresService
                 ? 'Aucune recette RUSID pour cette période.'
                 : null,
         ];
+    }
+
+    /**
+     * @return list<CompteActif>
+     */
+    private function comptesHorsRusid(): array
+    {
+        return array_values(array_filter(
+            $this->referentielDouane->comptesActifs(),
+            static fn (array $c): bool => $c['nature'] === TypeCompteDouanier::NATURE_HORS_RUSID,
+        ));
+    }
+
+    /**
+     * @return list<CompteActif>
+     */
+    private function comptesRusid(): array
+    {
+        return array_values(array_filter(
+            $this->referentielDouane->comptesActifs(),
+            static fn (array $c): bool => $c['nature'] === TypeCompteDouanier::NATURE_RUSID,
+        ));
+    }
+
+    /**
+     * @param list<CompteActif> $comptes
+     *
+     * @return list<string>
+     */
+    private function numeros(array $comptes): array
+    {
+        return array_column($comptes, 'compte');
     }
 
     /**

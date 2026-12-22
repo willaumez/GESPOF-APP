@@ -12,6 +12,9 @@ namespace App\Module\ServiceOperationsFinancieres\Message;
  * $debut / $fin (AAAA-MM-JJ) : plage précise (connexion, nouvelle plage) ; null = plages actives.
  * $chaineId : identifiant de la chaîne de cycles (déclencheur « cycle ») ; un message d'une
  * ancienne chaîne est ignoré.
+ *
+ * $utilisateurId : chargement demandé par la plage affichée de cet utilisateur (file prioritaire) ;
+ * null : cycle automatique. Absent des messages mis en file avant son ajout : lire avec « ?? null ».
  */
 final class CyclePrechargementSofMessage
 {
@@ -25,6 +28,7 @@ final class CyclePrechargementSofMessage
         public readonly ?string $fin,
         public readonly string $declencheur,
         public readonly ?string $chaineId = null,
+        public readonly ?int $utilisateurId = null,
     ) {
     }
 }

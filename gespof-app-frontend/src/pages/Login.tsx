@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import type { FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
   Eye,
@@ -7,10 +8,12 @@ import {
   Shield,
   User,
   Users,
+  ChevronRight,
   AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/shared/hooks/use-auth";
+import { useBoutonDeplacable } from "@/shared/hooks/use-bouton-deplacable";
 import { serviceAuthentification } from "@/shared/lib/auth.service";
 import type { RoleUtilisateur } from "@/shared/hooks/auth-context";
 import { AuthCard } from "@/shared/components/auth/AuthCard";
@@ -19,7 +22,9 @@ import { useAuthEntranceAnimee } from "@/shared/components/auth/AuthEntranceCont
 import { GespofLoaderOverlay } from "@/shared/components/GespofLoader";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogDescription,
@@ -44,11 +49,15 @@ interface CompteTest {
   libelle: string;
 }
 
-interface GroupeComptesTest {
-  id: string;
+type IdGroupePortail = "sof" | "sp" | "sr";
+type VueDialogComptes = "menu" | IdGroupePortail;
+
+interface GroupeComptesPortail {
+  id: IdGroupePortail;
+  chip: string;
   titre: string;
+  description: string;
   accent: string;
-  fondAccent: string;
   comptes: CompteTest[];
 }
 
@@ -60,85 +69,75 @@ const COMPTE_ADMIN: CompteTest = {
   libelle: "Administrateur",
 };
 
-const COMPTES_SP: CompteTest[] = [
-  {
-    matricule: "999071",
-    email: "999071@gespof.local",
-    role: "AGENT_SP",
-    motDePasse: "admin123",
-    libelle: "Agent SP",
-  },
-  {
-    matricule: "999071B",
-    email: "999071B@gespof.local",
-    role: "CHEF_SP",
-    motDePasse: "admin123",
-    libelle: "Chef SP",
-  },
-];
-
-const COMPTES_SR: CompteTest[] = [
-  {
-    matricule: "999070",
-    email: "999070@gespof.local",
-    role: "AGENT_SR",
-    motDePasse: "admin123",
-    libelle: "Agent SR",
-  },
-  {
-    matricule: "999070B",
-    email: "999070B@gespof.local",
-    role: "CHEF_SR",
-    motDePasse: "admin123",
-    libelle: "Chef SR",
-  },
-];
-
-const COMPTES_SOF: CompteTest[] = [
-  {
-    matricule: "999072",
-    email: "999072@gespof.local",
-    role: "AGENT_SOF",
-    motDePasse: "admin123",
-    libelle: "Agent SOF",
-  },
-  {
-    matricule: "999072B",
-    email: "999072B@gespof.local",
-    role: "CHEF_SOF",
-    motDePasse: "admin123",
-    libelle: "Chef SOF",
-  },
-];
-
-const GROUPES_COMPTES_TEST: GroupeComptesTest[] = [
-  {
-    id: "admin",
-    titre: "Administration",
-    accent: "#1e4d8c",
-    fondAccent: "#eef2ff",
-    comptes: [COMPTE_ADMIN],
-  },
+const GROUPES_COMPTES_PORTAIL: GroupeComptesPortail[] = [
   {
     id: "sof",
-    titre: "Service des Opérations Financières",
+    chip: "Comptes SOF",
+    titre: "Comptes SOF",
+    description: "Comptes de test du Service des Opérations Financières.",
     accent: "#2a7f62",
-    fondAccent: "#f0f7f4",
-    comptes: COMPTES_SOF,
+    comptes: [
+      {
+        matricule: "999072",
+        email: "999072@gespof.local",
+        role: "AGENT_SOF",
+        motDePasse: "admin123",
+        libelle: "Agent SOF",
+      },
+      {
+        matricule: "999072B",
+        email: "999072B@gespof.local",
+        role: "CHEF_SOF",
+        motDePasse: "admin123",
+        libelle: "Chef SOF",
+      },
+    ],
   },
   {
     id: "sp",
-    titre: "Service de Prévision",
+    chip: "Comptes SP",
+    titre: "Comptes SP",
+    description: "Comptes de test du Service de Prévision.",
     accent: "#c9960a",
-    fondAccent: "#fdfaf0",
-    comptes: COMPTES_SP,
+    comptes: [
+      {
+        matricule: "999071",
+        email: "999071@gespof.local",
+        role: "AGENT_SP",
+        motDePasse: "admin123",
+        libelle: "Agent SP",
+      },
+      {
+        matricule: "999071B",
+        email: "999071B@gespof.local",
+        role: "CHEF_SP",
+        motDePasse: "admin123",
+        libelle: "Chef SP",
+      },
+    ],
   },
   {
     id: "sr",
-    titre: "Service Règlement",
-    accent: "#064A85",
-    fondAccent: "#eff4fb",
-    comptes: COMPTES_SR,
+    chip: "Comptes SR",
+    titre: "Comptes SR",
+    description: "Comptes de test du Service Règlement.",
+    accent: "#0760A8",
+    comptes: [
+      {
+        matricule: "999070",
+        email: "999070@gespof.local",
+        role: "AGENT_SR",
+        motDePasse: "admin123",
+        libelle: "Agent SR",
+      },
+      {
+        matricule: "999070B",
+        email: "999070B@gespof.local",
+        role: "CHEF_SR",
+        motDePasse: "admin123",
+        libelle: "Chef SR",
+      },
+    ],
   },
 ];
 
@@ -191,11 +190,36 @@ export default function Login() {
   const [remember, setRemember] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [loginErr, setLoginErr] = useState("");
-  const [dialogComptesOuvert, setDialogComptesOuvert] = useState(false);
+  const [vueDialogComptes, setVueDialogComptes] =
+    useState<VueDialogComptes | null>(null);
+  const boutonComptes = useBoutonDeplacable("auth.comptes-test.position", 48);
 
   const { activerSession, isAuthenticated, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const animerEntree = useAuthEntranceAnimee();
+  const boutonComptesTest = (
+    <button
+      type="button"
+      className={
+        boutonComptes.position
+          ? "am-tests-fab am-tests-fab--libre"
+          : `am-tests-fab ${animerEntree ? "am-tests-fab--enter" : ""}`
+      }
+      style={boutonComptes.position ? { left: boutonComptes.position.x, top: boutonComptes.position.y } : undefined}
+      onPointerDown={boutonComptes.onPointerDown}
+      onClick={() => {
+        if (boutonComptes.clicAutorise()) setVueDialogComptes("menu");
+      }}
+      aria-label="Ouvrir les comptes de test"
+      title={"Comptes de test\nGlisser pour déplacer, cliquer pour ouvrir"}
+    >
+      <Users size={20} strokeWidth={1.9} aria-hidden />
+    </button>
+  );
+  const groupeDialog =
+    vueDialogComptes && vueDialogComptes !== "menu"
+      ? GROUPES_COMPTES_PORTAIL.find((g) => g.id === vueDialogComptes)
+      : undefined;
 
   useEffect(() => {
     if (!authLoading && isAuthenticated)
@@ -236,7 +260,7 @@ export default function Login() {
     setEmail(compte.matricule);
     setPassword(compte.motDePasse);
     setLoginErr("");
-    setDialogComptesOuvert(false);
+    setVueDialogComptes(null);
     void executerConnexion(compte.matricule, compte.motDePasse);
   };
 
@@ -600,88 +624,138 @@ export default function Login() {
             )}
       </div>
 
-      {AFFICHER_COMPTES_TEST && etape === "connexion" && (
-        <button
-          type="button"
-          className={`am-tests-fab ${animerEntree ? "am-tests-fab--enter" : ""}`}
-          onClick={() => setDialogComptesOuvert(true)}
-          aria-label="Ouvrir les comptes de test"
-          title="Comptes de test"
-        >
-          <Users size={20} strokeWidth={1.9} aria-hidden />
-        </button>
-      )}
+      {AFFICHER_COMPTES_TEST && etape === "connexion" && !boutonComptes.position && boutonComptesTest}
+      {/* Déplacé : hors du panneau animé (son transform fausserait position: fixed). */}
+      {AFFICHER_COMPTES_TEST && etape === "connexion" && boutonComptes.position
+        ? createPortal(<div className="auth-maquette">{boutonComptesTest}</div>, document.body)
+        : null}
 
       {AFFICHER_COMPTES_TEST && (
         <Dialog
-          open={dialogComptesOuvert}
-          onOpenChange={setDialogComptesOuvert}
+          open={vueDialogComptes != null}
+          onOpenChange={(ouvert) => {
+            if (!ouvert) setVueDialogComptes(null);
+          }}
         >
-          <DialogContent className="gap-0 overflow-hidden rounded-xl bg-white p-0 shadow-[0_24px_48px_-12px_rgba(15,23,42,.35)] ring-0 sm:max-w-[560px]">
-            <DialogHeader className="gap-1.5 border-b border-[#e2e8f0] px-6 pb-4 pt-[22px] text-left">
-              <DialogTitle
-                className="text-[20px] font-semibold leading-[1.25] text-[#0f172a]"
-                style={{
-                  fontFamily: '"IBM Plex Serif", "IBM Plex Sans", serif',
-                }}
-              >
-                Comptes de test
-              </DialogTitle>
-              <DialogDescription className="text-[14px] leading-[1.6] text-[#475569]">
-                Connexion rapide — cliquez un compte pour vous connecter.
-              </DialogDescription>
-            </DialogHeader>
+          <DialogContent
+            showCloseButton
+            overlayClassName="bg-[rgba(15,23,42,.5)] supports-backdrop-filter:backdrop-blur-none"
+            className="gap-0 overflow-hidden rounded-[12px] bg-white p-0 shadow-[0_24px_48px_-12px_rgba(15,23,42,.35)] ring-0 sm:max-w-[520px]"
+          >
+            {vueDialogComptes === "menu" ? (
+              <>
+                <DialogHeader className="gap-1.5 px-6 pb-0 pt-[22px] text-left">
+                  <DialogTitle
+                    className="pr-8 text-[20px] font-semibold leading-[1.25] text-[#0f172a]"
+                    style={{
+                      fontFamily: '"IBM Plex Serif", "IBM Plex Sans", serif',
+                    }}
+                  >
+                    Comptes de test
+                  </DialogTitle>
+                  <DialogDescription className="text-[14px] leading-[1.6] text-[#475569]">
+                    Connexion rapide — choisissez un compte ou un portail.
+                  </DialogDescription>
+                </DialogHeader>
 
-            <div className="max-h-[min(68vh,560px)] space-y-4 overflow-y-auto px-6 py-5">
-              {GROUPES_COMPTES_TEST.map((groupe) => (
-                <section key={groupe.id} className="am-tests-groupe">
-                  <div className="am-tests-groupe-titre">
-                    <span
-                      className="am-tests-groupe-dot"
-                      style={{ background: groupe.accent }}
-                      aria-hidden
-                    />
-                    <span>{groupe.titre}</span>
-                  </div>
-                  <div className="am-tests-groupe-liste">
-                    {groupe.comptes.map((compte) => (
+                <div className="am-tests am-tests--dialog px-6 pb-5 pt-[18px]">
+                  <button
+                    type="button"
+                    className="am-test-admin"
+                    onClick={() => connecterCompteTest(COMPTE_ADMIN)}
+                  >
+                    <span className="am-test-admin-icone" aria-hidden>
+                      <User size={14} strokeWidth={1.8} />
+                    </span>
+                    <span className="am-test-admin-text">
+                      <span className="am-test-admin-title">Administrateur</span>
+                      <span className="am-test-admin-mat">999070G</span>
+                    </span>
+                  </button>
+                  <div className="am-tests-row">
+                    {GROUPES_COMPTES_PORTAIL.map((groupe) => (
                       <button
-                        key={compte.matricule}
+                        key={groupe.id}
                         type="button"
-                        onClick={() => connecterCompteTest(compte)}
-                        className="am-tests-compte"
+                        className={`am-test-chip ${groupe.id}`}
+                        onClick={() => setVueDialogComptes(groupe.id)}
                       >
                         <span
-                          className="am-tests-compte-icone"
-                          style={{
-                            background: groupe.fondAccent,
-                            color: groupe.accent,
-                          }}
-                        >
-                          <User size={14} strokeWidth={1.8} />
-                        </span>
-                        <span className="am-tests-compte-infos">
-                          <span className="am-tests-compte-libelle">
-                            {compte.libelle}
-                          </span>
-                          <span className="am-tests-compte-meta">
-                            <span className="am-tests-compte-mat">
-                              {compte.matricule}
-                            </span>
-                            <span className="am-tests-compte-sep" aria-hidden>
-                              ·
-                            </span>
-                            <span className="am-tests-compte-role">
-                              {compte.role}
-                            </span>
-                          </span>
-                        </span>
+                          className="am-test-chip-dot"
+                          style={{ background: groupe.accent }}
+                          aria-hidden
+                        />
+                        <span>{groupe.chip}</span>
+                        <ChevronRight
+                          size={14}
+                          strokeWidth={1.8}
+                          className="am-test-chip-chev"
+                          aria-hidden
+                        />
                       </button>
                     ))}
                   </div>
-                </section>
-              ))}
-            </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <DialogHeader className="gap-1.5 px-6 pb-0 pt-[22px] text-left">
+                  <DialogTitle
+                    className="pr-8 text-[20px] font-semibold leading-[1.25] text-[#0f172a]"
+                    style={{
+                      fontFamily: '"IBM Plex Serif", "IBM Plex Sans", serif',
+                    }}
+                  >
+                    {groupeDialog?.titre ?? "Comptes de test"}
+                  </DialogTitle>
+                  <DialogDescription className="text-[14px] leading-[1.6] text-[#475569]">
+                    {groupeDialog?.description ??
+                      "Cliquez une ligne pour vous connecter."}
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="px-6 pb-0 pt-[18px]">
+                  <div className="am-tests-table">
+                    <div className="am-tests-table-head" role="row">
+                      <span>Compte</span>
+                      <span>Matricule</span>
+                      <span>Rôle</span>
+                    </div>
+                    {groupeDialog?.comptes.map((compte) => (
+                      <button
+                        key={compte.matricule}
+                        type="button"
+                        className="am-tests-table-row"
+                        onClick={() => connecterCompteTest(compte)}
+                      >
+                        <span className="am-tests-table-compte">
+                          {compte.libelle}
+                        </span>
+                        <span className="am-tests-table-mat">
+                          {compte.matricule}
+                        </span>
+                        <span className="am-tests-table-role">{compte.role}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <DialogFooter className="border-0 bg-white p-5 sm:justify-between">
+                  <button
+                    type="button"
+                    className="am-tests-dialog-retour"
+                    onClick={() => setVueDialogComptes("menu")}
+                  >
+                    ← Retour
+                  </button>
+                  <DialogClose asChild>
+                    <button type="button" className="am-tests-dialog-fermer">
+                      Fermer
+                    </button>
+                  </DialogClose>
+                </DialogFooter>
+              </>
+            )}
           </DialogContent>
         </Dialog>
       )}

@@ -4,20 +4,21 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Srot\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\ExerciceRepository;
+use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Entite\Exercice;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
+use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutPeriode;
-use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeGrille;
-use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\ExerciceRepository;
+use App\Module\ServiceOperationsFinancieres\Enum\TypeLoiFinances;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDotations;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\GrilleRepository;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Repository\LoiFinancesRepository;
-use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelRepository;
-use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Srot\Repository\SrotArchiveRepository;
 use App\Module\ServiceOperationsFinancieres\Srot\Support\EquilibreDefinition;
-use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDotations;
 use App\Module\ServiceOperationsFinancieres\Srot\Support\SrotAgregats;
 use App\Shared\Exception\DonneesInvalidesException;
 
@@ -233,24 +234,26 @@ class SrotSituationService
     /**
      * Détail §8.2 (sous-lignes B / C / D).
      *
-     * @param array<string, array<int, string>> $index
+     * @param array<string, array<string, array<int, string>>> $index sens → code → mois
      *
      * @return array<string, array{p: string, m: string, c: string}>
      */
     private function detailSituation(array $index, int $mois): array
     {
-        $triplet = static function (array $codes) use ($index, $mois): array {
-            $c = SrotAgregats::somme($index, $codes, $mois, true);
-            $m = SrotAgregats::somme($index, $codes, $mois, false);
-            $p = $mois <= 1 ? '0.00' : SrotAgregats::somme($index, $codes, $mois - 1, true);
+        $triplet = static function (SensMontantCompte $sens, array $codes) use ($index, $mois): array {
+            $c = SrotAgregats::somme($index[$sens->value], $codes, $mois, true);
+            $m = SrotAgregats::somme($index[$sens->value], $codes, $mois, false);
+            $p = $mois <= 1 ? '0.00' : SrotAgregats::somme($index[$sens->value], $codes, $mois - 1, true);
 
             return ['p' => $p, 'm' => $m, 'c' => $c];
         };
+        $recettes = static fn (array $codes): array => $triplet(SensMontantCompte::RECETTE, $codes);
+        $depenses = static fn (array $codes): array => $triplet(SensMontantCompte::DEPENSE, $codes);
 
-        $is = $triplet(['103', '184', '185', '187', '186', '188']);
-        $dou = $triplet(SrotAgregats::codesDouanes());
+        $is = $recettes(['103', '184', '185', '187', '186', '188']);
+        $dou = $recettes(SrotAgregats::codesDouanes());
         // Autres fiscales = hors douanes − IS (structure §8.2).
-        $fisHors = $triplet(SrotAgregats::codesFiscalesHorsDouanes());
+        $fisHors = $recettes(SrotAgregats::codesFiscalesHorsDouanes());
         $fisAut = [
             'p' => SrotAgregats::sub($fisHors['p'], $is['p']),
             'm' => SrotAgregats::sub($fisHors['m'], $is['m']),
@@ -261,18 +264,18 @@ class SrotSituationService
             'fis_is' => $is,
             'fis_dou' => $dou,
             'fis_aut' => $fisAut,
-            'autres' => $triplet(SrotAgregats::codesAutresRecettesBudgetaires()),
-            'cour_pers' => $triplet(SrotAgregats::codesPersonnelCourant()),
-            'cour_int' => $triplet(SrotAgregats::codesInteretsCourant()),
-            'cour_inv' => $triplet(SrotAgregats::codesInvestissementCourant()),
-            'd_cap_ext' => $triplet(SrotAgregats::codesCapitalDetteExt()),
-            'd_cap_int' => $triplet(SrotAgregats::codesCapitalDetteInt()),
-            'd_tva' => $triplet(SrotAgregats::codesTvaRemboursements()),
+            'autres' => $recettes(SrotAgregats::codesAutresRecettesBudgetaires()),
+            'cour_pers' => $depenses(SrotAgregats::codesPersonnelCourant()),
+            'cour_int' => $depenses(SrotAgregats::codesInteretsCourant()),
+            'cour_inv' => $depenses(SrotAgregats::codesInvestissementCourant()),
+            'd_cap_ext' => $depenses(SrotAgregats::codesCapitalDetteExt()),
+            'd_cap_int' => $depenses(SrotAgregats::codesCapitalDetteInt()),
+            'd_tva' => $recettes(SrotAgregats::codesTvaRemboursements()),
         ];
     }
 
     /**
-     * @param array<string, array<int, string>> $index
+     * @param array<string, array<string, array<int, string>>> $index sens → code → mois
      *
      * @return array<string, string>
      */
@@ -284,8 +287,8 @@ class SrotSituationService
         string $dC,
         string $fC,
     ): array {
-        $finBrut = SrotAgregats::somme($index, SrotAgregats::codesEmpruntsFinancement(), $mois, true);
-        $nonBudg = SrotAgregats::somme($index, SrotAgregats::codesRecettesNonBudgetaires(), $mois, true);
+        $finBrut = SrotAgregats::somme($index[SensMontantCompte::RECETTE->value], SrotAgregats::codesEmpruntsFinancement(), $mois, true);
+        $nonBudg = SrotAgregats::somme($index[SensMontantCompte::RECETTE->value], SrotAgregats::codesRecettesNonBudgetaires(), $mois, true);
 
         return [
             'b' => $bC,
@@ -301,7 +304,7 @@ class SrotSituationService
     /**
      * Lettres A–J pour un mois (cumul ≤ mois).
      *
-     * @param array<string, array<int, string>> $index
+     * @param array<string, array<string, array<int, string>>> $index sens → code → mois
      * @param array<string, string>             $dispo
      *
      * @return array<string, string>
@@ -313,43 +316,48 @@ class SrotSituationService
         string $gMoisPrecedent,
         array $dispo,
     ): array {
-        $s = static fn (array $codes, bool $cumul): string => SrotAgregats::somme($index, $codes, $mois, $cumul);
-        $sPrec = static fn (array $codes): string => $mois <= 1
+        $somme = static fn (SensMontantCompte $sens, array $codes, bool $cumul): string => SrotAgregats::somme($index[$sens->value], $codes, $mois, $cumul);
+        $precedent = static fn (SensMontantCompte $sens, array $codes): string => $mois <= 1
             ? '0.00'
-            : SrotAgregats::somme($index, $codes, $mois - 1, true);
+            : SrotAgregats::somme($index[$sens->value], $codes, $mois - 1, true);
+        // r : recettes, d : dépenses.
+        $r = static fn (array $codes, bool $cumul): string => $somme(SensMontantCompte::RECETTE, $codes, $cumul);
+        $d = static fn (array $codes, bool $cumul): string => $somme(SensMontantCompte::DEPENSE, $codes, $cumul);
+        $rPrec = static fn (array $codes): string => $precedent(SensMontantCompte::RECETTE, $codes);
+        $dPrec = static fn (array $codes): string => $precedent(SensMontantCompte::DEPENSE, $codes);
 
-        $petroleC = $s(SrotAgregats::codesPetrole(), true);
-        $petroleM = $s(SrotAgregats::codesPetrole(), false);
-        $petroleP = $sPrec(SrotAgregats::codesPetrole());
+        $petroleC = $r(SrotAgregats::codesPetrole(), true);
+        $petroleM = $r(SrotAgregats::codesPetrole(), false);
+        $petroleP = $rPrec(SrotAgregats::codesPetrole());
 
         $fiscC = SrotAgregats::add(
-            $s(SrotAgregats::codesDouanes(), true),
-            $s(SrotAgregats::codesFiscalesHorsDouanes(), true),
+            $r(SrotAgregats::codesDouanes(), true),
+            $r(SrotAgregats::codesFiscalesHorsDouanes(), true),
         );
         $fiscM = SrotAgregats::add(
-            $s(SrotAgregats::codesDouanes(), false),
-            $s(SrotAgregats::codesFiscalesHorsDouanes(), false),
+            $r(SrotAgregats::codesDouanes(), false),
+            $r(SrotAgregats::codesFiscalesHorsDouanes(), false),
         );
         $fiscP = SrotAgregats::add(
-            $sPrec(SrotAgregats::codesDouanes()),
-            $sPrec(SrotAgregats::codesFiscalesHorsDouanes()),
+            $rPrec(SrotAgregats::codesDouanes()),
+            $rPrec(SrotAgregats::codesFiscalesHorsDouanes()),
         );
 
-        $nfC = $s(SrotAgregats::codesNonFiscales(), true);
-        $nfM = $s(SrotAgregats::codesNonFiscales(), false);
-        $nfP = $sPrec(SrotAgregats::codesNonFiscales());
+        $nfC = $r(SrotAgregats::codesNonFiscales(), true);
+        $nfM = $r(SrotAgregats::codesNonFiscales(), false);
+        $nfP = $rPrec(SrotAgregats::codesNonFiscales());
 
-        $cotC = $s(SrotAgregats::codesCotisationsSociales(), true);
-        $cotM = $s(SrotAgregats::codesCotisationsSociales(), false);
-        $cotP = $sPrec(SrotAgregats::codesCotisationsSociales());
+        $cotC = $r(SrotAgregats::codesCotisationsSociales(), true);
+        $cotM = $r(SrotAgregats::codesCotisationsSociales(), false);
+        $cotP = $rPrec(SrotAgregats::codesCotisationsSociales());
 
-        $autresC = $s(SrotAgregats::codesAutresRecettesBudgetaires(), true);
-        $autresM = $s(SrotAgregats::codesAutresRecettesBudgetaires(), false);
-        $autresP = $sPrec(SrotAgregats::codesAutresRecettesBudgetaires());
+        $autresC = $r(SrotAgregats::codesAutresRecettesBudgetaires(), true);
+        $autresM = $r(SrotAgregats::codesAutresRecettesBudgetaires(), false);
+        $autresP = $rPrec(SrotAgregats::codesAutresRecettesBudgetaires());
 
-        $tvaRembC = $s(SrotAgregats::codesTvaRemboursements(), true);
-        $tvaRembM = $s(SrotAgregats::codesTvaRemboursements(), false);
-        $tvaRembP = $sPrec(SrotAgregats::codesTvaRemboursements());
+        $tvaRembC = $r(SrotAgregats::codesTvaRemboursements(), true);
+        $tvaRembM = $r(SrotAgregats::codesTvaRemboursements(), false);
+        $tvaRembP = $rPrec(SrotAgregats::codesTvaRemboursements());
 
         // B = fiscales + NF + cotisations + autres + pétrole − remboursements TVA (E-06).
         $bC = SrotAgregats::sub(
@@ -374,25 +382,25 @@ class SrotSituationService
             $tvaRembP,
         );
 
-        $antC = $s(SrotAgregats::codesDepensesAntTotaux(), true);
-        $antM = $s(SrotAgregats::codesDepensesAntTotaux(), false);
-        $antP = $sPrec(SrotAgregats::codesDepensesAntTotaux());
+        $antC = $d(SrotAgregats::codesDepensesAntTotaux(), true);
+        $antM = $d(SrotAgregats::codesDepensesAntTotaux(), false);
+        $antP = $dPrec(SrotAgregats::codesDepensesAntTotaux());
 
-        $courC = $s(SrotAgregats::codesDepensesCourantBudgetaires(), true);
-        $courM = $s(SrotAgregats::codesDepensesCourantBudgetaires(), false);
-        $courP = $sPrec(SrotAgregats::codesDepensesCourantBudgetaires());
+        $courC = $d(SrotAgregats::codesDepensesCourantBudgetaires(), true);
+        $courM = $d(SrotAgregats::codesDepensesCourantBudgetaires(), false);
+        $courP = $dPrec(SrotAgregats::codesDepensesCourantBudgetaires());
 
         $cC = SrotAgregats::add($antC, $courC);
         $cM = SrotAgregats::add($antM, $courM);
         $cP = SrotAgregats::add($antP, $courP);
 
         // D = D85 − R91 − D107 − D108 − D109 + R23 + R24 (E-06).
-        $dBaseC = $s(SrotAgregats::codesDepensesNettesBase(), true);
-        $dBaseM = $s(SrotAgregats::codesDepensesNettesBase(), false);
-        $dBaseP = $sPrec(SrotAgregats::codesDepensesNettesBase());
-        $r91C = $s(SrotAgregats::codesRecettesNonBudgetaires(), true);
-        $r91M = $s(SrotAgregats::codesRecettesNonBudgetaires(), false);
-        $r91P = $sPrec(SrotAgregats::codesRecettesNonBudgetaires());
+        $dBaseC = $d(SrotAgregats::codesDepensesNettesBase(), true);
+        $dBaseM = $d(SrotAgregats::codesDepensesNettesBase(), false);
+        $dBaseP = $dPrec(SrotAgregats::codesDepensesNettesBase());
+        $r91C = $r(SrotAgregats::codesRecettesNonBudgetaires(), true);
+        $r91M = $r(SrotAgregats::codesRecettesNonBudgetaires(), false);
+        $r91P = $rPrec(SrotAgregats::codesRecettesNonBudgetaires());
         $dC = SrotAgregats::add(SrotAgregats::sub($dBaseC, $r91C), $tvaRembC);
         $dM = SrotAgregats::add(SrotAgregats::sub($dBaseM, $r91M), $tvaRembM);
         $dP = SrotAgregats::add(SrotAgregats::sub($dBaseP, $r91P), $tvaRembP);
@@ -408,33 +416,33 @@ class SrotSituationService
 
         $finCodes = SrotAgregats::codesEmpruntsFinancement();
         $fC = SrotAgregats::sub(
-            $s($finCodes, true),
+            $r($finCodes, true),
             SrotAgregats::add(
                 SrotAgregats::add(
-                    $s(SrotAgregats::codesRemboursementsBta(), true),
-                    $s(SrotAgregats::codesRemboursementsFacilites(), true),
+                    $d(SrotAgregats::codesRemboursementsBta(), true),
+                    $d(SrotAgregats::codesRemboursementsFacilites(), true),
                 ),
-                $s(SrotAgregats::codesRemboursementsDts(), true),
+                $d(SrotAgregats::codesRemboursementsDts(), true),
             ),
         );
         $fM = SrotAgregats::sub(
-            $s($finCodes, false),
+            $r($finCodes, false),
             SrotAgregats::add(
                 SrotAgregats::add(
-                    $s(SrotAgregats::codesRemboursementsBta(), false),
-                    $s(SrotAgregats::codesRemboursementsFacilites(), false),
+                    $d(SrotAgregats::codesRemboursementsBta(), false),
+                    $d(SrotAgregats::codesRemboursementsFacilites(), false),
                 ),
-                $s(SrotAgregats::codesRemboursementsDts(), false),
+                $d(SrotAgregats::codesRemboursementsDts(), false),
             ),
         );
         $fP = SrotAgregats::sub(
-            $sPrec($finCodes),
+            $rPrec($finCodes),
             SrotAgregats::add(
                 SrotAgregats::add(
-                    $sPrec(SrotAgregats::codesRemboursementsBta()),
-                    $sPrec(SrotAgregats::codesRemboursementsFacilites()),
+                    $dPrec(SrotAgregats::codesRemboursementsBta()),
+                    $dPrec(SrotAgregats::codesRemboursementsFacilites()),
                 ),
-                $sPrec(SrotAgregats::codesRemboursementsDts()),
+                $dPrec(SrotAgregats::codesRemboursementsDts()),
             ),
         );
 
@@ -657,7 +665,7 @@ class SrotSituationService
     {
         [$periode, $annee, $mois] = $this->contexte($periodeId);
         $index = $this->indexConsolide($annee);
-        $s = static fn (array $codes, bool $cumul): string => SrotAgregats::somme($index, $codes, $mois, $cumul);
+        $s = static fn (SensMontantCompte $sens, array $codes, bool $cumul): string => SrotAgregats::somme($index[$sens->value], $codes, $mois, $cumul);
 
         $lois = $this->loiFinancesRepository->listerParExercice($annee);
         $lfParLigne = $this->indexLfParLigneEquilibre($lois);
@@ -693,8 +701,10 @@ class SrotSituationService
 
             $plus = $def['ex_codes'] ?? [];
             $moins = $def['ex_moins'] ?? [];
-            $exM = SrotAgregats::sub($s($plus, false), $s($moins, false));
-            $exC = SrotAgregats::sub($s($plus, true), $s($moins, true));
+            // Codes en moins : remboursements, donc dépenses (BTA nets, banques commerciales…).
+            $sens = \in_array($groupe, ['ressource', 'financement'], true) ? SensMontantCompte::RECETTE : SensMontantCompte::DEPENSE;
+            $exM = SrotAgregats::sub($s($sens, $plus, false), $s(SensMontantCompte::DEPENSE, $moins, false));
+            $exC = SrotAgregats::sub($s($sens, $plus, true), $s(SensMontantCompte::DEPENSE, $moins, true));
 
             $lfi = $lfParLigne[$def['id']]['lfi'] ?? '0.00';
             $lfr = $lfParLigne[$def['id']]['lfr'] ?? '0.00';
@@ -957,21 +967,14 @@ class SrotSituationService
     }
 
     /**
-     * @return array<string, array<int, string>>
+     * @return array<string, array<string, array<int, string>>> sens → code → mois
      */
     private function indexConsolide(int $annee): array
     {
-        $out = [];
-        foreach ($this->montantMensuelRepository->listerParExercice($annee) as $m) {
-            if ($m->getOrigine() === OrigineMontantMensuel::N1) {
-                continue;
-            }
-            $code = $m->getRubriqueCode();
-            $mois = $m->getMois();
-            $out[$code][$mois] = bcadd($out[$code][$mois] ?? '0.00', $m->getMontant(), 2);
-        }
-
-        return $out;
+        return [
+            SensMontantCompte::RECETTE->value => $this->montantMensuelRepository->index($annee, SensMontantCompte::RECETTE, OrigineMontantMensuel::SROT),
+            SensMontantCompte::DEPENSE->value => $this->montantMensuelRepository->index($annee, SensMontantCompte::DEPENSE, OrigineMontantMensuel::SROT),
+        ];
     }
 
     /**

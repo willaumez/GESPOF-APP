@@ -448,7 +448,7 @@ class PeriodeEnCoursService
             [
                 'code' => 'pet',
                 'domaine' => DomaineRapprochement::PETROLE,
-                'label' => 'Pétrole · DOMF / DRPHP',
+                'label' => 'Pétrole · DOMF / SRP-DRAP',
                 'href' => '/sof/recettes/petrolieres/rapprochement',
             ],
             [
@@ -461,7 +461,7 @@ class PeriodeEnCoursService
                 'code' => 'tva',
                 'domaine' => null,
                 'label' => 'TVA · DC / IG',
-                'href' => '/sof/recettes/tva/rapprochement',
+                'href' => '/sof/recettes/tva/traitement',
             ],
         ];
 

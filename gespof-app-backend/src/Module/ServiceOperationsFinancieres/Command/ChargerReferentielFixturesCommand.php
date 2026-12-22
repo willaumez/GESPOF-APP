@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Command;
 
-use App\Module\ServiceOperationsFinancieres\DataFixtures\CompteDouaneFixtures;
 use App\Module\ServiceOperationsFinancieres\DataFixtures\ExerciceFixtures;
 use App\Module\ServiceOperationsFinancieres\DataFixtures\RubriqueDepenseFixtures;
 use App\Module\ServiceOperationsFinancieres\DataFixtures\RubriqueRecetteFixtures;
@@ -29,7 +28,6 @@ final class ChargerReferentielFixturesCommand extends Command
         private readonly EntityManagerInterface $entityManager,
         private readonly RubriqueRecetteFixtures $rubriqueRecetteFixtures,
         private readonly RubriqueDepenseFixtures $rubriqueDepenseFixtures,
-        private readonly CompteDouaneFixtures $compteDouaneFixtures,
         private readonly ExerciceFixtures $exerciceFixtures,
     ) {
         parent::__construct();
@@ -41,12 +39,11 @@ final class ChargerReferentielFixturesCommand extends Command
 
         $this->rubriqueRecetteFixtures->charger($this->entityManager);
         $this->rubriqueDepenseFixtures->charger($this->entityManager);
-        $this->compteDouaneFixtures->charger($this->entityManager);
         $this->exerciceFixtures->charger($this->entityManager);
         $this->entityManager->flush();
 
         $io->success(sprintf(
-            'Référentiel SOF chargé (rubriques, comptes douaniers, exercice %d).',
+            'Référentiel SOF chargé (rubriques, exercice %d). Les comptes douaniers viennent de la migration du référentiel « Recettes douanes ».',
             ExerciceFixtures::ANNEE_REFERENCE,
         ));
 

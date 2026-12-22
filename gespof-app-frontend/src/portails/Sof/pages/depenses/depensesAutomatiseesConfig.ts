@@ -98,19 +98,4 @@ export const DEPENSES_AUTOMATISEES_CONFIG: Record<
       { key: "code", label: "Code", mono: true },
     ],
   },
-  correspondants: {
-    slug: "correspondants",
-    title: "Correspondants",
-    description:
-      "Dépenses des correspondants calculées à partir des imports DSI et des règles de fléchage.",
-    importSourceCode: "correspondants",
-    pageCode: "depenses.correspondants",
-    detailColumns: [
-      { key: "categorie", label: "Catégorie" },
-      { key: "compte", label: "Compte", mono: true },
-      { key: "libelle", label: "Libellé" },
-      { key: "mois_libelle", label: "Mois" },
-      { key: "code", label: "Code", mono: true },
-    ],
-  },
 };

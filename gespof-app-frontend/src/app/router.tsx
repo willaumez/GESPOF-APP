@@ -36,9 +36,12 @@ const SofReglesFlechage = lazy(() => import("@/portails/Sof/pages/referentiels/R
 const SofComptesExtraction = lazy(
   () => import("@/portails/Sof/pages/referentiels/ComptesExtraction"),
 );
-const SofSocietesPetrolieres = lazy(() => import("@/portails/Sof/pages/referentiels/SocietesPetrolieres"));
+const SofReferentielPetrole = lazy(() => import("@/portails/Sof/pages/referentiels/ReferentielPetrole"));
+const SofReferentielDouane = lazy(() => import("@/portails/Sof/pages/referentiels/ReferentielDouane"));
 const SofPostesComptables = lazy(() => import("@/portails/Sof/pages/referentiels/PostesComptables"));
-const SofTablesFiscales = lazy(() => import("@/portails/Sof/pages/referentiels/TablesFiscales"));
+const SofReferentielFiscal = lazy(() => import("@/portails/Sof/pages/referentiels/ReferentielFiscal"));
+const SofReferentielTva = lazy(() => import("@/portails/Sof/pages/referentiels/ReferentielTva"));
+const SofReferentielCorrespondants = lazy(() => import("@/portails/Sof/pages/referentiels/ReferentielCorrespondants"));
 const SofExclusionsRap = lazy(() => import("@/portails/Sof/pages/referentiels/ExclusionsRap"));
 const SofExtractions = lazy(() => import("@/portails/Sof/pages/imports/ExtractionsPage"));
 const SofDetteTdp = lazy(() => import("@/portails/Sof/pages/imports/DetteTdp"));
@@ -58,58 +61,32 @@ const SofFichesComptesImport = lazy(
 const SofBalanceGenerale = lazy(
   () => import("@/portails/Sof/pages/imports/BalanceGenerale"),
 );
-const SofRecapBeac = lazy(() => import("@/portails/Sof/pages/recettes/RecapBeac"));
-const SofQualificationTransferts = lazy(
-  () => import("@/portails/Sof/pages/recettes/QualificationTransferts"),
+const SofTraitementPetrole = lazy(
+  () => import("@/portails/Sof/pages/recettes/TraitementPetrole"),
 );
-const SofConsolidationPetrole = lazy(
-  () => import("@/portails/Sof/pages/recettes/ConsolidationPetrole"),
+const SofRdModelPetrole = lazy(
+  () => import("@/portails/Sof/pages/recettes/RdModelPetrole"),
 );
-const SofDetailParSociete = lazy(
-  () => import("@/portails/Sof/pages/recettes/DetailParSociete"),
+const SofRapprochementSrpDrap = lazy(
+  () => import("@/portails/Sof/pages/recettes/RapprochementSrpDrap"),
 );
-const SofRapprochementDrphp = lazy(
-  () => import("@/portails/Sof/pages/recettes/RapprochementDrphp"),
-);
-const SofRapprochementDouanesMois = lazy(
-  () => import("@/portails/Sof/pages/recettes/RapprochementDouanesMois"),
-);
-const SofVueAnnuelleDouanes = lazy(
-  () => import("@/portails/Sof/pages/recettes/VueAnnuelleDouanes"),
-);
+const SofTraitementDouane = lazy(() => import("@/portails/Sof/pages/recettes/TraitementDouane"));
+const SofRdModelDouane = lazy(() => import("@/portails/Sof/pages/recettes/RdModelDouane"));
+const SofRapprochementSrdDrhp = lazy(() => import("@/portails/Sof/pages/recettes/RapprochementSrdDrhp"));
 const SofCorrespondantsDsi = lazy(
   () => import("@/portails/Sof/pages/imports/CorrespondantsDsi"),
 );
-const SofTvaRapprochement = lazy(
-  () => import("@/portails/Sof/pages/recettes/TvaRapprochement"),
-);
-const SofTvaRemboursements = lazy(
-  () => import("@/portails/Sof/pages/recettes/TvaRemboursements"),
-);
-const SofTvaRap = lazy(() => import("@/portails/Sof/pages/recettes/TvaRap"));
-const SofTvaSyntheseTofe = lazy(
-  () => import("@/portails/Sof/pages/recettes/TvaSyntheseTofe"),
-);
-const SofRecettesCorrespondants = lazy(
-  () => import("@/portails/Sof/pages/recettes/Correspondants"),
-);
-const SofImpotsSaisie = lazy(
-  () => import("@/portails/Sof/pages/recettes/ImpotsSaisie"),
-);
-const SofDrhpMontant = lazy(
-  () => import("@/portails/Sof/pages/recettes/DrhpMontant"),
-);
+const SofTraitementTva = lazy(() => import("@/portails/Sof/pages/recettes/TraitementTva"));
+const SofRemboursementsTva = lazy(() => import("@/portails/Sof/pages/recettes/RemboursementsTva"));
+const SofRapTofeTva = lazy(() => import("@/portails/Sof/pages/recettes/RapTofeTva"));
+const SofTraitementCorrespondants = lazy(() => import("@/portails/Sof/pages/recettes/TraitementCorrespondants"));
+const SofCorrespondantsSrot = lazy(() => import("@/portails/Sof/pages/recettes/CorrespondantsSrot"));
+const SofControleDsiCorrespondants = lazy(() => import("@/portails/Sof/pages/recettes/ControleDsiCorrespondants"));
+const SofTraitementFiscal = lazy(() => import("@/portails/Sof/pages/recettes/TraitementFiscal"));
+const SofFeuilleImpots = lazy(() => import("@/portails/Sof/pages/recettes/FeuilleImpots"));
+const SofRapprochementDgi = lazy(() => import("@/portails/Sof/pages/recettes/RapprochementDgi"));
 const SofRecetteAdmin = lazy(
   () => import("@/portails/Sof/pages/admin/RecettePage"),
-);
-const SofFiscalesMode = lazy(
-  () => import("@/portails/Sof/pages/recettes/FiscalesMode"),
-);
-const SofFiscalesAppariement = lazy(
-  () => import("@/portails/Sof/pages/recettes/FiscalesAppariement"),
-);
-const SofFiscalesNature = lazy(
-  () => import("@/portails/Sof/pages/recettes/FiscalesNature"),
 );
 const SofAppuisAvancesEmprunts = lazy(
   () => import("@/portails/Sof/pages/recettes/AppuisAvancesEmprunts"),
@@ -156,9 +133,6 @@ const SofManRetenues = lazy(() => import("@/portails/Sof/pages/depenses/manuelle
 const SofManImputations = lazy(
   () => import("@/portails/Sof/pages/depenses/manuelles/Imputations"),
 );
-const SofRapTva = lazy(() => import("@/portails/Sof/pages/srot/RapTva"));
-const SofRemboursementsTvaDc = lazy(() => import("@/portails/Sof/pages/srot/RemboursementsTvaDc"));
-const SofRemboursementsTvaIg = lazy(() => import("@/portails/Sof/pages/srot/RemboursementsTvaIg"));
 const SofSrotRecettes = lazy(() => import("@/portails/Sof/pages/srot/RecettesConsolidees"));
 const SofSrotDepenses = lazy(() => import("@/portails/Sof/pages/srot/DepensesConsolidees"));
 const SofSrotSituation = lazy(chargerSofSrotSituation);
@@ -303,9 +277,24 @@ export function AppRoutes() {
             path="referentiels/comptes-douanes-petrole"
             element={<Navigate to="/sof/referentiels/comptes-extraction" replace />}
           />
-          <Route path="referentiels/societes-petrolieres" element={<SofSocietesPetrolieres />} />
+          <Route path="referentiels/recettes-petrolieres" element={<SofReferentielPetrole />} />
+          <Route path="referentiels/recettes-douanes" element={<SofReferentielDouane />} />
+          <Route
+            path="referentiels/recette-petrole"
+            element={<Navigate to="/sof/referentiels/recettes-petrolieres" replace />}
+          />
+          <Route
+            path="referentiels/societes-petrolieres"
+            element={<Navigate to="/sof/referentiels/recettes-petrolieres?onglet=societes" replace />}
+          />
           <Route path="referentiels/postes-comptables" element={<SofPostesComptables />} />
-          <Route path="referentiels/tables-fiscales" element={<SofTablesFiscales />} />
+          <Route path="referentiels/recettes-fiscales" element={<SofReferentielFiscal />} />
+          <Route path="referentiels/remboursements-tva" element={<SofReferentielTva />} />
+          <Route path="referentiels/correspondants" element={<SofReferentielCorrespondants />} />
+          <Route
+            path="referentiels/tables-fiscales"
+            element={<Navigate to="/sof/referentiels/recettes-fiscales" replace />}
+          />
           <Route path="referentiels/exclusions-rap" element={<SofExclusionsRap />} />
           {/* Éditeur générique des référentiels paramétrables (hors menu Configuration) */}
           <Route path="referentiels/parametrables" element={<SofListeReferentielsParam />} />
@@ -458,58 +447,70 @@ export function AppRoutes() {
           <Route path="imports/services/liquidatifs" element={<SofEtatsLiquidatifsImport />} />
           <Route path="imports/services/fiches-comptes" element={<SofFichesComptesImport />} />
           <Route path="imports/comptabilite/balance" element={<SofBalanceGenerale />} />
-          <Route
-            path="recettes/tva/rapprochement"
-            element={<SofTvaRapprochement />}
-          />
-          <Route
-            path="recettes/tva/remboursements"
-            element={<SofTvaRemboursements />}
-          />
-          <Route path="recettes/tva/rap" element={<SofTvaRap />} />
-          <Route path="recettes/tva/tofe" element={<SofTvaSyntheseTofe />} />
-          <Route
-            path="recettes/correspondants"
-            element={<SofRecettesCorrespondants />}
-          />
-          <Route path="recettes/impots" element={<SofImpotsSaisie />} />
-          <Route path="recettes/dgi/drhp" element={<SofDrhpMontant />} />
-          <Route path="recettes/fiscales/mode" element={<SofFiscalesMode />} />
-          <Route path="recettes/fiscales/appariement" element={<SofFiscalesAppariement />} />
-          <Route path="recettes/fiscales/nature" element={<SofFiscalesNature />} />
+          <Route path="recettes/tva/traitement" element={<SofTraitementTva />} />
+          <Route path="recettes/tva/remboursements" element={<SofRemboursementsTva />} />
+          <Route path="recettes/tva/tofe" element={<SofRapTofeTva />} />
+          {/* Anciennes adresses de la TVA. */}
+          <Route path="recettes/tva/rapprochement" element={<Navigate to="/sof/recettes/tva/traitement?onglet=appariement" replace />} />
+          <Route path="recettes/tva/rap" element={<Navigate to="/sof/recettes/tva/tofe?onglet=rap" replace />} />
+          <Route path="recettes/correspondants/traitement" element={<SofTraitementCorrespondants />} />
+          <Route path="recettes/correspondants/srot" element={<SofCorrespondantsSrot />} />
+          <Route path="recettes/correspondants/controle-dsi" element={<SofControleDsiCorrespondants />} />
+          {/* Ancienne adresse des correspondants. */}
+          <Route path="recettes/correspondants" element={<Navigate to="/sof/recettes/correspondants/traitement" replace />} />
+          <Route path="recettes/fiscales/traitement" element={<SofTraitementFiscal />} />
+          <Route path="recettes/fiscales/impots" element={<SofFeuilleImpots />} />
+          <Route path="recettes/fiscales/rapprochement" element={<SofRapprochementDgi />} />
+          {/* Anciennes adresses des recettes fiscales. */}
+          <Route path="recettes/impots" element={<Navigate to="/sof/recettes/fiscales/impots" replace />} />
+          <Route path="recettes/dgi/drhp" element={<Navigate to="/sof/recettes/fiscales/rapprochement?onglet=drhp" replace />} />
+          <Route path="recettes/fiscales/mode" element={<Navigate to="/sof/recettes/fiscales/rapprochement?onglet=mode" replace />} />
+          <Route path="recettes/fiscales/appariement" element={<Navigate to="/sof/recettes/fiscales/traitement?onglet=appariement" replace />} />
+          <Route path="recettes/fiscales/nature" element={<Navigate to="/sof/recettes/fiscales/impots?onglet=nature" replace />} />
           <Route
             path="recettes/appuis-avances-emprunts"
             element={<SofAppuisAvancesEmprunts />}
           />
           <Route path="recettes/retenues" element={<SofManRetenues />} />
-          <Route path="recettes/petrolieres/beac" element={<SofRecapBeac />} />
+          <Route path="recettes/petrolieres/traitement" element={<SofTraitementPetrole />} />
+          {/* Anciennes pages réunies dans « Traitement du mois ». */}
+          <Route
+            path="recettes/petrolieres/beac"
+            element={<Navigate to="/sof/recettes/petrolieres/rd-model?onglet=controle-beac" replace />}
+          />
           <Route
             path="recettes/petrolieres/transferts"
-            element={<SofQualificationTransferts />}
+            element={<Navigate to="/sof/recettes/petrolieres/traitement?onglet=transferts" replace />}
           />
           <Route
             path="recettes/petrolieres/consolidation"
-            element={<SofConsolidationPetrole />}
+            element={<Navigate to="/sof/recettes/petrolieres/traitement?onglet=synthese" replace />}
           />
+          <Route path="recettes/petrolieres/rd-model" element={<SofRdModelPetrole />} />
+          {/* « Détail par société » est remplacé par le RD Model (recettes par société et par type). */}
           <Route
             path="recettes/petrolieres/societes"
-            element={<SofDetailParSociete />}
+            element={<Navigate to="/sof/recettes/petrolieres/rd-model" replace />}
           />
           <Route
             path="recettes/petrolieres/rapprochement"
-            element={<SofRapprochementDrphp />}
+            element={<SofRapprochementSrpDrap />}
           />
+          <Route path="recettes/douanieres/traitement" element={<SofTraitementDouane />} />
+          <Route path="recettes/douanieres/rd-model" element={<SofRdModelDouane />} />
+          <Route path="recettes/douanieres/rapprochement" element={<SofRapprochementSrdDrhp />} />
+          {/* Anciennes pages, absorbées : le rapprochement du mois et la vue annuelle. */}
           <Route
             path="recettes/douanieres/mois"
-            element={<SofRapprochementDouanesMois />}
+            element={<Navigate to="/sof/recettes/douanieres/rapprochement" replace />}
           />
           <Route
             path="recettes/douanieres/annuelle"
-            element={<SofVueAnnuelleDouanes />}
+            element={<Navigate to="/sof/recettes/douanieres/rd-model?onglet=annuelle" replace />}
           />
           <Route
             path="recettes/douanieres"
-            element={<Navigate to="/sof/recettes/douanieres/mois" replace />}
+            element={<Navigate to="/sof/recettes/douanieres/traitement" replace />}
           />
           <Route path="parametrage/exercice" element={<SofExercice />} />
           <Route path="parametrage/ouverture" element={<SofAssistantOuverture />} />
@@ -555,9 +556,6 @@ export function AppRoutes() {
             element={<Navigate to="/sof/recettes/retenues" replace />}
           />
           <Route path="depenses/manuelles/imputations" element={<SofManImputations />} />
-          <Route path="srot-tva/rap" element={<SofRapTva />} />
-          <Route path="srot-tva/remboursements-dc" element={<SofRemboursementsTvaDc />} />
-          <Route path="srot-tva/remboursements-ig" element={<SofRemboursementsTvaIg />} />
           <Route path="srot/recettes" element={<SofSrotRecettes />} />
           <Route path="srot/depenses" element={<SofSrotDepenses />} />
           <Route path="srot/situation" element={<SofSrotSituation />} />

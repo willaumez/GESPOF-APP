@@ -136,7 +136,7 @@ export function ArbreRubriques({ noeuds, familles, labelFamille }: ArbreRubrique
           <SelectTrigger className="h-9 w-[220px] text-[13px]">
             <SelectValue placeholder={labelFamille} />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent className="liste-sof">
             <SelectItem value="__toutes">Toutes les {labelFamille.toLowerCase()}s</SelectItem>
             {familles.map((f) => (
               <SelectItem key={f.valeur} value={f.valeur}>{f.libelle}</SelectItem>

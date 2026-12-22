@@ -10,7 +10,7 @@ export type DomaineFlechageCode =
   | "reglement"
   | "credit_delegue";
 
-export type OngletFlechageCode = "corr" | "av" | "ord" | "cd";
+export type OngletFlechageCode = "av" | "ord" | "cd";
 
 export type VarianteRegleFlechage = "TOUTES" | "COMPAT" | "CORRIGEE";
 
@@ -131,7 +131,7 @@ export interface CouvertureDomaineFlechage {
   domaine: DomaineFlechageCode;
   onglet: OngletFlechageCode;
   libelle: string;
-  page: "ordonnances" | "avances" | "credits-delegues" | "correspondants" | "correspondants-recettes";
+  page: "ordonnances" | "avances" | "credits-delegues";
   periode: { id: number; exercice_annee: number; mois: number; mois_libelle: string | null } | null;
   nombre_lignes: number;
   montant_total: string;
@@ -165,8 +165,8 @@ export interface ImpactFlechageVue {
     lignes: number;
     pages: {
       source_table: string;
-      /** Page Dépenses automatisées à recalculer ; null : Recettes › Correspondants. */
-      page: "ordonnances" | "avances" | "credits-delegues" | "correspondants" | null;
+      /** Page Dépenses automatisées à recalculer. */
+      page: "ordonnances" | "avances" | "credits-delegues" | null;
       table: string;
       version_appliquee: number | null;
       version_en_vigueur: number;

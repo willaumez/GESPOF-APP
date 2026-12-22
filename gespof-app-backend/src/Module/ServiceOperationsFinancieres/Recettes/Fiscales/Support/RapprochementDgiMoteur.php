@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Support;
 
+use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\GroupeCompteFiscal;
+use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\ParametreFiscal;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielFiscalRepository;
+
 /**
  * Règles de rapprochement DGI par nature (lot 14 B) — pure, sans versement SROT.
  *
@@ -15,6 +19,8 @@ namespace App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Support;
  *   c_pca?: string,
  *   montant?: string
  * }
+ * @phpstan-import-type ReferentielFiscal from ReferentielFiscalRepository
+ *
  * @phpstan-type Correspondance array{
  *   table: string,
  *   nature: string,
@@ -24,115 +30,72 @@ namespace App\Module\ServiceOperationsFinancieres\Recettes\Fiscales\Support;
  */
 final class RapprochementDgiMoteur
 {
-    public const CODE_A_REPARTIR = '200';
-    public const CODE_PRECOMPTE_TVA = '185';
-
-    /** Comptes contrôle / contentieux (exclus si option active). */
-    public const COMPTES_EXCLUS_OPTION = [
-        '4783-2', '4783-4', '4781-12', '4781-13', '4781-42',
-    ];
-
     /**
-     * @param list<Operation>      $operations
-     * @param array<string, true>  $nReglPetrole
-     * @param list<Correspondance> $correspondances
+     * @param list<Operation>     $operations
+     * @param array<string, true> $nReglPetrole
+     * @param ReferentielFiscal   $referentiel
      *
      * @return list<array{code_srot: string, montant: string, motif: string}>
      */
-    public static function classer(
-        array $operations,
-        array $nReglPetrole,
-        array $correspondances,
-        bool $exclureControleContentieux = true,
-    ): array {
-        $indexCorr = [];
-        foreach ($correspondances as $c) {
-            if (!$c['active']) {
-                continue;
-            }
-            $cle = strtoupper($c['table']).'|'.strtoupper(trim($c['nature']));
-            $indexCorr[$cle] = $c['code_srot'];
-        }
+    public static function classer(array $operations, array $nReglPetrole, array $referentiel): array
+    {
+        $parametres = $referentiel['parametres'];
+        $aRepartir = $parametres[ParametreFiscal::LIGNE_A_REPARTIR] ?? '';
+        $codeOrdre = $parametres[ParametreFiscal::CODE_RF_DISPONIBILITE_ORDRE] ?? '';
+        $exclure = ($parametres[ParametreFiscal::EXCLURE_CONTROLES] ?? 'non') === 'oui';
 
         $out = [];
         foreach ($operations as $op) {
             $nRegl = trim((string) ($op['n_regl'] ?? ''));
             if ($nRegl !== '' && isset($nReglPetrole[$nRegl])) {
-                continue; // règle 1
+                continue; // règle 1 : pétrole
             }
-
-            $compte = strtoupper(trim((string) ($op['c_it'] ?? '')));
-            $compteNorm = self::normaliserCompte($compte);
-            if ($exclureControleContentieux && in_array($compteNorm, self::COMPTES_EXCLUS_OPTION, true)) {
-                continue; // règle 2
+            $compte = $referentiel['comptes'][strtoupper(str_replace(' ', '', (string) ($op['c_it'] ?? '')))] ?? null;
+            if ($exclure && ($compte['controle_contentieux'] ?? false)) {
+                continue; // règle 2 : contrôle ou contentieux
             }
-
-            $mdr = trim((string) ($op['c_mdr'] ?? ''));
-            $pca = trim((string) ($op['c_pca'] ?? ''));
-            if (self::estPriseEnChargeTransfert($compteNorm, $mdr, $pca)) {
+            if (self::estPriseEnChargeTransfert($compte, trim((string) ($op['c_mdr'] ?? '')), trim((string) ($op['c_pca'] ?? '')), $referentiel)) {
                 continue; // règle 3
             }
-
             $montant = bcadd((string) ($op['montant'] ?? '0'), '0', 2);
-            $nature = strtoupper(trim((string) ($op['c_nat'] ?? '')));
-
-            // règle 5 : 1812-211 → précompte TVA Trésor
-            if (str_starts_with($compteNorm, '1812-211') || $compteNorm === '1812-211') {
-                $out[] = ['code_srot' => self::CODE_PRECOMPTE_TVA, 'montant' => $montant, 'motif' => '1812-211_precompte_tva'];
+            if ($compte['disponibilite_ordre'] ?? false) {
+                $out[] = [
+                    'code_srot' => $referentiel['codes_rf'][$codeOrdre]['ligne_srot'] ?? $aRepartir,
+                    'montant' => $montant,
+                    'motif' => 'disponibilite_ordre',
+                ];
                 continue;
             }
-
-            // 1812-2* non pris en charge → 200
-            if (preg_match('/^1812-2/', $compteNorm) === 1) {
-                $out[] = ['code_srot' => self::CODE_A_REPARTIR, 'montant' => $montant, 'motif' => '1812-2_a_repartir'];
+            if (($compte['role'] ?? null) === GroupeCompteFiscal::ROLE_TRANSFERT) {
+                $out[] = ['code_srot' => $aRepartir, 'montant' => $montant, 'motif' => 'transfert_a_repartir'];
                 continue;
             }
-
-            $code = null;
-            foreach (['52', '53', self::tablePourCompte($compteNorm)] as $table) {
-                $cle = $table.'|'.$nature;
-                if (isset($indexCorr[$cle]) && $indexCorr[$cle] !== '') {
-                    $code = $indexCorr[$cle];
-                    break;
-                }
-            }
-            if ($code === null || $code === '') {
-                $out[] = ['code_srot' => self::CODE_A_REPARTIR, 'montant' => $montant, 'motif' => 'nature_inconnue'];
-                continue;
-            }
-            $out[] = ['code_srot' => $code, 'montant' => $montant, 'motif' => 'correspondance'];
+            $ligne = $referentiel['natures'][($compte['table_nature'] ?? '').'|'.trim((string) ($op['c_nat'] ?? ''))]['ligne_srot'] ?? null;
+            $out[] = [
+                'code_srot' => $ligne ?? $aRepartir,
+                'montant' => $montant,
+                'motif' => $ligne !== null ? 'correspondance' : 'nature_inconnue',
+            ];
         }
 
         return $out;
     }
 
-    public static function estPriseEnChargeTransfert(string $compteNorm, string $mdr, string $pca): bool
+    /**
+     * Prise en charge d'un transfert : compte de prise en charge, mode de règlement marqué, poste
+     * d'un receveur des impôts (début du code paramétré).
+     *
+     * @param array<string, mixed>|null $compte
+     * @param ReferentielFiscal         $referentiel
+     */
+    public static function estPriseEnChargeTransfert(?array $compte, string $mdr, string $pca, array $referentiel): bool
     {
-        if (!in_array($mdr, ['299', '399'], true)) {
-            return false;
-        }
-        if ($pca === '' || !str_starts_with($pca, '6')) {
-            return false;
-        }
+        $prefixe = $referentiel['parametres'][ParametreFiscal::PREFIXE_POSTE] ?? '';
+        $mode = $referentiel['modes'][$mdr] ?? null;
 
-        return (bool) preg_match('/^(4781-1|4781-4|4783-)/', $compteNorm);
-    }
-
-    public static function normaliserCompte(string $compte): string
-    {
-        $c = strtoupper(str_replace(' ', '', $compte));
-
-        return $c;
-    }
-
-    public static function tablePourCompte(string $compteNorm): string
-    {
-        // Heuristique tables 52 / 53 — détail dans référentiel comptes DGI.
-        if (str_starts_with($compteNorm, '4781') || str_starts_with($compteNorm, '4783')) {
-            return '53';
-        }
-
-        return '52';
+        return ($compte['role'] ?? null) === GroupeCompteFiscal::ROLE_PRISE_EN_CHARGE
+            && $mode !== null && $mode['actif'] && $mode['prise_en_charge_transfert']
+            && $prefixe !== '' && str_starts_with($pca, $prefixe);
     }
 
     /**

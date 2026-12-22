@@ -11,6 +11,7 @@ use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\CompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\CompteSuivi;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\PosteComptable;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RubriqueDepense;
+use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\TypeRecettePetroliere;
 use App\Module\ServiceOperationsFinancieres\Enum\CategoriePosteComptable;
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteSuivi;
@@ -576,7 +577,7 @@ class ReprendreReferentielService
     }
 
     /**
-     * 39 couples pétrole (20-comptes-petrole-suivis) → sof_compte_extraction.
+     * 15 couples pétrole (20-comptes-petrole-suivis) → sof_compte_extraction.
      *
      * @param array{crees: int, modifies: int, ignores: int, details: list<string>, warnings: list<string>} $rapport
      */
@@ -599,6 +600,11 @@ class ReprendreReferentielService
             $typeEnum = ComptesPetroleReferentiel::typePourTypeCsv($typeCsv);
             $type = $typeEnum?->value ?? ($typeCsv !== '' ? $typeCsv : null);
             $codeSrot = ComptesPetroleReferentiel::codeSrotPourTypeCsv($typeCsv);
+            $fichierCsv = trim((string) ($ligne['cle_fichier'] ?? $ligne['fichier'] ?? ''));
+            $fichier = $fichierCsv !== ''
+                ? $fichierCsv
+                : ComptesPetroleReferentiel::cleFichier($compte, $nature);
+            $codeTypeRecette = ComptesPetroleReferentiel::codeTypeRecettePourTypeCsv($typeCsv);
             $cle = $compte.'|'.($nature ?? '');
             $vus[$cle] = true;
 
@@ -608,9 +614,12 @@ class ReprendreReferentielService
                 $nature,
             );
             if ($existant instanceof CompteExtraction) {
+                $typeRecetteActuel = $existant->getTypeRecette()?->getCode();
                 $identique = $existant->getLibelle() === $libelle
                     && $existant->getType() === $type
                     && $existant->getCodeSrot() === $codeSrot
+                    && $existant->getFichier() === $fichier
+                    && $typeRecetteActuel === $codeTypeRecette
                     && $existant->isActif() === $actif
                     && $existant->getOrdre() === $ordre;
                 if ($identique) {
@@ -623,8 +632,15 @@ class ReprendreReferentielService
                     $existant->setLibelle($libelle);
                     $existant->setType($type);
                     $existant->setCodeSrot($codeSrot);
+                    $existant->setFichier($fichier);
                     $existant->setActif($actif);
                     $existant->setOrdre($ordre);
+                    if ($codeTypeRecette !== null) {
+                        $typeRecette = $this->em->find(TypeRecettePetroliere::class, $codeTypeRecette);
+                        if ($typeRecette instanceof TypeRecettePetroliere) {
+                            $existant->setTypeRecette($typeRecette);
+                        }
+                    }
                 }
                 continue;
             }
@@ -635,14 +651,21 @@ class ReprendreReferentielService
                 $entite = new CompteExtraction(FamilleCompteExtraction::PETROLE, $compte, $libelle, $nature);
                 $entite->setType($type);
                 $entite->setCodeSrot($codeSrot);
+                $entite->setFichier($fichier);
                 $entite->setActif($actif);
                 $entite->setOrdre($ordre);
+                if ($codeTypeRecette !== null) {
+                    $typeRecette = $this->em->find(TypeRecettePetroliere::class, $codeTypeRecette);
+                    if ($typeRecette instanceof TypeRecettePetroliere) {
+                        $entite->setTypeRecette($typeRecette);
+                    }
+                }
                 $this->em->persist($entite);
             }
         }
 
-        if (count($vus) !== 39) {
-            $rapport['warnings'][] = sprintf('Attendu 39 couples pétrole, lu %d', count($vus));
+        if (count($vus) !== 15) {
+            $rapport['warnings'][] = sprintf('Attendu 15 couples pétrole, lu %d', count($vus));
         }
     }
 
@@ -679,6 +702,7 @@ class ReprendreReferentielService
                 $nom = trim((string) ($ligne['nom'] ?? ''));
                 $nif = $this->normaliserNif((string) ($ligne['nif'] ?? ''));
                 $usagePetrole = true;
+                $usageTva = null;
             }
 
             if ($nom === '') {
@@ -694,6 +718,7 @@ class ReprendreReferentielService
                 $identique = $existant->getNom() === $nom
                     && $existant->getChampNif() === $nif
                     && $existant->isPetrole() === $usagePetrole
+                    && ($usageTva === null || $existant->isListeTva() === $usageTva)
                     && $existant->getRedevanceSupMin() === null;
                 if ($identique) {
                     ++$rapport['ignores'];
@@ -706,6 +731,9 @@ class ReprendreReferentielService
                     $existant->setChampNif($nif);
                     $existant->setRedevanceSupMin(null);
                     $existant->setPetrole($usagePetrole);
+                    if ($usageTva !== null) {
+                        $existant->setListeTva($usageTva);
+                    }
                 }
                 continue;
             }
@@ -713,13 +741,15 @@ class ReprendreReferentielService
             ++$rapport['crees'];
             $rapport['details'][] = "cree {$matricule}";
             if (!$dryRun) {
-                $this->em->persist(new SocietePetroliere(
+                $nouvelle = new SocietePetroliere(
                     $matricule,
                     $nom,
                     $nif,
                     null,
                     $usagePetrole,
-                ));
+                );
+                $nouvelle->setListeTva($usageTva ?? false);
+                $this->em->persist($nouvelle);
             }
         }
 
@@ -730,6 +760,20 @@ class ReprendreReferentielService
         if (!$dryRun) {
             foreach ($this->societePetroliereRepository->findAll() as $s) {
                 if (!isset($vus[$s->getMatricule()])) {
+                    // Société utilisée par le référentiel pétrolier (bloc RD Model, rattachement) : conservée.
+                    $utilisee = (bool) $this->em->getConnection()->fetchOne(
+                        'SELECT 1 FROM sof_societe_type_petrole WHERE societe_matricule = :m
+                         UNION ALL SELECT 1 FROM sof_societe_petroliere WHERE societe_principale_matricule = :m
+                         LIMIT 1',
+                        ['m' => $s->getMatricule()],
+                    );
+                    if ($utilisee) {
+                        $rapport['warnings'][] = sprintf(
+                            'Société %s absente du fichier mais utilisée dans le référentiel des recettes pétrolières : conservée.',
+                            $s->getMatricule(),
+                        );
+                        continue;
+                    }
                     $this->em->remove($s);
                     $rapport['details'][] = 'supprime '.$s->getMatricule();
                 }

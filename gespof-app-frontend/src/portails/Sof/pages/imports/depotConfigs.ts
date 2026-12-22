@@ -98,7 +98,7 @@ export const DEPOT_FISCALES_IG: ConfigImportDepot = {
   requeteOracle: "VIDR",
   sqlStub: "recettes-fiscales-1812-4781-4783-vidr.sql",
   filtres: [
-    ["Comptes", "1812, 4781, 4783"],
+    ["Comptes", "Référentiel « Recettes fiscales »"],
     ["Période du", "01/01/2026"],
     ["Au", "30/11/2025"],
   ],

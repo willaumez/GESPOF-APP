@@ -6,10 +6,13 @@ namespace App\Module\ServiceOperationsFinancieres\Referentiels\Service;
 
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\CodeBeac;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\CompteExtraction;
+use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\CompteTva;
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeRecetteTransfert;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\CodeBeacRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\CompteExtractionRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielFiscalRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielTvaRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesExtractionSeed;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ComptesPetroleReferentiel;
 
@@ -21,6 +24,8 @@ class ComptesExtractionProvider
     public function __construct(
         private readonly CompteExtractionRepository $repository,
         private readonly CodeBeacRepository $codeBeacRepository,
+        private readonly ?ReferentielFiscalRepository $referentielFiscal = null,
+        private readonly ?ReferentielTvaRepository $referentielTva = null,
     ) {
     }
 
@@ -37,7 +42,7 @@ class ComptesExtractionProvider
     }
 
     /**
-     * Couples pétrole actifs — repli sur les 31 couples actifs 2025 si table vide.
+     * Couples pétrole actifs — repli sur les 15 couples référence si table vide.
      *
      * @return list<array{compte: string, nature: ?string, libelle: string}>
      */
@@ -70,11 +75,18 @@ class ComptesExtractionProvider
 
     /**
      * Motifs de compte (LIKE Oracle) pour une famille — DB puis repli seed.
+     * Recettes fiscales et TVA : comptes actifs de leur référentiel, sans repli.
      *
      * @return list<string>
      */
     public function motifsCompte(FamilleCompteExtraction $famille, ?\DateTimeInterface $date = null): array
     {
+        if ($famille === FamilleCompteExtraction::RECETTES_FISCALES) {
+            return $this->referentielFiscal?->comptesAExtraire()['comptes'] ?? [];
+        }
+        if ($famille === FamilleCompteExtraction::TVA) {
+            return array_values(array_unique(array_column($this->lignesTva(), 'compte')));
+        }
         $date ??= new \DateTimeImmutable();
         $rows = $this->actifs($famille, $date);
         if ($rows === []) {
@@ -95,6 +107,9 @@ class ComptesExtractionProvider
         ?string $type = null,
         ?\DateTimeInterface $date = null,
     ): ?string {
+        if ($famille === FamilleCompteExtraction::TVA) {
+            return $this->motifsCompte($famille)[0] ?? null;
+        }
         $date ??= new \DateTimeImmutable();
         $typeNormalise = $type !== null ? strtoupper(trim($type)) : null;
         $rows = $this->actifs($famille, $date);
@@ -135,38 +150,33 @@ class ComptesExtractionProvider
         return $seed[0] ?? null;
     }
 
-    /**
-     * Nature associée au premier compte TVA actif (repli « 81 »).
-     */
-    public function natureTva(?\DateTimeInterface $date = null): string
+    /** Nature de la première ligne « Règlements IG » du référentiel TVA ; vide si aucune. */
+    public function natureTva(): string
     {
-        $date ??= new \DateTimeImmutable();
-        foreach ($this->actifs(FamilleCompteExtraction::TVA, $date) as $c) {
-            $n = $c->getNature();
-            if ($n !== null && $n !== '') {
-                return $n;
-            }
-        }
-
-        return '81';
+        return (string) ($this->naturesTva()[0] ?? '');
     }
 
     /**
-     * @return list<int|string>
+     * Natures des lignes « Règlements IG » actives du référentiel TVA.
+     *
+     * @return list<int>
      */
-    public function naturesTva(?\DateTimeInterface $date = null): array
+    public function naturesTva(): array
     {
-        $date ??= new \DateTimeImmutable();
-        $out = [];
-        foreach ($this->actifs(FamilleCompteExtraction::TVA, $date) as $c) {
-            $n = $c->getNature();
-            if ($n === null || $n === '') {
-                continue;
-            }
-            $out[] = is_numeric($n) ? (int) $n : $n;
-        }
+        return array_values(array_unique(array_map('intval', array_column($this->lignesTva(), 'nature'))));
+    }
 
-        return $out !== [] ? array_values(array_unique($out)) : [81];
+    /**
+     * L'import « Règlements TVA IG » porte sur une nature : les lignes « sans nature » n'en font pas partie.
+     *
+     * @return list<array{compte: string, table_nature: string, nature: string, role: string, disponibilites: string}>
+     */
+    private function lignesTva(): array
+    {
+        return array_values(array_filter(
+            $this->referentielTva?->lignesActives(CompteTva::REGLEMENTS_IG) ?? [],
+            static fn (array $l): bool => $l['nature'] !== '',
+        ));
     }
 
     public function typeDepuisCodeBeac(?string $code): ?TypeRecetteTransfert
@@ -186,13 +196,13 @@ class ComptesExtractionProvider
     private function motifsSeed(FamilleCompteExtraction $famille): array
     {
         return match ($famille) {
-            FamilleCompteExtraction::TVA => ['4781-31'],
             FamilleCompteExtraction::AVANCES => ['4701-5%', '4706-1%'],
             FamilleCompteExtraction::CREDITS_DELEGUES => ['4742-%'],
-            FamilleCompteExtraction::RECETTES_FISCALES => ['1812%', '4781%', '4783%'],
             FamilleCompteExtraction::MOUVEMENTS_FONDS => array_column(ComptesExtractionSeed::mouvementsFonds(), 'compte'),
             FamilleCompteExtraction::DOUANE,
             FamilleCompteExtraction::PETROLE,
+            FamilleCompteExtraction::RECETTES_FISCALES,
+            FamilleCompteExtraction::TVA,
             FamilleCompteExtraction::FICHES_COMPTES,
             FamilleCompteExtraction::DEVERSEMENTS => [],
         };

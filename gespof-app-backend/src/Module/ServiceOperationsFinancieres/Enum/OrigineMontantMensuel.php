@@ -12,6 +12,9 @@ enum OrigineMontantMensuel: string
     /** Exécution N-1 saisie dans l'exercice courant (ECARTS E-24). */
     case N1 = 'N1';
 
+    /** Origines comptées dans la SROT (N-1 exclu, E-24). */
+    public const SROT = [self::AUTO, self::MANUEL, self::AJUSTEMENT];
+
     public function libelle(): string
     {
         return match ($this) {

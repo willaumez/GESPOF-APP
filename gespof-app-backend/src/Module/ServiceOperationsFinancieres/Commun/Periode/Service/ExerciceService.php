@@ -141,7 +141,7 @@ class ExerciceService
     }
 
     /**
-     * Crée l'exercice d'une année absente et ses 12 mois (« Définir l'exercice », barre du haut).
+     * Crée l'exercice d'une année absente et ouvre un mois (« Définir l'exercice », barre du haut).
      *
      * @return array<string, mixed>
      */

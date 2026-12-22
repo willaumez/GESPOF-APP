@@ -131,14 +131,14 @@ final class SimulationFlechageTest extends KernelTestCase
         NomenclatureSrotJeuDeDonnees::creer($this->em);
         $editeur = self::getContainer()->get(RegleFlechageEditeurService::class);
         $editeur->annuler(null);
-        $editeur->modifier('CORR_DEPENSES', '00130', ['code' => 'AP'], new \DateTimeImmutable('2025-06-30'), null);
+        $editeur->modifier('ABCD', '00110', ['code' => 'V'], new \DateTimeImmutable('2025-06-30'), null);
 
         $service = self::getContainer()->get(RegleFlechageService::class);
-        $test = ['domaine' => 'corresp_depense', 'entrees' => ['categorie' => 'Autres Correspondants'], 'date' => '2025-06-30'];
+        $test = ['domaine' => 'avance', 'entrees' => ['compte' => '4701-25', 'c_nop' => 'N', 'nature' => 51, 'annee' => 2025], 'date' => '2025-06-30'];
 
-        self::assertSame('AO', $service->tester($test)['code']);
+        self::assertSame('X', $service->tester($test)['code']);
         $brouillon = $service->tester($test + ['brouillon' => true]);
-        self::assertSame('AP', $brouillon['code']);
-        self::assertSame(130, $brouillon['meta']['regle']);
+        self::assertSame('V', $brouillon['code']);
+        self::assertSame(110, $brouillon['meta']['regle_code']);
     }
 }

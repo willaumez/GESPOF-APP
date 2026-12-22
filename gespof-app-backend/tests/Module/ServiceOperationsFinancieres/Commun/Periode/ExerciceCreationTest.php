@@ -8,8 +8,8 @@ use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\MontantMensuelR
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\ExerciceRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Service\ExerciceClotureOuvertureService;
-use App\Module\ServiceOperationsFinancieres\Commun\Periode\Service\PeriodeService;
 use App\Module\ServiceOperationsFinancieres\Entite\Exercice;
+use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\LoiEnVigueur;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutExercice;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Service\RapParametreService;
@@ -22,17 +22,18 @@ use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 
 /**
- * « Définir l'exercice » (barre du haut) : exercice + 12 mois ouverts, paramètres repris de
+ * « Définir l'exercice » (barre du haut) : exercice et un seul mois ouvert, paramètres repris de
  * l'exercice le plus proche, sans clôture ni recopie de l'exécution N-1.
  */
 final class ExerciceCreationTest extends TestCase
 {
     private ExerciceRepository&MockObject $exercices;
-    private PeriodeService&MockObject $periodes;
     private EntityManagerInterface&MockObject $em;
     /** @var list<Exercice> */
     private array $existants = [];
     private ?Exercice $cree = null;
+    /** @var list<Periode> */
+    private array $mois = [];
 
     protected function setUp(): void
     {
@@ -47,29 +48,24 @@ final class ExerciceCreationTest extends TestCase
 
             return null;
         });
-        $this->periodes = $this->createMock(PeriodeService::class);
         $this->em = $this->createMock(EntityManagerInterface::class);
         $this->em->method('wrapInTransaction')->willReturnCallback(static fn (callable $f): mixed => $f());
         $this->em->method('persist')->willReturnCallback(function (object $o): void {
             if ($o instanceof Exercice) {
                 $this->cree = $o;
             }
+            if ($o instanceof Periode) {
+                $this->mois[] = $o;
+            }
         });
     }
 
-    public function testCreeLExerciceEtSesDouzeMoisAvecLesParametresDuPrecedent(): void
+    public function testCreeLExerciceEtJanvierSeulAvecLesParametresDuPrecedent(): void
     {
         $this->existants = [
             new Exercice(2022, '0.00', LoiEnVigueur::LFR, 22, 120),
             new Exercice(2026, '0.00', LoiEnVigueur::LFI, 26, 90),
         ];
-        $mois = [];
-        $this->periodes->expects(self::exactly(12))->method('ouvrir')
-            ->willReturnCallback(function (int $annee, int $m) use (&$mois): array {
-                $mois[] = [$annee, $m];
-
-                return [];
-            });
 
         $resultat = $this->service()->creer(2024);
 
@@ -79,15 +75,29 @@ final class ExerciceCreationTest extends TestCase
         self::assertSame(LoiEnVigueur::LFR, $this->cree->getLoiEnVigueur(), 'Loi reprise de 2022.');
         self::assertSame(120, $this->cree->getDelaiArriereJours(), 'Délai repris de 2022.');
         self::assertSame(24, (int) $this->cree->getPrefixeAd());
-        self::assertSame(range(1, 12), array_column($mois, 1));
+        self::assertCount(1, $this->mois);
+        self::assertSame(1, $this->mois[0]->getMois());
+        self::assertSame($this->cree, $this->mois[0]->getExercice());
         self::assertSame(2022, $resultat['parametres_repris_de']);
-        self::assertSame(12, $resultat['periodes_creees']);
+        self::assertSame(1, $resultat['periodes_creees']);
+        self::assertSame('2024-01', $resultat['topbar_cible']);
+    }
+
+    public function testAnneeEnCoursOuvreLeMoisEnCours(): void
+    {
+        $annee = (int) date('Y');
+
+        $resultat = $this->service()->creer($annee);
+
+        self::assertCount(1, $this->mois);
+        self::assertSame((int) date('n'), $this->mois[0]->getMois());
+        self::assertSame(date('Y-m'), $resultat['topbar_cible']);
     }
 
     public function testRefuseUneAnneeQuiExisteDeja(): void
     {
         $this->existants = [new Exercice(2022)];
-        $this->periodes->expects(self::never())->method('ouvrir');
+        $this->em->expects(self::never())->method('persist');
 
         $this->expectException(DonneesInvalidesException::class);
         $this->expectExceptionMessage('existe déjà');
@@ -110,7 +120,6 @@ final class ExerciceCreationTest extends TestCase
             $this->createStub(PeriodeRepository::class),
             $this->createStub(MontantMensuelRepository::class),
             $fiche,
-            $this->periodes,
             (new \ReflectionClass(RapParametreService::class))->newInstanceWithoutConstructor(),
             $this->em,
             new LockFactory(new InMemoryStore()),

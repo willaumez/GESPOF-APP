@@ -12,7 +12,7 @@ namespace App\Module\ServiceOperationsFinancieres\Referentiels\Support;
  * Invariant posé après chaque modification : `ordre` est le rang global de la rubrique dans le
  * parcours en profondeur (parent avant ses enfants, frères dans l'ordre d'affichage) et
  * `niveau` sa profondeur (racine = 1). Les lectures « à plat » triées par ordre
- * (RecettesFiscalesModeService, TvaRecettesService) restent ainsi dans l'ordre de l'arbre.
+ * restent ainsi dans l'ordre de l'arbre.
  *
  * Pur : testé par ArbreRubriquesCalculTest.
  *

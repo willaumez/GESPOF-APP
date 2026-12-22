@@ -100,7 +100,14 @@ async function parserExcel(fichier: File): Promise<LigneImport[]> {
   if (!feuilleNom) return [];
   const feuille = classeur.Sheets[feuilleNom];
   if (!feuille) return [];
-  const lignesBrutes = XLSX.utils.sheet_to_json<Record<string, unknown>>(feuille, {
+  return feuilleVersLignes(XLSX, feuille);
+}
+
+function feuilleVersLignes(
+  XLSX: typeof import("xlsx"),
+  feuille: unknown,
+): LigneImport[] {
+  const lignesBrutes = XLSX.utils.sheet_to_json<Record<string, unknown>>(feuille as import("xlsx").WorkSheet, {
     defval: "",
     raw: false,
   });
@@ -132,6 +139,36 @@ export async function lireFichierReferentiel(fichier: File): Promise<LigneImport
   }
   return parserExcel(fichier);
 }
+
+/**
+ * Lit toutes les feuilles d'un classeur Excel (clés = noms normalisés des feuilles).
+ * Utile pour le modèle multi-onglets « Recettes pétrolières ».
+ */
+export async function lireFeuillesReferentiel(
+  fichier: File,
+): Promise<Record<string, LigneImport[]>> {
+  const nom = fichier.name.toLowerCase();
+  if (!nom.endsWith(".xlsx") && !nom.endsWith(".xls")) {
+    const lignes = await lireFichierReferentiel(fichier);
+    return { donnees: lignes };
+  }
+  const XLSX = await import("xlsx");
+  const buf = await fichier.arrayBuffer();
+  const classeur = XLSX.read(buf, { type: "array" });
+  const out: Record<string, LigneImport[]> = {};
+  for (const feuilleNom of classeur.SheetNames) {
+    const feuille = classeur.Sheets[feuilleNom];
+    if (!feuille) continue;
+    const cle = normaliserCle(feuilleNom);
+    if (!cle || cle.includes("legende") || cle.includes("readme") || cle.includes("aide")) {
+      continue;
+    }
+    out[cle] = feuilleVersLignes(XLSX, feuille);
+  }
+  return out;
+}
+
+export { normaliserCle };
 
 /** Reconstitue un CSV `;` pour envoi à l'API d'aperçu / import. */
 export function lignesVersCsv(lignes: LigneImport[], colonnes: string[]): string {

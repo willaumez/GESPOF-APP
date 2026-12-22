@@ -69,7 +69,7 @@ final class RegleFlechageEditeurService
         }
 
         if ($saisie !== null) {
-            $t = SaisieRegleTraduction::traduire($saisie);
+            $t = self::traduire($saisie);
             $this->nomenclature->validerDestination(VocabulaireFlechage::TYPES[$t['table']]['sens'], $t['code']);
             $base = $brouillons[$t['table']] ?? $this->tables->vue($t['table'], $date, false)['table'];
             if (!$base instanceof TableDecision) {
@@ -115,7 +115,7 @@ final class RegleFlechageEditeurService
     {
         // Aperçu possible avant le choix de la ligne SROT.
         $sansLigne = trim((string) ($saisie['code'] ?? '')) === '';
-        $t = SaisieRegleTraduction::traduire($sansLigne ? ['code' => '?'] + $saisie : $saisie);
+        $t = self::traduire($sansLigne ? ['code' => '?'] + $saisie : $saisie);
         if ($sansLigne) {
             $t['code'] = '';
         }
@@ -203,7 +203,7 @@ final class RegleFlechageEditeurService
      */
     public function ajouter(array $saisie, \DateTimeImmutable $date, ?Utilisateur $auteur): array
     {
-        $t = SaisieRegleTraduction::traduire($saisie);
+        $t = self::traduire($saisie);
         $sens = VocabulaireFlechage::TYPES[$t['table']]['sens'];
         $this->nomenclature->validerDestination($sens, $t['code']);
 
@@ -503,9 +503,29 @@ final class RegleFlechageEditeurService
         return $out;
     }
 
+    /**
+     * @param array<string, mixed> $saisie
+     *
+     * @return array{table: string, cellules: array<string, string>, code: string, note: ?string}
+     */
+    private static function traduire(array $saisie): array
+    {
+        self::refuserCorrespondants((string) ($saisie['type'] ?? ''));
+
+        return SaisieRegleTraduction::traduire($saisie);
+    }
+
+    private static function refuserCorrespondants(string $code): void
+    {
+        if (\in_array(strtoupper(trim($code)), OngletsFlechage::TABLES_REMPLACEES, true)) {
+            throw new DonneesInvalidesException('Ces règles se modifient dans Référentiels › Correspondants.');
+        }
+    }
+
     private function tableModifiable(string $code): string
     {
         $code = strtoupper(trim($code));
+        self::refuserCorrespondants($code);
         if (!\in_array($code, OngletsFlechage::TABLES, true)
             || (!VocabulaireFlechage::estTypeOperation($code) && $code !== 'TITRE_AB')) {
             throw new DonneesInvalidesException('Cette table ne se modifie pas depuis cette page.');

@@ -23,14 +23,6 @@ final class DgiDrhpController extends AbstractController
     ) {
     }
 
-    #[Route('', name: 'sof_dgi_drhp_get', methods: ['GET'])]
-    public function obtenir(Request $request): JsonResponse
-    {
-        $exercice = (int) $request->query->get('exercice', 2025);
-
-        return $this->run(fn () => new JsonResponse($this->dgiDrhpService->obtenir($exercice)));
-    }
-
     #[Route('', name: 'sof_dgi_drhp_put', methods: ['PUT'])]
     public function enregistrer(Request $request): JsonResponse
     {
@@ -42,12 +34,5 @@ final class DgiDrhpController extends AbstractController
 
             return new JsonResponse($this->dgiDrhpService->enregistrer($exercice, $lignes));
         });
-    }
-
-    #[Route('/reference-2025', name: 'sof_dgi_drhp_ref', methods: ['POST'])]
-    #[IsGranted('ROLE_CHEF_SOF')]
-    public function reference2025(): JsonResponse
-    {
-        return $this->run(fn () => new JsonResponse($this->dgiDrhpService->chargerReference2025()));
     }
 }

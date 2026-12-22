@@ -38,4 +38,12 @@ final class CreationExerciceCalculTest extends TestCase
         self::assertSame(24, CreationExerciceCalcul::prefixeAd(2024));
         self::assertSame(5, CreationExerciceCalcul::prefixeAd(2005));
     }
+
+    public function testOuvreLeMoisEnCoursDeLAnneeEnCoursSinonJanvier(): void
+    {
+        $aujourdhui = new \DateTimeImmutable('2026-12-21');
+        self::assertSame(12, CreationExerciceCalcul::moisInitial(2026, $aujourdhui));
+        self::assertSame(1, CreationExerciceCalcul::moisInitial(2023, $aujourdhui));
+        self::assertSame(1, CreationExerciceCalcul::moisInitial(2027, $aujourdhui));
+    }
 }

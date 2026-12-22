@@ -15,8 +15,14 @@
 --   {{comptes_list}} — ex. :compte_0, :compte_1 (bind oci8)
 --
 -- Numéraire et bancaire (c_nop IN ('N','B')).
+-- GTR.CONT en jointure externe : une opération sans fiche contribuable reste extraite
+-- (règle de conservation de la chaîne pétrole : aucune ligne extraite n'est perdue).
 -- Compte 1812-201 : les lignes N/A sont importées, marquées N/A (affichage manuel,
 -- sans rapprochement BEAC).
+--
+-- Hint (le résultat ne change pas) : partir des comptes demandés, par IDX_DOPE_CIT_DCPTA et les clés
+-- primaires. Sans lui, Oracle part des sessions de guichet et lit toutes les opérations du mois :
+-- 6 à 9 min par mois en 2023, contre 3 min environ (mesures du 2026-12-21).
 
 WITH param AS (
     SELECT TO_DATE(:date_debut, 'DD/MM/YYYY') AS date_debut,
@@ -42,7 +48,9 @@ dope_f AS (
     AND    dope.d_cpta >= p.date_debut
     AND    dope.d_cpta <  p.date_fin + 1
 )
-SELECT regl.c_pca,
+SELECT /*+ LEADING(dope lreg regl oper) USE_NL(lreg) USE_NL(regl) USE_NL(oper)
+           FULL(guic) FULL(cais) FULL(cont) USE_HASH(guic) USE_HASH(cais) USE_HASH(cont) */
+       regl.c_pca,
        regl.d_cpta,
        regl.n_regl,
        lreg.n_lig                             AS n_lig_r,
@@ -79,6 +87,6 @@ JOIN   GTR.GUIC guic ON guic.c_pca     = oper.c_pca
 JOIN   GTR.CAIS cais ON cais.c_pca     = regl.c_pca
                     AND cais.n_sess    = regl.n_sess
                     AND cais.d_cpta    = regl.d_cpta
-JOIN   GTR.CONT cont ON cont.n_mattir  = oper.n_mattir
+LEFT JOIN GTR.CONT cont ON cont.n_mattir = oper.n_mattir
 WHERE  regl.c_nop IN ('N', 'B')
 ORDER  BY dope.c_it, dope.c_nat, regl.d_cpta, regl.n_regl, lreg.n_lig;

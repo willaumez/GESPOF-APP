@@ -10,8 +10,18 @@ export const ENDPOINTS_REFERENTIELS = {
   COMPTES_EXTRACTION: "/api/v1/sof/referentiel/comptes-extraction",
   CODES_BEAC: "/api/v1/sof/referentiel/codes-beac",
   SOCIETES_PETROLIERES: "/api/v1/sof/referentiel/societes-petrolieres",
+  RECETTE_PETROLE: "/api/v1/sof/referentiel/recette-petrole",
+  /** Référentiel des recettes pétrolières : /{types|comptes|societes|societes-types}, /options. */
+  REFERENTIEL_PETROLE: "/api/v1/sof/referentiel/petrole",
+  /** Référentiel des recettes douanes : /{types|comptes}, /options. */
+  REFERENTIEL_DOUANE: "/api/v1/sof/referentiel/douane",
+  /** Référentiel des recettes fiscales : /{groupes|comptes|matrice|natures|modes}, /options, /parametres. */
+  REFERENTIEL_FISCAL: "/api/v1/sof/referentiel/fiscal",
+  /** Référentiel des remboursements de TVA : /comptes, /options, /parametres. */
+  REFERENTIEL_TVA: "/api/v1/sof/referentiel/tva",
+  /** Référentiel des correspondants : /{categories|comptes|racines}, /options, /libelle-oracle. */
+  REFERENTIEL_CORRESPONDANTS: "/api/v1/sof/referentiel/correspondants",
   POSTES_COMPTABLES: "/api/v1/sof/referentiel/postes-comptables",
-  TABLES_FISCALES: "/api/v1/sof/referentiel/tables-fiscales",
   EXCLUSIONS_RAP: "/api/v1/sof/referentiel/exclusions-rap",
   COMPLETUDE: "/api/v1/sof/referentiel/completude",
   REFERENTIELS_PARAMETRABLES: "/api/v1/sof/referentiels-parametrables",

@@ -42,9 +42,9 @@ import {
 
 const GRILLE = "100px minmax(200px, 1.6fr) 130px 120px 44px";
 const menuActionCls =
-  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-[#1e6650] hover:bg-[#e3f1ea] disabled:cursor-not-allowed disabled:opacity-45";
+  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-[#1e6650] outline-none hover:bg-[#e3f1ea] focus:bg-[#e3f1ea] focus-visible:bg-[#e3f1ea] disabled:cursor-not-allowed disabled:opacity-45";
 const menuActionDangerCls =
-  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-[#b91c1c] hover:bg-[#fef2f2] disabled:cursor-not-allowed disabled:opacity-45";
+  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-[#b91c1c] outline-none hover:bg-[#fef2f2] focus:bg-[#fef2f2] focus-visible:bg-[#fef2f2] disabled:cursor-not-allowed disabled:opacity-45";
 const NIF_ABSENT_PETROLE = "739969U";
 
 const champCls =
@@ -111,7 +111,14 @@ function depuisSociete(s: SocietePetroliereSof): Formulaire {
   };
 }
 
-export default function SocietesPetrolieres() {
+type SocietesPetrolieresProps = {
+  /** Mode embarqué (page Recette-pétrole) : pas d’en-tête page. */
+  embarque?: boolean;
+};
+
+export default function SocietesPetrolieres({
+  embarque = false,
+}: SocietesPetrolieresProps = {}) {
   const { hasAnyRole } = useAuth();
   const queryClient = useQueryClient();
   const estChef = hasAnyRole(["CHEF_SOF"]);
@@ -255,46 +262,52 @@ export default function SocietesPetrolieres() {
     }
   }
 
+  const actionsSocietes = (
+    <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={() => setDialogImport(true)}
+        disabled={!estChef}
+        title={estChef ? "Importer Excel / CSV" : "Réservé au Chef SOF"}
+        className={cn(
+          "inline-flex h-[38px] items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold",
+          estChef
+            ? "cursor-pointer border-[#cbd5e1] bg-white text-[#0f172a] hover:brightness-95"
+            : "cursor-not-allowed border-[#cbd5e1] bg-white text-[#0f172a] opacity-50",
+        )}
+      >
+        <Upload size={16} strokeWidth={2.2} />
+        Importer
+      </button>
+      <button
+        type="button"
+        onClick={ouvrirAjout}
+        disabled={!estChef}
+        title={estChef ? undefined : "Réservé au Chef SOF"}
+        className={cn(
+          "inline-flex h-[38px] items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold",
+          estChef
+            ? "cursor-pointer border-[#cbd5e1] bg-white text-[#0f172a] hover:brightness-95"
+            : "cursor-not-allowed border-[#cbd5e1] bg-white text-[#0f172a] opacity-50",
+        )}
+      >
+        <Plus size={16} strokeWidth={2.2} />
+        Ajouter
+      </button>
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-[18px]">
-      <SofPageHeader
-        title="Sociétés pétrolières"
-        description="Sociétés pétrolières et paramètres de qualification."
-        actions={
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setDialogImport(true)}
-              disabled={!estChef}
-              title={estChef ? "Importer Excel / CSV" : "Réservé au Chef SOF"}
-              className={cn(
-                "inline-flex h-[38px] items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold",
-                estChef
-                  ? "cursor-pointer border-[#cbd5e1] bg-white text-[#0f172a] hover:brightness-95"
-                  : "cursor-not-allowed border-[#cbd5e1] bg-white text-[#0f172a] opacity-50",
-              )}
-            >
-              <Upload size={16} strokeWidth={2.2} />
-              Importer
-            </button>
-            <button
-              type="button"
-              onClick={ouvrirAjout}
-              disabled={!estChef}
-              title={estChef ? undefined : "Réservé au Chef SOF"}
-              className={cn(
-                "inline-flex h-[38px] items-center gap-2 rounded-md border px-3.5 text-[13.5px] font-semibold",
-                estChef
-                  ? "cursor-pointer border-[#cbd5e1] bg-white text-[#0f172a] hover:brightness-95"
-                  : "cursor-not-allowed border-[#cbd5e1] bg-white text-[#0f172a] opacity-50",
-              )}
-            >
-              <Plus size={16} strokeWidth={2.2} />
-              Ajouter
-            </button>
-          </div>
-        }
-      />
+      {embarque ? (
+        <div className="flex justify-end">{actionsSocietes}</div>
+      ) : (
+        <SofPageHeader
+          title="Sociétés pétrolières"
+          description="Sociétés pétrolières et paramètres de qualification."
+          actions={actionsSocietes}
+        />
+      )}
 
       {societes.some((s) => (s.champ_nif ?? "").toUpperCase() === NIF_ABSENT_PETROLE) ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">

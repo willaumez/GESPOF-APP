@@ -38,8 +38,8 @@ final class CompteExtractionReferentielTest extends TestCase
 
         $provider = new ComptesExtractionProvider($repo, $codes);
         $feuilles = $provider->feuillesPetrole(new \DateTimeImmutable());
-        self::assertCount(31, $feuilles, 'repli = couples actifs 2025 seulement');
-        self::assertSame('1812-219', $feuilles[0]['compte']);
+        self::assertCount(39, $feuilles, 'repli = 39 couples du Suivi, 1812-201 compris');
+        self::assertSame('1812-201', $feuilles[0]['compte']);
     }
 
     public function testProviderPetroleLitLaBaseQuandNonVide(): void

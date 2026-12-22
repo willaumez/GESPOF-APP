@@ -37,8 +37,14 @@ class CompteExtraction
     #[ORM\Column(name: 'libelle', type: Types::STRING, length: 255)]
     private string $libelle;
 
+    /** Texte libre historique (toutes familles) ; lu par les calculs existants. */
     #[ORM\Column(name: 'type', type: Types::STRING, length: 64, nullable: true)]
     private ?string $type = null;
+
+    /** Famille PETROLE : type de recette du référentiel (vide pour les autres familles). */
+    #[ORM\ManyToOne(targetEntity: TypeRecettePetroliere::class)]
+    #[ORM\JoinColumn(name: 'type_recette_code', referencedColumnName: 'code', nullable: true)]
+    private ?TypeRecettePetroliere $typeRecette = null;
 
     #[ORM\Column(name: 'code_srot', type: Types::STRING, length: 16, nullable: true)]
     private ?string $codeSrot = null;
@@ -155,6 +161,18 @@ class CompteExtraction
     public function setType(?string $type): static
     {
         $this->type = $type;
+
+        return $this;
+    }
+
+    public function getTypeRecette(): ?TypeRecettePetroliere
+    {
+        return $this->typeRecette;
+    }
+
+    public function setTypeRecette(?TypeRecettePetroliere $typeRecette): static
+    {
+        $this->typeRecette = $typeRecette;
 
         return $this;
     }

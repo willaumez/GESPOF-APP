@@ -93,7 +93,7 @@ final class ReferentielCsvComptagesTest extends TestCase
         self::assertCount(9, $sansCode, '9 feuilles sans code (codes proposés G1…AR1)');
     }
 
-    public function testComptesPetrole39Dont31Actifs(): void
+    public function testComptesPetrole39Actifs(): void
     {
         $lignes = self::lireCsv('20-comptes-petrole-suivis.csv');
         self::assertCount(39, $lignes);
@@ -103,7 +103,7 @@ final class ReferentielCsvComptagesTest extends TestCase
                 ++$actifs;
             }
         }
-        self::assertSame(31, $actifs, '31 couples pétrole actifs 2025');
+        self::assertSame(39, $actifs, '39 couples pétrole, tous actifs (1812-201 compris)');
     }
 
     public function testComptesDouanes34(): void
@@ -144,8 +144,10 @@ final class ReferentielCsvComptagesTest extends TestCase
         // Seule copie d'amorçage : resources/sof/parametrable/ (tables/ et outils/).
         $base = dirname(__DIR__, 3).'/resources/sof/parametrable';
         self::assertDirectoryDoesNotExist(self::chemin('tables-decision'));
-        foreach (['tables/REGLEMENTS.csv', 'tables/ABCD.csv', 'tables/CORR_RECETTES.csv', 'tables/CORR_DEPENSES.csv', 'outils/meta-modele.sql', 'outils/resultat-test.txt'] as $f) {
+        foreach (['tables/REGLEMENTS.csv', 'tables/ABCD.csv', 'outils/meta-modele.sql', 'outils/resultat-test.txt'] as $f) {
             self::assertFileExists($base.'/'.$f);
         }
+        // Correspondants : leurs règles viennent du référentiel, pas d'une table de décision.
+        self::assertFileDoesNotExist($base.'/tables/CORR_DEPENSES.csv');
     }
 }

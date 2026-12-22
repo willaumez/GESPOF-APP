@@ -154,7 +154,8 @@ class RegleFlechageService
 
     /**
      * Couverture : catégories de correspondants sans règle (dernier lot actif) et, pour une
-     * période, lignes restées NONE en règlements, avances et crédits délégués.
+     * période, lignes restées NONE en règlements, avances et crédits délégués. Les comptes de correspondants à
+     * classer se lisent dans la chaîne du mois (Recettes › Correspondants › Traitement du mois).
      *
      * @return array<string, mixed>
      */
@@ -167,9 +168,8 @@ class RegleFlechageService
         }
 
         $date = $this->dateReference(null, $periodeId);
-        foreach ([DomaineFlechage::REGLEMENT, DomaineFlechage::AVANCE, DomaineFlechage::CREDIT_DELEGUE, DomaineFlechage::CORRESP_DEPENSE] as $domaine) {
-            // Correspondants (dépenses) : page « Dépenses › Correspondants » (lignes du lot).
-            $page = $domaine === DomaineFlechage::CORRESP_DEPENSE ? 'correspondants' : OngletsFlechage::pageDepenses($domaine);
+        foreach ([DomaineFlechage::REGLEMENT, DomaineFlechage::AVANCE, DomaineFlechage::CREDIT_DELEGUE] as $domaine) {
+            $page = OngletsFlechage::pageDepenses($domaine);
             if ($page === null) {
                 continue;
             }
@@ -177,10 +177,6 @@ class RegleFlechageService
                 + $this->depensesAutomatisees->nonFlechees($page, $periodeId);
             $domaineVue['par_valeur'] = $this->classerParValeur($domaineVue['par_valeur'] ?? [], $page, $date);
             $out['domaines'][] = $domaineVue;
-        }
-        $recettes = $this->couvertureCorrespondantsRecettes($periodeId, $date);
-        if ($recettes !== null) {
-            $out['domaines'][] = $recettes;
         }
 
         return $out;
@@ -202,7 +198,10 @@ class RegleFlechageService
         foreach ($groupes as $g) {
             $table = isset($g['table']) && is_string($g['table']) ? $g['table'] : null;
             $regle = isset($g['regle']) && is_numeric($g['regle']) ? (int) $g['regle'] : null;
-            $aTraiter = ($g['motif'] ?? null) === FlechageDeterministeService::MOTIF_AUCUNE_VERSION;
+            $aTraiter = \in_array($g['motif'] ?? null, [
+                FlechageDeterministeService::MOTIF_AUCUNE_VERSION,
+                FlechageDeterministeService::MOTIF_CATEGORIE_INCONNUE,
+            ], true);
             if ($table !== null && $regle !== null) {
                 $segments[$table] ??= $this->segmentsParPriorite($table, $date);
                 $infos = $segments[$table][$regle] ?? null;
@@ -259,72 +258,6 @@ class RegleFlechageService
     }
 
     /**
-     * Correspondants (recettes) : lignes de la période non fléchées, par catégorie.
-     *
-     * @return array<string, mixed>|null
-     */
-    private function couvertureCorrespondantsRecettes(?int $periodeId, \DateTimeImmutable $date): ?array
-    {
-        $periode = $periodeId !== null ? $this->periodeRepository->find($periodeId) : null;
-        if (!$periode instanceof Periode) {
-            return null;
-        }
-        $nb = 0;
-        $total = '0.00';
-        $nbNone = 0;
-        $montantNone = '0.00';
-        $parValeur = [];
-        foreach ($this->depensesAutomatisees->lignesLocales('correspondants', $periode, SensMontantCompte::RECETTE) as $ligne) {
-            $montant = (string) ($ligne['montant'] ?? '0.00');
-            ++$nb;
-            $total = bcadd($total, $montant, 2);
-            $res = $this->flechageDeterministe->flecher(
-                DomaineFlechage::CORRESP_RECETTE,
-                $ligne,
-                DateFlechage::pourLigne($ligne, $periode->getExercice()->getAnnee(), (int) ($ligne['mois'] ?? $periode->getMois())),
-            );
-            if ($res['code'] !== 'NONE' && $res['code'] !== '') {
-                continue;
-            }
-            ++$nbNone;
-            $montantNone = bcadd($montantNone, $montant, 2);
-            $categorie = trim((string) ($ligne['categorie'] ?? ''));
-            $cle = $categorie.'|'.($res['meta']['regle_code'] ?? '');
-            $parValeur[$cle] ??= [
-                'valeurs' => ['categorie' => $categorie],
-                'table' => $res['meta']['table_code'] ?? null,
-                'regle' => $res['meta']['regle_code'] ?? null,
-                'motif' => (string) ($res['motif'] ?? 'SANS_CODE'),
-                'nombre' => 0,
-                'montant' => '0.00',
-            ];
-            ++$parValeur[$cle]['nombre'];
-            $parValeur[$cle]['montant'] = bcadd($parValeur[$cle]['montant'], $montant, 2);
-        }
-        $groupes = array_values($parValeur);
-        usort($groupes, static fn (array $a, array $b): int => bccomp($b['montant'], $a['montant'], 2));
-
-        return [
-            'domaine' => DomaineFlechage::CORRESP_RECETTE->value,
-            'onglet' => DomaineFlechage::CORRESP_RECETTE->onglet(),
-            'libelle' => DomaineFlechage::CORRESP_RECETTE->libelle(),
-            'page' => 'correspondants-recettes',
-            'periode' => [
-                'id' => $periode->getId(),
-                'exercice_annee' => $periode->getExercice()->getAnnee(),
-                'mois' => $periode->getMois(),
-                'mois_libelle' => null,
-            ],
-            'nombre_lignes' => $nb,
-            'montant_total' => $total,
-            'nombre_non_flechees' => $nbNone,
-            'montant_non_flechees' => $montantNone,
-            'par_motif' => [],
-            'par_valeur' => $this->classerParValeur($groupes, 'correspondants', $date),
-        ];
-    }
-
-    /**
      * Valeurs connues d'une colonne (listes du testeur) : valeurs citées dans les règles en
      * vigueur, plus, pour la catégorie des correspondants, celles du dernier lot importé.
      *
@@ -339,10 +272,13 @@ class RegleFlechageService
         $domaine = $this->parserDomaine($domaineBrut);
         $dateRef = $this->dateReference($date, null);
 
-        $dansRegles = array_fill_keys($this->lecteur->valeursCitees($domaine, $colonne, $dateRef), true);
+        $correspondants = \in_array($domaine, [DomaineFlechage::CORRESP_RECETTE, DomaineFlechage::CORRESP_DEPENSE], true);
+        $dansRegles = array_fill_keys(
+            $correspondants ? $this->valeursCorrespondants($colonne) : $this->lecteur->valeursCitees($domaine, $colonne, $dateRef),
+            true,
+        );
         $dansLot = [];
-        if ($colonne === 'CATEGORIE'
-            && \in_array($domaine, [DomaineFlechage::CORRESP_RECETTE, DomaineFlechage::CORRESP_DEPENSE], true)) {
+        if ($colonne === 'CATEGORIE' && $correspondants) {
             $sens = $domaine === DomaineFlechage::CORRESP_RECETTE ? SensMontantCompte::RECETTE : SensMontantCompte::DEPENSE;
             $dansLot = array_fill_keys($this->categoriesDuDernierLot($sens), true);
         }
@@ -362,6 +298,22 @@ class RegleFlechageService
                 $valeurs,
             ),
         ];
+    }
+
+    /**
+     * Valeurs du référentiel « Correspondants » : catégories actives, ou comptes à ligne particulière.
+     *
+     * @return list<string>
+     */
+    private function valeursCorrespondants(string $colonne): array
+    {
+        $regles = [...$this->flechageDeterministe->correspondants()->regles('D'), ...$this->flechageDeterministe->correspondants()->regles('R')];
+
+        return match ($colonne) {
+            'CATEGORIE' => array_values(array_unique(array_column($regles, 'categorie'))),
+            'C_IT' => array_values(array_unique(array_merge([], ...array_column($regles, 'comptes')))),
+            default => [],
+        };
     }
 
     /**

@@ -3,6 +3,9 @@ import { formatMontant } from "@/shared/lib/format";
 /** Unité d'affichage des montants (maquette SOF — unitSeg). */
 export type UniteMontant = "F" | "M" | "Md";
 
+/** Valeur initiale du sélecteur Unité sur les pages SOF. */
+export const UNITE_MONTANT_DEFAUT: UniteMontant = "F";
+
 export const UNITES: { cle: UniteMontant; libelle: string }[] = [
   { cle: "F", libelle: "FCFA" },
   { cle: "M", libelle: "Millions" },

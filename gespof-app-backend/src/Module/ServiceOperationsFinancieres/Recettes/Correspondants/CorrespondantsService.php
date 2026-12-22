@@ -4,16 +4,12 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Recettes\Correspondants;
 
-use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\DateFlechage;
 use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
-use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\AnomalieImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\CorrespondantMouvement;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
-use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LigneFlechee;
-use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
@@ -21,9 +17,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Service\LotImportService;
 use App\Module\ServiceOperationsFinancieres\Imports\Service\LotRemplacementService;
-use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReferentielLecteur;
-use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDeterministeService;
-use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielCorrespondantsRepository;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -32,7 +26,8 @@ use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 /**
- * Imports › Services › Correspondants (F10 · DSI) et page Recettes › Correspondants.
+ * Imports › Services › Correspondants (F10 · DSI) : dépôt du fichier et son contenu. Il sert au contrôle
+ * de la chaîne du mois (TraitementCorrespondantsService), ou de source si le réglage le demande.
  *
  * Excel : CATÉGORIE, C_IT, LIBELLÉ, M01…M12 — montants en millions de FCFA → FCFA.
  * Un classeur peut contenir deux onglets (dépenses / recettes).
@@ -40,7 +35,6 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 class CorrespondantsService
 {
     public const SOURCE = 'srv-correspondants';
-    public const SOURCE_LIGNE_RECETTE = 'corr_recettes';
     private const ETAPE = 'correspondant_mouvement';
     private const MILLION = '1000000';
 
@@ -54,12 +48,9 @@ class CorrespondantsService
         private readonly PeriodeRepository $periodeRepository,
         private readonly LotImportRepository $lotImportRepository,
         private readonly CorrespondantMouvementRepository $mouvementRepository,
-        private readonly LigneFlecheeRepository $ligneFlecheeRepository,
         private readonly LotImportService $lotImportService,
         private readonly LotRemplacementService $lotRemplacementService,
-        private readonly RdModelCumulService $rdModelCumulService,
-        private readonly FlechageDeterministeService $flechageDeterministe,
-        private readonly ReferentielLecteur $referentielLecteur,
+        private readonly ReferentielCorrespondantsRepository $referentielCorrespondants,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
@@ -202,7 +193,7 @@ class CorrespondantsService
         $etat['categories_inconnues'] = $listeInconnues;
         if ($listeInconnues !== []) {
             $etat['alerte_categories'] = sprintf(
-                'Catégorie(s) inconnue(s) des tables CORR_* : %s.',
+                'Catégorie(s) absente(s) du référentiel Correspondants : %s.',
                 implode(', ', $listeInconnues),
             );
         }
@@ -222,7 +213,7 @@ class CorrespondantsService
         string $fichierNom,
         ?string $sha,
     ): LotImport {
-        $this->lotRemplacementService->remplacerPrecedents($periode, self::SOURCE, count($lignes));
+        $this->lotRemplacementService->remplacerPrecedents($periode, self::SOURCE, count($lignes), parametres: ['sens' => $sens->value]);
 
         $total = '0.00';
         foreach ($lignes as $l) {
@@ -286,8 +277,7 @@ class CorrespondantsService
      */
     private function lireFeuille(array $rows, int $idxEntete, array $map, SensMontantCompte $sens): array
     {
-        $domaine = $sens === SensMontantCompte::RECETTE ? DomaineFlechage::CORRESP_RECETTE : DomaineFlechage::CORRESP_DEPENSE;
-        $connues = $this->categoriesConnues($domaine);
+        $connues = $this->categoriesConnues();
 
         $lignes = [];
         $anomalies = [];
@@ -300,6 +290,11 @@ class CorrespondantsService
             $categorie = $this->texte($row[$map['CATEGORIE']] ?? null);
             $compte = isset($map['C_IT']) ? $this->texte($row[$map['C_IT']] ?? null) : null;
             $libelle = isset($map['LIBELLE']) ? $this->texte($row[$map['LIBELLE']] ?? null) : null;
+
+            // Ligne de total du fichier : elle compterait tout une seconde fois.
+            if ($compte === null && preg_match('/^total\b/iu', $categorie ?? $libelle ?? '') === 1) {
+                continue;
+            }
 
             if ($categorie === null) {
                 $anomalies[] = ['ligne' => $numLigne, 'colonne' => 'CATÉGORIE', 'motif' => 'Catégorie vide'];
@@ -362,7 +357,7 @@ class CorrespondantsService
                     $norm === 'CATEGORIE' => 'CATEGORIE',
                     $norm === 'C_IT' || $norm === 'COMPTE' => 'C_IT',
                     $norm === 'LIBELLE' => 'LIBELLE',
-                    (bool) preg_match('/^M0?([1-9]|1[0-2])$/', $norm, $mm) => 'M'.(int) $mm[1],
+                    (bool) preg_match('/^M?0?([1-9]|1[0-2])$/', $norm, $mm) => 'M'.(int) $mm[1],
                     default => null,
                 };
                 if ($canon !== null && !isset($map[$canon])) {
@@ -391,266 +386,20 @@ class CorrespondantsService
     }
 
     /**
-     * Catégories listées dans les tables CORR_* publiées (hors règle 900 = vide).
+     * Catégories actives du référentiel, par libellé exact (E-22 : casse et accents conservés).
      *
      * @return array<string, true>
      */
-    private function categoriesConnues(DomaineFlechage $domaine): array
+    private function categoriesConnues(): array
     {
-        $table = $domaine === DomaineFlechage::CORRESP_RECETTE ? 'CORR_RECETTES' : 'CORR_DEPENSES';
         $out = [];
-        try {
-            foreach ($this->referentielLecteur->lignes($table, new \DateTimeImmutable('today')) as $ligne) {
-                $cell = trim((string) ($ligne->getValeurs()['CATEGORIE'] ?? ''));
-                if ($cell === '') {
-                    continue;
-                }
-                foreach (explode('|', $cell) as $partie) {
-                    $p = trim($partie);
-                    if ($p !== '') {
-                        // E-22 : égalité exacte (casse et accents conservés).
-                        $out[$p] = true;
-                    }
-                }
+        foreach ($this->referentielCorrespondants->referentielComplet()['categories'] as $categorie) {
+            if ($categorie['actif']) {
+                $out[$categorie['libelle']] = true;
             }
-        } catch (\Throwable) {
-            return [];
         }
 
         return $out;
-    }
-
-    /**
-     * Règles en vigueur à $date (fin du mois du mouvement, ou de la période affichée).
-     *
-     * @return array{code: string, motif: ?string, meta: array<string, mixed>}
-     */
-    private function flecherCategorie(DomaineFlechage $domaine, ?string $categorie, \DateTimeImmutable $date, ?string $compte = null): array
-    {
-        $res = $this->flechageDeterministe->flecher($domaine, [
-            'categorie' => $categorie,
-            'compte' => $compte,
-        ], $date);
-
-        return [
-            'code' => $res['code'],
-            'motif' => $res['motif'],
-            'meta' => $res['meta'],
-        ];
-    }
-
-    // ------------------------------------------------------------------
-    // Recettes › Correspondants
-    // ------------------------------------------------------------------
-
-    /**
-     * Recettes correspondants (lot F10 RECETTE actif) : lignes compte × mois + code de fléchage.
-     *
-     * @return array<string, mixed>
-     */
-    public function obtenirRecettes(?int $periodeId = null): array
-    {
-        $periode = $this->resoudrePeriode($periodeId);
-        if (!$periode instanceof Periode || $periode->getId() === null) {
-            return [
-                'periode' => null,
-                'lot' => null,
-                'lignes' => [],
-                'categories' => [],
-                'total_mois' => '0.00',
-                'total_cumul' => '0.00',
-                'total_annee' => '0.00',
-                'message' => 'Aucune période SROT.',
-            ];
-        }
-
-        $lots = $this->lotsActifs($periode->getId(), SensMontantCompte::RECETTE);
-        $lot = $lots[0] ?? null;
-        $out = [
-            'periode' => $this->serialiserPeriode($periode),
-            'lot' => $lot?->getId() !== null ? $this->lotImportService->obtenir($lot->getId()) : null,
-            'lignes' => [],
-            'categories' => [],
-            'total_mois' => '0.00',
-            'total_cumul' => '0.00',
-            'total_annee' => '0.00',
-            'message' => null,
-        ];
-        if (!$lot instanceof LotImport || $lot->getId() === null) {
-            $out['message'] = 'Aucun lot F10 (correspondants · recettes) actif pour cette période.';
-
-            return $out;
-        }
-
-        $moisPeriode = $periode->getMois();
-        /** @var array<string, array<string, mixed>> $grille */
-        $grille = [];
-        foreach ($this->mouvementRepository->listerParLots([$lot->getId()], SensMontantCompte::RECETTE) as $m) {
-            $cle = ($m->getCategorie() ?? '').'|'.($m->getCompte() ?? '').'|'.($m->getLibelle() ?? '');
-            $grille[$cle] ??= [
-                'categorie' => $m->getCategorie() ?? '(sans catégorie)',
-                'compte' => $m->getCompte(),
-                'libelle' => $m->getLibelle(),
-                'rubrique_code' => null,
-                'mois' => array_fill(1, 12, '0.00'),
-                'montant_mois' => '0.00',
-                'cumul' => '0.00',
-                'total_annee' => '0.00',
-            ];
-            $mois = $m->getMois();
-            $mt = $m->getMontant();
-            $grille[$cle]['mois'][$mois] = bcadd($grille[$cle]['mois'][$mois], $mt, 2);
-            $grille[$cle]['total_annee'] = bcadd($grille[$cle]['total_annee'], $mt, 2);
-            if ($mois === $moisPeriode) {
-                $grille[$cle]['montant_mois'] = bcadd($grille[$cle]['montant_mois'], $mt, 2);
-            }
-            if ($mois <= $moisPeriode) {
-                $grille[$cle]['cumul'] = bcadd($grille[$cle]['cumul'], $mt, 2);
-            }
-        }
-
-        $totalMois = '0.00';
-        $totalCumul = '0.00';
-        $totalAnnee = '0.00';
-        $catsUniques = [];
-        $nonRetenues = [];
-        foreach ($grille as &$ligne) {
-            $fleche = $this->flecherCategorie(
-                DomaineFlechage::CORRESP_RECETTE,
-                is_string($ligne['categorie']) ? $ligne['categorie'] : null,
-                DateFlechage::finDeMois($periode->getExercice()->getAnnee(), $moisPeriode),
-            );
-            $ligne['rubrique_code'] = $fleche['code'];
-            $ligne['flechage_motif'] = $fleche['motif'];
-            $ligne['flechage_meta'] = $fleche['meta'];
-            if ($fleche['code'] === 'NONE' && is_string($ligne['categorie']) && $ligne['categorie'] !== '') {
-                $nonRetenues[$ligne['categorie']] = true;
-            }
-            $ligne['mois'] = array_values($ligne['mois']);
-            $totalMois = bcadd($totalMois, $ligne['montant_mois'], 2);
-            $totalCumul = bcadd($totalCumul, $ligne['cumul'], 2);
-            $totalAnnee = bcadd($totalAnnee, $ligne['total_annee'], 2);
-            $catsUniques[$ligne['categorie']] = true;
-        }
-        unset($ligne);
-
-        $out['lignes'] = array_values($grille);
-        $out['categories'] = array_keys($catsUniques);
-        sort($out['categories']);
-        $out['categories_non_retenues'] = array_keys($nonRetenues);
-        sort($out['categories_non_retenues']);
-        $out['total_mois'] = $totalMois;
-        $out['total_cumul'] = $totalCumul;
-        $out['total_annee'] = $totalAnnee;
-        $out['message'] = $grille === [] ? 'Aucun mouvement.' : null;
-
-        return $out;
-    }
-
-    /**
-     * Persiste ligne_flechee recettes correspondants (exercice) puis reconstruit montant_mensuel AUTO.
-     * Un seul lot F10 recettes de la période de référence ; chaque mois est rattaché à la période homonyme.
-     *
-     * @return array<string, mixed>
-     */
-    public function recalculerRecettes(?int $periodeId = null): array
-    {
-        $periodeRef = $this->resoudrePeriode($periodeId);
-        if (!$periodeRef instanceof Periode || $periodeRef->getId() === null) {
-            throw new DonneesInvalidesException('Aucune période SROT.');
-        }
-
-        $annee = $periodeRef->getExercice()->getAnnee();
-        $periodes = $this->periodeRepository->listerParExercice($annee);
-        $periodesParMois = [];
-        foreach ($periodes as $p) {
-            if ($p->getId() !== null) {
-                $this->ligneFlecheeRepository->supprimerParPeriodeEtSource(
-                    $p->getId(),
-                    self::SOURCE_LIGNE_RECETTE,
-                );
-                $periodesParMois[$p->getMois()] = $p;
-            }
-        }
-        $this->em->flush();
-
-        $lots = $this->lotsActifs($periodeRef->getId(), SensMontantCompte::RECETTE);
-        $lot = $lots[0] ?? null;
-        if (!$lot instanceof LotImport || $lot->getId() === null) {
-            // Fallback : dernier lot recettes actif de l'exercice.
-            foreach ($periodes as $p) {
-                if ($p->getId() === null) {
-                    continue;
-                }
-                $candidats = $this->lotsActifs($p->getId(), SensMontantCompte::RECETTE);
-                if ($candidats !== []) {
-                    $lot = $candidats[0];
-                    break;
-                }
-            }
-        }
-        if (!$lot instanceof LotImport || $lot->getId() === null) {
-            throw new DonneesInvalidesException(
-                'Aucun lot F10 (correspondants · recettes) actif pour cette période.',
-            );
-        }
-
-        /** @var array<string, array{code: string, mois: int, montant: string}> $agregats */
-        $agregats = [];
-        foreach ($this->mouvementRepository->listerParLots([$lot->getId()], SensMontantCompte::RECETTE) as $m) {
-            $fleche = $this->flecherCategorie(
-                DomaineFlechage::CORRESP_RECETTE,
-                $m->getCategorie(),
-                DateFlechage::finDeMois($annee, $m->getMois()),
-            );
-            $code = $fleche['code'];
-            if ($code === '' || $code === 'NONE') {
-                continue;
-            }
-            $mois = $m->getMois();
-            if ($mois < 1 || $mois > 12) {
-                continue;
-            }
-            $cle = $code.'|'.$mois;
-            $agregats[$cle] ??= [
-                'code' => $code,
-                'mois' => $mois,
-                'montant' => '0.00',
-                'table' => $fleche['meta']['table'] ?? 'CORR_RECETTES',
-                'version' => $fleche['meta']['version'] ?? null,
-                'priorite' => $fleche['meta']['regle'] ?? null,
-            ];
-            $agregats[$cle]['montant'] = bcadd($agregats[$cle]['montant'], $m->getMontant(), 2);
-        }
-
-        $nbLignes = 0;
-        foreach ($agregats as $a) {
-            $periodeCible = $periodesParMois[$a['mois']] ?? $periodeRef;
-            $this->em->persist(new LigneFlechee(
-                self::SOURCE_LIGNE_RECETTE,
-                $a['code'].'-'.$a['mois'],
-                $periodeCible,
-                $a['code'],
-                $a['mois'],
-                $a['montant'],
-                null,
-                isset($a['table']) ? (string) $a['table'] : null,
-                isset($a['version']) ? (int) $a['version'] : null,
-                isset($a['priorite']) ? (int) $a['priorite'] : null,
-            ));
-            ++$nbLignes;
-        }
-
-        $this->em->flush();
-        $cumul = $this->rdModelCumulService->recalculerAuto($annee);
-
-        return [
-            'periode' => $this->serialiserPeriode($periodeRef),
-            'lot_id' => $lot->getId(),
-            'nb_lignes_flechees' => $nbLignes,
-            'cumul' => $cumul,
-            'etat' => $this->obtenirRecettes($periodeRef->getId()),
-        ];
     }
 
     // ------------------------------------------------------------------

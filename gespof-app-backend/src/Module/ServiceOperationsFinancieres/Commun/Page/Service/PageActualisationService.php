@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Commun\Page\Service;
 
+use App\Module\ServiceOperationsFinancieres\Commun\Oracle\AnnulationChargements;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Repository\OracleSnapshotRepository;
@@ -83,7 +84,7 @@ final class PageActualisationService
     private const MESSAGE_COMPARAISON_ABANDONNEE = 'Comparaison non validée depuis plus d’un cycle — remplacée par la synchronisation automatique.';
 
     private const MESSAGE_WORKER_ABSENT = 'Actualisation non démarrée après 90 s : aucun worker Messenger disponible '
-        .'(messenger:consume sof_long arrêté, ou occupé par d\'autres traitements longs). '
+        .'(messenger:consume sof_long arrêté). '
         .'En dev : scripts\dev.ps1 ou `symfony server:start -d`, puis relancez Actualiser.';
 
     public function __construct(
@@ -100,6 +101,7 @@ final class PageActualisationService
         #[Autowire(service: 'sof.lock.factory')]
         private readonly LockFactory $verrous,
         private readonly AppConfig $config,
+        private readonly AnnulationChargements $annulation,
     ) {
     }
 
@@ -113,59 +115,6 @@ final class PageActualisationService
         }
 
         $blocageComptes = $this->comptesExtractionPrerequis->messagePourPage($pageCode);
-
-        // Pages métier Postgres : lecture directe (pas sof_page_snapshot — réservé au cache Oracle).
-        if (\in_array($pageCode, [
-            SofPageOracleCatalogue::RECETTES_DOUANES_ANNUELLE,
-            SofPageOracleCatalogue::RECETTES_DOUANES_RAPPROCHEMENT,
-            SofPageOracleCatalogue::RECETTES_PETROLE_BEAC,
-            SofPageOracleCatalogue::RECETTES_PETROLE_DRPHP,
-        ], true)) {
-            $payload = $this->pageMetierBridge->calculer(
-                $pageCode,
-                $plage,
-                $plage->periode?->getId(),
-            );
-
-            if ($pageCode === SofPageOracleCatalogue::RECETTES_DOUANES_ANNUELLE) {
-                $mois = $payload['mois_enregistres'] ?? [];
-                $ok = \is_array($mois) && $mois !== [];
-                $message = $ok
-                    ? null
-                    : (string) ($payload['message'] ?? 'Aucun mois enregistré pour cet exercice.');
-            } else {
-                $lignes = $payload['lignes'] ?? [];
-                $ok = \is_array($lignes) && $lignes !== [];
-                $message = $ok
-                    ? null
-                    : match ($pageCode) {
-                        SofPageOracleCatalogue::RECETTES_PETROLE_BEAC => (string) (
-                            $payload['message'] ?? 'Aucun récapitulatif BEAC — Actualiser puis Valider.'
-                        ),
-                        SofPageOracleCatalogue::RECETTES_DOUANES_RAPPROCHEMENT => 'Aucun rapprochement enregistré pour cette période — Actualiser pour charger Oracle.',
-                        default => (string) ($payload['message'] ?? 'Aucune donnée enregistrée — Actualiser puis Valider.'),
-                    };
-            }
-
-            if ($blocageComptes !== null) {
-                $message = $blocageComptes;
-                if (!$ok) {
-                    // Sans comptes, Actualiser échouerait : ne pas pousser vers cette action.
-                    $ok = false;
-                }
-            }
-
-            return [
-                'statut' => $ok ? 'ok' : 'vide',
-                'page_code' => $pageCode,
-                'plage' => ['debut' => $plage->debutIso(), 'fin' => $plage->finIso()],
-                'periode_id' => $plage->periode?->getId(),
-                'extrait_le' => $ok ? (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM) : null,
-                'presets' => SofPageOracleCatalogue::presets($pageCode),
-                'message' => $message,
-                'payload' => $ok ? $payload : null,
-            ];
-        }
 
         $res = $this->pageSnapshotLecteur->lire($pageCode, $plage);
         if ($blocageComptes !== null && ($res['statut'] ?? '') === 'vide') {
@@ -356,6 +305,11 @@ final class PageActualisationService
      */
     public function executer(int $actualisationId, bool $relireOracle = false, ?\DateTimeImmutable $lectureOracleDepuis = null): void
     {
+        $this->annulation->suivre(fn () => $this->executerJob($actualisationId, $relireOracle, $lectureOracleDepuis));
+    }
+
+    private function executerJob(int $actualisationId, bool $relireOracle, ?\DateTimeImmutable $lectureOracleDepuis): void
+    {
         if (\function_exists('ini_set')) {
             @ini_set('memory_limit', '2048M');
             @ini_set('max_execution_time', '0');
@@ -387,9 +341,7 @@ final class PageActualisationService
                 $job->progresser(
                     'agregation',
                     25,
-                    $pageCode === SofPageOracleCatalogue::RECETTES_DOUANES_ANNUELLE
-                        ? 'Agrégation des mois enregistrés…'
-                        : 'Préparation des données…',
+                    'Préparation des données…',
                     'en_cours',
                 );
                 $this->em->flush();
@@ -728,9 +680,10 @@ final class PageActualisationService
         }
         $maintenant = (new \DateTimeImmutable())->getTimestamp();
         $age = $maintenant - $job->getCreeLe()->getTimestamp();
-        // Sans aucune étape après 90 s = message jamais pris par un worker Messenger.
+        // Sans aucune étape après 90 s = message jamais pris par un worker Messenger, sauf si un worker
+        // est occupé : l'actualisation attend alors son tour.
         if ($job->getProgression() === 0 && $job->getEtape() === null && $age >= 90) {
-            return true;
+            return !$this->workerLongOccupe();
         }
         // Une page enchaîne plusieurs lectures Oracle (jusqu'à 5) : le délai porte sur l'étape courante.
         $debutEtape = $job->getDebutEtapeCourante();
@@ -740,6 +693,18 @@ final class PageActualisationService
         }
 
         return $age >= self::DELAI_JOB_BLOQUE_SECONDES;
+    }
+
+    /**
+     * Un worker de `sof_long` traite un message pris depuis moins d'une étape bloquée. Au-delà, le
+     * message peut être celui d'un worker disparu : il ne compte plus. Messenger date en UTC.
+     */
+    private function workerLongOccupe(): bool
+    {
+        return (bool) $this->em->getConnection()->fetchOne(
+            "SELECT 1 FROM messenger_messages WHERE queue_name IN ('sof_long', 'sof_page_active') AND delivered_at > :depuis LIMIT 1",
+            ['depuis' => gmdate('Y-m-d H:i:s', time() - self::DELAI_ETAPE_BLOQUEE_SECONDES)],
+        );
     }
 
     /**
@@ -1144,20 +1109,9 @@ final class PageActualisationService
         sort($cles, \SORT_STRING);
 
         $refs = array_values($mapNouv !== [] ? $mapNouv : $mapAct);
-        $estDouane = str_starts_with($pageCode, 'recettes.douanes');
         $colsBase = $colonnesImposees ?? array_values(array_filter(
             $this->colonnesTableau($pageCode, $refs),
-            static function (array $c) use ($cleMontant, $estDouane): bool {
-                if ($c['cle'] === $cleMontant) {
-                    return false;
-                }
-                // Douanes : comparaison DOMF uniquement (pas DRPHP / écart page).
-                if ($estDouane && \in_array($c['cle'], ['montant_externe', 'ecart'], true)) {
-                    return false;
-                }
-
-                return true;
-            },
+            static fn (array $c): bool => $c['cle'] !== $cleMontant,
         ));
         if ($colsBase === []) {
             $colsBase = [['cle' => $cleId, 'libelle' => 'Clé']];
@@ -1173,7 +1127,7 @@ final class PageActualisationService
                 'cle' => 'montant_nouveau',
                 'libelle' => $libelleMontant !== null
                     ? $libelleMontant.' (nouveau)'
-                    : ($estDouane ? 'DOMF (nouveau)' : 'Nouveau'),
+                    : 'Nouveau',
             ],
             ['cle' => 'delta', 'libelle' => 'Δ'],
             ['cle' => 'statut_cmp', 'libelle' => 'Statut'],
@@ -1243,12 +1197,16 @@ final class PageActualisationService
 
     private function cleIdentifiant(string $pageCode): string
     {
-        return str_starts_with($pageCode, 'recettes.douanes') ? 'cle' : 'code';
+        unset($pageCode);
+
+        return 'code';
     }
 
     private function cleMontant(string $pageCode): string
     {
-        return str_starts_with($pageCode, 'recettes.douanes') ? 'montant_domf' : 'montant';
+        unset($pageCode);
+
+        return 'montant';
     }
 
     /**
@@ -1283,27 +1241,6 @@ final class PageActualisationService
                 'code' => 'Clé',
                 'libelle' => 'Libellé',
                 'montant' => 'RAP',
-            ],
-            str_starts_with($pageCode, 'recettes.petrole.beac') => [
-                'code' => 'Code',
-                'type_recette' => 'Type de recette',
-                'montant' => 'Montant',
-            ],
-            str_starts_with($pageCode, 'recettes.douanes') => [
-                'cle' => 'Compte',
-                'libelle' => 'Libellé',
-                'montant_domf' => 'DOMF',
-                'montant_externe' => 'DRPHP',
-                'ecart' => 'Écart',
-            ],
-            str_starts_with($pageCode, 'recettes.petrole') => [
-                'code' => 'Code',
-                'libelle' => 'Libellé',
-                'type_recette' => 'Type',
-                'montant' => 'Montant',
-                'montant_domf' => 'DOMF',
-                'montant_externe' => 'DRPHP',
-                'ecart' => 'Écart',
             ],
             default => [
                 'code' => 'Code',

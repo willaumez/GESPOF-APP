@@ -7,6 +7,7 @@ import type {
   TypeOperationCode,
 } from "@/portails/Sof/types/regles-flechage.interface";
 import { cn } from "@/shared/lib/utils";
+import { estRegleCorrespondant, LienCorrespondants } from "./LienCorrespondants";
 import { TEXTES } from "./libelles";
 import { BOUTON, BOUTON_PETIT, CARTE, CHAMP, MONO } from "./styles";
 
@@ -75,7 +76,7 @@ export function VueParType({
                   <span className="whitespace-nowrap font-semibold text-[#1e6650]" style={{ fontFamily: MONO }}>
                     → {r.code} <span className="font-sans font-medium text-[#64748b]">{r.libelle_code ?? ""}</span>
                   </span>
-                  {estChef ? (
+                  {estChef && !estRegleCorrespondant(t.type) ? (
                     <span className="flex gap-1.5">
                       <button type="button" className={BOUTON_PETIT} onClick={() => onChangerLigne(r)}>
                         {TEXTES.changerLigne}
@@ -90,6 +91,11 @@ export function VueParType({
                 </li>
               ))}
             </ol>
+            {estRegleCorrespondant(t.type) ? (
+              <p className="mt-2.5 mb-0 rounded-[10px] border border-[#bfdccf] bg-[#f0f8f4] px-3 py-2.5 text-[14px] text-[#0f172a]">
+                {TEXTES.correspondants} <LienCorrespondants>{TEXTES.correspondantsLien}</LienCorrespondants>.
+              </p>
+            ) : null}
             {estChef && t.ajout ? (
               <div className="mt-2.5">
                 <button type="button" className={BOUTON} onClick={() => onAjouter(t.type)}>

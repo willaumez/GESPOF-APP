@@ -8,7 +8,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 
 /**
  * Valeurs de départ du référentiel comptes d'extraction (constantes migrées).
- * Non-régression : 39 couples pétrole = ComptesPetroleReferentiel::FEUILLES (CSV 20).
+ * Non-régression : 15 couples pétrole = ComptesPetroleReferentiel::FEUILLES (CSV 20).
  *
  * @phpstan-type LigneSeed array{
  *   famille: FamilleCompteExtraction,
@@ -17,6 +17,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
  *   libelle: string,
  *   type: ?string,
  *   code_srot: ?string,
+ *   fichier?: ?string,
  *   bancaire_seulement?: bool,
  *   regroupement?: ?string,
  *   actif?: bool,
@@ -32,10 +33,8 @@ final class ComptesExtractionSeed
     {
         return [
             ...self::petrole(),
-            ...self::tva(),
             ...self::avances(),
             ...self::creditsDelegues(),
-            ...self::recettesFiscales(),
             ...self::mouvementsFonds(),
             ...self::fichesComptes(),
             ...self::deversements(),
@@ -43,7 +42,7 @@ final class ComptesExtractionSeed
     }
 
     /**
-     * 39 couples — miroir exact de ComptesPetroleReferentiel::FEUILLES (31 actifs 2025).
+     * 15 couples — miroir exact de ComptesPetroleReferentiel::FEUILLES.
      *
      * @return list<LigneSeed>
      */
@@ -59,26 +58,13 @@ final class ComptesExtractionSeed
                 'libelle' => $f['libelle'],
                 'type' => $type?->value ?? ($f['type'] !== '' ? $f['type'] : null),
                 'code_srot' => ComptesPetroleReferentiel::codeSrotPourTypeCsv($f['type']),
+                'fichier' => $f['fichier'],
                 'actif' => $f['actif'],
                 'ordre' => $f['ordre'],
             ];
         }
 
         return $out;
-    }
-
-    /** @return list<LigneSeed> */
-    public static function tva(): array
-    {
-        return [[
-            'famille' => FamilleCompteExtraction::TVA,
-            'compte' => '4781-31',
-            'nature' => '81',
-            'libelle' => 'Règlements TVA IG',
-            'type' => null,
-            'code_srot' => null,
-            'ordre' => 0,
-        ]];
     }
 
     /** @return list<LigneSeed> */
@@ -118,49 +104,6 @@ final class ComptesExtractionSeed
             'code_srot' => null,
             'ordre' => 0,
         ]];
-    }
-
-    /** @return list<LigneSeed> */
-    public static function recettesFiscales(): array
-    {
-        return [
-            [
-                'famille' => FamilleCompteExtraction::RECETTES_FISCALES,
-                'compte' => '1812%',
-                'nature' => null,
-                'libelle' => 'Recettes fiscales 1812',
-                'type' => null,
-                'code_srot' => null,
-                'ordre' => 0,
-            ],
-            [
-                'famille' => FamilleCompteExtraction::RECETTES_FISCALES,
-                'compte' => '4781%',
-                'nature' => null,
-                'libelle' => 'Recettes fiscales 4781',
-                'type' => null,
-                'code_srot' => null,
-                'ordre' => 1,
-            ],
-            [
-                'famille' => FamilleCompteExtraction::RECETTES_FISCALES,
-                'compte' => '4783%',
-                'nature' => null,
-                'libelle' => 'Recettes fiscales 4783',
-                'type' => null,
-                'code_srot' => null,
-                'ordre' => 2,
-            ],
-            [
-                'famille' => FamilleCompteExtraction::RECETTES_FISCALES,
-                'compte' => '1812-211',
-                'nature' => null,
-                'libelle' => 'Précompte TVA (toute disponibilité)',
-                'type' => 'PRECOMPTE_TVA',
-                'code_srot' => null,
-                'ordre' => 3,
-            ],
-        ];
     }
 
     /** @return list<LigneSeed> */

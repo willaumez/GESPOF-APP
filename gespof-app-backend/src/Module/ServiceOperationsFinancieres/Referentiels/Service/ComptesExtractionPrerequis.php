@@ -79,6 +79,10 @@ final class ComptesExtractionPrerequis
 
     public function estConfigure(FamilleCompteExtraction $famille): bool
     {
+        if (in_array($famille, [FamilleCompteExtraction::RECETTES_FISCALES, FamilleCompteExtraction::TVA], true)) {
+            return $this->comptesExtractionProvider->motifsCompte($famille) !== [];
+        }
+
         return $this->comptesExtractionProvider->actifs($famille, new \DateTimeImmutable()) !== [];
     }
 }
