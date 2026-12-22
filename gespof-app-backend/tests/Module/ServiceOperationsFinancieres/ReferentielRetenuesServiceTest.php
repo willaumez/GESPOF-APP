@@ -13,6 +13,7 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\ORM\EntityManagerInterface;
 use DoctrineMigrations\Version20261222100000;
 use DoctrineMigrations\Version20261222120000;
+use DoctrineMigrations\Version20261222130000;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -184,6 +185,33 @@ final class ReferentielRetenuesServiceTest extends KernelTestCase
         } catch (ConflitMetierException $e) {
             self::assertStringContainsString($extrait, $e->getMessage());
         }
+    }
+
+    public function testLaCnamgsSortDesRecettesDesCorrespondantsEtResteEnDepenses(): void
+    {
+        $this->connexion->executeStatement("DELETE FROM sof_correspondant_compte WHERE compte = '4663-317'");
+        $this->connexion->insert('sof_correspondant_categorie', ['libelle' => 'Test CNAMGS', 'ligne_recettes' => 'AAA', 'ligne_depenses' => 'AL', 'ordre' => 999]);
+        $categorie = (int) $this->connexion->lastInsertId();
+        $this->connexion->insert('sof_correspondant_compte', ['compte' => '4663-317', 'libelle' => 'COTISATIONS CNAMGS', 'categorie_id' => $categorie]);
+        $effectif = fn (): array => $this->connexion->fetchNumeric(
+            "SELECT coalesce(c.ligne_recettes, k.ligne_recettes), coalesce(c.ligne_depenses, k.ligne_depenses), c.motif_hors_srot
+             FROM sof_correspondant_compte c JOIN sof_correspondant_categorie k ON k.id = c.categorie_id WHERE c.compte = '4663-317'",
+        );
+
+        require_once dirname(__DIR__, 3).'/migrations/Version20261222130000.php';
+        $executer = function (): int {
+            $migration = new Version20261222130000($this->connexion, new NullLogger());
+            $migration->up(new Schema());
+            $lignes = 0;
+            foreach ($migration->getSql() as $requete) {
+                $lignes += (int) $this->connexion->executeStatement($requete->getStatement());
+            }
+
+            return $lignes;
+        };
+        self::assertSame(1, $executer());
+        self::assertSame(['HORS_SROT', 'AL', 'Compté en 420 (Retenues pension et CNAMGS)'], $effectif(), 'Recettes hors SROT avec motif ; dépenses de la catégorie.');
+        self::assertSame(0, $executer(), 'Rejouée : rien ne change.');
     }
 
     private function executerMigration(): int
