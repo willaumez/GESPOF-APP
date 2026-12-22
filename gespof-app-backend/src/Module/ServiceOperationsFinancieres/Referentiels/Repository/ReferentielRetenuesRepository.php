@@ -116,6 +116,21 @@ final class ReferentielRetenuesRepository
         ));
     }
 
+    /**
+     * Tous les comptes, actifs et inactifs, pour la chaîne du mois.
+     *
+     * @return list<array{compte: string, libelle_ligne: string, ligne_srot: string, actif: bool}>
+     */
+    public function tousLesComptes(): array
+    {
+        return array_map(static fn (array $l): array => [
+            'compte' => (string) $l['compte'],
+            'libelle_ligne' => (string) $l['libelle_ligne'],
+            'ligne_srot' => (string) $l['ligne_srot'],
+            'actif' => (bool) $l['actif'],
+        ], $this->connexion->fetchAllAssociative('SELECT compte, libelle_ligne, ligne_srot, actif FROM sof_retenue_compte ORDER BY ordre, compte'));
+    }
+
     /** Lignes de la chaîne du mois qui citent ce compte (mouvements, ajustements). */
     public function nbUtilisations(string $compte): int
     {

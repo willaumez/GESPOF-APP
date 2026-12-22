@@ -398,6 +398,27 @@ class DepensesManuellesService
     }
 
     /**
+     * Montants calculés de lignes du modèle Imputations, mois par mois (pour la reprise des saisies
+     * par la chaîne des retenues pension et CNAMGS).
+     *
+     * @param list<int> $lignes numéros de ligne du modèle
+     *
+     * @return array<int, list<string>> ligne → 12 montants (janvier à décembre)
+     */
+    public function montantsDesLignes(int $exerciceAnnee, array $lignes): array
+    {
+        $calculees = $this->calculerImputationsCompletes($exerciceAnnee);
+        $out = [];
+        foreach ($lignes as $ligne) {
+            for ($i = 0; $i < 12; ++$i) {
+                $out[$ligne][$i] = (string) ($calculees[$i][$ligne] ?? '0.00');
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * @return list<array<int, string>> index mois 0..11 → (ligne → montant)
      */
     private function calculerImputationsCompletes(int $exerciceAnnee): array

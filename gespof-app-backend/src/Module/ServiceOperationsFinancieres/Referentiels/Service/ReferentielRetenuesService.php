@@ -10,6 +10,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\CompteRetenue;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\ParametreRetenue;
+use App\Module\ServiceOperationsFinancieres\Recettes\Retenues\Support\SourceMouvementsRetenues;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielRetenuesRepository;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\ConflitMetierException;
@@ -21,6 +22,7 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 /**
  * Référentiel des retenues pension et CNAMGS : les comptes et la ligne SROT de chacun, et les
@@ -33,9 +35,6 @@ final class ReferentielRetenuesService
 {
     public const PAR_PAGE_AUTORISES = [10, 25, 50, 100];
     public const PAR_PAGE_DEFAUT = 25;
-
-    /** Sources de mouvements que la chaîne sait lire. Oracle : requête à écrire (form de la fiche de compte). */
-    public const SOURCES_DISPONIBLES = [ParametreRetenue::FICHE];
 
     private const STATUTS = ['actifs', 'inactifs', 'tous'];
     private const MAX_LIGNES_IMPORT = 500;
@@ -56,6 +55,9 @@ final class ReferentielRetenuesService
         private readonly Security $security,
         private readonly ScriptPoolSof $scriptPoolSof,
         private readonly SofOracleLignesCache $oracleCache,
+        /** @var iterable<SourceMouvementsRetenues> */
+        #[AutowireIterator(SourceMouvementsRetenues::TAG)]
+        private readonly iterable $sources,
     ) {
     }
 
@@ -104,7 +106,7 @@ final class ReferentielRetenuesService
     {
         $options = $this->repository->options();
         $options['sources'] = array_map(
-            static fn (array $s): array => $s + ['disponible' => in_array($s['code'], self::SOURCES_DISPONIBLES, true)],
+            fn (array $s): array => $s + ['disponible' => $this->sourceDisponible($s['code'])],
             $options['sources'],
         );
 
@@ -238,7 +240,7 @@ final class ReferentielRetenuesService
         $erreurs = [];
         if (array_key_exists(ParametreRetenue::SOURCE, $d)) {
             $valeurs[ParametreRetenue::SOURCE] = $this->choix($d[ParametreRetenue::SOURCE], ParametreRetenue::SOURCES, ParametreRetenue::SOURCE, 'Choisissez la source des montants.', $erreurs);
-            if ($valeurs[ParametreRetenue::SOURCE] !== '' && !in_array($valeurs[ParametreRetenue::SOURCE], self::SOURCES_DISPONIBLES, true)) {
+            if ($valeurs[ParametreRetenue::SOURCE] !== '' && !$this->sourceDisponible($valeurs[ParametreRetenue::SOURCE])) {
                 $erreurs[ParametreRetenue::SOURCE] = $valeurs[ParametreRetenue::SOURCE] === ParametreRetenue::ORACLE
                     ? 'Source Oracle pas encore disponible.'
                     : 'Cette source n’est pas encore disponible.';
@@ -589,6 +591,18 @@ final class ReferentielRetenuesService
     // ------------------------------------------------------------------
     // Outils
     // ------------------------------------------------------------------
+
+    /** La chaîne sait lire cette source (Oracle : requête à écrire, à partir du form de la fiche de compte). */
+    private function sourceDisponible(string $code): bool
+    {
+        foreach ($this->sources as $source) {
+            if ($source->code() === $code) {
+                return $source->disponible();
+            }
+        }
+
+        return false;
+    }
 
     private function exigerRessource(string $ressource): void
     {
