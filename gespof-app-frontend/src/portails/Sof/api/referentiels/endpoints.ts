@@ -21,6 +21,8 @@ export const ENDPOINTS_REFERENTIELS = {
   REFERENTIEL_TVA: "/api/v1/sof/referentiel/tva",
   /** Référentiel des correspondants : /{categories|comptes|racines}, /options, /libelle-oracle. */
   REFERENTIEL_CORRESPONDANTS: "/api/v1/sof/referentiel/correspondants",
+  /** Référentiel des retenues pension et CNAMGS : /comptes, /options, /parametres, /libelle-oracle. */
+  REFERENTIEL_RETENUES: "/api/v1/sof/referentiel/retenues",
   POSTES_COMPTABLES: "/api/v1/sof/referentiel/postes-comptables",
   EXCLUSIONS_RAP: "/api/v1/sof/referentiel/exclusions-rap",
   COMPLETUDE: "/api/v1/sof/referentiel/completude",

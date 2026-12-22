@@ -651,6 +651,12 @@ export const MENU_SOF: MenuPortal = {
               Users,
             ),
             leaf(
+              "sof-ref-retenues",
+              "Retenues pension et CNAMGS",
+              "/sof/referentiels/retenues",
+              HeartPulse,
+            ),
+            leaf(
               "sof-ref-comptes",
               "Comptes",
               "/sof/referentiels/comptes-extraction",

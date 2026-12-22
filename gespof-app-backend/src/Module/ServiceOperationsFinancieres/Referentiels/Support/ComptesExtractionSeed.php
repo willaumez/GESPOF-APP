@@ -36,7 +36,7 @@ final class ComptesExtractionSeed
             ...self::avances(),
             ...self::creditsDelegues(),
             ...self::mouvementsFonds(),
-            ...self::fichesComptes(),
+            // Retenues pension et CNAMGS : référentiel à part (sof_retenue_compte), plus semées ici.
             ...self::deversements(),
         ];
     }

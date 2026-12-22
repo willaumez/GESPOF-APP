@@ -10,3 +10,4 @@ export * from "./referentielDouane";
 export * from "./referentielFiscal";
 export * from "./referentielTva";
 export * from "./referentielCorrespondants";
+export * from "./referentielRetenues";
