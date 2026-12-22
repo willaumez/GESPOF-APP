@@ -169,7 +169,14 @@ final class PrechargementSofService
             $envoyes = 0;
             $resume = [];
             foreach ($plages as $p) {
-                [$nb, $info] = $this->planifierPlage($p['debut'], $p['fin'], $cycleDebut, $maintenant, $message->utilisateurId ?? null);
+                [$nb, $info] = $this->planifierPlage(
+                    $p['debut'],
+                    $p['fin'],
+                    $cycleDebut,
+                    $maintenant,
+                    $message->utilisateurId ?? null,
+                    $message->declencheur === CyclePrechargementSofMessage::CYCLE,
+                );
                 $envoyes += $nb;
                 $resume[] = $info;
             }
@@ -314,7 +321,7 @@ final class PrechargementSofService
     /**
      * @return array{0: int, 1: array<string, mixed>}
      */
-    private function planifierPlage(string $debut, string $fin, string $cycleDebut, int $maintenant, ?int $utilisateurId): array
+    private function planifierPlage(string $debut, string $fin, string $cycleDebut, int $maintenant, ?int $utilisateurId, bool $cycleAutomatique): array
     {
         $plage = $this->plageDates($debut, $fin);
         // Mois absent (exercice non créé ou supprimé, mais gardé comme dernière plage) : rien à charger.
@@ -335,7 +342,7 @@ final class PrechargementSofService
                 continue;
             }
             $cle = EtatPrechargement::cleUnite($type, $code, $debut, $fin);
-            if (!Planification::aSynchroniser($this->etat->unite($cle), $maintenant, $intervalle)) {
+            if (!Planification::aSynchroniser($this->etat->unite($cle), $maintenant, $intervalle, $cycleAutomatique)) {
                 continue;
             }
             $this->etat->marquerEnFile($cle, $maintenant);

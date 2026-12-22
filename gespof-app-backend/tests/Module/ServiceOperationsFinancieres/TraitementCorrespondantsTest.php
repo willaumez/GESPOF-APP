@@ -168,14 +168,18 @@ final class TraitementCorrespondantsTest extends KernelTestCase
         self::assertSame([], Calcul::moisALire([1 => '2032-01-31'], 1, new \DateTimeImmutable('2032-01-31')), 'Mois clôturé.');
     }
 
-    public function testLePrechargementNeRelitPasUnMoisDejaEnBase(): void
+    public function testLePrechargementRelitLeMoisEtGardeLesDecisions(): void
     {
         $prechargeur = self::getContainer()->get(PrechargeurTraitementsMois::class);
         $precharger = fn (int $mois): string => $prechargeur->precharger(PrechargeurTraitementsMois::CORRESPONDANTS, $this->plage($mois))['message'];
-        self::assertStringContainsString('ligne(s) enregistrée(s)', $precharger(1));
-        self::assertStringStartsWith('Déjà en base', $precharger(1));
-        self::assertStringContainsString('ligne(s) enregistrée(s)', $precharger(2));
-        self::assertCount(2, $this->lectures);
+        self::assertStringNotContainsString('Relu', $precharger(1));
+        $id = $this->id('4663-278');
+        $this->service()->decider($this->plage(1), ['action' => 'ecarter', 'ids' => [$id], 'motif' => 'Doublon']);
+
+        self::assertStringEndsWith('Relu, décisions conservées.', $precharger(1));
+        self::assertSame('Doublon', $this->connexion->fetchOne('SELECT motif_ecart FROM sof_correspondant_montant WHERE id = :id', ['id' => $this->id('4663-278')]));
+        self::assertStringNotContainsString('Relu', $precharger(2), 'Février : première lecture.');
+        self::assertCount(3, $this->lectures, 'Janvier deux fois, février une fois.');
     }
 
     public function testLeReportNeRemplaceQueLaPartDesCorrespondants(): void

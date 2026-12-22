@@ -49,6 +49,13 @@ final class PlanificationPrechargementCalculTest extends TestCase
         self::assertFalse(Planification::aSynchroniser(['derniere' => ['le' => self::MAINTENANT - 600]], self::MAINTENANT, self::INTERVALLE));
     }
 
+    public function testLeCycleAutomatiqueRelanceToutSaufCeQuiEstEnFile(): void
+    {
+        // Chargée il y a 10 min (plage choisie entre deux cycles) : le cycle la relance quand même.
+        self::assertTrue(Planification::aSynchroniser(['derniere' => ['le' => self::MAINTENANT - 600]], self::MAINTENANT, self::INTERVALLE, true));
+        self::assertFalse(Planification::aSynchroniser(['en_file_depuis' => self::MAINTENANT - 600], self::MAINTENANT, self::INTERVALLE, true));
+    }
+
     public function testUneUniteSauteeOuEnErreurRepartSansAttendreUnIntervalle(): void
     {
         foreach (['saute', 'erreur'] as $statut) {

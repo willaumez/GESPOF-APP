@@ -214,6 +214,31 @@ final class PrechargementSofServiceTest extends TestCase
         self::assertSame($differe->chaineId, $this->cyclesDifferes()[0]->getMessage()->chaineId);
     }
 
+    public function testLeCycleAutomatiqueRelanceToutCeQuiEstTermineMemeRecemment(): void
+    {
+        $service = $this->service();
+        $service->surConnexion(7);
+        $service->executerCycle($this->messages(CyclePrechargementSofMessage::class)[0]);
+        $differe = $this->cyclesDifferes()[0]->getMessage();
+        $envoyes = \count(OrdrePrechargement::UNITES);
+
+        // Tout se termine 5 min avant le cycle suivant (par exemple après un changement de plage).
+        $this->horloge->sleep(1500);
+        foreach (OrdrePrechargement::UNITES as ['type' => $type, 'code' => $code]) {
+            $this->etat()->terminerUnite(EtatPrechargement::cleUnite($type, $code, self::DEBUT, self::FIN), ['statut' => 'a_jour', 'le' => $this->horloge->now()->getTimestamp()]);
+        }
+        $this->envois = [];
+        $this->horloge->sleep(300);
+
+        self::assertSame($envoyes, $service->executerCycle($differe)['envoyes'], 'Toutes les 30 min, tout repart.');
+
+        // Une connexion, elle, garde ce qui vient d'être chargé.
+        foreach (OrdrePrechargement::UNITES as ['type' => $type, 'code' => $code]) {
+            $this->etat()->terminerUnite(EtatPrechargement::cleUnite($type, $code, self::DEBUT, self::FIN), ['statut' => 'a_jour', 'le' => $this->horloge->now()->getTimestamp()]);
+        }
+        self::assertSame(0, $service->executerCycle(new CyclePrechargementSofMessage(self::DEBUT, self::FIN, CyclePrechargementSofMessage::CONNEXION))['envoyes']);
+    }
+
     public function testUnMessageDUneAncienneChaineEstIgnore(): void
     {
         $service = $this->service();
