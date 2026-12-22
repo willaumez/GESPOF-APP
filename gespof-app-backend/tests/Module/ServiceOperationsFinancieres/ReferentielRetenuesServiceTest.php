@@ -12,6 +12,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\ORM\EntityManagerInterface;
 use DoctrineMigrations\Version20261222100000;
+use DoctrineMigrations\Version20261222120000;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -66,11 +67,11 @@ final class ReferentielRetenuesServiceTest extends KernelTestCase
             '4311-2|Régime particulier|410|actif',
             '7251-3|Régime contractuel|410|actif',
             '4663-317|Assurance maladie (CNAMGS)|420|actif',
-            '7251-1|Régime général (manuel SROT)|410|actif',
+            '7251-1|Régime général (manuel SROT)|410|inactif',
             '7251-2|Régime particulier (manuel SROT)|410|inactif',
             '4311-9|Ajouté 4311-9|410|actif',
         ];
-        self::assertSame($attendu, $this->lignes(), 'Statut de l’ancien écran (7251-1 réactivé), et le compte ajouté à la main.');
+        self::assertSame($attendu, $this->lignes(), 'Statut du classeur 2025 (7251-1 inactif, même réactivé dans l’ancien écran), et le compte ajouté à la main.');
         self::assertSame(['source_montants' => 'FICHE', 'montant_retenu' => 'CREDITS'], $this->service->parametres());
         self::assertSame(0, (int) $this->connexion->fetchOne("SELECT count(*) FROM sof_compte_extraction WHERE famille = 'FICHES_COMPTES'"), 'Famille vidée.');
 
@@ -188,11 +189,13 @@ final class ReferentielRetenuesServiceTest extends KernelTestCase
     private function executerMigration(): int
     {
         require_once dirname(__DIR__, 3).'/migrations/Version20261222100000.php';
-        $migration = new Version20261222100000($this->connexion, new NullLogger());
-        $migration->up(new Schema());
+        require_once dirname(__DIR__, 3).'/migrations/Version20261222120000.php';
         $lignes = 0;
-        foreach ($migration->getSql() as $requete) {
-            $lignes += (int) $this->connexion->executeStatement($requete->getStatement(), $requete->getParameters(), $requete->getTypes());
+        foreach ([new Version20261222100000($this->connexion, new NullLogger()), new Version20261222120000($this->connexion, new NullLogger())] as $migration) {
+            $migration->up(new Schema());
+            foreach ($migration->getSql() as $requete) {
+                $lignes += (int) $this->connexion->executeStatement($requete->getStatement(), $requete->getParameters(), $requete->getTypes());
+            }
         }
 
         return $lignes;
