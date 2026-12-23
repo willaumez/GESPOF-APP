@@ -9,15 +9,16 @@ use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Depenses\Support\DepensesManuellesDefinition;
 use App\Module\ServiceOperationsFinancieres\Depenses\Support\ImputationsCalculEngine;
 use App\Module\ServiceOperationsFinancieres\Depenses\Support\ImputationsModele;
+use App\Module\ServiceOperationsFinancieres\Depenses\Support\SourceCopieImputations;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\MontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\OrigineMontantMensuel;
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeGrille;
 use App\Module\ServiceOperationsFinancieres\Parametrage\Service\GrilleService;
-use App\Module\ServiceOperationsFinancieres\Recettes\Retenues\Service\MontantsRetenuesLecteur;
 use App\Module\ServiceOperationsFinancieres\Srot\Support\SensRubrique;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 /**
  * Grilles dépenses manuelles + Imputations CSV 42 + montant_mensuel MANUEL (lot 6 / E-05).
@@ -29,7 +30,9 @@ class DepensesManuellesService
         private readonly MontantMensuelRepository $montantMensuelRepository,
         private readonly ImputationsCalculEngine $calculEngine,
         private readonly EntityManagerInterface $em,
-        private readonly MontantsRetenuesLecteur $montantsRetenues,
+        /** @var iterable<SourceCopieImputations> */
+        #[AutowireIterator(SourceCopieImputations::TAG)]
+        private readonly iterable $copies,
     ) {
     }
 
@@ -424,6 +427,59 @@ class DepensesManuellesService
     }
 
     /**
+     * Montants de chaque CodeM du modèle Imputations, mois par mois, calculés par la formule du CSV 42
+     * (seul endroit où elle existe) : la chaîne Appuis, avances et emprunts en tire ses lignes calculées.
+     *
+     * @return array<string, list<string>> CodeM → 12 montants (janvier à décembre)
+     */
+    public function montantsParCode(int $exerciceAnnee): array
+    {
+        return $this->agregerCodesSrot($exerciceAnnee);
+    }
+
+    /**
+     * Composantes d'un CodeM dont la formule additionne des cellules de grilles auxiliaires (AAE4 =
+     * Récap BTA OTA C7 + C10…), mois par mois, avec le libellé de la ligne de grille. Autre formule :
+     * aucune composante.
+     *
+     * @return list<array{libelle: string, grille: string, cellule: string, mois: list<string>}>
+     */
+    public function composantesCodeM(int $exerciceAnnee, string $codeM): array
+    {
+        $formule = null;
+        foreach (ImputationsModele::lignes() as $m) {
+            if ($m['code_srot'] === $codeM) {
+                $formule = $m['formule'];
+                break;
+            }
+        }
+        $termes = $formule !== null ? $this->calculEngine->termesFeuilles($formule) : [];
+        if ($termes === []) {
+            return [];
+        }
+        $aux = $this->chargerAuxiliaires($exerciceAnnee);
+        $out = [];
+        foreach ($termes as $t) {
+            $libelle = strtoupper($t['cellule']);
+            foreach (DepensesManuellesDefinition::lignes($t['grille']) as $def) {
+                if ($def['code'] === $t['cellule']) {
+                    $libelle = $def['libelle'];
+                    break;
+                }
+            }
+            $valeurs = $aux[$t['grille']->value][$t['cellule']] ?? array_fill(0, 12, '0.00');
+            $out[] = [
+                'libelle' => $libelle,
+                'grille' => $t['grille']->libelle(),
+                'cellule' => strtoupper($t['cellule']),
+                'mois' => array_map(static fn (string $v): string => bcmul((string) $t['signe'], $v, 2), $valeurs),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
      * @return array<int, list<string>> ligne → 12 montants enregistrés
      */
     private function valeursEnregistrees(int $exerciceAnnee, TypeGrille $type): array
@@ -650,15 +706,25 @@ class DepensesManuellesService
      */
     private function injecterCopieChaine(int $exerciceAnnee, array $modele, array &$saisiesParMois): void
     {
-        $libelles = [];
+        $lignes = [];
         foreach ($modele as $m) {
             if ($m['role'] === ImputationsModele::ROLE_CHAINE) {
-                $libelles[(int) $m['ligne']] = (string) $m['libelle'];
+                $lignes[(int) $m['ligne']] = ['libelle' => (string) $m['libelle'], 'code_srot' => $m['code_srot']];
             }
         }
-        foreach ($this->montantsRetenues->copieDesLignes($exerciceAnnee, $libelles) as $ligne => $montants) {
-            foreach ($montants as $i => $montant) {
-                $saisiesParMois[$i][$ligne] = $montant;
+        if ($lignes === []) {
+            return;
+        }
+        // Une ligne déjà copiée par une source ne l'est pas par la suivante.
+        foreach ($this->copies as $source) {
+            foreach ($source->copieDesLignes($exerciceAnnee, $lignes) as $ligne => $montants) {
+                if (!isset($lignes[$ligne])) {
+                    continue;
+                }
+                foreach ($montants as $i => $montant) {
+                    $saisiesParMois[$i][$ligne] = $montant;
+                }
+                unset($lignes[$ligne]);
             }
         }
     }

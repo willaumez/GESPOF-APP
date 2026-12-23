@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Recettes\Retenues\Service;
 
+use App\Module\ServiceOperationsFinancieres\Depenses\Support\SourceCopieImputations;
 use App\Module\ServiceOperationsFinancieres\Recettes\Retenues\Repository\TraitementRetenuesRepository;
 use App\Module\ServiceOperationsFinancieres\Recettes\Retenues\Support\TraitementRetenuesCalcul as Calcul;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielRetenuesRepository;
@@ -13,7 +14,7 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielR
  * mouvements, plus les ajustements. C'est ce que la chaîne reporte dans la SROT, et ce que la page
  * Imputations montre en copie, en lecture seule (lignes de rôle CHAINE).
  */
-final class MontantsRetenuesLecteur
+final class MontantsRetenuesLecteur implements SourceCopieImputations
 {
     public function __construct(
         private readonly TraitementRetenuesRepository $repository,
@@ -46,20 +47,17 @@ final class MontantsRetenuesLecteur
     }
 
     /**
-     * Copie pour des lignes du modèle Imputations : le compte est celui du libellé (« Régime Général (4311-1) »).
-     *
-     * @param array<int, string> $libelles numéro de ligne → libellé
-     *
-     * @return array<int, list<string>> numéro de ligne → 12 montants (janvier à décembre)
+     * Copie pour les lignes du modèle Imputations dont le libellé porte un compte (« Régime Général
+     * (4311-1) ») ; les autres lignes ne sont pas renvoyées.
      */
-    public function copieDesLignes(int $annee, array $libelles): array
+    public function copieDesLignes(int $annee, array $lignes): array
     {
-        $parCompte = $libelles === [] ? [] : $this->parCompte($annee);
+        $comptes = array_filter(array_map(static fn (array $l): ?string => Calcul::compteDuLibelle($l['libelle']), $lignes));
+        $parCompte = $comptes === [] ? [] : $this->parCompte($annee);
         $out = [];
-        foreach ($libelles as $ligne => $libelle) {
-            $compte = Calcul::compteDuLibelle($libelle);
+        foreach ($comptes as $ligne => $compte) {
             for ($mois = 1; $mois <= 12; ++$mois) {
-                $out[$ligne][] = $compte !== null ? ($parCompte[$compte][$mois] ?? '0.00') : '0.00';
+                $out[$ligne][] = $parCompte[$compte][$mois] ?? '0.00';
             }
         }
 
