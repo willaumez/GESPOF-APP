@@ -18,6 +18,7 @@ use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportReposito
 use App\Module\ServiceOperationsFinancieres\Imports\Support\CleDoublonXrgv;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -557,6 +558,7 @@ class DcReglementsOrdonnancesService
         foreach (array_chunk($lignes, self::BATCH_INSERT) as $chunk) {
             $placeholders = [];
             $params = [];
+            $types = [];
             $i = 0;
 
             foreach ($chunk as $ligne) {
@@ -641,13 +643,16 @@ class DcReglementsOrdonnancesService
                 $params["num_bv$i"] = $this->tronquer((string) ($ligne['num_bv'] ?? ''), 64);
                 $params["n_cbanq$i"] = $this->tronquer((string) ($ligne['n_cbanq'] ?? ''), 64);
                 $params["d_eche$i"] = $this->dateSql($ligne['d_eche_obj'] ?? null);
+                // Typé : sans type, PDO envoie false comme chaîne vide, que PostgreSQL refuse pour un booléen.
                 $params["est_doublon$i"] = !empty($ligne['doublon']);
+                $types["est_doublon$i"] = ParameterType::BOOLEAN;
                 ++$i;
             }
 
             $conn->executeStatement(
                 'INSERT INTO sof_dc_reglement ('.$cols.') VALUES '.implode(',', $placeholders),
                 $params,
+                $types,
             );
             $inseres += \count($chunk);
         }
