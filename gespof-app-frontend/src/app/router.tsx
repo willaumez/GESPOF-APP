@@ -87,9 +87,9 @@ const SofControleDsiCorrespondants = lazy(() => import("@/portails/Sof/pages/rec
 const SofTraitementFiscal = lazy(() => import("@/portails/Sof/pages/recettes/TraitementFiscal"));
 const SofFeuilleImpots = lazy(() => import("@/portails/Sof/pages/recettes/FeuilleImpots"));
 const SofRapprochementDgi = lazy(() => import("@/portails/Sof/pages/recettes/RapprochementDgi"));
-const SofAppuisAvancesEmprunts = lazy(
-  () => import("@/portails/Sof/pages/recettes/AppuisAvancesEmprunts"),
-);
+const SofTraitementAppuisEmprunts = lazy(() => import("@/portails/Sof/pages/recettes/TraitementAppuisEmprunts"));
+const SofAppuisEmpruntsSrot = lazy(() => import("@/portails/Sof/pages/recettes/AppuisEmpruntsSrot"));
+const SofControlesAppuisEmprunts = lazy(() => import("@/portails/Sof/pages/recettes/ControlesAppuisEmprunts"));
 const SofExercice = lazy(() => import("@/portails/Sof/pages/parametrage/Exercice"));
 const SofAssistantOuverture = lazy(
   () => import("@/portails/Sof/pages/parametrage/AssistantOuverture"),
@@ -469,10 +469,11 @@ export function AppRoutes() {
           <Route path="recettes/fiscales/mode" element={<Navigate to="/sof/recettes/fiscales/rapprochement?onglet=mode" replace />} />
           <Route path="recettes/fiscales/appariement" element={<Navigate to="/sof/recettes/fiscales/traitement?onglet=appariement" replace />} />
           <Route path="recettes/fiscales/nature" element={<Navigate to="/sof/recettes/fiscales/impots?onglet=nature" replace />} />
-          <Route
-            path="recettes/appuis-avances-emprunts"
-            element={<SofAppuisAvancesEmprunts />}
-          />
+          <Route path="recettes/appuis-avances-emprunts/traitement" element={<SofTraitementAppuisEmprunts />} />
+          <Route path="recettes/appuis-avances-emprunts/srot" element={<SofAppuisEmpruntsSrot />} />
+          <Route path="recettes/appuis-avances-emprunts/controles" element={<SofControlesAppuisEmprunts />} />
+          {/* Ancienne page des appuis, avances et emprunts. */}
+          <Route path="recettes/appuis-avances-emprunts" element={<Navigate to="/sof/recettes/appuis-avances-emprunts/traitement" replace />} />
           <Route path="recettes/retenues/traitement" element={<SofTraitementRetenues />} />
           <Route path="recettes/retenues/srot" element={<SofRetenuesSrot />} />
           <Route path="recettes/retenues/controles" element={<SofControlesRetenues />} />

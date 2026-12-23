@@ -263,12 +263,27 @@ export const MENU_SOF: MenuPortal = {
               GitCompare,
             ),
           ]),
-          leaf(
-            "sof-rec-aae",
-            "Appuis, avances et emprunts",
-            "/sof/recettes/appuis-avances-emprunts",
-            Banknote,
-          ),
+          // Bloc « Emprunts » de la SROT (lignes 83 à 89) : états des services et opérations saisies.
+          group("sof-rec-aae", "Appuis, avances et emprunts", "/sof/recettes/appuis-avances-emprunts", Banknote, [
+            leaf(
+              "sof-aae-traitement",
+              "Traitement du mois",
+              "/sof/recettes/appuis-avances-emprunts/traitement",
+              Layers,
+            ),
+            leaf(
+              "sof-aae-srot",
+              "Emprunts et SROT",
+              "/sof/recettes/appuis-avances-emprunts/srot",
+              Table2,
+            ),
+            leaf(
+              "sof-aae-controles",
+              "Contrôles",
+              "/sof/recettes/appuis-avances-emprunts/controles",
+              ClipboardCheck,
+            ),
+          ]),
           // Recettes affectées (annexe SROT, G : « Pensions », « Retenues assurance maladie »).
           group("sof-rec-retenues", "Retenues pension et CNAMGS", "/sof/recettes/retenues", HeartPulse, [
             leaf(
