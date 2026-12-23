@@ -77,6 +77,7 @@ import {
 } from "@/shared/components/ui/popover";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { ErreurApi } from "@/shared/lib/api";
+import { CADRE_MENU, COULEURS_MENU, ELEMENT_SURVOLE, VARIABLES_MENU } from "@/portails/Sof/components/traitement-recettes/couleurs-menu";
 import { cn } from "@/shared/lib/utils";
 
 /* -------------------------------------------------------------------------- */
@@ -1353,7 +1354,8 @@ function SelectAvecRecherche({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="flex w-[var(--radix-popover-trigger-width)] flex-col overflow-hidden border border-[#e2e8f0] p-0 shadow-md ring-0"
+        className={cn("flex w-[var(--radix-popover-trigger-width)] flex-col overflow-hidden p-0 ring-0", CADRE_MENU)}
+        style={VARIABLES_MENU}
       >
         <Command
           shouldFilter={false}
@@ -1382,10 +1384,10 @@ function SelectAvecRecherche({
                     onChange("");
                     fermer();
                   }}
-                  className="cursor-pointer rounded-[5px] text-[13px] text-[#64748b] data-selected:bg-transparent data-selected:text-[#0f172a]"
+                  className={cn("cursor-pointer rounded-[5px] text-[13px] text-[#64748b]", ELEMENT_SURVOLE)}
                 >
                   <span className="min-w-0 flex-1 truncate">{libelleVide}</span>
-                  {valeur === "" ? <Check size={14} className="shrink-0 text-[#64748b]" /> : null}
+                  {valeur === "" ? <Check size={14} className="shrink-0" style={{ color: COULEURS_MENU.texte }} /> : null}
                 </CommandItem>
               ) : null}
               {filtrees.map((o) => {
@@ -1398,14 +1400,15 @@ function SelectAvecRecherche({
                       onChange(o.valeur);
                       fermer();
                     }}
-                    className={cn(
-                      "cursor-pointer rounded-[5px] text-[13px] text-[#0f172a] data-selected:bg-transparent data-selected:text-[#0f172a]",
-                      actif && "font-medium",
-                    )}
-                    style={mono ? { fontFamily: MONO } : undefined}
+                    className={cn("cursor-pointer rounded-[5px] text-[13px] text-[#0f172a]", ELEMENT_SURVOLE, actif && "font-semibold")}
+                    style={{
+                      ...(mono ? { fontFamily: MONO } : {}),
+                      // Valeur choisie : teinte et texte du portail, comme l'entrée active du menu de compte.
+                      ...(actif ? { background: COULEURS_MENU.teinte, color: COULEURS_MENU.texte } : {}),
+                    }}
                   >
                     <span className="min-w-0 flex-1 truncate">{o.libelle}</span>
-                    {actif ? <Check size={14} className="shrink-0 text-[#64748b]" /> : null}
+                    {actif ? <Check size={14} className="shrink-0" style={{ color: COULEURS_MENU.texte }} /> : null}
                   </CommandItem>
                 );
               })}

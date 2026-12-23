@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CircleCheck, FileSpreadsheet, ListChecks, Loader2, Lock, MoreHorizontal, PencilLine, Play, RotateCcw, Settings2, Undo2, Upload, type LucideIcon } from "lucide-react";
+import { AlertTriangle, CircleCheck, FileSpreadsheet, ListChecks, Loader2, Lock, PencilLine, Play, RotateCcw, Settings2, Undo2, Upload, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
 import { useExtractionAutomatique } from "@/portails/Sof/hooks/useExtractionMois";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/components/ui/dropdown-menu";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
 import { formaterSelonUnite, UNITE_MONTANT_DEFAUT, type UniteMontant } from "@/portails/Sof/lib/unite-montant";
@@ -23,6 +22,7 @@ import {
 import { DialogNouvelleOperation, ListeOperationsAppuis, type LigneSaisie } from "@/portails/Sof/components/recettes-appuis/OperationsAppuis";
 import { COULEURS_STATUT, REFERENTIEL, afficher, codeLigne, nomMois } from "@/portails/Sof/components/recettes-appuis/commun";
 import { BarreOnglets, Chargement, DialogConfirmation, SansExtraction, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
+import { MenuAutresActions } from "@/portails/Sof/components/traitement-recettes/MenuAutresActions";
 import {
   BOUTON,
   BOUTON_VERT,
@@ -383,31 +383,10 @@ function ActionsSource({ actions, libelle, occupe }: { actions: ActionSource[]; 
         </button>
       )}
       {autres.length > 0 ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button type="button" className={cn(PETIT_BOUTON, "w-7 justify-center px-0")} aria-label={`Autres actions · ${libelle}`} title="Autres actions">
-              <MoreHorizontal size={15} />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-auto min-w-[200px]">
-            {autres.map((a) => {
-              const IconeAutre = a.icone;
-              return a.lien ? (
-                <DropdownMenuItem key={a.id} asChild>
-                  <Link to={a.lien} className="text-[13px]">
-                    <IconeAutre size={14} />
-                    {a.libelle}
-                  </Link>
-                </DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem key={a.id} className="text-[13px]" disabled={occupe && a.ecriture} onSelect={a.executer}>
-                  <IconeAutre size={14} />
-                  {a.libelle}
-                </DropdownMenuItem>
-              );
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <MenuAutresActions
+          libelle={libelle}
+          actions={autres.map((a) => ({ id: a.id, libelle: a.libelle, icone: a.icone, lien: a.lien, executer: a.executer, desactivee: occupe && a.ecriture }))}
+        />
       ) : (
         <span className="w-7 flex-none" aria-hidden />
       )}
