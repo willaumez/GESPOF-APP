@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { GitCompare, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { ExportExcel } from "@/portails/Sof/components/export/ExportExcel";
 import { feuilleReferentiel } from "@/portails/Sof/lib/export-referentiel";
-import { SofChargement, SOF_CHARGEMENT_DONNEES } from "@/portails/Sof/components/SofTableChargement";
 import {
   BadgeStatut,
   MONO,
@@ -15,7 +14,6 @@ import {
   type ConfigOnglet,
   type OptionListe,
 } from "@/portails/Sof/components/referentiel/TableReferentielPagine";
-import { DIALOG_CORPS, DIALOG_PIED } from "@/portails/Sof/components/traitement-recettes/styles";
 import {
   apiReferentielAppuis,
   clesReferentielAppuis,
@@ -24,7 +22,6 @@ import {
   type OptionsReferentielAppuis,
   type RessourceAppuisEmprunts,
 } from "@/portails/Sof/api/referentiels/referentielAppuisEmprunts";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
 
@@ -40,8 +37,6 @@ const FILTRES_URL = ["statut"];
 const AUCUNE = "AUCUNE";
 
 const SOF_VERT = "#2a7f62";
-const BOUTON_HEADER =
-  "inline-flex h-[38px] items-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-semibold text-[#0f172a] hover:brightness-95 disabled:opacity-50";
 const BOUTON_VERT =
   "inline-flex h-[38px] items-center gap-2 rounded-md px-3.5 text-[13.5px] font-semibold text-white hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -264,7 +259,6 @@ export default function ReferentielAppuisEmprunts() {
   const [parametres, setParametres] = useSearchParams();
   const onglet: RessourceAppuisEmprunts = ONGLETS.find((o) => o.id === parametres.get("onglet"))?.id ?? "lignes";
   const [demandeCreation, setDemandeCreation] = useState(0);
-  const [comparaison, setComparaison] = useState(false);
 
   // Évite de rejouer une demande au retour sur la liste.
   useEffect(() => setDemandeCreation(0), [onglet]);
@@ -289,12 +283,6 @@ export default function ReferentielAppuisEmprunts() {
                 feuilleReferentiel("bailleurs", "Bailleurs", clesReferentielAppuis, apiReferentielAppuis.exporter),
               ]}
             />
-            {peutModifier && onglet === "lignes" ? (
-              <button type="button" className={BOUTON_HEADER} onClick={() => setComparaison(true)}>
-                <GitCompare size={16} />
-                Reprendre de l'ancienne correspondance
-              </button>
-            ) : null}
             {peutModifier ? (
               <button
                 type="button"
@@ -339,83 +327,6 @@ export default function ReferentielAppuisEmprunts() {
           <TableReferentielPagine config={bailleurs} api={API_APPUIS} peutModifier={peutModifier} masquerActionsGlobales demandeCreation={demandeCreation} />
         )}
       </div>
-      {comparaison ? <DialogAncienneCorrespondance onFermer={() => setComparaison(false)} /> : null}
     </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Ancienne correspondance                                                    */
-/* -------------------------------------------------------------------------- */
-
-function DialogAncienneCorrespondance({ onFermer }: { onFermer: () => void }) {
-  const requete = useQuery({
-    queryKey: clesReferentielAppuis.ancienneCorrespondance(),
-    queryFn: ({ signal }) => apiReferentielAppuis.ancienneCorrespondance(signal),
-  });
-  const donnees = requete.data;
-
-  return (
-    <Dialog open onOpenChange={(o) => (o ? undefined : onFermer())}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(900px,calc(100vw-2rem))]">
-        <div className={DIALOG_CORPS}>
-          <DialogHeader>
-            <DialogTitle>Ancienne correspondance</DialogTitle>
-            <DialogDescription>
-              Correspondance CodeM → ligne SROT utilisée jusqu'ici, comparée au référentiel. Elle ne sert qu'à vérifier la reprise.
-            </DialogDescription>
-          </DialogHeader>
-          {requete.isPending ? (
-            <SofChargement message={SOF_CHARGEMENT_DONNEES} compact minHeight={120} />
-          ) : requete.isError || !donnees ? (
-            <p role="alert" className="m-0 rounded-lg border border-[#fca5a5] bg-[#fef2f2] px-4 py-3 text-[13px] text-[#b91c1c]">
-              {requete.error instanceof Error ? requete.error.message : "Comparaison indisponible."}
-            </p>
-          ) : (
-            <>
-              <p className={cn("m-0 rounded-md px-3 py-2 text-[13px]", donnees.differences === 0 ? "bg-[#e3f1ea] text-[#1e6650]" : "bg-[#fef3c7] text-[#92400e]")}>
-                {donnees.differences === 0
-                  ? `Les ${donnees.identiques} lignes de l'ancienne correspondance sont reprises à l'identique.`
-                  : `${donnees.differences} ligne${donnees.differences > 1 ? "s" : ""} diffère${donnees.differences > 1 ? "nt" : ""} de l'ancienne correspondance.`}
-              </p>
-              <div className="overflow-x-auto rounded-lg border border-[#e2e8f0]">
-                <table className="w-full border-collapse text-[13px]">
-                  <thead className="bg-[#f8fafc] text-left text-[12px] text-[#475569]">
-                    <tr>
-                      <th className="px-3 py-2 font-semibold">CodeM</th>
-                      <th className="px-3 py-2 font-semibold">Libellé</th>
-                      <th className="px-3 py-2 font-semibold">Nature</th>
-                      <th className="px-3 py-2 font-semibold">Ligne SROT</th>
-                      <th className="px-3 py-2 font-semibold">Référentiel</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {donnees.lignes.map((l) => (
-                      <tr key={l.code_m} className="border-t border-[#e2e8f0]">
-                        <td className="px-3 py-2">
-                          <Mono className="font-semibold">{l.code_m}</Mono>
-                        </td>
-                        <td className="px-3 py-2">{l.libelle}</td>
-                        <td className="px-3 py-2 text-[#475569]">{l.nature}</td>
-                        <td className="px-3 py-2">{l.code_srot ? <Mono>{l.code_srot}</Mono> : <Vide />}</td>
-                        <td className={cn("px-3 py-2", l.identique ? "text-[#1e6650]" : "font-semibold text-[#b45309]")}>
-                          {l.constat}
-                          {l.ligne_referentiel ? <span className="text-[#64748b]"> · {l.ligne_referentiel.libelle_agent}</span> : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </div>
-        <DialogFooter className={DIALOG_PIED}>
-          <button type="button" className={BOUTON_HEADER} onClick={onFermer}>
-            Fermer
-          </button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

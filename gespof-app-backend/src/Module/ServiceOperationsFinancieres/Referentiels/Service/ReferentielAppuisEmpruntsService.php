@@ -9,7 +9,6 @@ use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\BailleurAppuiEmpr
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LigneAppuiEmprunt;
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\ExtractionRegistry;
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\SourceExtraction;
-use App\Module\ServiceOperationsFinancieres\Recettes\AppuisEmprunts\AppuisEmpruntsCorrespondance;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielAppuisEmpruntsRepository as Repository;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\ConflitMetierException;
@@ -84,56 +83,6 @@ final class ReferentielAppuisEmpruntsService
     public function options(): array
     {
         return $this->repository->options() + ['imports' => array_values($this->imports())];
-    }
-
-    /**
-     * Ancienne correspondance en dur (CodeM → code SROT) comparée au référentiel : sert seulement à
-     * vérifier la migration.
-     *
-     * @return array{lignes: list<array<string, mixed>>, identiques: int, differences: int}
-     */
-    public function ancienneCorrespondance(): array
-    {
-        $parCodeM = [];
-        $parRemboursement = [];
-        foreach ($this->repository->toutesLesLignes() as $l) {
-            if ($l['code_m'] !== null) {
-                $parCodeM[$l['code_m']['code']] = $l;
-            }
-            if ($l['code_m_remboursement'] !== null) {
-                $parRemboursement[$l['code_m_remboursement']['code']] = $l;
-            }
-        }
-        $lignes = [];
-        $identiques = 0;
-        foreach (AppuisEmpruntsCorrespondance::lignes() as $ancienne) {
-            $remboursement = $ancienne['sens'] === 'depense';
-            $ligne = $remboursement ? ($parRemboursement[$ancienne['code_m']] ?? null) : ($parCodeM[$ancienne['code_m']] ?? null);
-            $codeSrot = $ligne !== null && !$remboursement ? ($ligne['ligne_srot']['code'] ?? null) : null;
-            $constat = match (true) {
-                $ligne === null => 'Absente du référentiel',
-                $remboursement => 'Remboursement montré pour information',
-                $codeSrot !== $ancienne['code_srot'] => sprintf('Ligne SROT différente : %s', $codeSrot ?? 'aucune'),
-                default => 'Identique',
-            };
-            $identique = $ligne !== null && ($remboursement || $codeSrot === $ancienne['code_srot']);
-            $identiques += $identique ? 1 : 0;
-            $lignes[] = [
-                'code_m' => $ancienne['code_m'],
-                'libelle' => $ancienne['libelle'],
-                'code_srot' => $ancienne['code_srot'],
-                'nature' => match ($ancienne['sens']) {
-                    'recette' => 'Ressource',
-                    'depense' => 'Remboursement (dépense)',
-                    default => 'Information',
-                },
-                'ligne_referentiel' => $ligne === null ? null : ['id' => $ligne['id'], 'libelle_agent' => $ligne['libelle_agent'], 'actif' => $ligne['actif']],
-                'identique' => $identique,
-                'constat' => $constat,
-            ];
-        }
-
-        return ['lignes' => $lignes, 'identiques' => $identiques, 'differences' => count($lignes) - $identiques];
     }
 
     // ------------------------------------------------------------------

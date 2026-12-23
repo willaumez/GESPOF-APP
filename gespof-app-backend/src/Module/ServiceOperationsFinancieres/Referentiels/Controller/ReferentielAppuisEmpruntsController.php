@@ -36,14 +36,6 @@ final class ReferentielAppuisEmpruntsController extends AbstractController
         return new JsonResponse($this->service->options());
     }
 
-    /** Ancienne correspondance en dur comparée au référentiel (vérification de la migration). */
-    #[Route('/ancienne-correspondance', name: 'sof_ref_appuis_ancienne_correspondance', methods: ['GET'])]
-    #[IsGranted('ROLE_CHEF_SOF')]
-    public function ancienneCorrespondance(): JsonResponse
-    {
-        return new JsonResponse($this->service->ancienneCorrespondance());
-    }
-
     #[Route('/{ressource}', name: 'sof_ref_appuis_lister', methods: ['GET'], requirements: ['ressource' => self::RESSOURCES])]
     public function lister(string $ressource, Request $request): JsonResponse
     {

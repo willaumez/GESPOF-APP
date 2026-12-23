@@ -57,20 +57,6 @@ export type OptionsReferentielAppuis = {
   imports: Array<{ code: string; libelle: string; page: string | null }>;
 };
 
-export type ComparaisonAncienneCorrespondance = {
-  lignes: Array<{
-    code_m: string;
-    libelle: string;
-    code_srot: string | null;
-    nature: string;
-    ligne_referentiel: { id: number; libelle_agent: string; actif: boolean } | null;
-    identique: boolean;
-    constat: string;
-  }>;
-  identiques: number;
-  differences: number;
-};
-
 const BASE = ENDPOINTS_REFERENTIELS.REFERENTIEL_APPUIS_EMPRUNTS;
 const RACINE = [...CLE_RACINE_SOF, "referentiels", "appuis-emprunts"] as const;
 
@@ -79,7 +65,6 @@ export const clesReferentielAppuis = {
   racine: RACINE,
   liste: (ressource: RessourceAppuisEmprunts, criteres: CriteresListe) => [...RACINE, ressource, criteres] as const,
   options: () => [...RACINE, "options"] as const,
-  ancienneCorrespondance: () => [...RACINE, "ancienne-correspondance"] as const,
 };
 
 const chemin = (ressource: RessourceAppuisEmprunts, cle?: string) =>
@@ -109,7 +94,4 @@ export const apiReferentielAppuis = {
   exporter: (ressource: RessourceAppuisEmprunts, criteres: CriteresListe): Promise<Blob> =>
     requeteApiBlob(`${chemin(ressource)}/export${chaineCriteres({ ...criteres, page: undefined, par_page: undefined })}`),
   options: (signal?: AbortSignal): Promise<OptionsReferentielAppuis> => requeteApi(`${BASE}/options`, { signal }),
-  /** Ancienne correspondance en dur comparée au référentiel (vérification de la migration). */
-  ancienneCorrespondance: (signal?: AbortSignal): Promise<ComparaisonAncienneCorrespondance> =>
-    requeteApi(`${BASE}/ancienne-correspondance`, { signal }),
 };

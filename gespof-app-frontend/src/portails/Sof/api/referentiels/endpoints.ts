@@ -23,7 +23,7 @@ export const ENDPOINTS_REFERENTIELS = {
   REFERENTIEL_CORRESPONDANTS: "/api/v1/sof/referentiel/correspondants",
   /** Référentiel des retenues pension et CNAMGS : /comptes, /options, /parametres, /libelle-oracle. */
   REFERENTIEL_RETENUES: "/api/v1/sof/referentiel/retenues",
-  /** Référentiel des appuis, avances et emprunts : /{lignes|bailleurs}, /options, /ancienne-correspondance. */
+  /** Référentiel des appuis, avances et emprunts : /{lignes|bailleurs}, /options. */
   REFERENTIEL_APPUIS_EMPRUNTS: "/api/v1/sof/referentiel/appuis-emprunts",
   POSTES_COMPTABLES: "/api/v1/sof/referentiel/postes-comptables",
   EXCLUSIONS_RAP: "/api/v1/sof/referentiel/exclusions-rap",

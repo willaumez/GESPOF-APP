@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import ReferentielAppuisEmprunts from "./ReferentielAppuisEmprunts";
@@ -66,13 +66,6 @@ describe("Référentiel Appuis, avances et emprunts", () => {
     etat.requete.mockReset();
     etat.requete.mockImplementation(async (url: string) => {
       if (url.includes("/options")) return options;
-      if (url.includes("/ancienne-correspondance")) {
-        return {
-          lignes: [{ code_m: "AAE4", libelle: "OTA émission", code_srot: "AUU", nature: "Ressource", ligne_referentiel: { id: 1, libelle_agent: "OTA · émissions", actif: true }, identique: true, constat: "Identique" }],
-          identiques: 1,
-          differences: 0,
-        };
-      }
       if (url.includes("/bailleurs")) return { items: bailleurs, total: 1, page: 1, par_page: 25, pages: 1 };
       return { items: lignes, total: 3, page: 1, par_page: 25, pages: 1 };
     });
@@ -93,13 +86,10 @@ describe("Référentiel Appuis, avances et emprunts", () => {
     expect(String(etat.requete.mock.calls.at(-1)?.[0])).toContain("/referentiel/appuis-emprunts/bailleurs");
   });
 
-  it("le chef SOF ajoute et compare à l'ancienne correspondance", async () => {
+  it("le chef SOF peut ajouter une ligne", async () => {
     afficher();
     await screen.findByText("OTA · émissions");
     expect(screen.getByRole("button", { name: "Ajouter" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Reprendre de l'ancienne correspondance" }));
-    const dialogue = await screen.findByRole("dialog");
-    expect(await within(dialogue).findByText("Les 1 lignes de l'ancienne correspondance sont reprises à l'identique.")).toBeTruthy();
   });
 
   it("un agent lit sans pouvoir modifier", async () => {
@@ -107,7 +97,6 @@ describe("Référentiel Appuis, avances et emprunts", () => {
     afficher();
     await screen.findByText("OTA · émissions");
     expect(screen.queryByRole("button", { name: "Ajouter" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Reprendre de l'ancienne correspondance" })).toBeNull();
     expect(screen.getByRole("button", { name: /Exporter/ })).toBeTruthy();
   });
 });

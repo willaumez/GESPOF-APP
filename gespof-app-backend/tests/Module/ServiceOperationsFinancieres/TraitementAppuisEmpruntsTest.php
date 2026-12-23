@@ -96,7 +96,7 @@ final class TraitementAppuisEmpruntsTest extends KernelTestCase
         self::assertSame('MANQUANT', $this->source(1, 'AUU')['statut']);
 
         $detail = $this->service()->detail($this->plage(3), ['ligne' => $this->idLigne('AUU'), 'mois' => 3]);
-        self::assertSame([['OTA émission (C7)', '10.00'], ['OTA émission complémentaire (C10)', '0.50']], array_map(static fn (array $c): array => [$c['libelle'], $c['montant']], $detail['composantes']));
+        self::assertSame([['OTA émission (C7)', '10.00'], ['Intérêts courus OTA (C10)', '0.50']], array_map(static fn (array $c): array => [$c['libelle'], $c['montant']], $detail['composantes']));
     }
 
     public function testSansSourceLaLigneEstManquanteEtLaClotureRefusee(): void

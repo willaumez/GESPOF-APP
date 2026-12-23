@@ -1,6 +1,5 @@
 // API du domaine « recettes » : point d'entrée public (miroir de Module/ServiceOperationsFinancieres).
 export * from "./endpoints";
-export * from "./appuis-emprunts";
 export * from "./correspondants";
 export * from "./recap-beac";
 export * from "./recettes-douanieres";

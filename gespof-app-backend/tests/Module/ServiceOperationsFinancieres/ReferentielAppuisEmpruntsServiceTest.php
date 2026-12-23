@@ -128,16 +128,6 @@ final class ReferentielAppuisEmpruntsServiceTest extends KernelTestCase
         self::assertNotNull($this->service->creer('lignes', ['ligne_srot' => 'Aucune', 'libelle_agent' => 'Autre information', 'alimentation' => 'SAISIE'])['id'], 'Plusieurs lignes « Aucune ».');
     }
 
-    public function testLAncienneCorrespondanceEstReprise(): void
-    {
-        $comparaison = $this->service->ancienneCorrespondance();
-        self::assertSame([11, 0], [$comparaison['identiques'], $comparaison['differences']], json_encode($comparaison['lignes'], JSON_UNESCAPED_UNICODE));
-
-        $this->service->modifier('lignes', $this->id('AX'), ['code_m' => 'AAE5', 'actif' => 'non']);
-        $constats = array_column($this->service->ancienneCorrespondance()['lignes'], 'constat', 'code_m');
-        self::assertSame('Absente du référentiel', $constats['AAE9']);
-    }
-
     public function testLExportDonneLesLignesDuReferentiel(): void
     {
         $fichier = $this->service->exporter('lignes', []);
@@ -154,7 +144,7 @@ final class ReferentielAppuisEmpruntsServiceTest extends KernelTestCase
     {
         $classe = new \ReflectionClass(ReferentielAppuisEmpruntsController::class);
         self::assertSame('ROLE_AGENT_SOF', $classe->getAttributes(IsGranted::class)[0]->newInstance()->attribute);
-        foreach (['creer', 'modifier', 'supprimer', 'desactiver', 'reactiver', 'ancienneCorrespondance'] as $methode) {
+        foreach (['creer', 'modifier', 'supprimer', 'desactiver', 'reactiver'] as $methode) {
             self::assertSame('ROLE_CHEF_SOF', $classe->getMethod($methode)->getAttributes(IsGranted::class)[0]->newInstance()->attribute, $methode);
         }
     }
