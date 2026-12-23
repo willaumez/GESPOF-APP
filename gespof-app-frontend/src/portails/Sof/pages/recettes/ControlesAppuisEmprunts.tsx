@@ -9,7 +9,19 @@ import type { UniteMontant } from "@/portails/Sof/lib/unite-montant";
 import { optionsControlesAppuis, type SerieAppui } from "@/portails/Sof/api/recettes/traitement-appuis";
 import { MOIS, afficher, codeLigne, nomMois } from "@/portails/Sof/components/recettes-appuis/commun";
 import { Chargement, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
-import { ENTETE, LIGNE_SURVOL, LIGNE_TOTAL, MONO, TABLE, TD, TH, messageErreur } from "@/portails/Sof/components/traitement-recettes/styles";
+import {
+  ENTETE,
+  FOND_MOIS_PERIODE,
+  LIGNE_SURVOL,
+  LIGNE_TOTAL,
+  MONO,
+  TABLE,
+  TD,
+  TH,
+  TH_MOIS_PERIODE,
+  indexMoisPeriode,
+  messageErreur,
+} from "@/portails/Sof/components/traitement-recettes/styles";
 
 /**
  * Recettes › Appuis, avances et emprunts › Contrôles : flux nets (émissions − remboursements) pour
@@ -20,12 +32,17 @@ export default function ControlesAppuisEmprunts() {
   const contexte = useContexteRequetesSof();
   const [unite, setUnite] = useState<UniteMontant>("M");
   const requete = useQuery(optionsControlesAppuis(contexte));
+  const courant = requete.data ? indexMoisPeriode(contexte.fin, Number(requete.data.exercice)) : null;
 
   const ligneSerie = (titre: string, serie: SerieAppui, classe?: string) => (
     <tr className={classe ?? LIGNE_SURVOL}>
       <td className={cn(TD, "sticky left-0 z-[1] whitespace-nowrap")}>{titre}</td>
       {serie.mois.map((m, i) => (
-        <td key={MOIS[i]} className={cn(TD, "text-right whitespace-nowrap", Number(m) < 0 && "text-[#be123c]")} style={MONO}>
+        <td
+          key={MOIS[i]}
+          className={cn(TD, "text-right whitespace-nowrap", Number(m) < 0 && "text-[#be123c]")}
+          style={i === courant ? { ...MONO, ...FOND_MOIS_PERIODE } : MONO}
+        >
           {afficher(m, unite)}
         </td>
       ))}
@@ -57,8 +74,8 @@ export default function ControlesAppuisEmprunts() {
                   <thead>
                     <tr className={ENTETE}>
                       <th className={cn(TH, "sticky left-0 z-[2] text-left")}>Ligne</th>
-                      {MOIS.map((m) => (
-                        <th key={m} className={cn(TH, "text-right")}>
+                      {MOIS.map((m, i) => (
+                        <th key={m} className={cn(TH, "text-right", i === courant && TH_MOIS_PERIODE)}>
                           {m}
                         </th>
                       ))}

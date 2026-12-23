@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
@@ -24,9 +24,27 @@ import type { ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-req
 import { ListeOperationsAppuis } from "@/portails/Sof/components/recettes-appuis/OperationsAppuis";
 import { MOIS, TRAITEMENT, afficher } from "@/portails/Sof/components/recettes-appuis/commun";
 import { Chargement, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
-import { BOUTON, DIALOG_CORPS, DIALOG_PIED, ENTETE, LIGNE_SURVOL, LIGNE_TOTAL, MONO, TABLE, TD, TH, dateHeureFr, messageErreur } from "@/portails/Sof/components/traitement-recettes/styles";
+import {
+  BOUTON,
+  DIALOG_CORPS,
+  DIALOG_PIED,
+  ENTETE,
+  FOND_MOIS_PERIODE,
+  LIGNE_SURVOL,
+  LIGNE_TOTAL,
+  MONO,
+  TABLE,
+  TD,
+  TH,
+  TH_MOIS_PERIODE,
+  dateHeureFr,
+  indexMoisPeriode,
+  messageErreur,
+} from "@/portails/Sof/components/traitement-recettes/styles";
 
 const FIGEE = "sticky left-0 z-[1] w-px whitespace-nowrap";
+/** Colonne Code figée juste après Natures : `left` vient de la largeur mesurée de Natures. */
+const FIGEE_CODE = "sticky z-[1] w-px whitespace-nowrap";
 const BLOC = "font-semibold [&>td]:bg-[#f1f5f9]";
 const GRISEE = "italic [&>td]:bg-[#fafafa] [&>td]:text-[#94a3b8]";
 
@@ -42,11 +60,26 @@ export default function AppuisEmpruntsSrot() {
   const etat = requete.data;
   const annee = etat?.exercice ?? contexte.fin?.slice(0, 4);
   const clos = etat?.mois_cloture ?? 0;
+  const courant = etat ? indexMoisPeriode(contexte.fin, Number(etat.exercice)) : null;
+  const styleMois = (i: number) => (i === courant ? { ...MONO, ...FOND_MOIS_PERIODE } : MONO);
+
+  const refNatures = useRef<HTMLTableCellElement>(null);
+  const [largeurNatures, setLargeurNatures] = useState(0);
+  const tableauAffiche = requete.isSuccess;
+  useLayoutEffect(() => {
+    const th = refNatures.current;
+    if (!th) return undefined;
+    setLargeurNatures(th.offsetWidth);
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observateur = new ResizeObserver(() => setLargeurNatures(th.offsetWidth));
+    observateur.observe(th);
+    return () => observateur.disconnect();
+  }, [tableauAffiche]);
 
   /** Cellules d'une série ; cliquables pour une ligne SROT ou une ligne d'information. */
   const cellules = (serie: SerieAppui, ligne: LigneEtatSrotAppui | null) =>
     serie.mois.map((m, i) => (
-      <td key={MOIS[i]} className={cn(TD, ligne ? "p-0" : "", "text-right whitespace-nowrap")} style={MONO}>
+      <td key={MOIS[i]} className={cn(TD, ligne ? "p-0" : "", "text-right whitespace-nowrap")} style={styleMois(i)}>
         {ligne && Number(m) !== 0 ? (
           <button type="button" aria-label={`${ligne.libelle_agent} ${MOIS[i]}`} className="w-full px-2 py-1.5 text-right hover:bg-[#e3f1ea]" onClick={() => setCellule({ ligne, mois: i + 1 })}>
             {afficher(m, unite)}
@@ -63,7 +96,7 @@ export default function AppuisEmpruntsSrot() {
   );
   const libelle = (contenu: ReactNode, retrait = false) => <td className={cn(TD, FIGEE, retrait && "pl-8")}>{contenu}</td>;
   const code = (c: string | null | undefined) => (
-    <td className={cn(TD, "whitespace-nowrap text-[#1e6650]")} style={MONO}>
+    <td className={cn(TD, FIGEE_CODE, "text-[#1e6650]")} style={{ ...MONO, left: largeurNatures }}>
       {c ?? ""}
     </td>
   );
@@ -113,10 +146,14 @@ export default function AppuisEmpruntsSrot() {
             <table className={cn(TABLE, "min-w-[1500px] text-[12px]")}>
               <thead>
                 <tr className={ENTETE}>
-                  <th className={cn(TH, FIGEE, "z-[2] text-left")}>Natures</th>
-                  <th className={cn(TH, "text-left")}>Code</th>
+                  <th ref={refNatures} className={cn(TH, FIGEE, "z-[2] text-left")}>
+                    Natures
+                  </th>
+                  <th className={cn(TH, FIGEE_CODE, "z-[2] text-left")} style={{ left: largeurNatures }}>
+                    Code
+                  </th>
                   {MOIS.map((m, i) => (
-                    <th key={m} className={cn(TH, "text-right")} title={i < clos ? "Mois clôturé" : undefined}>
+                    <th key={m} className={cn(TH, "text-right", i === courant && TH_MOIS_PERIODE)} title={i < clos ? "Mois clôturé" : undefined}>
                       {i < clos ? <Lock size={11} className="mr-1 inline" aria-label="Clôturé" /> : null}
                       {m}
                     </th>

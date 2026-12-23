@@ -5,9 +5,21 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from "@/shared/lib/utils";
 import { CADRE_MENU, COULEURS_MENU, ELEMENT_SURVOLE, VARIABLES_MENU } from "./couleurs-menu";
 
-export type AutreAction = { id: string; libelle: string; icone: LucideIcon; lien?: string; executer?: () => void; desactivee?: boolean };
+export type AutreAction = {
+  id: string;
+  libelle: string;
+  icone: LucideIcon;
+  lien?: string;
+  executer?: () => void;
+  desactivee?: boolean;
+  /** Action destructrice (suppression) : rouge, comme « Déconnexion » du menu de compte. */
+  danger?: boolean;
+  titre?: string;
+};
 
 const ITEM = cn("gap-2.5 rounded-[5px] px-2.5 py-2 text-[13.5px]", ELEMENT_SURVOLE);
+const ITEM_DANGER =
+  "gap-2.5 rounded-[5px] px-2.5 py-2 text-[13.5px] text-[#b91c1c] data-highlighted:bg-[#fef2f2] data-highlighted:text-[#b91c1c] data-highlighted:**:text-[#b91c1c]";
 
 /**
  * Bouton « ⋯ » et son menu d'actions secondaires d'une ligne de tableau, aux couleurs du menu de compte
@@ -39,15 +51,16 @@ export function MenuAutresActions({ actions, libelle }: { actions: AutreAction[]
       >
         {actions.map((a) => {
           const Icone = a.icone;
+          const classe = a.danger ? ITEM_DANGER : ITEM;
           return a.lien ? (
-            <DropdownMenuItem key={a.id} asChild className={ITEM} disabled={a.desactivee}>
+            <DropdownMenuItem key={a.id} asChild className={classe} disabled={a.desactivee} title={a.titre}>
               <Link to={a.lien}>
                 <Icone className="size-4" />
                 {a.libelle}
               </Link>
             </DropdownMenuItem>
           ) : (
-            <DropdownMenuItem key={a.id} className={ITEM} disabled={a.desactivee} onSelect={a.executer}>
+            <DropdownMenuItem key={a.id} className={classe} disabled={a.desactivee} title={a.titre} onSelect={a.executer}>
               <Icone className="size-4" />
               {a.libelle}
             </DropdownMenuItem>

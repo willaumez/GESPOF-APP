@@ -17,7 +17,23 @@ import { ListeAjustementsRetenues } from "@/portails/Sof/components/recettes-ret
 import { ListeMouvementsRetenues } from "@/portails/Sof/components/recettes-retenues/MouvementsRetenues";
 import { MOIS, TRAITEMENT, afficher } from "@/portails/Sof/components/recettes-retenues/commun";
 import { Chargement, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
-import { BOUTON, DIALOG_CORPS, DIALOG_PIED, ENTETE, LIGNE_SURVOL, LIGNE_TOTAL, MONO, TABLE, TD, TH, messageErreur, nul } from "@/portails/Sof/components/traitement-recettes/styles";
+import {
+  BOUTON,
+  DIALOG_CORPS,
+  DIALOG_PIED,
+  ENTETE,
+  FOND_MOIS_PERIODE,
+  LIGNE_SURVOL,
+  LIGNE_TOTAL,
+  MONO,
+  TABLE,
+  TD,
+  TH,
+  TH_MOIS_PERIODE,
+  indexMoisPeriode,
+  messageErreur,
+  nul,
+} from "@/portails/Sof/components/traitement-recettes/styles";
 
 const FIGEE = "sticky left-0 z-[1] w-px whitespace-nowrap";
 
@@ -33,6 +49,8 @@ export default function RetenuesSrot() {
   const requete = useQuery(optionsEtatSrotRetenues(contexte));
   const etat = requete.data;
   const annee = etat?.annee ?? contexte.fin?.slice(0, 4);
+  const courant = etat ? indexMoisPeriode(contexte.fin, Number(etat.annee)) : null;
+  const styleMois = (i: number) => (i === courant ? { ...MONO, ...FOND_MOIS_PERIODE } : MONO);
 
   return (
     <div className="flex flex-col gap-[18px]">
@@ -88,7 +106,7 @@ export default function RetenuesSrot() {
                   <tr className={ENTETE}>
                     <th className={cn(TH, FIGEE, "z-[2] text-left")}>Ligne SROT et comptes</th>
                     {MOIS.map((m, i) => (
-                      <th key={m} className={cn(TH, "text-right")} title={i < (requete.data.execution?.mois_cloture ?? 0) ? "Mois clôturé" : undefined}>
+                      <th key={m} className={cn(TH, "text-right", i === courant && TH_MOIS_PERIODE)} title={i < (requete.data.execution?.mois_cloture ?? 0) ? "Mois clôturé" : undefined}>
                         {i < (requete.data.execution?.mois_cloture ?? 0) ? <Lock size={11} className="mr-1 inline" aria-label="Clôturé" /> : null}
                         {m}
                       </th>
@@ -107,7 +125,7 @@ export default function RetenuesSrot() {
                           {l.libelle}
                         </td>
                         {l.mois.map((m, i) => (
-                          <td key={MOIS[i]} className={cn(TD, "text-right whitespace-nowrap")} style={MONO}>
+                          <td key={MOIS[i]} className={cn(TD, "text-right whitespace-nowrap")} style={styleMois(i)}>
                             {afficher(m, unite)}
                           </td>
                         ))}
@@ -121,7 +139,7 @@ export default function RetenuesSrot() {
                             {c.libelle_ligne} <span style={MONO}>({c.compte})</span>
                           </td>
                           {c.mois.map((m, i) => (
-                            <td key={MOIS[i]} className={cn(TD, "p-0 text-right whitespace-nowrap")} style={MONO}>
+                            <td key={MOIS[i]} className={cn(TD, "p-0 text-right whitespace-nowrap")} style={styleMois(i)}>
                               {nul(m) ? (
                                 <span className="px-2 text-[#94a3b8]">-</span>
                               ) : (
@@ -147,7 +165,7 @@ export default function RetenuesSrot() {
                   <tr className={LIGNE_TOTAL}>
                     <td className={cn(TD, FIGEE)}>Total des retenues</td>
                     {requete.data.total.mois.map((m, i) => (
-                      <td key={MOIS[i]} className={cn(TD, "text-right whitespace-nowrap")} style={MONO}>
+                      <td key={MOIS[i]} className={cn(TD, "text-right whitespace-nowrap")} style={styleMois(i)}>
                         {afficher(m, unite)}
                       </td>
                     ))}

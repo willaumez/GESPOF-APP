@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { ExportExcel } from "@/portails/Sof/components/export/ExportExcel";
 import { feuilleReferentiel } from "@/portails/Sof/lib/export-referentiel";
+import { CompteurOnglet, type TotalListe } from "@/portails/Sof/components/referentiel/CompteurOnglet";
 import {
   BadgeStatut,
   MONO,
@@ -259,6 +260,8 @@ export default function ReferentielAppuisEmprunts() {
   const [parametres, setParametres] = useSearchParams();
   const onglet: RessourceAppuisEmprunts = ONGLETS.find((o) => o.id === parametres.get("onglet"))?.id ?? "lignes";
   const [demandeCreation, setDemandeCreation] = useState(0);
+  /** Nombre de lignes de la liste affichée, montré dans l'onglet actif. */
+  const [compteur, setCompteur] = useState<TotalListe<RessourceAppuisEmprunts> | null>(null);
 
   // Évite de rejouer une demande au retour sur la liste.
   useEffect(() => setDemandeCreation(0), [onglet]);
@@ -315,6 +318,7 @@ export default function ReferentielAppuisEmprunts() {
                 )}
               >
                 {o.libelle}
+                {o.id === onglet ? <CompteurOnglet ressource={o.id} compteur={compteur} /> : null}
               </button>
             ))}
           </div>
@@ -322,9 +326,9 @@ export default function ReferentielAppuisEmprunts() {
       />
       <div role="tabpanel">
         {onglet === "lignes" ? (
-          <TableReferentielPagine config={lignes} api={API_APPUIS} peutModifier={peutModifier} masquerActionsGlobales demandeCreation={demandeCreation} />
+          <TableReferentielPagine config={lignes} api={API_APPUIS} peutModifier={peutModifier} masquerActionsGlobales demandeCreation={demandeCreation} onTotal={setCompteur} />
         ) : (
-          <TableReferentielPagine config={bailleurs} api={API_APPUIS} peutModifier={peutModifier} masquerActionsGlobales demandeCreation={demandeCreation} />
+          <TableReferentielPagine config={bailleurs} api={API_APPUIS} peutModifier={peutModifier} masquerActionsGlobales demandeCreation={demandeCreation} onTotal={setCompteur} />
         )}
       </div>
     </div>

@@ -29,5 +29,6 @@ export const VARIABLES_MENU = {
 /** Cadre du contenu : bordure, arrondi et ombre du menu de compte. */
 export const CADRE_MENU = "rounded-lg border border-[#e2e8f0] shadow-[0_12px_32px_-8px_rgba(15,23,42,.18)]";
 
-/** Élément survolé ou parcouru au clavier. */
-export const ELEMENT_SURVOLE = "data-highlighted:bg-(--menu-teinte) data-highlighted:text-(--menu-texte) data-selected:bg-(--menu-teinte) data-selected:text-(--menu-texte)";
+/** Élément survolé ou parcouru au clavier : vert du portail, texte blanc (comme le menu de compte). */
+export const ELEMENT_SURVOLE =
+  "data-highlighted:bg-accent data-highlighted:text-accent-foreground data-highlighted:**:text-accent-foreground data-selected:bg-accent data-selected:text-accent-foreground data-selected:**:text-accent-foreground";

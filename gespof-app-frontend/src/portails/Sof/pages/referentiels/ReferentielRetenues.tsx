@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { ExportExcel } from "@/portails/Sof/components/export/ExportExcel";
 import { feuilleReferentiel } from "@/portails/Sof/lib/export-referentiel";
+import { CompteurOnglet, type TotalListe } from "@/portails/Sof/components/referentiel/CompteurOnglet";
 import { SofChargement, SOF_CHARGEMENT_DONNEES } from "@/portails/Sof/components/SofTableChargement";
 import {
   BadgeStatut,
@@ -182,6 +183,8 @@ export default function ReferentielRetenues() {
   const [parametres, setParametres] = useSearchParams();
   const onglet: Onglet = ONGLETS.find((o) => o.id === parametres.get("onglet"))?.id ?? "comptes";
   const [demandes, setDemandes] = useState({ creation: 0, import: 0 });
+  /** Nombre de lignes de la liste affichée, montré dans l'onglet actif. */
+  const [compteur, setCompteur] = useState<TotalListe<string> | null>(null);
 
   // Évite de rejouer une demande au retour sur la liste.
   useEffect(() => setDemandes({ creation: 0, import: 0 }), [onglet]);
@@ -247,6 +250,9 @@ export default function ReferentielRetenues() {
                 )}
               >
                 {o.libelle}
+                {o.id === onglet && o.id === "comptes" ? (
+                  <CompteurOnglet ressource={config.ressource} compteur={compteur} />
+                ) : null}
               </button>
             ))}
           </div>
@@ -259,6 +265,7 @@ export default function ReferentielRetenues() {
             api={API_RETENUES}
             peutModifier={peutModifier}
             masquerActionsGlobales
+            onTotal={setCompteur}
             demandeCreation={demandes.creation}
             demandeImport={demandes.import}
           />

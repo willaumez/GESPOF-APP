@@ -1387,7 +1387,7 @@ function SelectAvecRecherche({
                   className={cn("cursor-pointer rounded-[5px] text-[13px] text-[#64748b]", ELEMENT_SURVOLE)}
                 >
                   <span className="min-w-0 flex-1 truncate">{libelleVide}</span>
-                  {valeur === "" ? <Check size={14} className="shrink-0" style={{ color: COULEURS_MENU.texte }} /> : null}
+                  {valeur === "" ? <Check size={14} className="shrink-0 text-(--menu-texte)" /> : null}
                 </CommandItem>
               ) : null}
               {filtrees.map((o) => {
