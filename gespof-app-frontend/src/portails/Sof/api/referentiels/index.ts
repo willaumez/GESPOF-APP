@@ -12,3 +12,4 @@ export * from "./referentielTva";
 export * from "./referentielCorrespondants";
 export * from "./referentielRetenues";
 export * from "./referentielAppuisEmprunts";
+export * from "./referentielReglements";

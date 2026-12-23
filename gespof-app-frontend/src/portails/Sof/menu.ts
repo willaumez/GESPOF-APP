@@ -685,6 +685,12 @@ export const MENU_SOF: MenuPortal = {
               Banknote,
             ),
             leaf(
+              "sof-ref-reglements",
+              "Règlements sur ordonnances",
+              "/sof/referentiels/reglements-ordonnances",
+              FileCheck,
+            ),
+            leaf(
               "sof-ref-comptes",
               "Comptes",
               "/sof/referentiels/comptes-extraction",

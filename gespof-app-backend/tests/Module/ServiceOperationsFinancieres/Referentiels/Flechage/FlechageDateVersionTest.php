@@ -76,12 +76,14 @@ final class FlechageDateVersionTest extends KernelTestCase
         $plusAncien = (int) $this->em->getConnection()->fetchOne('SELECT MIN(annee) FROM sof_exercice');
         self::assertLessThanOrEqual(2024, $plusAncien);
 
-        // Avant : la première version prend effet en 2025, une opération de 2024 n'a pas de règle.
+        // Avant : la première version prend effet en 2025, aucune version n'est en vigueur en 2024.
+        // Les règles viennent du référentiel « Règlements sur ordonnances », qui n'est pas daté :
+        // l'opération est classée quand même.
         $this->em->getConnection()->executeStatement(RecalageDateEffetFlechage::SQL_RETABLIR);
         $this->viderCaches();
         $avant = $this->flecher($date2024);
-        self::assertSame('NONE', $avant['code']);
-        self::assertSame(FlechageDeterministeService::MOTIF_AUCUNE_VERSION, $avant['motif']);
+        self::assertSame('B', $avant['code']);
+        self::assertNull($avant['meta']['version']);
 
         // Recalage (migration) : idempotent.
         $modifiees = $this->em->getConnection()->executeStatement(RecalageDateEffetFlechage::SQL_RECALER);

@@ -144,7 +144,9 @@ final class FlechageDeterministeTest extends KernelTestCase
                 'nature' => 605101,
                 'mdr' => 101,
             ], $this->date);
-            self::assertSame('V', $res['code']);
+            // La table REGLEMENTS vient du référentiel « Règlements sur ordonnances » : la variante
+            // ne joue plus, la ligne V dépend de la règle 340, inactive par défaut.
+            self::assertSame('Z', $res['code']);
         } finally {
             if ($prev === null) {
                 unset($_ENV['SOF_COMPAT_EXCEL'], $_SERVER['SOF_COMPAT_EXCEL']);
