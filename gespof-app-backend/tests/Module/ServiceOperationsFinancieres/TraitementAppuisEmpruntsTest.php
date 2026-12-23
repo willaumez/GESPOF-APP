@@ -89,6 +89,7 @@ final class TraitementAppuisEmpruntsTest extends KernelTestCase
         $this->grille('RECAP_BTA_OTA', ['c7' => [3 => '10'], 'c10' => [3 => '0.50']]);
         $source = $this->source(3, 'AUU');
         self::assertSame(['RECU', 'GRILLE', '10.50'], [$source['statut'], $source['origine']['genre'], $source['montant']]);
+        self::assertSame(['/sof/imports/services/titres', '/sof/depenses/manuelles/titres'], [$source['ligne']['import']['page'], $source['ligne']['import']['grille']['page']]);
 
         $this->deposer('titres-smc', '2032-02-01', '2032-02-29');
         $source = $this->source(2, 'AUU');

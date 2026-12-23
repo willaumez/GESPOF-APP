@@ -911,7 +911,13 @@ final class TraitementAppuisEmpruntsService
                 'code_m' => $ligne['code_m'],
                 'detail_bailleur' => $ligne['detail_bailleur'],
                 'service' => $ligne['service'],
-                'import' => $import === null ? null : ['code' => $import->code, 'libelle' => $import->libelle, 'page' => $import->pageDepot],
+                'import' => $import === null ? null : [
+                    'code' => $import->code,
+                    'libelle' => $import->libelle,
+                    'page' => $import->pageDepot,
+                    // Grille des dépenses manuelles où se saisit le montant (l'état déposé ne la remplit pas).
+                    'grille' => $import->alimente === null ? null : ['libelle' => $import->alimente['libelle'], 'page' => $import->alimente['route']],
+                ],
             ],
             'mois' => $mois,
             'statut' => $cellule['statut'],

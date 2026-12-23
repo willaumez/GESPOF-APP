@@ -50,7 +50,12 @@ const synthese: SyntheseAppuis = {
       alimentation: CALCULEE,
       code_m: { code: "AAE4", ligne: 64, libelle: "EMISSION O.T.A" },
       service: "SMC",
-      import: { code: "titres-smc", libelle: "Émissions BTA / OTA (SMC)", page: "/sof/imports/services/titres" },
+      import: {
+        code: "titres-smc",
+        libelle: "Émissions BTA / OTA (SMC)",
+        page: "/sof/imports/services/titres",
+        grille: { libelle: "Dépenses › BTA / OTA", page: "/sof/depenses/manuelles/titres" },
+      },
     }),
     source(4, { ligne_rd: 86, code: "AX" }, "DTS · tirages", "NEANT"),
     source(5, { ligne_rd: 87, code: "AY" }, "Emprunts intérieurs", "RECU", "40000000000.00"),
@@ -193,6 +198,12 @@ function rendre(adresse: string) {
 const appels = (fragment: string, methode?: string) =>
   etat.requete.mock.calls.filter(([url, options]) => String(url).includes(fragment) && (methode === undefined || (options as { method?: string } | undefined)?.method === methode));
 const bouton = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
+/** Ouvre le menu « ⋯ » d'une ligne de la liste des sources. */
+const ouvrirMenu = (ligne: string) => fireEvent.keyDown(screen.getByRole("button", { name: `Autres actions · ${ligne}` }), { key: "Enter" });
+
+// jsdom n'a pas ces fonctions, utilisées par le menu déroulant.
+vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+Element.prototype.scrollIntoView = () => undefined;
 
 describe("menu", () => {
   it("Recettes › Appuis, avances et emprunts est un groupe de trois pages", () => {
@@ -215,12 +226,21 @@ describe("Traitement du mois (appuis, avances et emprunts)", () => {
     expect(within(screen.getByText("DTS · tirages").closest("tr")!).getByText("Néant confirmé")).toBeTruthy();
     const ota = screen.getByText("OTA · émissions").closest("tr")!;
     expect(within(ota).getByText("Reçu")).toBeTruthy();
-    expect(within(ota).getByRole("link", { name: "Aller à l’import" }).getAttribute("href")).toBe("/sof/imports/services/titres");
     expect(bouton("Clôturer").disabled).toBe(true);
     expect(screen.getByText(/octobre : Appuis budgétaires « Manquant »/)).toBeTruthy();
     expect(appels("/calculer", "POST")).toHaveLength(0);
 
-    fireEvent.click(within(appuis).getByRole("button", { name: "Confirmer néant" }));
+    // Une action principale par ligne, selon le statut ; les autres dans le menu « ⋯ ».
+    expect(within(ota).getByRole("link", { name: "Ouvrir la grille" }).getAttribute("href")).toBe("/sof/depenses/manuelles/titres");
+    expect(within(appuis).getByRole("button", { name: "Saisir une opération" })).toBeTruthy();
+    expect(within(screen.getByText("DTS · tirages").closest("tr")!).getByRole("button", { name: "Annuler néant" })).toBeTruthy();
+    ouvrirMenu("OTA · émissions");
+    expect((await screen.findByRole("menuitem", { name: "Déposer l’état" })).getAttribute("href")).toBe("/sof/imports/services/titres");
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    ouvrirMenu("Appuis budgétaires");
+    expect(await screen.findByRole("menuitem", { name: "Voir les opérations" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Confirmer néant" }));
     await waitFor(() => expect(appels("/confirmations", "POST")).toHaveLength(1));
     expect(JSON.parse(String((appels("/confirmations", "POST")[0][1] as { body: string }).body))).toEqual({ ligne: 7 });
   });
@@ -233,7 +253,7 @@ describe("Traitement du mois (appuis, avances et emprunts)", () => {
 
   it("refuse une opération d’appuis sans bailleur et l’affiche sous le champ", async () => {
     rendre("/traitement");
-    fireEvent.click(within((await screen.findByText("Appuis budgétaires")).closest("tr")!).getByRole("button", { name: "Saisir" }));
+    fireEvent.click(within((await screen.findByText("Appuis budgétaires")).closest("tr")!).getByRole("button", { name: "Saisir une opération" }));
     const dialogue = await screen.findByRole("dialog");
     expect(within(dialogue).getByLabelText("Bailleur")).toBeTruthy();
     fireEvent.change(within(dialogue).getByLabelText("Montant"), { target: { value: "5" } });
@@ -257,7 +277,10 @@ describe("Traitement du mois (appuis, avances et emprunts)", () => {
     etat.chef = false;
     rendre("/traitement");
     await screen.findByText("Appuis budgétaires");
-    for (const nom of [/Relancer|Calculer/, "Clôturer", "Confirmer néant", "Saisir"]) expect(screen.queryByRole("button", { name: nom })).toBeNull();
+    for (const nom of [/Relancer|Calculer/, "Clôturer", "Confirmer néant", "Saisir une opération", "Annuler néant"]) expect(screen.queryByRole("button", { name: nom })).toBeNull();
+    const ota = screen.getByText("OTA · émissions").closest("tr")!;
+    expect(within(ota).getByRole("link", { name: "Ouvrir la grille" })).toBeTruthy();
+    expect(within(screen.getByText("Appuis budgétaires").closest("tr")!).getByRole("button", { name: "Voir les opérations" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /Réglages/ })).toBeNull();
     expect(appels("/calculer", "POST")).toHaveLength(0);
   });

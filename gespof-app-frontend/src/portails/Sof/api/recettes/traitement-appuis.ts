@@ -34,7 +34,8 @@ export interface SourceDuMois {
     code_m: CodeMAppuiRef | null;
     detail_bailleur: boolean;
     service: string;
-    import: { code: string; libelle: string; page: string | null } | null;
+    /** Import de l'état du service, et grille des dépenses manuelles où se saisit le montant. */
+    import: { code: string; libelle: string; page: string | null; grille: { libelle: string; page: string } | null } | null;
   };
   mois: number;
   statut: StatutSourceAppui;

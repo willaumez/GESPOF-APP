@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CircleCheck, Loader2, Lock, Play, RotateCcw, Settings2 } from "lucide-react";
+import { AlertTriangle, CircleCheck, FileSpreadsheet, ListChecks, Loader2, Lock, MoreHorizontal, PencilLine, Play, RotateCcw, Settings2, Undo2, Upload, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
 import { useExtractionAutomatique } from "@/portails/Sof/hooks/useExtractionMois";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/shared/components/ui/dropdown-menu";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
 import { formaterSelonUnite, UNITE_MONTANT_DEFAUT, type UniteMontant } from "@/portails/Sof/lib/unite-montant";
@@ -165,6 +166,7 @@ export default function TraitementAppuisEmprunts() {
             occupe={confirmation.isPending}
             onConfirmer={(s, annuler) => void confirmer(s, annuler)}
             onSaisir={(ligne) => setSaisie(ligne)}
+            onVoirOperations={() => changerOnglet("saisies")}
           />
         ) : (
           <OngletSynthese synthese={synthese.data} unite={unite} />
@@ -243,6 +245,7 @@ function OngletSources({
   occupe,
   onConfirmer,
   onSaisir,
+  onVoirOperations,
 }: {
   synthese: SyntheseAppuis;
   unite: UniteMontant;
@@ -250,6 +253,7 @@ function OngletSources({
   occupe: boolean;
   onConfirmer: (source: SourceDuMois, annuler: boolean) => void;
   onSaisir: (ligne: number) => void;
+  onVoirOperations: () => void;
 }) {
   const modifiable = estChef && !synthese.mois_clos;
   return (
@@ -264,12 +268,11 @@ function OngletSources({
                 <th className={cn(TH, "text-left")}>Statut</th>
                 <th className={cn(TH, "text-left")}>Source</th>
                 <th className={cn(TH, "text-right")}>Montant du mois</th>
-                <th className={cn(TH, "text-left")}>Actions</th>
+                <th className={cn(TH, "w-[250px] text-left")}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {synthese.sources.map((s) => {
-                const saisie = s.ligne.alimentation.code === "SAISIE";
                 return (
                   <tr key={s.ligne.id} className={cn(LIGNE_SURVOL, !s.ligne.ligne_srot && "italic [&>td]:text-[#64748b]")}>
                     <td className={TD}>
@@ -296,28 +299,11 @@ function OngletSources({
                       {afficher(s.montant, unite)}
                     </td>
                     <td className={TD}>
-                      <span className="flex flex-wrap gap-1.5 not-italic">
-                        {s.ligne.import?.page ? (
-                          <Link className={PETIT_BOUTON} to={s.ligne.import.page}>
-                            Aller à l’import
-                          </Link>
-                        ) : null}
-                        {modifiable && saisie ? (
-                          <button type="button" className={PETIT_BOUTON} onClick={() => onSaisir(s.ligne.id)}>
-                            Saisir
-                          </button>
-                        ) : null}
-                        {modifiable && s.statut === "MANQUANT" ? (
-                          <button type="button" className={PETIT_BOUTON} disabled={occupe} onClick={() => onConfirmer(s, false)}>
-                            Confirmer néant
-                          </button>
-                        ) : null}
-                        {modifiable && s.statut === "NEANT" && s.confirmation ? (
-                          <button type="button" className={PETIT_BOUTON} disabled={occupe} onClick={() => onConfirmer(s, true)}>
-                            Annuler néant
-                          </button>
-                        ) : null}
-                      </span>
+                      <ActionsSource
+                        actions={actionsSource(s, estChef, modifiable, { confirmer: (annuler) => onConfirmer(s, annuler), saisir: () => onSaisir(s.ligne.id), voirOperations: onVoirOperations })}
+                        libelle={s.ligne.libelle_agent}
+                        occupe={occupe}
+                      />
                     </td>
                   </tr>
                 );
@@ -335,6 +321,97 @@ function OngletSources({
         </p>
       )}
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ actions d'une source
+
+type ActionSource = { id: string; libelle: string; icone: LucideIcon; lien?: string; executer?: () => void; ecriture?: boolean };
+
+/**
+ * Actions d'une ligne de la liste des sources, la plus utile d'abord : déposer l'état ou saisir quand la
+ * source manque ; voir d'où vient le montant quand elle est reçue ; annuler le « néant » confirmé. Les
+ * autres vont dans le menu « ⋯ ». Agent, ou mois clôturé : consultation seulement.
+ */
+function actionsSource(
+  s: SourceDuMois,
+  estChef: boolean,
+  modifiable: boolean,
+  faire: { confirmer: (annuler: boolean) => void; saisir: () => void; voirOperations: () => void },
+): ActionSource[] {
+  const calculee = s.ligne.alimentation.code === "CALCULEE";
+  const grille = s.ligne.import?.grille ?? null;
+  const etat = s.ligne.import?.page ?? null;
+  const actions: ActionSource[] = [];
+  if (calculee && etat) actions.push({ id: "etat", libelle: estChef && modifiable ? "Déposer l’état" : "Voir l’état déposé", icone: Upload, lien: etat });
+  if (calculee && grille) actions.push({ id: "grille", libelle: "Ouvrir la grille", icone: FileSpreadsheet, lien: grille.page });
+  if (!calculee && modifiable) actions.push({ id: "saisir", libelle: "Saisir une opération", icone: PencilLine, executer: faire.saisir, ecriture: true });
+  if (!calculee) actions.push({ id: "operations", libelle: "Voir les opérations", icone: ListChecks, executer: faire.voirOperations });
+  if (modifiable && s.statut === "MANQUANT") actions.push({ id: "neant", libelle: "Confirmer néant", icone: CircleCheck, executer: () => faire.confirmer(false), ecriture: true });
+  if (modifiable && s.statut === "NEANT" && s.confirmation) actions.push({ id: "annuler", libelle: "Annuler néant", icone: Undo2, executer: () => faire.confirmer(true), ecriture: true });
+
+  const principale =
+    s.statut === "NEANT"
+      ? ["annuler"]
+      : s.statut === "RECU"
+        ? calculee
+          ? [s.origine?.genre === "IMPORT" ? "etat" : "grille", "etat"]
+          : ["operations"]
+        : calculee
+          ? ["etat", "grille"]
+          : ["saisir", "operations"];
+  const premiere = principale.map((id) => actions.find((a) => a.id === id)).find((a) => a !== undefined) ?? actions[0];
+  return premiere ? [premiere, ...actions.filter((a) => a !== premiere)] : [];
+}
+
+function ActionsSource({ actions, libelle, occupe }: { actions: ActionSource[]; libelle: string; occupe: boolean }) {
+  const [principale, ...autres] = actions;
+  if (!principale) return <span className="text-[#94a3b8]">—</span>;
+  const Icone = principale.icone;
+  const classePrincipale = cn(PETIT_BOUTON, "min-w-0 flex-1 justify-center", principale.ecriture && "border-[#1e6650] text-[#1e6650]");
+  return (
+    <span className="flex items-center gap-1.5 not-italic">
+      {principale.lien ? (
+        <Link className={classePrincipale} to={principale.lien}>
+          <Icone size={13} />
+          {principale.libelle}
+        </Link>
+      ) : (
+        <button type="button" className={classePrincipale} disabled={occupe && principale.ecriture} onClick={principale.executer}>
+          <Icone size={13} />
+          {principale.libelle}
+        </button>
+      )}
+      {autres.length > 0 ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className={cn(PETIT_BOUTON, "w-7 justify-center px-0")} aria-label={`Autres actions · ${libelle}`} title="Autres actions">
+              <MoreHorizontal size={15} />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-auto min-w-[200px]">
+            {autres.map((a) => {
+              const IconeAutre = a.icone;
+              return a.lien ? (
+                <DropdownMenuItem key={a.id} asChild>
+                  <Link to={a.lien} className="text-[13px]">
+                    <IconeAutre size={14} />
+                    {a.libelle}
+                  </Link>
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem key={a.id} className="text-[13px]" disabled={occupe && a.ecriture} onSelect={a.executer}>
+                  <IconeAutre size={14} />
+                  {a.libelle}
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <span className="w-7 flex-none" aria-hidden />
+      )}
+    </span>
   );
 }
 
