@@ -664,6 +664,12 @@ export const MENU_SOF: MenuPortal = {
               HeartPulse,
             ),
             leaf(
+              "sof-ref-appuis-emprunts",
+              "Appuis, avances et emprunts",
+              "/sof/referentiels/appuis-emprunts",
+              Banknote,
+            ),
+            leaf(
               "sof-ref-comptes",
               "Comptes",
               "/sof/referentiels/comptes-extraction",

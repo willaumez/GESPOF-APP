@@ -14,13 +14,28 @@ final class LignesSrotNomenclature
     public const RECETTES = '10-nomenclature-srot-recettes.csv';
     public const DEPENSES = '11-nomenclature-srot-depenses.csv';
 
-    /** @var array<string, array<string, string>> fichier|source → code → libellé */
+    /** @var array<string, list<array{ligne_rd: int, code: string, libelle: string}>> fichier|source → feuilles */
     private static array $cache = [];
 
     /**
      * @return array<string, string> code → libellé
      */
     public static function libelles(string $fichier, string $source): array
+    {
+        $out = [];
+        foreach (self::lignes($fichier, $source) as $l) {
+            $out[$l['code']] = $l['libelle'];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Feuilles avec leur numéro de ligne (ligne_rd), dans l'ordre de la nomenclature.
+     *
+     * @return list<array{ligne_rd: int, code: string, libelle: string}>
+     */
+    public static function lignes(string $fichier, string $source): array
     {
         $cle = $fichier.'|'.$source;
         if (isset(self::$cache[$cle])) {
@@ -40,7 +55,11 @@ final class LignesSrotNomenclature
             $l = array_combine($entetes, array_pad(array_slice($valeurs, 0, count($entetes)), count($entetes), ''));
             $code = trim((string) ($l['code'] ?? ''));
             if ($code !== '' && trim((string) ($l['type'] ?? '')) === 'FEUILLE' && str_contains((string) ($l['source'] ?? ''), $source)) {
-                $lignes[$code] = ltrim(trim((string) ($l['libelle'] ?? '')), '. -');
+                $lignes[] = [
+                    'ligne_rd' => (int) ($l['ligne_rd'] ?? 0),
+                    'code' => $code,
+                    'libelle' => ltrim(trim((string) ($l['libelle'] ?? '')), '. -'),
+                ];
             }
         }
         fclose($fh);
