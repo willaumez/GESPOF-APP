@@ -10,7 +10,6 @@ use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\LigneFlechee;
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
-use App\Module\ServiceOperationsFinancieres\Imports\Repository\DcReglementRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Consolidation\LigneFlecheeRepository;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
@@ -26,7 +25,8 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDetermi
 use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
 
 /**
- * Pages SOF › Dépenses automatisées (ordonnances, crédits délégués, avances).
+ * Pages SOF › Dépenses automatisées (crédits délégués, avances). Les règlements sur ordonnances ont
+ * leur chaîne : Depenses/Reglements.
  */
 class DepensesAutomatiseesService
 {
@@ -34,25 +34,6 @@ class DepensesAutomatiseesService
 
     /** @var array<string, array{title: string, description: string, domaine: DomaineFlechage, source_table: string, codes: array<string, string>}> */
     private const PAGES = [
-        'ordonnances' => [
-            'title' => 'Règlements sur ordonnances',
-            'description' => 'Dépenses fléchées à partir des imports DC des règlements sur ordonnances.',
-            'domaine' => DomaineFlechage::REGLEMENT,
-            'source_table' => 'dep_auto_ordonnances',
-            // Codes SROT produits par Reglements (SPEC §6.1) — libellés courts.
-            'codes' => [
-                'A' => 'Titre 2 ant. · A', 'B' => 'Titre 2 ant. · B', 'B2' => 'Titre 2 ant. · B2',
-                'C' => 'Titre 1 ant.', 'D' => 'Titre 3 ant.', 'E' => 'Titre 4 ant. · E',
-                'F' => 'Titre 4 ant. · F', 'G' => 'Titre 4 ant. · G', 'H' => 'Titre 4 ant. · H',
-                'I' => 'Titre 5 ant.', 'M' => 'Titre 6 ant.',
-                'S' => 'Titre 1 courant', 'O' => 'Titre 2 courant · O',
-                'Y' => 'Titre 3 · Y', 'X' => 'Titre 3 · X', 'Z' => 'Titre 3 · Z', 'V' => 'Titre 3 · V',
-                'AA' => 'Titre 4 · AA', 'AB' => 'Titre 4 · AB', 'AC' => 'Titre 4 · AC',
-                'AE' => 'Titre 4 · AE', 'AG' => 'Titre 4 · AG',
-                'AH' => 'Titre 5 courant', 'AK2' => 'Titre 6 courant',
-                self::NONE => 'Non retenus en SROT',
-            ],
-        ],
         'credits-delegues' => [
             'title' => 'Crédits délégués',
             'description' => 'Dépenses fléchées à partir des imports IG crédits délégués.',
@@ -83,7 +64,6 @@ class DepensesAutomatiseesService
         private readonly PeriodeRepository $periodeRepository,
         private readonly LigneFlecheeRepository $ligneFlecheeRepository,
         private readonly RdModelCumulService $rdModelCumulService,
-        private readonly DcReglementRepository $dcReglementRepository,
         private readonly IgOperationRepository $igOperationRepository,
         private readonly FlechageDeterministeService $flechageDeterministe,
         private readonly EntityManagerInterface $em,
@@ -116,7 +96,6 @@ class DepensesAutomatiseesService
 
         if (!$force) {
             $pageCode = match ($page) {
-                'ordonnances' => SofPageOracleCatalogue::DEPENSES_ORDONNANCES,
                 'avances' => SofPageOracleCatalogue::DEPENSES_AVANCES,
                 'credits-delegues' => SofPageOracleCatalogue::DEPENSES_CDEL,
                 default => null,
@@ -234,7 +213,6 @@ class DepensesAutomatiseesService
         $annee = $periode->getExercice()->getAnnee();
         $prefixeAd = $periode->getExercice()->getPrefixeAd();
         $raw = match ($page) {
-            'ordonnances' => $this->chargerOrdonnances($periode, false),
             'credits-delegues' => $this->chargerCreditsDelegues($periode, false),
             'avances' => $this->chargerAvances($periode, false),
             default => throw new DonneesInvalidesException('Page de dépenses automatisées inconnue.'),
@@ -272,11 +250,6 @@ class DepensesAutomatiseesService
         };
 
         return match ($page) {
-            'ordonnances' => [
-                'exercice' => $exercice($ligne['detail']['type'] ?? $ligne['type'] ?? ''),
-                'titre' => trim((string) ($ligne['detail']['titre'] ?? $ligne['titre'] ?? '')),
-                'nature' => trim((string) ($ligne['detail']['nature'] ?? $ligne['nature'] ?? '')),
-            ],
             'avances' => [
                 'exercice' => $exercice($meta['exercice'] ?? ''),
                 'nature_ig' => trim((string) ($ligne['nature'] ?? '')),
@@ -311,7 +284,6 @@ class DepensesAutomatiseesService
         $annee = $periode->getExercice()->getAnnee();
         $prefixeAd = $periode->getExercice()->getPrefixeAd();
         $raw = match ($page) {
-            'ordonnances' => $this->chargerOrdonnances($periode, false),
             'credits-delegues' => $this->chargerCreditsDelegues($periode, false),
             'avances' => $this->chargerAvances($periode, false),
             default => throw new DonneesInvalidesException('Page de dépenses automatisées inconnue.'),
@@ -406,7 +378,6 @@ class DepensesAutomatiseesService
         $annee = $periode->getExercice()->getAnnee();
         $prefixeAd = $periode->getExercice()->getPrefixeAd();
         $raw = match ($page) {
-            'ordonnances' => $this->chargerOrdonnances($periode, $force),
             'credits-delegues' => $this->chargerCreditsDelegues($periode, $force),
             'avances' => $this->chargerAvances($periode, $force),
             default => throw new DonneesInvalidesException('Page de dépenses automatisées inconnue.'),
@@ -456,81 +427,6 @@ class DepensesAutomatiseesService
             ->format('Y-m-d');
 
         return [$debut, $fin];
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function chargerOrdonnances(Periode $periodeSelectionnee, bool $force = false): array
-    {
-        [$debut, $fin] = $this->plageExerciceADate($periodeSelectionnee);
-        try {
-            $extrait = $this->depensesOracleService->extraireReglements($debut, $fin, $force);
-        } catch (\Throwable) {
-            return [];
-        }
-
-        // Lignes XRGV (DepensesOracleService::normaliserReglementXrgv) : TYPE EX/ANT, TITRE,
-        // NAT sur 6 chiffres, MDR et date de règlement vont au moteur ; doublons marqués.
-        $lignes = [];
-        $i = 0;
-        foreach ($extrait['lignes'] ?? [] as $row) {
-            ++$i;
-            $montant = $this->decimal($row['m_regl'] ?? $row['montant_regle'] ?? null);
-            if (0 === bccomp($montant, '0.00', 2)) {
-                continue;
-            }
-            $dateRegl = DateFlechage::depuisValeur($row['dat_regl'] ?? null)
-                ?? DateFlechage::depuisValeur($row['d_regl'] ?? null);
-            $mois = $dateRegl !== null ? (int) $dateRegl->format('n') : $periodeSelectionnee->getMois();
-            $beneficiaire = $this->texte($row['nom'] ?? $row['nom_beneficiaire'] ?? null);
-            $objet = $this->texte($row['objet'] ?? null);
-            $type = $this->texte($row['type'] ?? null);
-            $titre = $this->texte($row['titre'] ?? $row['titr'] ?? null);
-            $nature = $this->texte($row['nat'] ?? null);
-            $mdr = $this->texte($row['c_mdr'] ?? null);
-            $doublon = !empty($row['doublon']);
-            $lignes[] = [
-                'source_id' => 'live-'.$i,
-                'periode' => $periodeSelectionnee,
-                'mois' => $mois,
-                'montant' => $montant,
-                'doublon' => $doublon,
-                'categorie' => $this->texte($row['categ'] ?? null),
-                'compte' => $this->texte($row['pc'] ?? null),
-                'nature' => $nature,
-                'type' => $type,
-                'type_exercice' => $type,
-                'titre' => $titre,
-                'mdr' => $mdr,
-                'dat_regl' => $dateRegl?->format('Y-m-d'),
-                'detail' => [
-                    'categorie' => $this->texte($row['categ'] ?? null),
-                    'type' => $type,
-                    'titre' => $titre,
-                    'nature' => $nature,
-                    'mode_reglement' => $mdr,
-                    'beneficiaire' => $beneficiaire,
-                    'objet' => $objet,
-                    'ordonnance' => $this->texte($row['ordonnance'] ?? $row['n_ordo'] ?? null),
-                    'numero_reglement' => $this->texte($row['n_regl'] ?? null),
-                    'doublon' => $doublon,
-                ],
-                'search' => $this->searchable([
-                    $row['categ'] ?? null,
-                    $type,
-                    $titre,
-                    $nature,
-                    $mdr,
-                    $beneficiaire,
-                    $objet,
-                    $row['ordonnance'] ?? $row['n_ordo'] ?? null,
-                    $row['n_regl'] ?? null,
-                ]),
-            ];
-        }
-
-        return $lignes;
     }
 
     /**
@@ -807,7 +703,7 @@ class DepensesAutomatiseesService
     ): array {
         $pageNum = max(1, (int) ($filtres['page'] ?? 1));
         $pageSize = min(200, max(1, (int) ($filtres['page_size'] ?? 50)));
-        $filtrees = $this->filtrerDetail($page, $lignes, $filtres);
+        $filtrees = $this->filtrerDetail($lignes, $filtres);
         $nombreFiltre = \count($filtrees);
         $pages = $nombreFiltre > 0 ? (int) ceil($nombreFiltre / $pageSize) : 0;
         if ($pages > 0 && $pageNum > $pages) {
@@ -854,28 +750,15 @@ class DepensesAutomatiseesService
      *
      * @return list<array<string, mixed>>
      */
-    private function filtrerDetail(string $page, array $lignes, array $filtres): array
+    private function filtrerDetail(array $lignes, array $filtres): array
     {
         $lignesFiltre = strtolower(trim((string) ($filtres['lignes'] ?? 'toutes')));
         $recherche = $this->normaliserTexte((string) ($filtres['recherche'] ?? $filtres['search'] ?? ''));
         $code = trim((string) ($filtres['code'] ?? ''));
-        $titre = trim((string) ($filtres['titre'] ?? ''));
 
         return array_values(array_filter(
             $lignes,
-            function (array $ligne) use ($lignesFiltre, $recherche, $code, $titre, $page): bool {
-                $estDoublon = !empty($ligne['doublon']);
-                if ('ordonnances' === $page) {
-                    if ('doublons' === $lignesFiltre) {
-                        if (!$estDoublon) {
-                            return false;
-                        }
-                    } elseif ($estDoublon) {
-                        // E-20 : hors onglet « Doublons écartés », exclus du détail calculé.
-                        return false;
-                    }
-                }
-
+            function (array $ligne) use ($lignesFiltre, $recherche, $code): bool {
                 $isNone = ($ligne['rubrique_code'] ?? self::NONE) === self::NONE;
                 if ('non-flechees' === $lignesFiltre && !$isNone) {
                     return false;
@@ -890,13 +773,6 @@ class DepensesAutomatiseesService
                 if ('' !== $code && 0 !== strcasecmp((string) ($ligne['rubrique_code'] ?? ''), $code)) {
                     return false;
                 }
-                if ('ordonnances' === $page && '' !== $titre) {
-                    $titreLigne = trim((string) ($ligne['detail']['titre'] ?? ''));
-                    if (0 !== strcasecmp($titreLigne, $titre)) {
-                        return false;
-                    }
-                }
-
                 return true;
             },
         ));
@@ -919,18 +795,6 @@ class DepensesAutomatiseesService
         ];
 
         return match ($page) {
-            'ordonnances' => $base + [
-                'categorie' => $ligne['detail']['categorie'] ?? null,
-                'type' => $ligne['detail']['type'] ?? null,
-                'titre' => $ligne['detail']['titre'] ?? null,
-                'nature' => $ligne['detail']['nature'] ?? null,
-                'mode_reglement' => $ligne['detail']['mode_reglement'] ?? null,
-                'beneficiaire' => $ligne['detail']['beneficiaire'] ?? null,
-                'objet' => $ligne['detail']['objet'] ?? null,
-                'ordonnance' => $ligne['detail']['ordonnance'] ?? null,
-                'numero_reglement' => $ligne['detail']['numero_reglement'] ?? null,
-                'doublon' => !empty($ligne['doublon']),
-            ],
             'credits-delegues' => $base + [
                 'exercice' => $ligne['detail']['exercice'] ?? null,
                 'type_exercice' => $ligne['detail']['type_exercice'] ?? null,
@@ -1185,7 +1049,6 @@ class DepensesAutomatiseesService
     private function messageVide(string $page): string
     {
         return match ($page) {
-            'ordonnances' => 'Aucun lot actif de règlements sur ordonnances pour cet exercice.',
             'credits-delegues' => 'Aucun lot actif ig-cdel pour cet exercice.',
             'avances' => 'Aucun lot actif ig-avances pour cet exercice.',
             default => 'Aucune donnée.',

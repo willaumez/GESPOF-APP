@@ -74,34 +74,33 @@ final class SimulationFlechageTest extends KernelTestCase
         $editeur->annuler(null);
         $date = new \DateTimeImmutable('2025-06-30');
 
-        $saisie = [
-            'type' => 'REGLEMENTS', 'exercice' => 'exercice', 'titre' => 3,
-            'natures' => ['mode' => 'commencant', 'valeurs' => '6131'], 'code' => 'X',
-        ];
+        $saisie = ['type' => 'ABCD', 'exercice' => 'exercice', 'natures_ig' => '48', 'code' => 'AO'];
 
         // Aperçu seul, même avant le choix de la ligne SROT.
         $apercu = $editeur->simuler(['saisie' => ['code' => ''] + $saisie, 'effet' => false], $date);
-        self::assertSame("Règlements sur ordonnances de l'exercice, titre 3 · Biens et services, nature commençant par 6131", $apercu['phrase']);
-        self::assertStringContainsString('611', (string) $apercu['placee_avant']['phrase']);
+        self::assertSame("Avances au budget de l'exercice, nature IG 48", $apercu['phrase']);
+        self::assertStringContainsString('nature IG 31 ou 33', (string) $apercu['placee_avant']['phrase']);
         self::assertArrayNotHasKey('effet', $apercu);
 
+        // Effet d'une saisie : aucun cas de test n'a la nature 48.
         $res = $editeur->simuler(['saisie' => $saisie], $date);
-        self::assertSame('REGLEMENTS', $res['effet']['par_type'][0]['table']);
-        $cas = $res['effet']['par_type'][0]['cas_test'];
-        self::assertGreaterThan(0, $cas['total']);
-        self::assertGreaterThan(0, $cas['changent']);
-        foreach ($cas['exemples'] as $e) {
-            self::assertStringContainsString('nature 6131', $e['texte']);
-            self::assertSame('X', $e['apres']);
-        }
-        self::assertFalse($res['effet']['sans_effet']);
+        self::assertSame('ABCD', $res['effet']['par_type'][0]['table']);
+        self::assertGreaterThan(0, $res['effet']['par_type'][0]['cas_test']['total']);
+        self::assertTrue($res['effet']['sans_effet']);
         // Rien d'écrit.
         self::assertNull($editeur->lister($date)['brouillon']);
 
         // Écran « Vérifier et publier » : effet de tout le brouillon contre la version en vigueur.
-        $editeur->ajouter($saisie, $date, null);
+        $editeur->modifier('ABCD', '00110', ['code' => 'V'], $date, null);
         $verif = $editeur->simuler([], $date);
-        self::assertSame($cas['changent'], $verif['effet']['par_type'][0]['cas_test']['changent']);
+        $cas = $verif['effet']['par_type'][0]['cas_test'];
+        self::assertSame('ABCD', $verif['effet']['par_type'][0]['table']);
+        self::assertGreaterThan(0, $cas['changent']);
+        foreach ($cas['exemples'] as $e) {
+            self::assertStringContainsString('nature IG 51', $e['texte']);
+            self::assertSame(['X', 'V'], [$e['avant'], $e['apres']]);
+        }
+        self::assertFalse($verif['effet']['sans_effet']);
     }
 
     public function testUneRegleDejaCouverteNAPasDEffet(): void
@@ -113,10 +112,9 @@ final class SimulationFlechageTest extends KernelTestCase
         $editeur = self::getContainer()->get(RegleFlechageEditeurService::class);
         $editeur->annuler(null);
 
-        // « titre 3, nature commençant par 611 → Y » existe déjà avec la même sortie.
+        // « nature IG 54 → Z » est déjà couverte par la règle des natures 54, 55, 57… → Z.
         $res = $editeur->simuler(['saisie' => [
-            'type' => 'REGLEMENTS', 'exercice' => 'exercice', 'titre' => 3,
-            'natures' => ['mode' => 'commencant', 'valeurs' => '6111'], 'code' => 'Y',
+            'type' => 'ABCD', 'exercice' => 'exercice', 'natures_ig' => '54', 'code' => 'Z',
         ]], new \DateTimeImmutable('2025-06-30'));
 
         self::assertSame(0, $res['effet']['par_type'][0]['cas_test']['changent']);

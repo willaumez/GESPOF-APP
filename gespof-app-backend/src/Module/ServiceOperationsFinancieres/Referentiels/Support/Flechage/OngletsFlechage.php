@@ -14,13 +14,21 @@ use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
 final class OngletsFlechage
 {
     /** Les tables de décision du fléchage. */
-    public const TABLES = ['REGLEMENTS', 'ABCD', 'TITRE_AB', 'TITRE_AVANCES', 'CDEL_EXERCICE', 'CDEL_CODE'];
+    public const TABLES = ['ABCD', 'TITRE_AB', 'TITRE_AVANCES', 'CDEL_EXERCICE', 'CDEL_CODE'];
 
     /**
-     * Anciennes tables des correspondants : elles ne sont plus amorcées ni appliquées. Leur code désigne
-     * les règles du référentiel « Correspondants », et une base ancienne garde leurs versions.
+     * Tables tenues par un référentiel métier : leurs versions paramétrables ne s'appliquent plus et
+     * leurs règles se modifient dans le référentiel. CORR_* : « Correspondants » ; REGLEMENTS :
+     * « Règlements sur ordonnances » (règlements et avances au budget, natures ≥ 100).
      */
-    public const TABLES_REMPLACEES = ['CORR_RECETTES', 'CORR_DEPENSES'];
+    public const TABLES_REMPLACEES = ['CORR_RECETTES', 'CORR_DEPENSES', 'REGLEMENTS'];
+
+    /** Référentiel où se modifient les règles d'une table remplacée. */
+    public const REFERENTIEL_DES_TABLES_REMPLACEES = [
+        'CORR_RECETTES' => 'Référentiels › Correspondants',
+        'CORR_DEPENSES' => 'Référentiels › Correspondants',
+        'REGLEMENTS' => 'Référentiels › Règlements sur ordonnances',
+    ];
 
     /**
      * Étape appliquée avant la chaîne CREDITS_DELEGUES par FlechageDeterministeService :
@@ -90,7 +98,6 @@ final class OngletsFlechage
     public static function pageDepenses(DomaineFlechage $domaine): ?string
     {
         return match ($domaine) {
-            DomaineFlechage::REGLEMENT => 'ordonnances',
             DomaineFlechage::AVANCE => 'avances',
             DomaineFlechage::CREDIT_DELEGUE => 'credits-delegues',
             default => null,

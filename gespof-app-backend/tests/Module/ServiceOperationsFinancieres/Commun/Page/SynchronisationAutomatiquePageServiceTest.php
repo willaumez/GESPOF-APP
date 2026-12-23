@@ -56,7 +56,7 @@ final class SynchronisationAutomatiquePageServiceTest extends TestCase
         $this->em->expects(self::never())->method('persist');
 
         $resultat = $this->service()->synchroniser(
-            SofPageOracleCatalogue::DEPENSES_ORDONNANCES,
+            SofPageOracleCatalogue::DEPENSES_PERSONNEL_RCDD,
             $this->plage(StatutPeriode::VALIDEE),
         );
 
@@ -70,7 +70,7 @@ final class SynchronisationAutomatiquePageServiceTest extends TestCase
         $this->em->expects(self::never())->method('persist');
 
         $resultat = $this->service()->synchroniser(
-            SofPageOracleCatalogue::DEPENSES_ORDONNANCES,
+            SofPageOracleCatalogue::DEPENSES_PERSONNEL_RCDD,
             new PlageDates(new \DateTimeImmutable('2022-03-01'), new \DateTimeImmutable('2022-03-31')),
         );
 
@@ -80,11 +80,11 @@ final class SynchronisationAutomatiquePageServiceTest extends TestCase
     public function testUneActualisationDejaOuverteEstLaissee(): void
     {
         $plage = $this->plage(StatutPeriode::OUVERTE);
-        $ouverte = new PageActualisation(SofPageOracleCatalogue::DEPENSES_ORDONNANCES, $plage->debut, $plage->fin);
+        $ouverte = new PageActualisation(SofPageOracleCatalogue::DEPENSES_PERSONNEL_RCDD, $plage->debut, $plage->fin);
         $this->repository->method('enCoursPourPage')->willReturn($ouverte);
         $this->em->expects(self::never())->method('persist');
 
-        $resultat = $this->service()->synchroniser(SofPageOracleCatalogue::DEPENSES_ORDONNANCES, $plage);
+        $resultat = $this->service()->synchroniser(SofPageOracleCatalogue::DEPENSES_PERSONNEL_RCDD, $plage);
 
         self::assertSame(SynchronisationAutomatiquePageService::SAUTE, $resultat['statut']);
         self::assertSame(PageActualisation::ETAT_EN_COURS, $ouverte->getEtat());

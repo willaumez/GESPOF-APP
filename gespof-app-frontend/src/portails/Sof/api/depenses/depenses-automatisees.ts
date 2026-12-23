@@ -5,7 +5,6 @@ import { ENDPOINTS_DEPENSES } from "./endpoints";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 
 export type DepenseAutomatiseeSlug =
-  | "ordonnances"
   | "credits-delegues"
   | "avances";
 

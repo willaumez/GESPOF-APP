@@ -58,9 +58,6 @@ final class PageMetierBridge
                 'controles' => $this->executionDepensesService->controles($periodeId, $plage, false, $apresOracle),
             ],
             SofPageOracleCatalogue::EXECUTION_RAP => $this->calculerRap($plage),
-            SofPageOracleCatalogue::DEPENSES_ORDONNANCES => $this->depensesAutomatiseesService->obtenir(
-                'ordonnances', $periodeId, 'agregee', 'mois', [], false,
-            ),
             SofPageOracleCatalogue::DEPENSES_AVANCES => $this->depensesAutomatiseesService->obtenir(
                 'avances', $periodeId, 'agregee', 'mois', [], false,
             ),
@@ -90,9 +87,6 @@ final class PageMetierBridge
         return match ($pageCode) {
             SofPageOracleCatalogue::DEPENSES_PERSONNEL_RCDD => $this->oracleLecture->lireToutes('ig-rcdd', $plage, false),
             SofPageOracleCatalogue::CUT_MVM => $this->oracleLecture->lireToutes('ig-mvm-fe', $plage, false),
-            SofPageOracleCatalogue::DEPENSES_ORDONNANCES => $this->depensesAutomatiseesService->recalculer(
-                'ordonnances', $periodeId, 'agregee', 'mois', [],
-            ),
             SofPageOracleCatalogue::DEPENSES_AVANCES => $this->depensesAutomatiseesService->recalculer(
                 'avances', $periodeId, 'agregee', 'mois', [],
             ),

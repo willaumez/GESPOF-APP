@@ -131,7 +131,7 @@ export interface CouvertureDomaineFlechage {
   domaine: DomaineFlechageCode;
   onglet: OngletFlechageCode;
   libelle: string;
-  page: "ordonnances" | "avances" | "credits-delegues";
+  page: "avances" | "credits-delegues";
   periode: { id: number; exercice_annee: number; mois: number; mois_libelle: string | null } | null;
   nombre_lignes: number;
   montant_total: string;
@@ -166,7 +166,7 @@ export interface ImpactFlechageVue {
     pages: {
       source_table: string;
       /** Page Dépenses automatisées à recalculer. */
-      page: "ordonnances" | "avances" | "credits-delegues" | null;
+      page: "avances" | "credits-delegues" | null;
       table: string;
       version_appliquee: number | null;
       version_en_vigueur: number;

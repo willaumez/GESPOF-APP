@@ -36,7 +36,8 @@ final class OngletsFlechageTest extends TestCase
         self::assertSame('recettes', OngletsFlechage::nomenclature(DomaineFlechage::CORRESP_RECETTE));
         self::assertSame('depenses', OngletsFlechage::nomenclature(DomaineFlechage::CREDIT_DELEGUE));
         self::assertSame('CDEL_EXERCICE', OngletsFlechage::etapesAvantChaine(DomaineFlechage::CREDIT_DELEGUE)[0]['table']);
-        self::assertSame('ordonnances', OngletsFlechage::pageDepenses(DomaineFlechage::REGLEMENT));
+        // Les règlements sur ordonnances ont leur chaîne : plus de page « Dépenses automatisées ».
+        self::assertNull(OngletsFlechage::pageDepenses(DomaineFlechage::REGLEMENT));
         self::assertNull(OngletsFlechage::pageDepenses(DomaineFlechage::CORRESP_DEPENSE));
     }
 }

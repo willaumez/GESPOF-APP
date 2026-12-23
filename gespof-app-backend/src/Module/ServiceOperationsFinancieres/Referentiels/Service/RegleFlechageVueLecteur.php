@@ -7,17 +7,20 @@ namespace App\Module\ServiceOperationsFinancieres\Referentiels\Service;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\ExerciceRepository;
 use App\Module\ServiceOperationsFinancieres\Entite\Exercice;
 use App\Module\ServiceOperationsFinancieres\Entite\Parametrable\ReferentielVersion;
+use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RegleReglementOrdonnance;
 use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Repository\ReferentielVersionRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReferentielLecteur;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\VarianteFlechageService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\RegleDecision;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\TableDecision;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielReglementsRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\OngletsFlechage;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\LignesSrotCorrespondants;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\PhraseRegleCalcul;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\SegmentsFlechage;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\VocabulaireFlechage;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\TableReglementsCalcul;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**
@@ -39,6 +42,7 @@ final class RegleFlechageVueLecteur
         private readonly ReferentielLecteur $lecteur,
         private readonly ReferentielVersionRepository $versionRepository,
         private readonly FlechageDeterministeService $flechage,
+        private readonly ReferentielReglementsRepository $reglesReglements,
     ) {
     }
 
@@ -187,6 +191,9 @@ final class RegleFlechageVueLecteur
      */
     public function reglesAffichees(string $code, \DateTimeImmutable $date, bool $avecBrouillon, string $sens, ?array $vue = null): array
     {
+        if ($code === TableReglementsCalcul::CODE_TABLE) {
+            return $this->reglesReglements($sens);
+        }
         if (\in_array($code, OngletsFlechage::TABLES_REMPLACEES, true)) {
             return $this->reglesCorrespondants($code, $sens);
         }
@@ -196,6 +203,45 @@ final class RegleFlechageVueLecteur
         }
 
         return $this->regles($vue['table'], $sens, $vue['etats'], $this->variantes->variante($date));
+    }
+
+    /**
+     * Règlements sur ordonnances : règles actives du référentiel, dans la même forme que celles d'une
+     * table (lecture seule : elles se modifient dans le référentiel).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function reglesReglements(string $sens): array
+    {
+        $code = TableReglementsCalcul::CODE_TABLE;
+        $regles = array_values(array_filter($this->reglesReglements->dansLOrdre(), static fn (RegleReglementOrdonnance $r): bool => $r->isActif()));
+
+        return array_map(function (RegleReglementOrdonnance $r) use ($code, $sens): array {
+            $ligne = $r->getCodeSrot();
+            $exclusion = $ligne === null;
+            $libelle = $exclusion ? null : $this->nomenclature->libelle($sens, $ligne);
+
+            return [
+                'table' => $code,
+                'type' => $code,
+                'court' => VocabulaireFlechage::TYPES[$code]['court'],
+                'cle' => (string) $r->getId(),
+                'priorite' => $r->getOrdre(),
+                'variante' => VarianteRegle::TOUTES->value,
+                'segment' => match (true) {
+                    $exclusion => SegmentsFlechage::EXCLUSION,
+                    $r->getExercice() === RegleReglementOrdonnance::EXERCICE_ANTERIEUR => SegmentsFlechage::ANTERIEUR,
+                    default => SegmentsFlechage::EXERCICE,
+                },
+                'phrase' => TableReglementsCalcul::phrase($r),
+                'note' => $exclusion ? $r->getMotifHors() : ($r->getNote() !== '' ? $r->getNote() : null),
+                'code' => $ligne ?? '',
+                'sortie' => PhraseRegleCalcul::sortieEnMots($code, $ligne ?? TableReglementsCalcul::SORTIE_VIDE),
+                'libelle_code' => $libelle,
+                'exclusion' => $exclusion,
+                'etat' => 'en_vigueur',
+            ];
+        }, $regles);
     }
 
     /**

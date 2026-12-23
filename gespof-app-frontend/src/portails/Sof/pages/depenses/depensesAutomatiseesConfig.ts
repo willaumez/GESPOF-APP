@@ -30,27 +30,6 @@ export const DEPENSES_AUTOMATISEES_CONFIG: Record<
   DepenseAutomatiseeSlug,
   DepensesAutomatiseesPageConfig
 > = {
-  ordonnances: {
-    slug: "ordonnances",
-    title: "Règlements sur ordonnances",
-    description:
-      "Dépenses calculées à partir des imports DC et des règles de fléchage. Les lignes NONE restent à traiter.",
-    showTitreFilter: true,
-    importSourceCode: "dc-xrgv",
-    oraclePresets: ["dc-xrgv"],
-    pageCode: "depenses.ordonnances",
-    showDoublonsFilter: true,
-    detailColumns: [
-      { key: "categorie", label: "Catégorie" },
-      { key: "type", label: "Type" },
-      { key: "mois_libelle", label: "Mois" },
-      { key: "titre", label: "Titre", mono: true },
-      { key: "nature", label: "Nature" },
-      { key: "mode_reglement", label: "Mode de règlement", mono: true },
-      { key: "montant", label: "Montant", align: "right", mono: true },
-      { key: "code", label: "Code", mono: true },
-    ],
-  },
   "credits-delegues": {
     slug: "credits-delegues",
     title: "Crédits délégués",

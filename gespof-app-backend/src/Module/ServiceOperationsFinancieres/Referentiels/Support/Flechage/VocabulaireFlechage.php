@@ -32,8 +32,8 @@ final class VocabulaireFlechage
             'court' => 'Règlement',
             'sujet' => 'Règlements sur ordonnances',
             'sens' => 'D',
-            'description' => 'Paiements des ordonnances. Les avances au budget dont la nature IG a 6 chiffres suivent aussi ces règles.',
-            'ajout' => true,
+            'description' => 'Paiements des ordonnances. Les avances au budget dont la nature IG a 6 chiffres suivent aussi ces règles. Elles se modifient dans Référentiels › Règlements sur ordonnances.',
+            'ajout' => false,
         ],
         'ABCD' => [
             'libelle' => 'Avances au budget',

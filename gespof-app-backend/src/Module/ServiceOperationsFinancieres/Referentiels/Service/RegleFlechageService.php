@@ -245,12 +245,6 @@ class RegleFlechageService
         $exercice = ($v['exercice'] ?? '') === 'anterieur' ? "d'un exercice antérieur" : "de l'exercice";
 
         return match ($page) {
-            'ordonnances' => trim(sprintf(
-                'Titre %s, nature %s (%s)',
-                ($v['titre'] ?? '') !== '' ? $v['titre'] : '—',
-                ($v['nature'] ?? '') !== '' ? $v['nature'] : '—',
-                $exercice,
-            )),
             'avances' => sprintf('Nature IG %s (%s)', ($v['nature_ig'] ?? '') !== '' ? $v['nature_ig'] : '—', $exercice),
             'credits-delegues' => sprintf("Nature d'opération %s", ($v['nature_operation'] ?? '') !== '' ? $v['nature_operation'] : '—'),
             default => ($v['categorie'] ?? '') !== '' ? (string) $v['categorie'] : 'Sans catégorie',

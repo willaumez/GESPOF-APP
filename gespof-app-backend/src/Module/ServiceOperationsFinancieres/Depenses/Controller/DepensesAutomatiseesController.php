@@ -25,7 +25,7 @@ final class DepensesAutomatiseesController extends AbstractController
     ) {
     }
 
-    #[Route('/{page}', name: 'sof_depenses_automatisees_page', methods: ['GET'], requirements: ['page' => 'ordonnances|credits-delegues|avances'])]
+    #[Route('/{page}', name: 'sof_depenses_automatisees_page', methods: ['GET'], requirements: ['page' => 'credits-delegues|avances'])]
     public function index(string $page, Request $request, #[PeriodeActive] ?Periode $periode = null): JsonResponse
     {
         return $this->run(fn () => new JsonResponse(
@@ -47,7 +47,7 @@ final class DepensesAutomatiseesController extends AbstractController
         ));
     }
 
-    #[Route('/{page}/recalculer', name: 'sof_depenses_automatisees_recalculer', methods: ['POST'], requirements: ['page' => 'ordonnances|credits-delegues|avances'])]
+    #[Route('/{page}/recalculer', name: 'sof_depenses_automatisees_recalculer', methods: ['POST'], requirements: ['page' => 'credits-delegues|avances'])]
     #[IsGranted('ROLE_CHEF_SOF')]
     public function recalculer(string $page, Request $request, #[PeriodeActive] ?Periode $periode = null): JsonResponse
     {

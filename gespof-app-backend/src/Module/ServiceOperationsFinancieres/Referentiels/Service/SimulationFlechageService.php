@@ -30,7 +30,7 @@ final class SimulationFlechageService
 
     /** Pages relues selon la table modifiée. */
     private const PAGES_PAR_TABLE = [
-        'REGLEMENTS' => ['ordonnances', 'avances'],
+        'REGLEMENTS' => ['avances'],
         'ABCD' => ['avances'],
         'TITRE_AVANCES' => ['avances'],
         'TITRE_AB' => ['avances', 'credits-delegues'],

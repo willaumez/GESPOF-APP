@@ -510,22 +510,23 @@ final class RegleFlechageEditeurService
      */
     private static function traduire(array $saisie): array
     {
-        self::refuserCorrespondants((string) ($saisie['type'] ?? ''));
+        self::refuserTableRemplacee((string) ($saisie['type'] ?? ''));
 
         return SaisieRegleTraduction::traduire($saisie);
     }
 
-    private static function refuserCorrespondants(string $code): void
+    private static function refuserTableRemplacee(string $code): void
     {
-        if (\in_array(strtoupper(trim($code)), OngletsFlechage::TABLES_REMPLACEES, true)) {
-            throw new DonneesInvalidesException('Ces règles se modifient dans Référentiels › Correspondants.');
+        $code = strtoupper(trim($code));
+        if (\in_array($code, OngletsFlechage::TABLES_REMPLACEES, true)) {
+            throw new DonneesInvalidesException(sprintf('Ces règles se modifient dans %s.', OngletsFlechage::REFERENTIEL_DES_TABLES_REMPLACEES[$code]));
         }
     }
 
     private function tableModifiable(string $code): string
     {
         $code = strtoupper(trim($code));
-        self::refuserCorrespondants($code);
+        self::refuserTableRemplacee($code);
         if (!\in_array($code, OngletsFlechage::TABLES, true)
             || (!VocabulaireFlechage::estTypeOperation($code) && $code !== 'TITRE_AB')) {
             throw new DonneesInvalidesException('Cette table ne se modifie pas depuis cette page.');

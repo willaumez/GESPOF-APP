@@ -56,10 +56,10 @@ final class ImpactPublicationFlechageTest extends KernelTestCase
         $this->em->persist($septembre);
         $this->em->persist($octobre);
         foreach ([$septembre, $octobre] as $periode) {
-            $this->em->persist(new LigneFlechee('dep_auto_ordonnances', 'test-'.$periode->getMois(), $periode, SensMontantCompte::DEPENSE, 'B', $periode->getMois(), '100.00', null, 'REGLEMENTS', 1, 210));
+            $this->em->persist(new LigneFlechee('dep_auto_avances', 'test-'.$periode->getMois(), $periode, SensMontantCompte::DEPENSE, 'B', $periode->getMois(), '100.00', null, 'TITRE_AVANCES', 1, 210));
         }
-        $avant = new PageSnapshot(SofPageOracleCatalogue::DEPENSES_ORDONNANCES, new \DateTimeImmutable('2025-01-01'), new \DateTimeImmutable('2025-06-30'));
-        $apres = new PageSnapshot(SofPageOracleCatalogue::DEPENSES_ORDONNANCES, new \DateTimeImmutable('2025-01-01'), new \DateTimeImmutable('2025-09-30'));
+        $avant = new PageSnapshot(SofPageOracleCatalogue::DEPENSES_AVANCES, new \DateTimeImmutable('2025-01-01'), new \DateTimeImmutable('2025-06-30'));
+        $apres = new PageSnapshot(SofPageOracleCatalogue::DEPENSES_AVANCES, new \DateTimeImmutable('2025-01-01'), new \DateTimeImmutable('2025-09-30'));
         $this->em->persist($avant);
         $this->em->persist($apres);
         $this->em->flush();
@@ -67,10 +67,10 @@ final class ImpactPublicationFlechageTest extends KernelTestCase
         $idApres = $apres->getId();
 
         $impact = self::getContainer()->get(ImpactFlechageLecteur::class);
-        self::assertNotContains($septembre->getId(), $this->periodesImpactees($impact->impact('REGLEMENTS')), 'Avant publication : à jour.');
+        self::assertNotContains($septembre->getId(), $this->periodesImpactees($impact->impact('TITRE_AVANCES')), 'Avant publication : à jour.');
 
         // v2 (copie de v1) en vigueur au 1er juillet.
-        $ref = self::getContainer()->get(ReferentielRepository::class)->findOneByCode('REGLEMENTS');
+        $ref = self::getContainer()->get(ReferentielRepository::class)->findOneByCode('TITRE_AVANCES');
         self::assertNotNull($ref);
         $versions = self::getContainer()->get(ReferentielVersionService::class);
         $v2 = $versions->publier($versions->creerBrouillon($ref, new \DateTimeImmutable('2025-07-01')))->getNumero();
@@ -81,7 +81,7 @@ final class ImpactPublicationFlechageTest extends KernelTestCase
         self::assertNull($this->em->find(PageSnapshot::class, $idApres));
 
         // Impact : septembre (ouvert) à recalculer, octobre (validé) jamais.
-        $resultat = $impact->impact('REGLEMENTS');
+        $resultat = $impact->impact('TITRE_AVANCES');
         self::assertContains($septembre->getId(), $this->periodesImpactees($resultat));
         self::assertNotContains($octobre->getId(), $this->periodesImpactees($resultat));
         $sept = array_values(array_filter(
@@ -89,7 +89,7 @@ final class ImpactPublicationFlechageTest extends KernelTestCase
             static fn (array $p): bool => $p['periode']['id'] === $septembre->getId(),
         ))[0];
         self::assertSame(
-            ['source_table' => 'dep_auto_ordonnances', 'page' => 'ordonnances', 'table' => 'REGLEMENTS', 'version_appliquee' => 1, 'version_en_vigueur' => $v2, 'lignes' => 1],
+            ['source_table' => 'dep_auto_avances', 'page' => 'avances', 'table' => 'TITRE_AVANCES', 'version_appliquee' => 1, 'version_en_vigueur' => $v2, 'lignes' => 1],
             $sept['pages'][0],
         );
     }

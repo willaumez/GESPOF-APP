@@ -84,45 +84,29 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
 
     public function testAjouterPlaceLaRegleDansLeBrouillonEtLaDecritEnPhrase(): void
     {
-        $res = $this->editeur->ajouter([
-            'type' => 'REGLEMENTS',
-            'exercice' => 'exercice',
-            'titre' => 3,
-            'natures' => ['mode' => 'commencant', 'valeurs' => '6131'],
-            'code' => 'X',
-            'note' => 'Locations',
-        ], $this->date, null);
+        $res = $this->editeur->ajouter(['type' => 'ABCD', 'exercice' => 'exercice', 'natures_ig' => '48', 'code' => 'AO', 'note' => 'Essai'], $this->date, null);
 
-        self::assertSame(
-            "Règlements sur ordonnances de l'exercice, titre 3 · Biens et services, nature commençant par 6131",
-            $res['regle']['phrase'],
-        );
-        self::assertSame('X', $res['regle']['code']);
-        self::assertSame('Locations', $res['regle']['libelle_code']);
-        self::assertStringContainsString('nature commençant par 611', (string) $res['placee_avant']['phrase']);
+        self::assertSame("Avances au budget de l'exercice, nature IG 48", $res['regle']['phrase']);
+        self::assertSame('AO', $res['regle']['code']);
+        self::assertSame('Autres correspondants', $res['regle']['libelle_code']);
+        self::assertStringContainsString('nature IG', (string) $res['placee_avant']['phrase']);
         self::assertSame(1, $res['etat']['brouillon']['modifications']);
 
         // En vigueur : inchangé tant que rien n'est publié.
         $tables = self::getContainer()->get(TablesFlechageLecteur::class);
-        $vue = $tables->vue('REGLEMENTS', $this->date, false);
+        $vue = $tables->vue('ABCD', $this->date, false);
         self::assertNotNull($vue['brouillon']);
         self::assertSame(StatutVersionReferentiel::PUBLIEE, $vue['en_vigueur']?->getStatut());
 
         $liste = $this->editeur->lister($this->date)['brouillon'];
         self::assertSame(1, $liste['nombre']);
-        self::assertSame(
-            "Ajout : Règlements sur ordonnances de l'exercice, titre 3 · Biens et services, nature commençant par 6131 → X · Locations",
-            $liste['modifications'][0]['phrase'],
-        );
+        self::assertSame("Ajout : Avances au budget de l'exercice, nature IG 48 → AO · Autres correspondants", $liste['modifications'][0]['phrase']);
         self::assertSame('2025-07-01', $liste['date_effet_proposee']);
 
         // Une seconde règle identique est refusée.
         $this->expectException(DonneesInvalidesException::class);
         $this->expectExceptionMessage('existe déjà');
-        $this->editeur->ajouter([
-            'type' => 'REGLEMENTS', 'exercice' => 'exercice', 'titre' => 3,
-            'natures' => ['mode' => 'commencant', 'valeurs' => '6131'], 'code' => 'Y',
-        ], $this->date, null);
+        $this->editeur->ajouter(['type' => 'ABCD', 'exercice' => 'exercice', 'natures_ig' => '48', 'code' => 'AP'], $this->date, null);
     }
 
     public function testChangerDeLigneEtDeNotePuisRetirer(): void
@@ -154,18 +138,20 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
         self::assertNull($this->editeur->lister($this->date)['brouillon']);
     }
 
-    public function testLesCorrespondantsSeModifientDansLeurReferentiel(): void
+    public function testLesTablesRemplaceesSeModifientDansLeurReferentiel(): void
     {
         foreach ([
-            fn () => $this->editeur->ajouter(['type' => 'CORR_DEPENSES', 'categorie' => 'Fonds de Garantie', 'code' => 'AO'], $this->date, null),
-            fn () => $this->editeur->simuler(['saisie' => ['type' => 'CORR_RECETTES', 'categorie' => 'X', 'code' => 'AAA']], $this->date),
-            fn () => $this->editeur->modifier('CORR_DEPENSES', '00130', ['code' => 'AP'], $this->date, null),
-        ] as $action) {
+            ['Référentiels › Correspondants', fn () => $this->editeur->ajouter(['type' => 'CORR_DEPENSES', 'categorie' => 'Fonds de Garantie', 'code' => 'AO'], $this->date, null)],
+            ['Référentiels › Correspondants', fn () => $this->editeur->simuler(['saisie' => ['type' => 'CORR_RECETTES', 'categorie' => 'X', 'code' => 'AAA']], $this->date)],
+            ['Référentiels › Correspondants', fn () => $this->editeur->modifier('CORR_DEPENSES', '00130', ['code' => 'AP'], $this->date, null)],
+            ['Référentiels › Règlements sur ordonnances', fn () => $this->editeur->ajouter(['type' => 'REGLEMENTS', 'exercice' => 'exercice', 'titre' => 3, 'natures' => ['mode' => 'commencant', 'valeurs' => '6131'], 'code' => 'X'], $this->date, null)],
+            ['Référentiels › Règlements sur ordonnances', fn () => $this->editeur->modifier('REGLEMENTS', '00370', ['code' => 'Y'], $this->date, null)],
+        ] as [$referentiel, $action]) {
             try {
                 $action();
-                self::fail('Règle de correspondant acceptée');
+                self::fail('Règle d\'une table remplacée acceptée');
             } catch (DonneesInvalidesException $e) {
-                self::assertStringContainsString('Référentiels › Correspondants', $e->getMessage());
+                self::assertStringContainsString($referentiel, $e->getMessage());
             }
         }
     }
@@ -202,11 +188,10 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
         $relu = $this->em->find(ReferentielVersion::class, $idAvances);
         self::assertSame(StatutVersionReferentiel::BROUILLON, $relu?->getStatut());
 
-        // Publication réelle : tous les brouillons ensemble, même date d'effet.
-        $this->editeur->modifier('REGLEMENTS', '00370', ['code' => 'Y'], $this->date, null);
+        // Publication réelle du brouillon, à la date d'effet.
         $res = $this->editeur->publier('2025-07-01', 'Nature 48 rangée en AO', null);
         self::assertSame('2025-07-01', $res['date_effet']);
-        self::assertEqualsCanonicalizing(['ABCD', 'REGLEMENTS'], array_column($res['publie'], 'table'));
+        self::assertSame(['ABCD'], array_column($res['publie'], 'table'));
         self::assertNull($this->editeur->lister($this->date)['brouillon']);
 
         $tables = self::getContainer()->get(TablesFlechageLecteur::class);

@@ -10,6 +10,7 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Controller\ReferentielR
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReferentielLecteur;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\LecteurCsvParametrable;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDeterministeService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Service\RegleFlechageVueLecteur;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ReferentielReglementsService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\TableReglementsSource;
 use App\Shared\Exception\DonneesInvalidesException;
@@ -181,6 +182,17 @@ final class ReferentielReglementsServiceTest extends KernelTestCase
         // Et par le moteur : une avance de nature 631104, titre 4 courant, donne AB.
         $res = $this->flechage->flecherAvec([], [], DomaineFlechage::REGLEMENT, ['categorie' => 'REG', 'type' => 'EX', 'titre' => 4, 'nature' => 631104, 'mdr' => 0], $date);
         self::assertSame('AB', $res['code']);
+    }
+
+    public function testLaPageReglesDeFlechageMontreLesReglesActivesDuReferentiel(): void
+    {
+        $regles = self::getContainer()->get(RegleFlechageVueLecteur::class)->reglesAffichees('REGLEMENTS', new \DateTimeImmutable('2025-06-30'), false, 'D');
+        self::assertCount(30, $regles, 'La règle V inactive n\'est pas montrée.');
+        $parOrdre = array_column($regles, null, 'priorite');
+        self::assertSame(['A', false, 'anterieur'], [$parOrdre[120]['code'], $parOrdre[120]['exclusion'], $parOrdre[120]['segment']]);
+        self::assertSame(['', true, 'Agence comptable'], [$parOrdre[10]['code'], $parOrdre[10]['exclusion'], $parOrdre[10]['note']]);
+        self::assertStringContainsString('nature commençant par 661', $parOrdre[120]['phrase']);
+        self::assertArrayNotHasKey(340, $parOrdre);
     }
 
     public function testLesReglagesSontReservesAuChefSof(): void
