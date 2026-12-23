@@ -75,6 +75,8 @@ final class TraitementDiffereService
         'sof_tva_traitement_extraire',
         // Correspondants › Traitement du mois : environ 4 min par mois jamais lu, calcul et report SROT.
         'sof_corr_traitement_extraire',
+        // Règlements sur ordonnances › Traitement du mois : classement de plusieurs milliers de règlements et report SROT.
+        'sof_reglements_traitement_calculer',
         // Couverture des règles de fléchage : fléchage de toutes les lignes de la période.
         'sof_regles_flechage_couverture',
         // « Recalculer » après publication de règles : relecture Oracle de la page.
