@@ -3,4 +3,6 @@ export const ENDPOINTS_DEPENSES = {
   DEPENSES_AUTOMATISEES: "/api/v1/sof/depenses/automatisees",
   DEPENSES_MANUELLES: "/api/v1/sof/depenses/manuelles",
   DEPENSES: "/api/v1/sof/depenses",
+  /** Règlements sur ordonnances : /traitement, /traitement/lignes, /traitement/srot, /traitement/controles… */
+  DEPENSES_REGLEMENTS: "/api/v1/sof/depenses/reglements",
 } as const;

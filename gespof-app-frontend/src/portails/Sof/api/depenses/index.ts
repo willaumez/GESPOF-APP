@@ -3,3 +3,4 @@ export * from "./endpoints";
 export * from "./depenses";
 export * from "./depenses-automatisees";
 export * from "./depenses-manuelles";
+export * from "./traitement-reglements";

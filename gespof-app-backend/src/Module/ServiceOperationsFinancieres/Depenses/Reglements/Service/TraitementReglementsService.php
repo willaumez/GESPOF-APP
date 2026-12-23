@@ -42,7 +42,7 @@ final class TraitementReglementsService
     /** Source des lignes fléchées de la chaîne (lue par ImpactFlechageLecteur et le RD Model). */
     public const SOURCE_FLECHAGE = 'dep_auto_ordonnances';
 
-    public const PAR_PAGE_AUTORISES = [25, 50, 100];
+    public const PAR_PAGE_AUTORISES = [10, 25, 50, 100];
     public const PAR_PAGE_DEFAUT = 25;
 
     private const VERROU = 'sof_reglements_traitement';

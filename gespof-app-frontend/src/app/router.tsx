@@ -114,7 +114,9 @@ const SofRecettesDouanieres = lazy(() => import("@/portails/Sof/pages/srot/Recet
 const SofRecettesPetrolieres = lazy(() => import("@/portails/Sof/pages/srot/RecettesPetrolieres"));
 const SofAvancesBudget = lazy(() => import("@/portails/Sof/pages/srot/AvancesBudget"));
 const SofEtatsLiquidation = lazy(() => import("@/portails/Sof/pages/srot/EtatsLiquidation"));
-const SofReglementsOrdonnances = lazy(() => import("@/portails/Sof/pages/srot/ReglementsOrdonnances"));
+const SofTraitementReglements = lazy(() => import("@/portails/Sof/pages/depenses/TraitementReglements"));
+const SofReglementsSrot = lazy(() => import("@/portails/Sof/pages/depenses/ReglementsSrot"));
+const SofControlesReglements = lazy(() => import("@/portails/Sof/pages/depenses/ControlesReglements"));
 const SofCreditsDelegues = lazy(() => import("@/portails/Sof/pages/srot/CreditsDelegues"));
 const SofDepensesCorrespondants = lazy(
   () => import("@/portails/Sof/pages/depenses/Correspondants"),
@@ -537,7 +539,10 @@ export function AppRoutes() {
           <Route path="ajustements-manuels" element={<SofAjustementsManuels />} />
           <Route path="srot-recettes/douanieres" element={<SofRecettesDouanieres />} />
           <Route path="srot-recettes/petrolieres" element={<SofRecettesPetrolieres />} />
-          <Route path="depenses/reglements" element={<SofReglementsOrdonnances />} />
+          <Route path="depenses/reglements" element={<Navigate to="/sof/depenses/reglements/traitement" replace />} />
+          <Route path="depenses/reglements/traitement" element={<SofTraitementReglements />} />
+          <Route path="depenses/reglements/srot" element={<SofReglementsSrot />} />
+          <Route path="depenses/reglements/controles" element={<SofControlesReglements />} />
           <Route path="depenses/credits-delegues" element={<SofCreditsDelegues />} />
           <Route path="depenses/avances" element={<SofAvancesBudget />} />
           <Route
@@ -547,7 +552,7 @@ export function AppRoutes() {
           <Route path="srot-depenses/etats-liquidation" element={<SofEtatsLiquidation />} />
           <Route
             path="srot-depenses/reglements"
-            element={<Navigate to="/sof/depenses/reglements" replace />}
+            element={<Navigate to="/sof/depenses/reglements/traitement" replace />}
           />
           <Route
             path="srot-depenses/credits"

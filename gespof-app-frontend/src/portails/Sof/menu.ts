@@ -307,12 +307,26 @@ export const MENU_SOF: MenuPortal = {
           ]),
         ]),
         group("sof-depenses", "Dépenses", "/sof/depenses", Wallet, [
-          leaf(
-            "sof-dep-ordonnances",
-            "Règlements sur ordonnances",
-            "/sof/depenses/reglements",
-            FileCheck,
-          ),
+          group("sof-dep-ordonnances", "Règlements sur ordonnances", "/sof/depenses/reglements", FileCheck, [
+            leaf(
+              "sof-reg-traitement",
+              "Traitement du mois",
+              "/sof/depenses/reglements/traitement",
+              Layers,
+            ),
+            leaf(
+              "sof-reg-srot",
+              "Règlements et SROT",
+              "/sof/depenses/reglements/srot",
+              Table2,
+            ),
+            leaf(
+              "sof-reg-controles",
+              "Contrôles",
+              "/sof/depenses/reglements/controles",
+              ClipboardCheck,
+            ),
+          ]),
           leaf(
             "sof-dep-cdel",
             "Crédits délégués",
