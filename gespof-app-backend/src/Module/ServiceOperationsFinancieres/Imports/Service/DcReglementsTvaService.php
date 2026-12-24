@@ -7,7 +7,6 @@ namespace App\Module\ServiceOperationsFinancieres\Imports\Service;
 use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
-use App\Module\ServiceOperationsFinancieres\Entite\Import\AnomalieImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\DcMandat;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
@@ -15,12 +14,13 @@ use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeDcMandat;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\LecteurExcelEnContinu;
+use App\Module\ServiceOperationsFinancieres\Imports\Support\EcritureLotParPaquets;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\DcMandatRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
-use PhpOffice\PhpSpreadsheet\IOFactory;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
@@ -64,10 +64,11 @@ class DcReglementsTvaService
         private readonly LotImportRepository $lotImportRepository,
         private readonly DcMandatRepository $dcMandatRepository,
         private readonly LotImportService $lotImportService,
-        private readonly LotRemplacementService $lotRemplacementService,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
+        private readonly LecteurExcelEnContinu $lecteurExcel,
+        private readonly EcritureLotParPaquets $ecritureLot,
     ) {
     }
 
@@ -247,7 +248,7 @@ class DcReglementsTvaService
         ?int $periodeId = null,
         TypeDcMandat $type = TypeDcMandat::REGLE,
     ): array {
-        $this->preparerImportVolumineux();
+        $this->prolongerDelai();
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $periode = $this->resoudrePeriode($periodeId, $fin);
         if (!$periode instanceof Periode || $periode->getId() === null) {
@@ -311,7 +312,7 @@ class DcReglementsTvaService
         ?string $dateFin = null,
         TypeDcMandat $type = TypeDcMandat::REGLE,
     ): array {
-        $this->preparerImportVolumineux();
+        $this->prolongerDelai();
         $periode = $this->resoudrePeriode($periodeId);
         if (!$periode instanceof Periode || $periode->getId() === null) {
             throw new DonneesInvalidesException('Aucune période SROT.');
@@ -333,30 +334,19 @@ class DcReglementsTvaService
             throw new DonneesInvalidesException('Fichier attendu : Excel (.xlsx / .xls) ou CSV.');
         }
 
-        try {
-            $spreadsheet = IOFactory::load($fichier->getPathname());
-        } catch (\Throwable $e) {
-            throw new DonneesInvalidesException('Impossible de lire le fichier Excel : '.$e->getMessage());
-        }
-
-        $sheet = $spreadsheet->getActiveSheet();
-        $rows = $sheet->toArray(null, true, true, false);
-        if ($rows === []) {
-            throw new DonneesInvalidesException('Fichier Excel vide.');
-        }
-
+        // Lecture en continu : les en-têtes d'abord, puis les lignes au fil de l'écriture du lot.
+        $lignes = $this->lecteurExcel->lignes($fichier->getPathname(), $ext);
         $headerRow = null;
-        $headerIndex = 0;
-        foreach ($rows as $i => $row) {
-            $map = $this->mapperEnTetes(array_map(static fn ($c) => (string) ($c ?? ''), $row));
+        while ($lignes->valid()) {
+            $map = $this->mapperEnTetes(array_map(static fn ($c) => (string) ($c ?? ''), $lignes->current()));
             $trouve = $type === TypeDcMandat::RAP
                 ? (isset($map['RAP']) || isset($map['N_EMIS']))
                 : (isset($map['N_EMIS']) || isset($map['DAT_REGL']) || isset($map['M_REGL']));
             if ($trouve) {
                 $headerRow = $map;
-                $headerIndex = (int) $i;
                 break;
             }
+            $lignes->next();
         }
         if ($headerRow === null) {
             throw new DonneesInvalidesException(
@@ -371,20 +361,22 @@ class DcReglementsTvaService
             );
         }
 
-        $normalisees = [];
-        for ($i = $headerIndex + 1, $n = count($rows); $i < $n; ++$i) {
-            $row = $rows[$i];
-            if (!\is_array($row) || $this->ligneVide($row)) {
-                continue;
+        $normalisees = (function () use ($lignes, $headerRow, $type): \Generator {
+            foreach (EcritureLotParPaquets::suite($lignes) as $numero => $row) {
+                if ($this->ligneVide($row)) {
+                    continue;
+                }
+                $assoc = [];
+                foreach ($headerRow as $col => $idx) {
+                    $assoc[$col] = $row[$idx] ?? null;
+                }
+                $normalisee = $type === TypeDcMandat::RAP
+                    ? $this->normaliserExcelRap($assoc)
+                    : $this->normaliserExcel($assoc);
+                $normalisee['_ligne_source'] = $numero;
+                yield $normalisee;
             }
-            $assoc = [];
-            foreach ($headerRow as $col => $idx) {
-                $assoc[$col] = $row[$idx] ?? null;
-            }
-            $normalisees[] = $type === TypeDcMandat::RAP
-                ? $this->normaliserExcelRap($assoc)
-                : $this->normaliserExcel($assoc);
-        }
+        })();
 
         $sha = hash_file('sha256', $fichier->getPathname()) ?: null;
 
@@ -400,22 +392,22 @@ class DcReglementsTvaService
         );
     }
 
-    /**
-     * @param list<array<string, mixed>> $lignes
-     *
-     * @return array<string, mixed>
-     */
-    private function preparerImportVolumineux(): void
+    /** La mémoire ne dépend plus de la taille du fichier (lecture et écriture en continu) : seul le délai est prolongé. */
+    private function prolongerDelai(): void
     {
-        if (\function_exists('ini_set')) {
-            @ini_set('memory_limit', '512M');
-        }
         @set_time_limit(300);
     }
 
+    /**
+     * Contrôle des lignes au fil de la lecture et écriture du lot par paquets (EcritureLotParPaquets).
+     *
+     * @param iterable<int, array<string, mixed>> $lignes
+     *
+     * @return array<string, mixed>
+     */
     private function persisterLot(
         Periode $periode,
-        array $lignes,
+        iterable $lignes,
         \DateTimeImmutable $debut,
         \DateTimeImmutable $fin,
         string $mode,
@@ -423,132 +415,90 @@ class DcReglementsTvaService
         ?string $fichierSha,
         TypeDcMandat $type = TypeDcMandat::REGLE,
     ): array {
-        $this->preparerImportVolumineux();
+        $this->prolongerDelai();
 
         $pid = $periode->getId() ?? 0;
         $acteur = $this->acteur();
 
-        $acceptees = [];
         $anomalies = [];
         $total = '0.00';
         $premiere = null;
         $derniere = null;
 
-        foreach ($lignes as $i => $l) {
-            $numLigne = $i + 2;
-            $compte = $this->normaliserCompte((string) ($l['compte'] ?? ''));
-            $nat = $this->normaliserNature((string) ($l['nat'] ?? ''));
+        $acceptees = (function () use ($lignes, $type, &$anomalies, &$total, &$premiere, &$derniere): \Generator {
+            foreach ($lignes as $i => $l) {
+                $numLigne = (int) ($l['_ligne_source'] ?? $i + 2);
+                $compte = $this->normaliserCompte((string) ($l['compte'] ?? ''));
+                $nat = $this->normaliserNature((string) ($l['nat'] ?? ''));
 
-            if ($compte !== '' && $compte !== self::COMPTE) {
-                $anomalies[] = ['ligne' => $numLigne, 'colonne' => 'COMPTE', 'motif' => 'Compte différent de 4781-31 (« '.$compte.' ») — ligne rejetée'];
-                continue;
-            }
-            if ($nat !== '' && $nat !== self::NATURE) {
-                $anomalies[] = ['ligne' => $numLigne, 'colonne' => 'NAT', 'motif' => 'Nature différente de 81 (« '.$nat.' ») — ligne rejetée'];
-                continue;
-            }
-            // Excel sans colonnes compte/nat : on force le filtre métier
-            if ($compte === '') {
-                $l['compte'] = self::COMPTE;
-            }
-            if ($nat === '') {
-                $l['nat'] = self::NATURE;
-            }
+                if ($compte !== '' && $compte !== self::COMPTE) {
+                    $anomalies[] = ['ligne' => $numLigne, 'colonne' => 'COMPTE', 'motif' => 'Compte différent de 4781-31 (« '.$compte.' ») — ligne rejetée'];
+                    continue;
+                }
+                if ($nat !== '' && $nat !== self::NATURE) {
+                    $anomalies[] = ['ligne' => $numLigne, 'colonne' => 'NAT', 'motif' => 'Nature différente de 81 (« '.$nat.' ») — ligne rejetée'];
+                    continue;
+                }
+                // Excel sans colonnes compte/nat : on force le filtre métier
+                if ($compte === '') {
+                    $l['compte'] = self::COMPTE;
+                }
+                if ($nat === '') {
+                    $l['nat'] = self::NATURE;
+                }
 
-            $montant = (string) ($l['montant'] ?? '0.00');
-            $total = bcadd($total, $montant, 2);
-            $dat = $type === TypeDcMandat::RAP
-                ? ($l['d_emis_obj'] ?? null)
-                : ($l['dat_regl_obj'] ?? null);
-            if ($dat instanceof \DateTimeImmutable) {
-                if ($premiere === null || $dat < $premiere) {
-                    $premiere = $dat;
+                $montant = (string) ($l['montant'] ?? '0.00');
+                $total = bcadd($total, $montant, 2);
+                $dat = $type === TypeDcMandat::RAP
+                    ? ($l['d_emis_obj'] ?? null)
+                    : ($l['dat_regl_obj'] ?? null);
+                if ($dat instanceof \DateTimeImmutable) {
+                    if ($premiere === null || $dat < $premiere) {
+                        $premiere = $dat;
+                    }
+                    if ($derniere === null || $dat > $derniere) {
+                        $derniere = $dat;
+                    }
                 }
-                if ($derniere === null || $dat > $derniere) {
-                    $derniere = $dat;
-                }
+                yield $l;
             }
-            $acceptees[] = $l;
+        })();
+
+        $lot = new LotImport($periode, $this->formatPour($type), [
+            'source' => $this->sourcePour($type),
+            'source_libelle' => $type === TypeDcMandat::RAP ? 'RAP TVA (DC · XRAM)' : 'Règlements TVA (DC · XRGM)',
+            'etape' => 'dc_mandat',
+            'type' => $type->value,
+            'compte' => self::COMPTE,
+            'nature' => self::NATURE,
+            'mode' => $mode,
+            'date_debut' => $debut->format('Y-m-d'),
+            'date_fin' => $fin->format('Y-m-d'),
+            'premiere_date' => null,
+            'derniere_date' => null,
+        ]);
+        $lot->setMontantTotal('0.00');
+        $lot->setFichierNom($fichierNom);
+        if ($fichierSha !== null) {
+            $lot->setFichierSha256($fichierSha);
         }
-        unset($lignes);
+        if ($acteur instanceof Utilisateur) {
+            $lot->setImportePar($acteur);
+        }
 
-        $nbAcceptees = \count($acceptees);
-
-        /** @var int $lotId */
-        $lotId = $this->em->wrapInTransaction(function () use (
-            $periode,
-            $pid,
-            $type,
-            $mode,
-            $fichierNom,
-            $fichierSha,
-            $acteur,
+        ['lot_id' => $lotId, 'nb_lignes' => $nbAcceptees] = $this->ecritureLot->ecrire(
+            $lot,
+            $this->sourcePour($type),
             $acceptees,
-            $anomalies,
-            $total,
-            $debut,
-            $fin,
-            $premiere,
-            $derniere,
-            $nbAcceptees,
-        ): int {
-            $this->lotRemplacementService->remplacerPrecedents($periode, $this->sourcePour($type), $nbAcceptees);
-
-            $lot = new LotImport($periode, $this->formatPour($type), [
-                'source' => $this->sourcePour($type),
-                'source_libelle' => $type === TypeDcMandat::RAP ? 'RAP TVA (DC · XRAM)' : 'Règlements TVA (DC · XRGM)',
-                'etape' => 'dc_mandat',
-                'type' => $type->value,
-                'compte' => self::COMPTE,
-                'nature' => self::NATURE,
-                'mode' => $mode,
-                'date_debut' => $debut->format('Y-m-d'),
-                'date_fin' => $fin->format('Y-m-d'),
-                'premiere_date' => $premiere?->format('Y-m-d'),
-                'derniere_date' => $derniere?->format('Y-m-d'),
-            ]);
-            $lot->setNbLignes(0);
-            $lot->setMontantTotal($total);
-            $lot->setFichierNom($fichierNom);
-            if ($fichierSha !== null) {
-                $lot->setFichierSha256($fichierSha);
-            }
-            if ($acteur instanceof Utilisateur) {
-                $lot->setImportePar($acteur);
-            }
-            $this->em->persist($lot);
-            $this->em->flush();
-            $id = $lot->getId();
-            if ($id === null) {
-                throw new DonneesInvalidesException('Échec de création du lot d’import.');
-            }
-
-            $nbPersistees = $this->insererMandatsSql($id, $type, $acceptees);
-
-            foreach ($anomalies as $a) {
-                $col = $a['colonne'] ?? null;
-                $this->em->persist(new AnomalieImport(
-                    $lot,
-                    (int) $a['ligne'],
-                    (string) $a['motif'],
-                    \is_string($col) && $col !== '' ? $col : null,
-                ));
-            }
-            $this->em->flush();
-
-            if ($nbPersistees !== $nbAcceptees) {
-                throw new DonneesInvalidesException(sprintf(
-                    'Import incomplet : %d ligne(s) attendue(s), %d enregistrée(s).',
-                    $nbAcceptees,
-                    $nbPersistees,
-                ));
-            }
-
-            $lot->setNbLignes($nbPersistees);
-            $this->em->flush();
-
-            return $id;
-        });
+            fn (int $id, array $paquet): int => $this->insererMandatsSql($id, $type, $paquet),
+            function () use (&$anomalies, &$total, &$premiere, &$derniere): array {
+                return [
+                    'montant_total' => $total,
+                    'parametres' => ['premiere_date' => $premiere?->format('Y-m-d'), 'derniere_date' => $derniere?->format('Y-m-d')],
+                    'anomalies' => $anomalies,
+                ];
+            },
+        );
 
         $this->journalAuditService->enregistrer(
             'IMPORTER',

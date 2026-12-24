@@ -7,7 +7,6 @@ namespace App\Module\ServiceOperationsFinancieres\Imports\Service;
 use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\ScriptPoolSof;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
-use App\Module\ServiceOperationsFinancieres\Entite\Import\AnomalieImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\IgOperation;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
@@ -15,15 +14,14 @@ use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\LecteurExcelEnContinu;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\IgOperationRepository;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
+use App\Module\ServiceOperationsFinancieres\Imports\Support\EcritureLotParPaquets;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtractionProvider;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
-use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
-use PhpOffice\PhpSpreadsheet\IOFactory;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
@@ -48,11 +46,12 @@ class IgCreditsDeleguesService
         private readonly LotImportRepository $lotImportRepository,
         private readonly IgOperationRepository $igOperationRepository,
         private readonly LotImportService $lotImportService,
-        private readonly LotRemplacementService $lotRemplacementService,
         private readonly EntityManagerInterface $em,
         private readonly Security $security,
         private readonly JournalAuditService $journalAuditService,
         private readonly ComptesExtractionProvider $comptesExtractionProvider,
+        private readonly LecteurExcelEnContinu $lecteurExcel,
+        private readonly EcritureLotParPaquets $ecritureLot,
     ) {
     }
 
@@ -136,7 +135,7 @@ class IgCreditsDeleguesService
      */
     public function importerOracle(string $dateDebut, string $dateFin, ?int $periodeId = null): array
     {
-        $this->preparerImportVolumineux();
+        $this->prolongerDelai();
         [$debut, $fin] = $this->validerPeriode($dateDebut, $dateFin);
         $periode = $this->resoudrePeriode($periodeId, $fin);
         if (!$periode instanceof Periode || $periode->getId() === null) {
@@ -204,27 +203,16 @@ class IgCreditsDeleguesService
             throw new DonneesInvalidesException('Fichier attendu : Excel (.xlsx / .xls) ou CSV.');
         }
 
-        try {
-            $spreadsheet = IOFactory::load($fichier->getPathname());
-        } catch (\Throwable $e) {
-            throw new DonneesInvalidesException('Impossible de lire le fichier Excel : '.$e->getMessage());
-        }
-
-        $feuille = $spreadsheet->getActiveSheet();
-        $rows = $feuille->toArray(null, true, true, false);
-        if ($rows === []) {
-            throw new DonneesInvalidesException('Fichier Excel vide.');
-        }
-
+        // Lecture en continu : les en-têtes d'abord, puis les lignes au fil de l'écriture du lot.
+        $lignes = $this->lecteurExcel->lignes($fichier->getPathname(), $ext);
         $headerRow = null;
-        $headerIndex = 0;
-        foreach ($rows as $i => $row) {
-            $map = $this->mapperEnTetes(array_map(static fn ($c) => (string) ($c ?? ''), $row));
+        while ($lignes->valid()) {
+            $map = $this->mapperEnTetes(array_map(static fn ($c) => (string) ($c ?? ''), $lignes->current()));
             if (isset($map['M_REGL']) && (isset($map['C_IT']) || isset($map['N_REGL']))) {
                 $headerRow = $map;
-                $headerIndex = (int) $i;
                 break;
             }
+            $lignes->next();
         }
         if ($headerRow === null) {
             throw new DonneesInvalidesException(
@@ -232,23 +220,20 @@ class IgCreditsDeleguesService
             );
         }
 
-        $datesBrutes = $this->datesBrutes($feuille, $headerRow, $headerIndex, \count($rows));
-
-        $normalisees = [];
-        for ($i = $headerIndex + 1, $n = count($rows); $i < $n; ++$i) {
-            $row = $rows[$i];
-            if (!\is_array($row) || $this->ligneVide($row)) {
-                continue;
+        $normalisees = (function () use ($lignes, $headerRow): \Generator {
+            foreach (EcritureLotParPaquets::suite($lignes) as $numero => $row) {
+                if ($this->ligneVide($row)) {
+                    continue;
+                }
+                $assoc = [];
+                foreach ($headerRow as $col => $idx) {
+                    $assoc[$col] = $row[$idx] ?? null;
+                }
+                $ligne = $this->normaliserLigne($assoc);
+                $ligne['_ligne_source'] = $numero;
+                yield $ligne;
             }
-            $assoc = [];
-            foreach ($headerRow as $col => $idx) {
-                $assoc[$col] = $row[$idx] ?? null;
-            }
-            if (\array_key_exists($i, $datesBrutes)) {
-                $assoc['D_CPTA'] = $datesBrutes[$i];
-            }
-            $normalisees[] = $this->normaliserLigne($assoc);
-        }
+        })();
 
         return $this->persisterLot(
             $periode,
@@ -261,167 +246,100 @@ class IgCreditsDeleguesService
         );
     }
 
-    /**
-     * Valeurs brutes de la colonne D_CPTA, indexées comme les lignes de toArray(). La valeur mise en
-     * forme suit le format de la cellule (souvent m/j/aaaa) : relue en j/m/aaaa, elle inversait le jour
-     * et le mois, et un jour au-delà de 12 donnait une date vide. La valeur brute est le numéro de série
-     * Excel, ou le texte saisi.
-     *
-     * @param array<string, int> $enTetes
-     *
-     * @return array<int, mixed>
-     */
-    private function datesBrutes(Worksheet $feuille, array $enTetes, int $indexEnTetes, int $nbLignes): array
+    /** La mémoire ne dépend plus de la taille du fichier (lecture et écriture en continu) : seul le délai est prolongé. */
+    private function prolongerDelai(): void
     {
-        if (!isset($enTetes['D_CPTA']) || $nbLignes <= $indexEnTetes + 1) {
-            return [];
-        }
-        $colonne = Coordinate::stringFromColumnIndex($enTetes['D_CPTA'] + 1);
-        // Les lignes de toArray() commencent à l'indice 0 pour la ligne Excel 1.
-        $premiere = $indexEnTetes + 2;
-        $valeurs = $feuille->rangeToArray($colonne.$premiere.':'.$colonne.$nbLignes, null, true, false, false);
-
-        $dates = [];
-        foreach ($valeurs as $k => $valeur) {
-            $dates[$indexEnTetes + 1 + (int) $k] = $valeur[0] ?? null;
-        }
-
-        return $dates;
-    }
-
-    private function preparerImportVolumineux(): void
-    {
-        if (\function_exists('ini_set')) {
-            @ini_set('memory_limit', '512M');
-        }
         @set_time_limit(300);
     }
 
     /**
-     * @param list<array<string, mixed>> $lignes
+     * Contrôle des lignes au fil de la lecture et écriture du lot par paquets (EcritureLotParPaquets).
+     *
+     * @param iterable<int, array<string, mixed>> $lignes
      *
      * @return array<string, mixed>
      */
     private function persisterLot(
         Periode $periode,
-        array $lignes,
+        iterable $lignes,
         \DateTimeImmutable $debut,
         \DateTimeImmutable $fin,
         string $mode,
         string $fichierNom,
         ?string $fichierSha,
     ): array {
-        $this->preparerImportVolumineux();
+        $this->prolongerDelai();
         $pid = $periode->getId() ?? 0;
         $acteur = $this->acteur();
 
-        $acceptees = [];
         $anomalies = [];
         $total = '0.00';
         $premiere = null;
         $derniere = null;
 
-        foreach ($lignes as $i => $l) {
-            $numLigne = $i + 2;
-            $compte = $this->normaliserCompte((string) ($l['c_it'] ?? ''));
+        $acceptees = (function () use ($lignes, &$anomalies, &$total, &$premiere, &$derniere): \Generator {
+            foreach ($lignes as $i => $l) {
+                $numLigne = (int) ($l['_ligne_source'] ?? $i + 2);
+                unset($l['_ligne_source']);
+                $compte = $this->normaliserCompte((string) ($l['c_it'] ?? ''));
 
-            if (!str_starts_with($compte, $this->prefixeCompte())) {
-                $anomalies[] = [
-                    'ligne' => $numLigne,
-                    'colonne' => 'C_IT',
-                    'motif' => 'Compte différent de 4742- (« '.$compte.' ») — ligne rejetée',
-                ];
-                continue;
-            }
-            $l['c_it'] = $compte;
+                if (!str_starts_with($compte, $this->prefixeCompte())) {
+                    $anomalies[] = [
+                        'ligne' => $numLigne,
+                        'colonne' => 'C_IT',
+                        'motif' => 'Compte différent de 4742- (« '.$compte.' ») — ligne rejetée',
+                    ];
+                    continue;
+                }
+                $l['c_it'] = $compte;
 
-            $total = bcadd($total, (string) ($l['m_regl'] ?? '0.00'), 2);
-            $dat = $l['d_cpta_obj'] ?? null;
-            if ($dat instanceof \DateTimeImmutable) {
-                if ($premiere === null || $dat < $premiere) {
-                    $premiere = $dat;
+                $total = bcadd($total, (string) ($l['m_regl'] ?? '0.00'), 2);
+                $dat = $l['d_cpta_obj'] ?? null;
+                if ($dat instanceof \DateTimeImmutable) {
+                    if ($premiere === null || $dat < $premiere) {
+                        $premiere = $dat;
+                    }
+                    if ($derniere === null || $dat > $derniere) {
+                        $derniere = $dat;
+                    }
                 }
-                if ($derniere === null || $dat > $derniere) {
-                    $derniere = $dat;
-                }
+                yield $l;
             }
-            $acceptees[] = $l;
+        })();
+
+        $lot = new LotImport($periode, FormatImport::F1, [
+            'source' => self::SOURCE,
+            'source_libelle' => self::SOURCE_LIBELLE,
+            'etape' => self::ETAPE,
+            'compte' => $this->prefixeCompte(),
+            'mode' => $mode,
+            'date_debut' => $debut->format('Y-m-d'),
+            'date_fin' => $fin->format('Y-m-d'),
+            'premiere_date' => null,
+            'derniere_date' => null,
+        ]);
+        $lot->setMontantTotal('0.00');
+        $lot->setFichierNom($fichierNom);
+        if ($fichierSha !== null) {
+            $lot->setFichierSha256($fichierSha);
         }
-        unset($lignes);
-        $nbAcceptees = \count($acceptees);
+        if ($acteur instanceof Utilisateur) {
+            $lot->setImportePar($acteur);
+        }
 
-        /** @var int $lotId */
-        $lotId = $this->em->wrapInTransaction(function () use (
-            $periode,
-            $pid,
-            $mode,
-            $fichierNom,
-            $fichierSha,
-            $acteur,
+        ['lot_id' => $lotId, 'nb_lignes' => $nbAcceptees] = $this->ecritureLot->ecrire(
+            $lot,
+            self::SOURCE,
             $acceptees,
-            $anomalies,
-            $total,
-            $debut,
-            $fin,
-            $premiere,
-            $derniere,
-            $nbAcceptees,
-        ): int {
-            $this->lotRemplacementService->remplacerPrecedents($periode, self::SOURCE, $nbAcceptees);
-
-            $lot = new LotImport($periode, FormatImport::F1, [
-                'source' => self::SOURCE,
-                'source_libelle' => self::SOURCE_LIBELLE,
-                'etape' => self::ETAPE,
-                'compte' => $this->prefixeCompte(),
-                'mode' => $mode,
-                'date_debut' => $debut->format('Y-m-d'),
-                'date_fin' => $fin->format('Y-m-d'),
-                'premiere_date' => $premiere?->format('Y-m-d'),
-                'derniere_date' => $derniere?->format('Y-m-d'),
-            ]);
-            $lot->setNbLignes(0);
-            $lot->setMontantTotal($total);
-            $lot->setFichierNom($fichierNom);
-            if ($fichierSha !== null) {
-                $lot->setFichierSha256($fichierSha);
-            }
-            if ($acteur instanceof Utilisateur) {
-                $lot->setImportePar($acteur);
-            }
-            $this->em->persist($lot);
-            $this->em->flush();
-
-            $id = $lot->getId();
-            if ($id === null) {
-                throw new DonneesInvalidesException('Échec de création du lot d’import.');
-            }
-
-            $nbPersistees = $this->insererOperationsSql($id, $acceptees);
-
-            foreach ($anomalies as $a) {
-                $this->em->persist(new AnomalieImport(
-                    $lot,
-                    (int) $a['ligne'],
-                    (string) $a['motif'],
-                    $a['colonne'] !== '' ? (string) $a['colonne'] : null,
-                ));
-            }
-            $this->em->flush();
-
-            if ($nbPersistees !== $nbAcceptees) {
-                throw new DonneesInvalidesException(sprintf(
-                    'Import incomplet : %d ligne(s) attendue(s), %d enregistrée(s).',
-                    $nbAcceptees,
-                    $nbPersistees,
-                ));
-            }
-
-            $lot->setNbLignes($nbPersistees);
-            $this->em->flush();
-
-            return $id;
-        });
+            fn (int $id, array $paquet): int => $this->insererOperationsSql($id, $paquet),
+            function () use (&$anomalies, &$total, &$premiere, &$derniere): array {
+                return [
+                    'montant_total' => $total,
+                    'parametres' => ['premiere_date' => $premiere?->format('Y-m-d'), 'derniere_date' => $derniere?->format('Y-m-d')],
+                    'anomalies' => $anomalies,
+                ];
+            },
+        );
 
         $this->journalAuditService->enregistrer(
             'IMPORTER',
