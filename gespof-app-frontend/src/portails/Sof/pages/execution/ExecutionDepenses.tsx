@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   obtenirExecutionControles,
@@ -9,6 +9,7 @@ import {
   obtenirExecutionTitresNatures,
   obtenirHorsOrdonnances,
   telechargerExecutionDepensesXlsx,
+  type EtatChaineExecution,
 } from "@/portails/Sof/api/execution";
 import {
   SofEtatTablePage,
@@ -126,6 +127,8 @@ export default function Page() {
   >([]);
   const [sousTitre, setSousTitre] = useState<string>();
   const [manques, setManques] = useState<string[]>([]);
+  /** Chaînes dépenses (avances, crédits délégués) non calculées pour un mois au moins. */
+  const [chaines, setChaines] = useState<EtatChaineExecution[]>([]);
   const [bandeauSources, setBandeauSources] = useState<string>("");
   const [chargement, setChargement] = useState(true);
   const [rechargement, setRechargement] = useState(false);
@@ -190,6 +193,7 @@ export default function Page() {
         if (onglet === "titres-natures") {
           const data = await obtenirExecutionTitresNatures(periodeId, force);
           appliquerSources(data.sources, data.manques);
+          setChaines(data.chaines ?? []);
           setLignesControles([]);
           setLignes(mapLignesExec(data.lignes));
           setPages(0);
@@ -202,6 +206,7 @@ export default function Page() {
         } else if (onglet === "titres") {
           const data = await obtenirExecutionTitres(periodeId, force);
           appliquerSources(data.sources, data.manques);
+          setChaines(data.chaines ?? []);
           setLignesControles([]);
           setLignes(mapLignesExec(data.lignes));
           setPages(0);
@@ -218,6 +223,7 @@ export default function Page() {
         } else if (onglet === "missions") {
           const data = await obtenirExecutionMissions(periodeId, force);
           appliquerSources(data.sources, data.manques);
+          setChaines(data.chaines ?? []);
           setLignesControles([]);
           setLignes(mapLignesExec(data.lignes));
           setPages(0);
@@ -268,6 +274,7 @@ export default function Page() {
         } else {
           const data = await obtenirExecutionControles(periodeId, force);
           appliquerSources(data.sources, data.manques);
+          setChaines(data.chaines ?? []);
           const mapped = data.controles.map((c) => ({
             code: c.code,
             niveau: c.niveau,
@@ -402,6 +409,20 @@ export default function Page() {
           ))}
         </div>
       ) : null}
+
+      {chaines.filter((c) => !c.calcule).map((c) => (
+        <div
+          key={c.cle}
+          role="status"
+          data-testid={`chaine-${c.cle}`}
+          className="flex flex-wrap items-center gap-x-2 rounded-lg border border-[#f59e0b]/40 bg-[#fffbeb] px-3.5 py-2.5 text-[12.5px] text-[#92400e]"
+        >
+          <span>{c.message ?? `${c.libelle} : chaîne non calculée pour ce mois.`}</span>
+          <Link to={c.lien} className="font-semibold text-[#1e6650] underline">
+            Traitement du mois
+          </Link>
+        </div>
+      ))}
 
       {kpisHors ? (
         <div className="flex flex-wrap gap-3 text-[12.5px] text-[#475569]">

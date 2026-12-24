@@ -298,6 +298,16 @@ final class TraitementAvancesService
     }
 
     /**
+     * Mois calculés de l'exercice (pour l'état de la chaîne dans l'exécution).
+     *
+     * @return list<int>
+     */
+    public function moisCalcules(int $annee): array
+    {
+        return $this->repository->trouverExecution($annee)?->moisCalcules() ?? [];
+    }
+
+    /**
      * Bloc « avances » de l'exécution budgétaire, de janvier au mois de la période : règlements
      * retenus, avance de l'exercice (ex) ou antérieure (ant), par titre budgétaire.
      *

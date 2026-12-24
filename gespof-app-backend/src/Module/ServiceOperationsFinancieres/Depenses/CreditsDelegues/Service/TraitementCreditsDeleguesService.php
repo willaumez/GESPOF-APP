@@ -282,6 +282,16 @@ final class TraitementCreditsDeleguesService
     }
 
     /**
+     * Mois calculés de l'exercice (pour l'état de la chaîne dans l'exécution).
+     *
+     * @return list<int>
+     */
+    public function moisCalcules(int $annee): array
+    {
+        return $this->repository->trouverExecution($annee)?->moisCalcules() ?? [];
+    }
+
+    /**
      * Bloc « crédits délégués » de l'exécution budgétaire, de janvier au mois de la période : règlements
      * retenus et à confirmer (à leur proposition), exercice courant (ex) ou arriéré (ant), par titre.
      *

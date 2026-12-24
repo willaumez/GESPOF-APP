@@ -13,6 +13,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Service\PageSnapshotLecteur;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
 use App\Module\ServiceOperationsFinancieres\Depenses\Avances\Service\TraitementAvancesService;
+use App\Module\ServiceOperationsFinancieres\Execution\Support\EtatChaineExecution;
 use App\Module\ServiceOperationsFinancieres\Depenses\CreditsDelegues\Service\TraitementCreditsDeleguesService;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
@@ -284,6 +285,7 @@ class ExecutionDepensesService implements ResetInterface
             'manques' => $ctx['manques'],
             'nb_restes_negatifs' => $ctx['resultat']['nb_restes_negatifs'],
             'blocage_publication' => $this->aControleBloquant($ctx['resultat']['controles'] ?? []),
+            'chaines' => $ctx['resultat']['chaines'] ?? [],
             'controles' => $ctx['resultat']['controles'],
         ];
     }
@@ -548,6 +550,7 @@ class ExecutionDepensesService implements ResetInterface
                     $totauxSrot,
                     $params,
                 );
+                $resultat = self::avecEtatDesChaines($blocs, $resultat);
                 foreach ($avertissements as $av) {
                     $resultat['controles'][] = [
                         'code' => $av['code'],
@@ -851,6 +854,7 @@ class ExecutionDepensesService implements ResetInterface
             null,
             $params,
         );
+        $resultat = self::avecEtatDesChaines($blocs, $resultat);
 
         return [
             'periode_meta' => $this->metaPeriode($periode),
@@ -1223,27 +1227,77 @@ class ExecutionDepensesService implements ResetInterface
     }
 
     /**
-     * @return array{ex: string, ant: string, par_titre: array<string, array{ex: string, ant: string}>}
+     * Bloc de la chaîne des avances, avec l'état de la chaîne (mois non calculés).
+     *
+     * @return array<string, mixed>
      */
     private function blocAvances(int $annee, int $mois): array
     {
-        try {
-            return $this->avances->blocExecution($annee, $mois);
-        } catch (\Throwable) {
-            return ['ex' => '0.00', 'ant' => '0.00', 'par_titre' => []];
-        }
+        return $this->blocDeChaine(
+            fn (): array => $this->avances->blocExecution($annee, $mois),
+            fn (): array => $this->avances->moisCalcules($annee),
+            'avances', 'Avances au budget', '/sof/depenses/avances/traitement', $annee, $mois,
+        );
     }
 
     /**
-     * @return array{ex: string, ant: string, par_titre: array<string, array{ex: string, ant: string}>}
+     * Bloc de la chaîne des crédits délégués, avec l'état de la chaîne (mois non calculés).
+     *
+     * @return array<string, mixed>
      */
     private function blocCreditsDelegues(int $annee, int $mois): array
     {
+        return $this->blocDeChaine(
+            fn (): array => $this->creditsDelegues->blocExecution($annee, $mois),
+            fn (): array => $this->creditsDelegues->moisCalcules($annee),
+            'cdel', 'Crédits délégués', '/sof/depenses/credits-delegues/traitement', $annee, $mois,
+        );
+    }
+
+    /**
+     * @param callable(): array{ex: string, ant: string, par_titre: array<string, array{ex: string, ant: string}>} $bloc
+     * @param callable(): list<int>                                                                            $moisCalcules
+     *
+     * @return array<string, mixed>
+     */
+    private function blocDeChaine(callable $bloc, callable $moisCalcules, string $cle, string $libelle, string $lien, int $annee, int $mois): array
+    {
         try {
-            return $this->creditsDelegues->blocExecution($annee, $mois);
+            $valeurs = $bloc();
+            $manquants = EtatChaineExecution::moisNonCalcules($moisCalcules(), $mois);
         } catch (\Throwable) {
-            return ['ex' => '0.00', 'ant' => '0.00', 'par_titre' => []];
+            // Chaîne illisible : bloc vide, et tous les mois signalés plutôt qu'un 0 muet.
+            $valeurs = ['ex' => '0.00', 'ant' => '0.00', 'par_titre' => []];
+            $manquants = range(1, max(1, $mois));
         }
+
+        return $valeurs + ['chaine' => EtatChaineExecution::etat($cle, $libelle, $lien, $manquants, $annee)];
+    }
+
+    /**
+     * États des chaînes lues par l'exécution, et un contrôle pour chacune qui n'est pas calculée.
+     *
+     * @param array<string, mixed> $blocs
+     * @param array<string, mixed> $resultat
+     *
+     * @return array<string, mixed>
+     */
+    private static function avecEtatDesChaines(array $blocs, array $resultat): array
+    {
+        $resultat['chaines'] = [];
+        foreach (['avances', 'cdel'] as $nom) {
+            $etat = $blocs[$nom]['chaine'] ?? null;
+            if (!\is_array($etat)) {
+                continue;
+            }
+            $resultat['chaines'][] = $etat;
+            $controle = EtatChaineExecution::controle($etat);
+            if ($controle !== null) {
+                $resultat['controles'][] = $controle;
+            }
+        }
+
+        return $resultat;
     }
 
     /**
@@ -1429,6 +1483,7 @@ class ExecutionDepensesService implements ResetInterface
             'nb_restes_negatifs' => $ctx['resultat']['nb_restes_negatifs'],
             'stats' => $ctx['resultat']['stats'],
             'parametres' => $ctx['resultat']['parametres'],
+            'chaines' => $ctx['resultat']['chaines'] ?? [],
             'lignes' => $lignes,
         ], $extra);
     }
