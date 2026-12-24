@@ -38,6 +38,8 @@ class IgAvancesBudgetService
 
     public const COLS_VIDR = IgReglementsTvaService::COLS_VIDR;
     public const COMPTE_ETAT = '4701-5';
+    /** Motif d'un lot sans ligne (voir persisterLot). */
+    public const MOTIF_LOT_VIDE = 'Aucune opération sur le compte pour la période.';
     public const COMPTE_POSTE = '4706-1';
     private const ETAPE = 'ig_operation';
     private const BATCH_INSERT = 250;
@@ -233,8 +235,10 @@ class IgAvancesBudgetService
             throw new DonneesInvalidesException('Fichier attendu : Excel (.xlsx / .xls) ou CSV.');
         }
 
-        // Lecture en continu : les en-têtes d'abord, puis les lignes au fil de l'écriture du lot.
-        $lignes = $this->lecteurExcel->lignes($fichier->getPathname(), $ext);
+        // Lecture en continu : les en-têtes d'abord, puis les lignes au fil de l'écriture du lot. Classeur à
+        // plusieurs feuilles : celle du compte demandé (voir feuilleDuCompte).
+        $feuille = $this->feuilleDuCompte($fichier->getPathname(), $ext, $cfg['prefixe']);
+        $lignes = $this->lignesDeLaFeuille($fichier->getPathname(), $ext, $feuille);
         $headerRow = null;
         while ($lignes->valid()) {
             $map = $this->mapperEnTetes(array_map(static fn ($c) => (string) ($c ?? ''), $lignes->current()));
@@ -315,8 +319,10 @@ class IgAvancesBudgetService
         $premiere = null;
         $derniere = null;
 
-        $acceptees = (function () use ($lignes, $cfg, &$anomalies, &$total, &$premiere, &$derniere): \Generator {
+        $lues = 0;
+        $acceptees = (function () use ($lignes, $cfg, &$anomalies, &$total, &$premiere, &$derniere, &$lues): \Generator {
             foreach ($lignes as $i => $l) {
+                ++$lues;
                 $numLigne = (int) ($l['_ligne_source'] ?? $i + 2);
                 if (isset($l['_rejet'])) {
                     $anomalies[] = ['ligne' => $numLigne] + $l['_rejet'];
@@ -374,11 +380,14 @@ class IgAvancesBudgetService
             $cfg['source'],
             $acceptees,
             fn (int $id, array $paquet): int => $this->insererOperationsSql($id, $paquet),
-            function () use (&$anomalies, &$total, &$premiere, &$derniere): array {
+            function () use (&$anomalies, &$total, &$premiere, &$derniere, &$lues): array {
                 return [
                     'montant_total' => $total,
                     'parametres' => ['premiere_date' => $premiere?->format('Y-m-d'), 'derniere_date' => $derniere?->format('Y-m-d')],
                     'anomalies' => $anomalies,
+                    // Compte sans opération (4706-1 en 2025) : fichier sans ligne ou extraction vide, lot vide
+                    // accepté. Des lignes toutes rejetées (autre compte, date illisible) restent refusées.
+                    'lot_vide' => $lues === 0 ? self::MOTIF_LOT_VIDE : null,
                 ];
             },
         );
@@ -780,6 +789,61 @@ class IgAvancesBudgetService
         $illisible = DateCellule::premiereIllisible($ligne, self::COLONNES_DATE);
 
         return $illisible === null ? null : ['_ligne_source' => $numero, '_rejet' => ['colonne' => $illisible['colonne'], 'motif' => DateCellule::motifRejet($illisible['colonne'], $illisible['valeur'])]];
+    }
+
+    /**
+     * Feuille du compte demandé dans un classeur à plusieurs feuilles : la première dont la première ligne
+     * de données porte ce compte ; à défaut, la première aux en-têtes VIDR sans ligne (compte sans
+     * opération). Null : feuille active (fichier à une feuille, ou rien de trouvé).
+     */
+    private function feuilleDuCompte(string $chemin, string $extension, string $prefixe): ?int
+    {
+        $sansLigne = null;
+        $nb = 0;
+        foreach ($this->lecteurExcel->feuilles($chemin, $extension) as $feuille) {
+            ++$nb;
+            $enTetes = null;
+            foreach ($feuille['lignes'] as $row) {
+                if ($enTetes === null) {
+                    $map = $this->mapperEnTetes(array_map(static fn ($c) => (string) ($c ?? ''), $row));
+                    if (isset($map['M_REGL'], $map['C_IT'])) {
+                        $enTetes = $map;
+                    }
+                    continue;
+                }
+                if ($this->ligneVide($row)) {
+                    continue;
+                }
+                if (str_starts_with($this->normaliserCompte((string) ($row[$enTetes['C_IT']] ?? '')), $prefixe)) {
+                    return $feuille['index'];
+                }
+                continue 2;
+            }
+            if ($enTetes !== null) {
+                $sansLigne ??= $feuille['index'];
+            }
+        }
+
+        return $nb > 1 ? $sansLigne : null;
+    }
+
+    /**
+     * @return \Generator<int, list<string|int|float|bool|null>>
+     */
+    private function lignesDeLaFeuille(string $chemin, string $extension, ?int $index): \Generator
+    {
+        if ($index === null) {
+            yield from $this->lecteurExcel->lignes($chemin, $extension);
+
+            return;
+        }
+        foreach ($this->lecteurExcel->feuilles($chemin, $extension) as $feuille) {
+            if ($feuille['index'] === $index) {
+                yield from $feuille['lignes'];
+
+                return;
+            }
+        }
     }
 
     /** Date lue par DateCellule ; null si vide (les lignes aux dates illisibles sont déjà rejetées). */

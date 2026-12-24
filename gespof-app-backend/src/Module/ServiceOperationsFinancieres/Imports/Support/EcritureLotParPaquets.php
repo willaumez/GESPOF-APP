@@ -44,8 +44,10 @@ final class EcritureLotParPaquets
      * @param callable(int): array{
      *     montant_total: string,
      *     parametres?: array<string, mixed>,
-     *     anomalies?: list<array{ligne: int, colonne?: ?string, motif: string}>
-     * } $bilan lu après la dernière ligne, avec le nombre de lignes écrites
+     *     anomalies?: list<array{ligne: int, colonne?: ?string, motif: string}>,
+     *     lot_vide?: ?string
+     * } $bilan lu après la dernière ligne, avec le nombre de lignes écrites ; « lot_vide » (un motif)
+     *   accepte un lot sans ligne, refusé sinon
      *
      * @return array{lot_id: int, nb_lignes: int}
      */
@@ -79,8 +81,13 @@ final class EcritureLotParPaquets
             }
 
             $resultat = $bilan($ecrites);
-            // Refuse un lot vide, puis supprime les lots précédents de la source (le nouveau est encore ANNULE).
-            $this->lotRemplacementService->remplacerPrecedents($lot->getPeriode(), $source, $ecrites);
+            // Refuse un lot vide (sauf motif du service), puis supprime les lots précédents de la source
+            // (le nouveau est encore ANNULE).
+            $motifLotVide = $ecrites === 0 ? ($resultat['lot_vide'] ?? null) : null;
+            $this->lotRemplacementService->remplacerPrecedents($lot->getPeriode(), $source, $ecrites, $motifLotVide !== null, $motifLotVide);
+            if ($motifLotVide !== null) {
+                $resultat['parametres'] = ($resultat['parametres'] ?? []) + ['lot_vide' => $motifLotVide];
+            }
 
             $lot->setParametres(array_merge($lot->getParametres(), $resultat['parametres'] ?? []));
             $lot->setMontantTotal($resultat['montant_total']);
