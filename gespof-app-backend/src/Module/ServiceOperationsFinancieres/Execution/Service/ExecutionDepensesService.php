@@ -12,6 +12,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Service\PageSnapshotLecteur;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
+use App\Module\ServiceOperationsFinancieres\Depenses\CreditsDelegues\Service\TraitementCreditsDeleguesService;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
@@ -69,6 +70,7 @@ class ExecutionDepensesService implements ResetInterface
         private readonly ScriptPoolSof $scriptPoolSof,
         private readonly OracleExtractionParallele $extractionParallele,
         private readonly PageSnapshotLecteur $pageSnapshotLecteur,
+        private readonly TraitementCreditsDeleguesService $creditsDelegues,
         #[Autowire('%sof.execution.agregat_oracle%')]
         private readonly bool $utiliserAgreagatOracle = false,
     ) {
@@ -1196,7 +1198,8 @@ class ExecutionDepensesService implements ResetInterface
         }
 
         $avances = $this->agregerDepensesAutomatisees('avances', $periodeId, 'titre_budgetaire');
-        $cdel = $this->agregerDepensesAutomatisees('credits-delegues', $periodeId, 'titre');
+        // Crédits délégués : bloc de la chaîne du mois (janvier au mois affiché), par titre et exercice.
+        $cdel = $this->blocCreditsDelegues($annee, $mois);
 
         // Variante en vigueur à la fin du mois affiché (même règle que le fléchage des lignes).
         $compat = $this->flechageDeterministe->compatExcel(
@@ -1228,6 +1231,18 @@ class ExecutionDepensesService implements ResetInterface
             'ajustements' => $ajust,
             'tresorerie' => $tresorerie,
         ];
+    }
+
+    /**
+     * @return array{ex: string, ant: string, par_titre: array<string, array{ex: string, ant: string}>}
+     */
+    private function blocCreditsDelegues(int $annee, int $mois): array
+    {
+        try {
+            return $this->creditsDelegues->blocExecution($annee, $mois);
+        } catch (\Throwable) {
+            return ['ex' => '0.00', 'ant' => '0.00', 'par_titre' => []];
+        }
     }
 
     /**
