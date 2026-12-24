@@ -116,6 +116,7 @@ final class TraitementCreditsDeleguesService
                 $totaux,
             ),
             'conservation' => $conservation,
+            'par_titre' => $this->parTitre($annee, $mois, $mois),
             'alertes' => $this->alertes($annee, $mois, $lot, $couvre, $calcul, $totaux, $conservation),
             'cloture_possible' => !$moisClos && $refus === [],
             'refus_cloture' => $refus,
@@ -262,17 +263,6 @@ final class TraitementCreditsDeleguesService
         [$annee, $mois] = self::periode($plage);
         $prefixeAd = $this->exercices->findByAnnee($annee)?->getPrefixeAd();
 
-        $parTitre = [];
-        foreach ($this->repository->parStatutExerciceTitre($annee, 1, $mois) as $l) {
-            if ($l['statut'] === Operation::HORS_SROT) {
-                continue;
-            }
-            $cle = $l['exercice'].'|'.$l['titre'];
-            $parTitre[$cle] ??= ['exercice' => ['code' => $l['exercice'], 'libelle' => Ligne::EXERCICES[$l['exercice']] ?? $l['exercice']], 'titre' => $l['titre'], 'libelle_titre' => $this->libelleTitre($l['titre']), 'nb' => 0, 'montant' => '0.00'];
-            $parTitre[$cle]['nb'] += $l['nb'];
-            $parTitre[$cle]['montant'] = bcadd($parTitre[$cle]['montant'], $l['montant'], 2);
-        }
-
         return [
             'exercice' => $annee,
             'mois' => $mois,
@@ -283,7 +273,7 @@ final class TraitementCreditsDeleguesService
                 'libelle_exercice' => Ligne::EXERCICES[$p['exercice']] ?? $p['exercice'],
             ], $this->repository->prefixes($annee, $mois)),
             'rapprochement_dc' => $this->rapprochementDc($annee, $mois),
-            'par_titre' => array_values($parTitre),
+            'par_titre' => $this->parTitre($annee, 1, $mois),
             'cles_en_double' => $this->repository->clesEnDouble($annee, $mois),
             'natures_illisibles' => $this->repository->naturesIllisibles($annee, $mois),
             'decisions_sans_objet' => $this->repository->decisionsSansObjet($annee),
@@ -726,6 +716,28 @@ final class TraitementCreditsDeleguesService
         if ($execution !== null && $mois <= $execution->getMoisCloture()) {
             throw new ConflitMetierException(sprintf('%s est clôturé : il ne se recalcule plus et ses décisions ne changent plus.', ucfirst(self::MOIS[$mois])));
         }
+    }
+
+    /**
+     * Montants retenus et à confirmer (à leur proposition) par exercice et par titre, des mois $min à
+     * $max : le périmètre du bloc de l'exécution budgétaire.
+     *
+     * @return list<array{exercice: array{code: string, libelle: string}, titre: int, libelle_titre: string, nb: int, montant: string}>
+     */
+    private function parTitre(int $annee, int $min, int $max): array
+    {
+        $parTitre = [];
+        foreach ($this->repository->parStatutExerciceTitre($annee, $min, $max) as $l) {
+            if ($l['statut'] === Operation::HORS_SROT) {
+                continue;
+            }
+            $cle = $l['exercice'].'|'.$l['titre'];
+            $parTitre[$cle] ??= ['exercice' => ['code' => $l['exercice'], 'libelle' => Ligne::EXERCICES[$l['exercice']] ?? $l['exercice']], 'titre' => $l['titre'], 'libelle_titre' => $this->libelleTitre($l['titre']), 'nb' => 0, 'montant' => '0.00'];
+            $parTitre[$cle]['nb'] += $l['nb'];
+            $parTitre[$cle]['montant'] = bcadd($parTitre[$cle]['montant'], $l['montant'], 2);
+        }
+
+        return array_values($parTitre);
     }
 
     private function libelleTitre(int $titre): string

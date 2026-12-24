@@ -327,12 +327,26 @@ export const MENU_SOF: MenuPortal = {
               ClipboardCheck,
             ),
           ]),
-          leaf(
-            "sof-dep-cdel",
-            "Crédits délégués",
-            "/sof/depenses/credits-delegues",
-            Share2,
-          ),
+          group("sof-dep-cdel", "Crédits délégués", "/sof/depenses/credits-delegues", Share2, [
+            leaf(
+              "sof-cdel-traitement",
+              "Traitement du mois",
+              "/sof/depenses/credits-delegues/traitement",
+              Layers,
+            ),
+            leaf(
+              "sof-cdel-srot",
+              "Crédits délégués et SROT",
+              "/sof/depenses/credits-delegues/srot",
+              Table2,
+            ),
+            leaf(
+              "sof-cdel-controles",
+              "Contrôles",
+              "/sof/depenses/credits-delegues/controles",
+              ClipboardCheck,
+            ),
+          ]),
           leaf(
             "sof-dep-avances",
             "Avances au budget",

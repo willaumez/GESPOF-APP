@@ -246,6 +246,9 @@ final class TraitementCreditsDeleguesTest extends KernelTestCase
         self::assertSame([['numero_ad' => '3229000019', 'ig' => '30.00', 'dc' => '45.00', 'ecart' => '15.00']], $rapp['ecarts']);
         $titres = array_map(static fn (array $t): string => $t['exercice']['code'].'·'.$t['titre'].'·'.$t['montant'], $controles['par_titre']);
         self::assertSame(['ARRIERE·3·40.00', 'ARRIERE·5·30.00', 'COURANT·2·10.00', 'COURANT·3·20.00', 'COURANT·4·60.00'], $titres);
+        // Synthèse : le mois seul (le règlement de janvier, titre 2, n'y est pas).
+        $duMois = array_map(static fn (array $t): string => $t['exercice']['code'].'·'.$t['titre'].'·'.$t['montant'], $this->service()->synthese($this->plage(3))['par_titre']);
+        self::assertSame(['ARRIERE·3·40.00', 'ARRIERE·5·30.00', 'COURANT·3·20.00', 'COURANT·4·60.00'], $duMois);
 
         // Exécution : par titre, AD non conforme compté à sa proposition (arriéré).
         self::assertSame(
