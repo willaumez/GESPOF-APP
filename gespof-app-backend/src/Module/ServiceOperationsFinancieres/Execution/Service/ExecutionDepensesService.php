@@ -12,6 +12,7 @@ use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofOracleLignesCache;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\SofPageOracleCatalogue;
 use App\Module\ServiceOperationsFinancieres\Commun\Page\Service\PageSnapshotLecteur;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
+use App\Module\ServiceOperationsFinancieres\Depenses\Avances\Service\TraitementAvancesService;
 use App\Module\ServiceOperationsFinancieres\Depenses\CreditsDelegues\Service\TraitementCreditsDeleguesService;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
@@ -71,6 +72,7 @@ class ExecutionDepensesService implements ResetInterface
         private readonly OracleExtractionParallele $extractionParallele,
         private readonly PageSnapshotLecteur $pageSnapshotLecteur,
         private readonly TraitementCreditsDeleguesService $creditsDelegues,
+        private readonly TraitementAvancesService $avances,
         #[Autowire('%sof.execution.agregat_oracle%')]
         private readonly bool $utiliserAgreagatOracle = false,
     ) {
@@ -1185,19 +1187,8 @@ class ExecutionDepensesService implements ResetInterface
         $index = $this->montantMensuelRepository->index($annee, SensMontantCompte::DEPENSE, OrigineMontantMensuel::SROT);
         $cumul = static fn (array $codes): string => SrotAgregats::somme($index, $codes, $mois, true);
 
-        // Avances (4701∥4706) + CDEL (4742) en parallèle — évite ~3× Oracle séquentiel au 1er load.
-        if ($periodeId !== null) {
-            $periodeBlocs = $this->periodeRepository->find($periodeId);
-            if ($periodeBlocs instanceof Periode) {
-                try {
-                    $this->depensesAutomatiseesService->prechaufferBlocsExecution($periodeBlocs, false);
-                } catch (\Throwable) {
-                    // Repli : chaque agreger* retentera sa source.
-                }
-            }
-        }
-
-        $avances = $this->agregerDepensesAutomatisees('avances', $periodeId, 'titre_budgetaire');
+        // Avances au budget : bloc de la chaîne du mois (lots IG 4701-5 et 4706-1), par titre budgétaire.
+        $avances = $this->blocAvances($annee, $mois);
         // Crédits délégués : bloc de la chaîne du mois (janvier au mois affiché), par titre et exercice.
         $cdel = $this->blocCreditsDelegues($annee, $mois);
 
@@ -1231,6 +1222,18 @@ class ExecutionDepensesService implements ResetInterface
             'ajustements' => $ajust,
             'tresorerie' => $tresorerie,
         ];
+    }
+
+    /**
+     * @return array{ex: string, ant: string, par_titre: array<string, array{ex: string, ant: string}>}
+     */
+    private function blocAvances(int $annee, int $mois): array
+    {
+        try {
+            return $this->avances->blocExecution($annee, $mois);
+        } catch (\Throwable) {
+            return ['ex' => '0.00', 'ant' => '0.00', 'par_titre' => []];
+        }
     }
 
     /**

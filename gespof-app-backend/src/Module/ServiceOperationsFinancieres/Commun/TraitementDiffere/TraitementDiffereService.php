@@ -79,6 +79,8 @@ final class TraitementDiffereService
         'sof_reglements_traitement_calculer',
         // Crédits délégués › Traitement du mois : classement des règlements IG 4742 et report SROT.
         'sof_cdel_traitement_calculer',
+        // Avances au budget › Traitement du mois : classement de plus de 100 000 règlements et report SROT.
+        'sof_avances_traitement_calculer',
         // Couverture des règles de fléchage : fléchage de toutes les lignes de la période.
         'sof_regles_flechage_couverture',
         // « Recalculer » après publication de règles : relecture Oracle de la page.
