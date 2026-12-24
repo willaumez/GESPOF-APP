@@ -5,7 +5,7 @@ import { Lock } from "lucide-react";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
 import { ExportExcel } from "@/portails/Sof/components/export/ExportExcel";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
+import { Dialog, DialogContent } from "@/shared/components/ui/dialog";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
@@ -16,11 +16,8 @@ import { clesRetenues, listerMouvementsRetenues, optionsEtatSrotRetenues, type C
 import { ListeAjustementsRetenues } from "@/portails/Sof/components/recettes-retenues/AjustementsRetenues";
 import { ListeMouvementsRetenues } from "@/portails/Sof/components/recettes-retenues/MouvementsRetenues";
 import { MOIS, TRAITEMENT, afficher } from "@/portails/Sof/components/recettes-retenues/commun";
-import { Chargement, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
+import { Chargement, DIALOG_LISTE, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
 import {
-  BOUTON,
-  DIALOG_CORPS,
-  DIALOG_PIED,
   ENTETE,
   FOND_MOIS_PERIODE,
   LIGNE_SURVOL,
@@ -185,37 +182,26 @@ export default function RetenuesSrot() {
 
       {cellule ? (
         <Dialog open onOpenChange={(o) => (o ? undefined : setCellule(null))}>
-          <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1180px,calc(100vw-2rem))]">
-            <div className={DIALOG_CORPS}>
-              <DialogHeader>
-                <DialogTitle>
-                  {cellule.compte.libelle_ligne} ({cellule.compte.compte})
-                </DialogTitle>
-                <DialogDescription>
-                  {MOIS[cellule.mois - 1]} {annee} : mouvements retenus {afficher(String(Number(cellule.compte.mois[cellule.mois - 1]) - Number(cellule.compte.ajustements[cellule.mois - 1])), unite)}
-                  {nul(cellule.compte.ajustements[cellule.mois - 1]) ? "" : `, ajustement ${afficher(cellule.compte.ajustements[cellule.mois - 1], unite)}`}.
-                </DialogDescription>
-              </DialogHeader>
-              <ListeMouvementsRetenues
-                contexte={contexte}
-                unite={unite}
-                modifiable={hasAnyRole(["CHEF_SOF"])}
-                fixes={{ compte: cellule.compte.compte, mois: cellule.mois }}
-              />
-              {nul(cellule.compte.ajustements[cellule.mois - 1]) ? null : (
-                <ListeAjustementsRetenues
-                  contexte={contexte}
-                  unite={unite}
-                  modifiable={hasAnyRole(["CHEF_SOF"])}
-                  fixes={{ compte: cellule.compte.compte, mois: cellule.mois }}
-                />
-              )}
-            </div>
-            <DialogFooter className={DIALOG_PIED}>
-              <button type="button" className={BOUTON} onClick={() => setCellule(null)}>
-                Fermer
-              </button>
-            </DialogFooter>
+          <DialogContent className={DIALOG_LISTE}>
+            <ListeMouvementsRetenues
+              contexte={contexte}
+              unite={unite}
+              modifiable={hasAnyRole(["CHEF_SOF"])}
+              fixes={{ compte: cellule.compte.compte, mois: cellule.mois }}
+              dialogue={{
+                titre: `${cellule.compte.libelle_ligne} (${cellule.compte.compte})`,
+                description: `${MOIS[cellule.mois - 1]} ${annee} : mouvements retenus ${afficher(String(Number(cellule.compte.mois[cellule.mois - 1]) - Number(cellule.compte.ajustements[cellule.mois - 1])), unite)}${nul(cellule.compte.ajustements[cellule.mois - 1]) ? "" : `, ajustement ${afficher(cellule.compte.ajustements[cellule.mois - 1], unite)}`}.`,
+                onFermer: () => setCellule(null),
+                complement: nul(cellule.compte.ajustements[cellule.mois - 1]) ? undefined : (
+                  <ListeAjustementsRetenues
+                    contexte={contexte}
+                    unite={unite}
+                    modifiable={hasAnyRole(["CHEF_SOF"])}
+                    fixes={{ compte: cellule.compte.compte, mois: cellule.mois }}
+                  />
+                ),
+              }}
+            />
           </DialogContent>
         </Dialog>
       ) : null}
