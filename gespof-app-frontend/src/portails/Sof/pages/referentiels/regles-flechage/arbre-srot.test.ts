@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { NoeudSrot } from "@/portails/Sof/types/regles-flechage.interface";
-import { saisieDepuisGroupe } from "./a-traiter";
 import { filtrerArbre, ligneParDefaut, lignesChoisissables, trouverLigne } from "./arbre-srot";
 
 function n(code: string, libelle: string, p: Partial<NoeudSrot> = {}): NoeudSrot {
@@ -54,21 +53,5 @@ describe("arbre de la nomenclature", () => {
     expect(trouverLigne(arbre, "J")?.libelle).toBe("Dont ANGT");
     expect(trouverLigne(arbre, "DEP-G11")).toBeNull();
     expect(ligneParDefaut(arbre)?.code).toBe("X");
-  });
-});
-
-describe("opérations à traiter", () => {
-  const groupe = { table: null, regle: null, motif: "", nombre: 1, montant: "1", a_traiter: true, libelle: "", type_libelle: "" };
-
-  it("pré-remplit l'éditeur avec la valeur du groupe", () => {
-    expect(saisieDepuisGroupe({ ...groupe, domaine: "avance", valeurs: { exercice: "exercice", nature_ig: "48", titre: "" } })).toEqual({
-      type: "ABCD",
-      exercice: "exercice",
-      natures_ig: "48",
-    });
-    expect(
-      saisieDepuisGroupe({ ...groupe, domaine: "reglement", valeurs: { exercice: "anterieur", titre: "7", nature: "701000" } }),
-    ).toEqual({ type: "REGLEMENTS", exercice: "anterieur", titre: undefined, natures: { mode: "exactes", valeurs: "701000" } });
-    expect(saisieDepuisGroupe({ ...groupe, domaine: "credit_delegue", valeurs: { nature_operation: "R" } })).toBeNull();
   });
 });

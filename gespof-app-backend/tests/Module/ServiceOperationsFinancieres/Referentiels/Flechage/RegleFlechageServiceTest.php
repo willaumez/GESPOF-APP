@@ -36,13 +36,11 @@ final class RegleFlechageServiceTest extends KernelTestCase
 
         self::assertSame('2025-06-15', $vue['date']);
         self::assertContains($vue['variante']['variante'], ['COMPAT', 'CORRIGEE']);
-        self::assertSame(['av', 'ord', 'cd'], array_column($vue['domaines'], 'onglet'));
+        self::assertSame(['ord', 'cd'], array_column($vue['domaines'], 'onglet'));
 
         $parOnglet = array_column($vue['domaines'], null, 'onglet');
-        self::assertSame(['TITRE_AB', 'ABCD', 'REGLEMENTS', 'TITRE_AVANCES'], array_column($parOnglet['av']['tables'], 'code'));
         self::assertSame(['CDEL_EXERCICE', 'CDEL_CODE', 'TITRE_AB'], array_column($parOnglet['cd']['tables'], 'code'));
         self::assertTrue($parOnglet['cd']['chaines'][0]['etapes'][0]['avant_chaine']);
-        self::assertSame('C_NAT < 100', $parOnglet['av']['chaines'][0]['etapes'][1]['condition']);
 
         $reglements = $parOnglet['ord']['tables'][0];
         self::assertSame('REGLEMENTS', $reglements['code']);
@@ -88,19 +86,15 @@ final class RegleFlechageServiceTest extends KernelTestCase
         self::assertSame('courant', $cd['type_exercice']);
     }
 
-    public function testLesEtapesIgnoreesFigurentDansLaTraceAvecLeurCondition(): void
+    public function testLesAvancesSeTestentDansLeurReferentiel(): void
     {
-        $res = $this->service->tester([
+        $this->expectException(DonneesInvalidesException::class);
+        $this->expectExceptionMessage('référentiel « Avances au budget »');
+        $this->service->tester([
             'domaine' => 'avance',
             'entrees' => ['compte' => '4701-25', 'c_nop' => 'N', 'nature' => 51, 'annee' => 2025],
             'date' => '2025-06-15',
         ]);
-
-        $ignorees = array_values(array_filter($res['trace'], static fn (array $e): bool => !empty($e['ignoree'])));
-        self::assertSame('REGLEMENTS', $ignorees[0]['table']);
-        self::assertSame('C_NAT >= 100', $ignorees[0]['condition']);
-        self::assertSame('X', $res['code']);
-        self::assertSame(3, $res['titre_bud']);
     }
 
     public function testValeursConnuesDesRegles(): void

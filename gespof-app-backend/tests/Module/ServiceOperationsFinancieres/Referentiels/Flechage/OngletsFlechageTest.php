@@ -30,14 +30,13 @@ final class OngletsFlechageTest extends TestCase
                 $chaines[] = $c['code'];
             }
         }
-        self::assertCount(3, $chaines);
-        self::assertSame(['av', 'ord', 'cd'], array_column(OngletsFlechage::onglets(), 'onglet'));
+        self::assertCount(2, $chaines);
+        self::assertSame(['ord', 'cd'], array_column(OngletsFlechage::onglets(), 'onglet'));
         self::assertNull(OngletsFlechage::chaine(DomaineFlechage::CORRESP_DEPENSE), 'Lu dans le référentiel.');
         self::assertSame('recettes', OngletsFlechage::nomenclature(DomaineFlechage::CORRESP_RECETTE));
         self::assertSame('depenses', OngletsFlechage::nomenclature(DomaineFlechage::CREDIT_DELEGUE));
         self::assertSame('CDEL_EXERCICE', OngletsFlechage::etapesAvantChaine(DomaineFlechage::CREDIT_DELEGUE)[0]['table']);
-        // Les règlements sur ordonnances ont leur chaîne : plus de page « Dépenses automatisées ».
-        self::assertNull(OngletsFlechage::pageDepenses(DomaineFlechage::REGLEMENT));
-        self::assertNull(OngletsFlechage::pageDepenses(DomaineFlechage::CORRESP_DEPENSE));
+        // Les avances au budget ont leur chaîne du mois et leur référentiel : plus d'onglet ici.
+        self::assertSame('AVANCES_BUDGET', OngletsFlechage::chaine(DomaineFlechage::AVANCE));
     }
 }

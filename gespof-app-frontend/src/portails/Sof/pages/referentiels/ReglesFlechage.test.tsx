@@ -1,15 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import {
-  lireArbreFlechage,
-  lireCouvertureFlechage,
-  lireImpactFlechage,
-  lireParTypeFlechage,
-  simulerBrouillon,
-  testerFlechage,
-} from "@/portails/Sof/api/referentiels/regles-flechage";
+import { lireArbreFlechage, lireParTypeFlechage, testerFlechage } from "@/portails/Sof/api/referentiels/regles-flechage";
 import type {
   ArbreFlechageVue,
   NoeudSrot,
@@ -34,28 +27,16 @@ vi.mock("@/portails/Sof/hooks/useContexteRequetesSof", () => ({
 vi.mock("@/portails/Sof/api/referentiels/regles-flechage", () => ({
   lireArbreFlechage: vi.fn(),
   lireParTypeFlechage: vi.fn(),
-  lireCouvertureFlechage: vi.fn(),
-  lireImpactFlechage: vi.fn(async () => ({ table: null, nombre_periodes: 0, periodes: [] })),
   lireValeursFlechage: vi.fn(async () => ({ colonne: "CATEGORIE", domaine: "corresp_depense", valeurs: [] })),
-  lireBrouillonFlechage: vi.fn(async () => ({ brouillon: null })),
   lirePhrasesTable: vi.fn(),
   testerFlechage: vi.fn(),
-  simulerBrouillon: vi.fn(),
-  ajouterRegleBrouillon: vi.fn(),
-  modifierRegleBrouillon: vi.fn(),
-  retirerRegleBrouillon: vi.fn(),
-  annulerBrouillonFlechage: vi.fn(),
-  publierBrouillonFlechage: vi.fn(),
   enregistrerPrefixeAd: vi.fn(),
-}));
-vi.mock("@/portails/Sof/api/depenses/depenses-automatisees", () => ({
-  recalculerDepensesAutomatisees: vi.fn(),
 }));
 
 function regle(p: Partial<RegleFlechageSimple> & Pick<RegleFlechageSimple, "table" | "phrase" | "code">): RegleFlechageSimple {
   return {
     type: p.table,
-    court: p.table === "ABCD" ? "Avance" : "Règlement",
+    court: "Règlement",
     cle: String(p.priorite ?? 100).padStart(5, "0"),
     priorite: 100,
     variante: "TOUTES",
@@ -87,7 +68,7 @@ function ligne(code: string, libelle: string, chemin: string[], p: Partial<Noeud
 
 const LOCATIONS = [
   regle({ table: "REGLEMENTS", priorite: 360, phrase: "Règlements sur ordonnances de l'exercice, titre 3 · Biens et services, nature commençant par 612", code: "X", libelle_code: "Locations" }),
-  regle({ table: "ABCD", priorite: 110, phrase: "Avances au budget de l'exercice, nature IG 51", code: "X", libelle_code: "Locations" }),
+  regle({ table: "REGLEMENTS", priorite: 370, phrase: "Règlements sur ordonnances d'un exercice antérieur, titre 3 · Biens et services, nature commençant par 612", code: "X", libelle_code: "Locations" }),
 ];
 
 const etat = { date: "2024-01-31", version: { numero: 1, date_effet: "2024-01-01" }, brouillon: null };
@@ -142,39 +123,10 @@ const parTypeD: ParTypeFlechageVue = {
   ],
   reglages: {
     tables: [
-      { table: "TITRE_AB", libelle: "Titre budgétaire selon la nature", modifiable: true, version: null, regles: [regle({ table: "TITRE_AB", priorite: 100, phrase: "Avances et crédits délégués dont la nature commence par 67", code: "1", sortie: "titre 1 · Charges financières de la dette", titre: "1" })] },
+      { table: "TITRE_AB", libelle: "Titre budgétaire selon la nature", modifiable: false, version: null, regles: [regle({ table: "TITRE_AB", priorite: 100, phrase: "Avances et crédits délégués dont la nature commence par 67", code: "1", sortie: "titre 1 · Charges financières de la dette", titre: "1" })] },
     ],
     prefixe_ad: { annee: 2024, valeur: 24, exercice_existe: true },
     compat_excel: { compat_excel: true, variante: "COMPAT", libelle: "Compatible Excel", source: "environnement" },
-  },
-};
-
-const couverture = {
-  couverture: {
-    lot_id: null,
-    lot_importe_le: null,
-    recettes: [],
-    depenses: [],
-    sans_regle: [],
-    message: null,
-    domaines: [
-      {
-        domaine: "avance",
-        onglet: "av",
-        libelle: "Avances au budget",
-        page: "avances",
-        periode: null,
-        nombre_lignes: 10,
-        montant_total: "0",
-        nombre_non_flechees: 3,
-        montant_non_flechees: "48200000.00",
-        par_motif: [],
-        par_valeur: [
-          { valeurs: { exercice: "exercice", nature_ig: "ZZ", titre: "" }, table: "ABCD", regle: 900, motif: "AUCUNE_REGLE", nombre: 3, montant: "48200000.00", a_traiter: true, libelle: "Nature IG ZZ (de l'exercice)" },
-          { valeurs: { exercice: "exercice", nature_ig: "OO", titre: "" }, table: "ABCD", regle: 10, motif: "X", nombre: 1, montant: "10.00", a_traiter: false, libelle: "Exclue" },
-        ],
-      },
-    ],
   },
 };
 
@@ -194,9 +146,6 @@ describe("Règles de fléchage (page simple)", () => {
     auth.roles = ["CHEF_SOF"];
     vi.mocked(lireArbreFlechage).mockResolvedValue(arbreD);
     vi.mocked(lireParTypeFlechage).mockResolvedValue(parTypeD);
-    vi.mocked(lireCouvertureFlechage).mockResolvedValue(couverture as never);
-    vi.mocked(lireImpactFlechage).mockResolvedValue({ table: null, nombre_periodes: 0, periodes: [] });
-    vi.mocked(simulerBrouillon).mockReset();
   });
 
   it("affiche l'arbre : regroupements en titres, lignes avec leur badge, code provisoire « — »", async () => {
@@ -222,45 +171,24 @@ describe("Règles de fléchage (page simple)", () => {
     expect(within(fiche).getByText("Locations")).toBeTruthy();
     expect(within(fiche).getByText("C. Biens et services", { exact: false })).toBeTruthy();
     expect(within(fiche).getByText(LOCATIONS[0].phrase)).toBeTruthy();
-    expect(within(fiche).getAllByRole("button", { name: "Changer de ligne" })).toHaveLength(2);
-    expect(within(fiche).getByRole("button", { name: "+ Envoyer d'autres opérations ici" })).toBeTruthy();
+    // Consultation : même le Chef SOF n'a plus de bouton de modification.
+    expect(within(fiche).queryByRole("button")).toBeNull();
 
     fireEvent.click(within(arbre).getByRole("button", { name: /Budget/ }));
     expect(screen.getByText(/Aucune règle de fléchage : cette ligne est alimentée par une autre source/)).toBeTruthy();
   });
 
-  it("éditeur : aperçu en clair et sélecteur limité aux lignes choisissables du bon sens", async () => {
-    vi.mocked(simulerBrouillon).mockResolvedValue({
-      table: "REGLEMENTS",
-      phrase: "Règlements sur ordonnances de l'exercice, titre 3 · Biens et services, nature commençant par 6131",
-      code: "X",
-      libelle_code: "Locations",
-      placee_avant: { phrase: "Règlements sur ordonnances de l'exercice, titre 3 · Biens et services, nature commençant par 611", plus_generale: true },
-    });
+  it("par type : ni ajout ni changement de règle ; la grille des titres renvoie au référentiel des avances", async () => {
     afficher();
-    const arbre = await screen.findByRole("navigation", { name: "Nomenclature SROT" });
-    fireEvent.click(within(arbre).getByRole("button", { name: /Locations/ }));
-    fireEvent.click(screen.getByRole("button", { name: "+ Envoyer d'autres opérations ici" }));
-
-    const dialogue = await screen.findByRole("dialog");
-    const options = within(dialogue).getAllByRole("option").map((o) => o.textContent ?? "");
-    expect(options.some((o) => o.startsWith("X Locations"))).toBe(true);
-    expect(options.some((o) => o.startsWith("AK1"))).toBe(true);
-    expect(options.some((o) => o.includes("Primes d'incitation"))).toBe(false);
-    expect(options.some((o) => o.includes("Biens et services") && o.startsWith("DEP"))).toBe(false);
-    expect(within(dialogue).getByRole("option", { name: /Locations/ }).getAttribute("aria-selected")).toBe("true");
-
-    fireEvent.change(within(dialogue).getByLabelText("Natures"), { target: { value: "6131" } });
-    await waitFor(() =>
-      expect(vi.mocked(simulerBrouillon).mock.calls.map((c) => c[0])).toContainEqual(
-        expect.objectContaining({
-          effet: false,
-          saisie: expect.objectContaining({ type: "REGLEMENTS", titre: 3, natures: { mode: "commencant", valeurs: "6131" }, code: "X" }),
-        }),
-      ),
-    );
-    expect(within(dialogue).getByText(/nature commençant par 6131 → X · Locations/)).toBeTruthy();
-    expect(within(dialogue).getByText(/Placée avant : « .*commençant par 611 » \(plus générale\)/)).toBeTruthy();
+    await screen.findByRole("navigation", { name: "Nomenclature SROT" });
+    fireEvent.click(screen.getByRole("tab", { name: "Par type d'opération" }));
+    await screen.findByText("Jamais comptés dans la SROT");
+    expect(screen.queryByRole("button", { name: /Changer de ligne|Ajouter une règle/ })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /Titre pour/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Référentiels › Avances au budget" }).getAttribute("href")).toBe("/sof/referentiels/avances-budget");
+    // L'année des n° d'AD reste un réglage de l'exercice, pour le Chef SOF.
+    expect(screen.getByRole("textbox", { name: "Année des n° d'AD" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: /À traiter/ })).toBeNull();
   });
 
   it("n'affiche aucun nom de colonne technique, sur aucun onglet", async () => {
@@ -277,7 +205,7 @@ describe("Règles de fléchage (page simple)", () => {
     const interdits = /NAT3|NAT4|C_NOP|CATEG\b|Priorité|Variante|GNAT|AVANCE_EXERCICE/;
     expect(document.body.textContent).not.toMatch(interdits);
 
-    for (const onglet of ["Par type d'opération", "Tester une opération", "À traiter"]) {
+    for (const onglet of ["Par type d'opération", "Tester une opération"]) {
       fireEvent.click(screen.getByRole("tab", { name: new RegExp(onglet) }));
       if (onglet === "Tester une opération") {
         fireEvent.click(screen.getByRole("button", { name: "Tester" }));
@@ -310,22 +238,8 @@ describe("Règles de fléchage (page simple)", () => {
       domaine: "reglement",
       entrees: { type: "ANT", titre: "2", nature: "661901", categorie: "REG" },
       periode_id: 14,
-      brouillon: false,
     });
-  });
-
-  it("« À traiter » : pastille et opérations sans règle, groupées par valeur", async () => {
-    afficher();
-    await screen.findByRole("navigation", { name: "Nomenclature SROT" });
-    const onglet = await screen.findByRole("tab", { name: /À traiter\s*1/ });
-    fireEvent.click(onglet);
-
-    expect(screen.getByText("Avances au budget · Nature IG ZZ (de l'exercice)")).toBeTruthy();
-    expect(screen.getByText(/48\s200\s000 FCFA/)).toBeTruthy();
-    expect(screen.queryByText(/Exclue/)).toBeNull();
-    // Une avance sans règle : le chef peut en écrire une. Les correspondants se classent ailleurs.
-    expect(screen.getByRole("button", { name: "Choisir une ligne SROT" })).toBeTruthy();
-    expect(screen.getByText(/Les comptes de correspondants se classent dans Recettes › Correspondants/)).toBeTruthy();
+    expect(vi.mocked(testerFlechage).mock.calls[0][0]).not.toHaveProperty("brouillon");
   });
 
   it("un agent lit et teste sans boutons de modification ni vue technique", async () => {
@@ -335,7 +249,6 @@ describe("Règles de fléchage (page simple)", () => {
     fireEvent.click(within(arbre).getByRole("button", { name: /Locations/ }));
 
     expect(screen.queryByRole("button", { name: "Changer de ligne" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "+ Envoyer d'autres opérations ici" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Vue technique" })).toBeNull();
     expect(vi.mocked(lireArbreFlechage).mock.calls[0][0]).toMatchObject({ sens: "D", brouillon: false });
   });

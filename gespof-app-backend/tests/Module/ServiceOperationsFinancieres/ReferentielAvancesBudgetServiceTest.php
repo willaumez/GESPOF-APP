@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Module\ServiceOperationsFinancieres;
 
-use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
 use App\Module\ServiceOperationsFinancieres\Enum\VarianteRegle;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Controller\ReferentielAvancesBudgetController;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\FlechageParametrableService;
@@ -154,26 +153,22 @@ final class ReferentielAvancesBudgetServiceTest extends KernelTestCase
     }
 
     /** Les 70 groupes 2025 du classeur (chaîne AVANCES_BUDGET) donnent les mêmes résultats par le moteur branché sur le référentiel. */
-    public function testLaChaineDesAvancesSurLesGroupes2025(): void
+    public function testLeReferentielRetrouveLesGroupes2025(): void
     {
         $lecteur = LecteurCsvParametrable::depuisRacineProjet();
-        $flechage = self::getContainer()->get(FlechageDeterministeService::class);
         $total = '0';
         $sansCode = '0';
         $lignes = $lecteur->chaine2025('AVANCES_BUDGET');
         self::assertCount(70, $lignes);
         foreach ($lignes as $i => $l) {
-            $res = $flechage->flecher(DomaineFlechage::AVANCE, [
-                'compte' => $l['C_IT'] ?? '',
-                'c_nop' => $l['C_NOP'] ?? '',
-                'nature' => $l['C_NAT'] ?? '',
-                'EXERCICE' => $l['EXERCICE'] ?? '',
-                'annee' => 2025,
-            ], new \DateTimeImmutable(self::DATE));
-            $code = $res['code'] === 'NONE' ? '' : (string) $res['code'];
+            $exercice = TableAvancesCalcul::exercice((string) $l['C_IT'], 2025);
+            self::assertSame(($l['EXERCICE'] ?? '') === 'EX' ? 'EXERCICE' : 'ANTERIEURE', $exercice, "EXERCICE#$i");
+            self::assertTrue(TableAvancesCalcul::disponibiliteRetenue($l['C_NOP'] ?? null), "C_NOP#$i");
+            $res = $this->service->tester($exercice, (string) ($l['C_NAT'] ?? ''));
+            $code = (string) ($res['code_srot'] ?? '');
             self::assertSame(Valeur::normaliser($l['attendu_CODE'] ?? ''), Valeur::normaliser($code), "CODE#$i");
-            self::assertSame(Valeur::normaliser($l['attendu_TITRE'] ?? ''), Valeur::normaliser((string) ($res['meta']['titre_ab'] ?? '')), "TITRE#$i");
-            self::assertSame(Valeur::normaliser($l['attendu_TITRE_BUD'] ?? ''), Valeur::normaliser((string) ($res['meta']['titre_bud'] ?? '')), "TITRE_BUD#$i");
+            self::assertSame(Valeur::normaliser($l['attendu_TITRE'] ?? ''), Valeur::normaliser((string) $res['titre']['code']), "TITRE#$i");
+            self::assertSame(Valeur::normaliser($l['attendu_TITRE_BUD'] ?? ''), Valeur::normaliser((string) $res['titre_budgetaire']), "TITRE_BUD#$i");
             $montant = $this->montant($l);
             $total = bcadd($total, $montant, 2);
             if ($code === '') {

@@ -62,11 +62,6 @@ final class OngletsFlechage
     {
         return [
             [
-                'onglet' => 'av',
-                'libelle' => 'Avances au budget',
-                'chaines' => [['code' => 'AVANCES_BUDGET', 'domaine' => DomaineFlechage::AVANCE, 'libelle' => 'Avances au budget']],
-            ],
-            [
                 'onglet' => 'ord',
                 'libelle' => 'Règlements sur ordonnances',
                 'chaines' => [['code' => 'REGLEMENTS_ORDONNANCES', 'domaine' => DomaineFlechage::REGLEMENT, 'libelle' => 'Règlements sur ordonnances']],
@@ -104,15 +99,6 @@ final class OngletsFlechage
     public static function nomenclature(DomaineFlechage $domaine): string
     {
         return $domaine === DomaineFlechage::CORRESP_RECETTE ? 'recettes' : 'depenses';
-    }
-
-    /** Page « Dépenses automatisées » d'un domaine (couverture, lien vers les lignes non fléchées). */
-    public static function pageDepenses(DomaineFlechage $domaine): ?string
-    {
-        return match ($domaine) {
-            DomaineFlechage::AVANCE => 'avances',
-            default => null,
-        };
     }
 
     /**

@@ -350,7 +350,8 @@ final class RegleFlechageVueLecteur
             $tables[] = [
                 'table' => $code,
                 'libelle' => VocabulaireFlechage::REGLAGES[$code],
-                'modifiable' => $code === 'TITRE_AB',
+                // Tenue par le référentiel « Avances au budget » (grille des titres) : lecture seule ici.
+                'modifiable' => false,
                 'version' => $this->version($vue['en_vigueur']),
                 'regles' => $regles,
             ];

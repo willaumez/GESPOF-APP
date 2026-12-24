@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Commun\Page\Service;
 
-use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesAutomatiseesService;
 use App\Module\ServiceOperationsFinancieres\Execution\Service\ExecutionDepensesService;
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Service\IgMouvementsFondsService;
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\OracleLectureDirecteService;
@@ -21,7 +20,6 @@ final class PageMetierBridge
     public function __construct(
         private readonly ExecutionDepensesService $executionDepensesService,
         private readonly RapExtractionsApercuService $rapExtractionsApercuService,
-        private readonly DepensesAutomatiseesService $depensesAutomatiseesService,
         private readonly IgMouvementsFondsService $igMouvementsFondsService,
         private readonly OracleLectureDirecteService $oracleLecture,
     ) {
@@ -58,9 +56,6 @@ final class PageMetierBridge
                 'controles' => $this->executionDepensesService->controles($periodeId, $plage, false, $apresOracle),
             ],
             SofPageOracleCatalogue::EXECUTION_RAP => $this->calculerRap($plage),
-            SofPageOracleCatalogue::DEPENSES_AVANCES => $this->depensesAutomatiseesService->obtenir(
-                'avances', $periodeId, 'agregee', 'mois', [], false,
-            ),
             SofPageOracleCatalogue::DEPENSES_PERSONNEL_RCDD => $this->oracleLecture->lireToutes('ig-rcdd', $plage, false),
             SofPageOracleCatalogue::CUT_MVM => $this->oracleLecture->lireToutes('ig-mvm-fe', $plage, false),
             default => throw new DonneesInvalidesException(sprintf('Métier non branché : %s', $pageCode)),
@@ -84,9 +79,6 @@ final class PageMetierBridge
         return match ($pageCode) {
             SofPageOracleCatalogue::DEPENSES_PERSONNEL_RCDD => $this->oracleLecture->lireToutes('ig-rcdd', $plage, false),
             SofPageOracleCatalogue::CUT_MVM => $this->oracleLecture->lireToutes('ig-mvm-fe', $plage, false),
-            SofPageOracleCatalogue::DEPENSES_AVANCES => $this->depensesAutomatiseesService->recalculer(
-                'avances', $periodeId, 'agregee', 'mois', [],
-            ),
             SofPageOracleCatalogue::EXECUTION_DEPENSES => $this->calculer($pageCode, $plage, $periodeId, true),
             SofPageOracleCatalogue::EXECUTION_RAP => $this->calculer($pageCode, $plage, $periodeId, false),
             default => $this->calculer($pageCode, $plage, $periodeId, false),

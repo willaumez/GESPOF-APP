@@ -28,7 +28,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 final class PurgerSnapshotsPagesRetireesCommand extends Command
 {
     /** Pages Oracle retirées du catalogue (étapes D des chaînes règlements et crédits délégués). */
-    public const PAGES_RETIREES = ['depenses.ordonnances', 'depenses.credits-delegues'];
+    public const PAGES_RETIREES = ['depenses.ordonnances', 'depenses.credits-delegues', 'depenses.avances'];
 
     public function __construct(private readonly Connection $connexion)
     {

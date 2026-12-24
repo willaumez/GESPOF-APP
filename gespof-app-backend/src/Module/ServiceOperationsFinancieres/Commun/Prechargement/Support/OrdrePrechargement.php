@@ -37,7 +37,6 @@ final class OrdrePrechargement
         ['type' => self::LECTURE, 'code' => RecettesPetrolieresService::LECTURE_ETAT_PAR_COMPTE],
         ['type' => self::LECTURE, 'code' => RecettesPetrolieresService::LECTURE_1812_201],
         // Dépenses
-        ['type' => self::PAGE, 'code' => Page::DEPENSES_AVANCES],
         ['type' => self::PAGE, 'code' => Page::DEPENSES_PERSONNEL_RCDD],
         ['type' => self::LECTURE, 'code' => DepensesOracleService::LECTURE_ETATS_LIQUIDATION],
         // Exécution et trésorerie

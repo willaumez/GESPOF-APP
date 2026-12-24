@@ -17,7 +17,6 @@ use App\Module\ServiceOperationsFinancieres\Depenses\CreditsDelegues\Service\Tra
 use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\Montant;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\PlageDates;
-use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesAutomatiseesService;
 use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesManuellesService;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\NatureAjustement;
@@ -62,7 +61,6 @@ class ExecutionDepensesService implements ResetInterface
         private readonly OracleLectureDirecteService $oracleLecture,
         private readonly MontantMensuelRepository $montantMensuelRepository,
         private readonly DepensesManuellesService $depensesManuellesService,
-        private readonly DepensesAutomatiseesService $depensesAutomatiseesService,
         private readonly OperationAjustementRepository $operationAjustementRepository,
         private readonly RapProductionService $rapProductionService,
         private readonly SrotSituationService $srotSituationService,
@@ -1243,18 +1241,6 @@ class ExecutionDepensesService implements ResetInterface
     {
         try {
             return $this->creditsDelegues->blocExecution($annee, $mois);
-        } catch (\Throwable) {
-            return ['ex' => '0.00', 'ant' => '0.00', 'par_titre' => []];
-        }
-    }
-
-    /**
-     * @return array{ex: string, ant: string, par_titre: array<string, array{ex: string, ant: string}>}
-     */
-    private function agregerDepensesAutomatisees(string $page, ?int $periodeId, string $champTitre): array
-    {
-        try {
-            return $this->depensesAutomatiseesService->agregerParTitre($page, $periodeId, $champTitre);
         } catch (\Throwable) {
             return ['ex' => '0.00', 'ant' => '0.00', 'par_titre' => []];
         }

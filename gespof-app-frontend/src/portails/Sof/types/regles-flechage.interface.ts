@@ -127,63 +127,21 @@ export interface ResultatTestFlechage {
   message: string;
 }
 
-export interface CouvertureDomaineFlechage {
-  domaine: DomaineFlechageCode;
-  onglet: OngletFlechageCode;
-  libelle: string;
-  page: "avances";
-  periode: { id: number; exercice_annee: number; mois: number; mois_libelle: string | null } | null;
-  nombre_lignes: number;
-  montant_total: string;
-  nombre_non_flechees: number;
-  montant_non_flechees: string;
-  par_motif: { motif: string; nombre: number; montant: string }[];
-  par_valeur?: GroupeNonFleche[];
-}
-
-export interface CouvertureFlechageVue {
-  lot_id: number | null;
-  lot_importe_le: string | null;
-  recettes: { categorie: string; trouve: boolean; code: string | null }[];
-  depenses: { categorie: string; trouve: boolean; code: string | null }[];
-  sans_regle: { sens: string; categorie: string }[];
-  message: string | null;
-  domaines: CouvertureDomaineFlechage[];
-}
-
 export interface ValeursFlechage {
   colonne: string;
   domaine: DomaineFlechageCode;
   valeurs: { valeur: string; dans_regles: boolean; dans_lot: boolean }[];
 }
 
-export interface ImpactFlechageVue {
-  table: string | null;
-  nombre_periodes: number;
-  periodes: {
-    periode: { id: number; annee: number; mois: number; statut: string };
-    lignes: number;
-    pages: {
-      source_table: string;
-      /** Page Dépenses automatisées à recalculer. */
-      page: "avances" | null;
-      table: string;
-      version_appliquee: number | null;
-      version_en_vigueur: number;
-      lignes: number;
-    }[];
-  }[];
-}
-
 /* ------------------------------------------------------------------------------------------
- * Page simple (arbre SROT, par type d'opération, éditeur guidé) : routes /arbre, /par-type,
- * /phrases, /brouillon* (RegleFlechageVueLecteur, RegleFlechageEditeurService côté back).
+ * Page simple (arbre SROT, par type d'opération) : routes /arbre, /par-type, /phrases
+ * (RegleFlechageVueLecteur côté back).
  * ---------------------------------------------------------------------------------------- */
 
 export type SensFlechage = "D" | "R";
 
 /** Tables qui donnent une ligne SROT (types d'opération). */
-export type TypeOperationCode = "REGLEMENTS" | "ABCD" | "CDEL_CODE" | "CORR_DEPENSES" | "CORR_RECETTES";
+export type TypeOperationCode = "REGLEMENTS" | "CDEL_CODE" | "CORR_DEPENSES" | "CORR_RECETTES";
 
 export interface EtatFlechage {
   /** Date de référence (AAAA-MM-JJ) : fin de la période affichée. */
@@ -278,87 +236,10 @@ export interface ParTypeFlechageVue {
   reglages: ReglagesFlechageVue | null;
 }
 
-/** Saisie de l'éditeur guidé (traduite en cellules par le back). */
-export interface SaisieRegleFlechage {
-  type: Exclude<TypeOperationCode, "CDEL_CODE">;
-  exercice?: "exercice" | "anterieur";
-  titre?: number;
-  natures?: { mode: "toutes" | "commencant" | "exactes"; valeurs: string };
-  natures_ig?: string;
-  categorie?: string;
-  compte?: string;
-  code: string;
-  note?: string;
-}
-
-export interface ApercuRegleFlechage {
-  table: string;
-  phrase: string;
-  code: string;
-  libelle_code: string | null;
-  placee_avant: { phrase: string; plus_generale: boolean } | null;
-}
-
-export interface EffetFlechage {
-  par_type: {
-    table: string;
-    libelle: string;
-    cas_test: { total: number; changent: number; exemples: { texte: string; avant: string; apres: string }[] };
-  }[];
-  operations: {
-    disponible: boolean;
-    de: string;
-    a: string;
-    nombre: number;
-    changent: number;
-    montant_change: string;
-    repartition: {
-      de: { code: string; libelle: string };
-      vers: { code: string; libelle: string };
-      nombre: number;
-      montant: string;
-    }[];
-  } | null;
-  sans_effet: boolean;
-}
-
-export type SimulationFlechage = Partial<ApercuRegleFlechage> & { effet?: EffetFlechage };
-
-export interface ModificationBrouillon {
-  table: string;
-  type: string;
-  nature: "ajout" | "retrait" | "changement" | "note";
-  cle: string | null;
-  phrase: string;
-}
-
-export interface BrouillonFlechageVue {
-  brouillon: {
-    tables: { table: string; libelle: string; numero: number; date_effet: string; base: number | null }[];
-    modifications: ModificationBrouillon[];
-    nombre: number;
-    /** 1er jour du mois qui suit la période (AAAA-MM-JJ). */
-    date_effet_proposee: string;
-  } | null;
-}
-
 export interface PhrasesTableVue {
   table: string;
   libelle: string;
   type_operation: boolean;
   version: { numero: number; statut: string; date_effet: string; publie_le: string | null };
   regles: RegleFlechageSimple[];
-}
-
-/** Opérations non fléchées d'une période, groupées par valeur (onglet « À traiter »). */
-export interface GroupeNonFleche {
-  valeurs: Record<string, string>;
-  table: string | null;
-  regle: number | null;
-  motif: string;
-  nombre: number;
-  montant: string;
-  /** Vrai : aucune règle ne les range ; faux : exclusion volontaire. */
-  a_traiter: boolean;
-  libelle: string;
 }

@@ -44,7 +44,6 @@ final class FlechageCasAcceptationTest extends KernelTestCase
         yield 'règlements · REG EX titre 4 NAT 645100' => [DomaineFlechage::REGLEMENT, ['categorie' => 'REG', 'type' => 'EX', 'titre' => 4, 'nature' => 645100, 'mdr' => 101], 'AA', null, null];
         yield 'règlements · MDR 710 non retenu' => [DomaineFlechage::REGLEMENT, ['categorie' => 'REG', 'type' => 'EX', 'titre' => 3, 'nature' => 611101, 'mdr' => 710], 'NONE', null, null];
         yield 'règlements · AGC non retenu' => [DomaineFlechage::REGLEMENT, ['categorie' => 'AGC', 'type' => 'EX', 'titre' => 3, 'nature' => 611101, 'mdr' => 101], 'NONE', null, null];
-        yield 'avances · C_NAT 51, compte de l\'exercice, C_NOP N' => [DomaineFlechage::AVANCE, ['compte' => '4701-25', 'c_nop' => 'N', 'nature' => 51, 'annee' => 2025], 'X', null, 3];
         yield 'crédits délégués · AD de l\'exercice' => [DomaineFlechage::CREDIT_DELEGUE, ['c_ref1' => '2501234567', 'c_ref2' => '0049  Nat:611101', 'c_nop' => 'N', 'prefixe_ad' => 25], 'AI', null, 3];
         yield 'crédits délégués · AD antérieur' => [DomaineFlechage::CREDIT_DELEGUE, ['c_ref1' => '2401234567', 'c_ref2' => '0049  Nat:611101', 'c_nop' => 'N', 'prefixe_ad' => 25], 'D1', null, 3];
         yield 'crédits délégués · C_NOP R' => [DomaineFlechage::CREDIT_DELEGUE, ['c_ref1' => '2501234567', 'c_ref2' => '611101', 'c_nop' => 'R', 'prefixe_ad' => 25], 'NONE', 'Opération d’ordre', null];

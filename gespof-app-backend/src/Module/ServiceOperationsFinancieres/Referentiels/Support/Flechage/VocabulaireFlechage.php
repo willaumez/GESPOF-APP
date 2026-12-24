@@ -35,14 +35,6 @@ final class VocabulaireFlechage
             'description' => 'Paiements des ordonnances. Les avances au budget dont la nature IG a 6 chiffres suivent aussi ces règles. Elles se modifient dans Référentiels › Règlements sur ordonnances.',
             'ajout' => false,
         ],
-        'ABCD' => [
-            'libelle' => 'Avances au budget',
-            'court' => 'Avance',
-            'sujet' => 'Avances au budget',
-            'sens' => 'D',
-            'description' => 'Avances dont la nature IG a 2 chiffres.',
-            'ajout' => true,
-        ],
         'CDEL_CODE' => [
             'libelle' => 'Crédits délégués',
             'court' => 'Crédit délégué',
@@ -72,7 +64,6 @@ final class VocabulaireFlechage
     /** Tables rangées dans « Réglages avancés ». */
     public const REGLAGES = [
         'TITRE_AB' => 'Titre budgétaire selon la nature',
-        'TITRE_AVANCES' => "Titre budgétaire d'une avance",
         'CDEL_EXERCICE' => "Exercice d'un crédit délégué",
     ];
 

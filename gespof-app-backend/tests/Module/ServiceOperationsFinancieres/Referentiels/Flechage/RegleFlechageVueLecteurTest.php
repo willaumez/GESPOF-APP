@@ -50,13 +50,13 @@ final class RegleFlechageVueLecteurTest extends KernelTestCase
         $lignes = [];
         $this->aplatir($arbre['noeuds'], $lignes);
 
-        // « Locations » : règles des règlements (titre 3, nature 612) et des avances (nature IG 51).
+        // « Locations » : règles des règlements (titre 3, nature 612) ; les avances ont leur référentiel.
         self::assertArrayHasKey('X', $lignes);
         self::assertSame('Locations', $lignes['X']['libelle']);
         self::assertTrue($lignes['X']['choisissable']);
         $types = array_column($lignes['X']['regles'], 'table');
         self::assertContains('REGLEMENTS', $types);
-        self::assertContains('ABCD', $types);
+        self::assertNotContains('ABCD', $types);
         foreach ($lignes['X']['regles'] as $r) {
             self::assertFalse($r['exclusion']);
             self::assertSame('X', $r['code']);
@@ -91,7 +91,7 @@ final class RegleFlechageVueLecteurTest extends KernelTestCase
     {
         $vue = $this->vue->parType('D', new \DateTimeImmutable('2025-06-15'), false);
 
-        self::assertSame(['REGLEMENTS', 'ABCD', 'CDEL_CODE', 'CORR_DEPENSES'], array_column($vue['types'], 'type'));
+        self::assertSame(['REGLEMENTS', 'CDEL_CODE', 'CORR_DEPENSES'], array_column($vue['types'], 'type'));
         $reglements = $vue['types'][0];
         self::assertNotEmpty($reglements['exclusions']);
         foreach ($reglements['exclusions'] as $e) {
@@ -104,7 +104,7 @@ final class RegleFlechageVueLecteurTest extends KernelTestCase
         self::assertFalse(\in_array(340, $priorites, true) && \in_array(341, $priorites, true));
 
         self::assertNotNull($vue['reglages']);
-        self::assertSame(['TITRE_AB', 'TITRE_AVANCES', 'CDEL_EXERCICE'], array_column($vue['reglages']['tables'], 'table'));
+        self::assertSame(['TITRE_AB', 'CDEL_EXERCICE'], array_column($vue['reglages']['tables'], 'table'));
         self::assertCount(6, $vue['titres']);
 
         $recettes = $this->vue->parType('R', new \DateTimeImmutable('2025-06-15'), false);

@@ -3,7 +3,6 @@ import { paramRelireOracle, type OptionsLectureOracle } from "@/portails/Sof/api
 import { ENDPOINTS_DEPENSES } from "./endpoints";
 import type {
   ExtractionEtatsLiquidation,
-  ExtractionOperationsDope,
   ExtractionReglements,
 } from "@/portails/Sof/types/depenses.interface";
 
@@ -15,24 +14,6 @@ function queryPeriode(dateDebut: string, dateFin: string, opts?: OptionsLectureO
     date_fin: dateFin,
     ...paramRelireOracle(opts),
   }).toString();
-}
-
-export function extraireAvancesEtat(
-  dateDebut: string,
-  dateFin: string,
-): Promise<ExtractionOperationsDope> {
-  return requeteApi(`${BASE}/avances/etat?${queryPeriode(dateDebut, dateFin)}`, {
-    timeoutMs: 180_000,
-  });
-}
-
-export function extraireAvancesPoste(
-  dateDebut: string,
-  dateFin: string,
-): Promise<ExtractionOperationsDope> {
-  return requeteApi(`${BASE}/avances/poste?${queryPeriode(dateDebut, dateFin)}`, {
-    timeoutMs: 180_000,
-  });
 }
 
 export function extraireEtatsLiquidation(

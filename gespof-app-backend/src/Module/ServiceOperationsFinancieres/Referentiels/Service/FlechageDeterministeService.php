@@ -15,6 +15,7 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\Va
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielCorrespondantsRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\DepensesManuelles;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\ResolutionCorrespondant;
+use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
@@ -150,7 +151,8 @@ class FlechageDeterministeService implements ResetInterface
         try {
             $res = match ($domaine) {
                 DomaineFlechage::REGLEMENT => $this->flecherReglement($ligne, $date),
-                DomaineFlechage::AVANCE => $this->flecherAvance($ligne, $date),
+                // Avances au budget : chaîne du mois (Dépenses › Avances au budget), référentiel dédié.
+                DomaineFlechage::AVANCE => throw new DonneesInvalidesException('Les avances au budget se classent dans leur chaîne du mois (référentiel « Avances au budget »).'),
                 DomaineFlechage::CREDIT_DELEGUE => $this->flecherCreditDelegue($ligne, $date),
                 DomaineFlechage::CORRESP_DEPENSE => $this->flecherCorrespondant('D', $ligne),
                 DomaineFlechage::CORRESP_RECETTE => $this->flecherCorrespondant('R', $ligne),
@@ -211,52 +213,6 @@ class FlechageDeterministeService implements ResetInterface
         );
 
         return $this->resultatDepuisChaine($res, (int) $titre, 'REGLEMENTS', $date);
-    }
-
-    /**
-     * @param array<string, mixed> $ligne
-     *
-     * @return array{code: string, motif: ?string, titre: ?int, meta: array<string, mixed>}
-     */
-    private function flecherAvance(array $ligne, \DateTimeImmutable $date): array
-    {
-        $annee = (int) ($ligne['annee'] ?? $ligne['exercice_annee'] ?? $date->format('Y'));
-        $cIt = isset($ligne['compte']) ? (string) $ligne['compte'] : (isset($ligne['C_IT']) ? (string) $ligne['C_IT'] : '');
-        $cNop = isset($ligne['c_nop']) ? (string) $ligne['c_nop'] : (isset($ligne['C_NOP']) ? (string) $ligne['C_NOP'] : (isset($ligne['mdr']) ? (string) $ligne['mdr'] : ''));
-        $cNat = $ligne['nature'] ?? $ligne['C_NAT'] ?? null;
-        $exercice = (string) ($ligne['EXERCICE'] ?? $ligne['exercice'] ?? '');
-        if ($exercice === '') {
-            $suffixe = strlen(trim($cIt)) >= 2 ? substr(trim($cIt), -2) : '';
-            $exercice = $suffixe === sprintf('%02d', $annee % 100) ? 'EX' : 'ANT';
-        }
-
-        $params = $this->flechageParametrable->parametresPourDate($date);
-        $params['annee'] = $annee;
-        $params['annee2'] = sprintf('%02d', $annee % 100);
-
-        $res = $this->flechageParametrable->executerChaine(
-            'AVANCES_BUDGET',
-            [
-                'C_IT' => $cIt,
-                'C_NOP' => $cNop,
-                'C_NAT' => $cNat,
-                'EXERCICE' => $exercice,
-            ],
-            $date,
-            $this->variante($date),
-            $params,
-        );
-
-        $ctx = $res['contexte'];
-        $code = Valeur::normaliser($ctx['CODE'] ?? '');
-        $titreBud = isset($ctx['TITRE_BUD']) && $ctx['TITRE_BUD'] !== '' ? (int) $ctx['TITRE_BUD'] : null;
-        $out = $this->resultatDepuisChaine($res, $titreBud, 'AVANCES_BUDGET', $date);
-        $out['motif'] = $code === '' || $code === 'NONE' ? 'SANS_CODE' : $out['motif'];
-        $out['meta']['titre_ab'] = isset($ctx['TITRE']) && $ctx['TITRE'] !== '' ? (int) $ctx['TITRE'] : null;
-        $out['meta']['titre_bud'] = $titreBud;
-        $out['meta']['exercice'] = $exercice;
-
-        return $out;
     }
 
     /**

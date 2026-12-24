@@ -7,7 +7,6 @@ import {
 import { enTetesSof, type ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
 import type {
   DomaineFlechageCode,
-  SaisieRegleFlechage,
   SensFlechage,
 } from "@/portails/Sof/types/regles-flechage.interface";
 import { clesFlechage, clesReferentiels } from "./keys";
@@ -18,19 +17,11 @@ export function invaliderCompletudeReferentiels(queryClient: QueryClient): void 
   void queryClient.invalidateQueries({ queryKey: clesReferentiels.completude() });
 }
 import {
-  ajouterRegleBrouillon,
-  annulerBrouillonFlechage,
   enregistrerPrefixeAd,
   lireArbreFlechage,
-  lireBrouillonFlechage,
-  lireCouvertureFlechage,
-  lireImpactFlechage,
   lireParTypeFlechage,
   lirePhrasesTable,
   lireValeursFlechage,
-  modifierRegleBrouillon,
-  publierBrouillonFlechage,
-  retirerRegleBrouillon,
   type ReferenceFlechage,
 } from "./regles-flechage";
 
@@ -99,32 +90,6 @@ export function optionsParTypeFlechage(contexte: ContexteRequetesSof, sens: Sens
   });
 }
 
-/** Brouillon en phrases : Chef SOF seulement (enabled). */
-export function optionsBrouillonFlechage(contexte: ContexteRequetesSof, enabled: boolean) {
-  return queryOptions({
-    queryKey: clesFlechage.brouillon(contexte),
-    queryFn: ({ signal }) => lireBrouillonFlechage(referenceDe(contexte), { signal, contexteSof: enTetesSof(contexte) }),
-    enabled,
-  });
-}
-
-/** Opérations non fléchées de la période (traitement différé côté serveur). */
-export function optionsCouvertureFlechage(contexte: ContexteRequetesSof) {
-  return queryOptions({
-    queryKey: clesFlechage.couverture(contexte),
-    queryFn: ({ signal }) => lireCouvertureFlechage(contexte.periodeId ?? undefined, { signal }),
-    enabled: contexte.periodeId != null,
-    staleTime: 5 * 60_000,
-  });
-}
-
-export function optionsImpactFlechage() {
-  return queryOptions({
-    queryKey: clesFlechage.impact(),
-    queryFn: ({ signal }) => lireImpactFlechage(undefined, { signal }),
-  });
-}
-
 export function optionsValeursFlechage(contexte: ContexteRequetesSof, colonne: string, domaine: DomaineFlechageCode) {
   return queryOptions({
     queryKey: clesFlechage.valeurs(contexte, colonne, domaine),
@@ -141,38 +106,11 @@ export function optionsPhrasesTable(table: string, version: number | null) {
   });
 }
 
-/** Mutations du brouillon : chacune rafraîchit toute la page (préfixe `flechage`). */
-export function useMutationsBrouillonFlechage(contexte: ContexteRequetesSof) {
+/** Réglage avancé : année des n° d'AD de l'exercice (route de l'exercice) ; rafraîchit la page. */
+export function useEnregistrerPrefixeAd() {
   const queryClient = useQueryClient();
-  const ref = referenceDe(contexte);
-  const rafraichir = () => queryClient.invalidateQueries({ queryKey: clesFlechage.racine });
-
-  return {
-    ajouter: useMutation({
-      mutationFn: (saisie: SaisieRegleFlechage) => ajouterRegleBrouillon(saisie, ref),
-      onSuccess: rafraichir,
-    }),
-    modifier: useMutation({
-      mutationFn: (v: { table: string; cle: string; code?: string; titre?: number; note?: string }) =>
-        modifierRegleBrouillon(v.table, v.cle, { code: v.code, titre: v.titre, note: v.note }, ref),
-      onSuccess: rafraichir,
-    }),
-    retirer: useMutation({
-      mutationFn: (v: { table: string; cle: string }) => retirerRegleBrouillon(v.table, v.cle, ref),
-      onSuccess: rafraichir,
-    }),
-    annuler: useMutation({ mutationFn: annulerBrouillonFlechage, onSuccess: rafraichir }),
-    publier: useMutation({
-      mutationFn: publierBrouillonFlechage,
-      onSuccess: () => {
-        void rafraichir();
-        // Les pages Dépenses relisent leurs règles (invalidation côté serveur à la publication).
-        void queryClient.invalidateQueries({ queryKey: clesReferentiels.racine });
-      },
-    }),
-    prefixeAd: useMutation({
-      mutationFn: (v: { annee: number; prefixe: number }) => enregistrerPrefixeAd(v.annee, v.prefixe),
-      onSuccess: rafraichir,
-    }),
-  };
+  return useMutation({
+    mutationFn: (v: { annee: number; prefixe: number }) => enregistrerPrefixeAd(v.annee, v.prefixe),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: clesFlechage.racine }),
+  });
 }
