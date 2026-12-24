@@ -6,7 +6,7 @@ import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { ExportExcel } from "@/portails/Sof/components/export/ExportExcel";
 import { toutesLesLignes } from "@/portails/Sof/lib/export-recettes";
 import { SofUniteSeg } from "@/portails/Sof/components/SofUniteSeg";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
+import { Dialog, DialogContent } from "@/shared/components/ui/dialog";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
@@ -14,11 +14,8 @@ import { formaterSelonUnite, libelleUniteCourt, type UniteMontant } from "@/port
 import { feuilleMandatsTva, feuilleTcdTva } from "@/portails/Sof/lib/export-remboursements-tva";
 import { clesTva, listerMandatsTva, optionsEtatSrotTva, type EtatSrotTva, type LigneSrotTva } from "@/portails/Sof/api/recettes/traitement-tva";
 import { ListeMandatsTva } from "@/portails/Sof/components/recettes-tva/MandatsTva";
-import { Chargement, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
+import { Chargement, DIALOG_LISTE, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
 import {
-  BOUTON,
-  DIALOG_CORPS,
-  DIALOG_PIED,
   ENTETE,
   FOND_MOIS_PERIODE,
   LIGNE_SURVOL,
@@ -109,29 +106,18 @@ export default function RemboursementsTva() {
 
       {cellule && donnees ? (
         <Dialog open onOpenChange={(o) => (o ? undefined : setCellule(null))}>
-          <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1180px,calc(100vw-2rem))]">
-            <div className={DIALOG_CORPS}>
-              <DialogHeader>
-                <DialogTitle>
-                  {cellule.ligne.code} · {cellule.ligne.libelle}
-                </DialogTitle>
-                <DialogDescription>
-                  {donnees.mois[cellule.mois - 1]} {donnees.annee}
-                  {cellule.petrole ? `, ${cellule.petrole === "oui" ? "pétrole" : "hors pétrole"}` : ""}
-                </DialogDescription>
-              </DialogHeader>
-              <ListeMandatsTva
-                contexte={contexte}
-                unite={unite}
-                modifiable={hasAnyRole(["CHEF_SOF"])}
-                fixes={{ statut: "RETENU", ligne_srot: cellule.ligne.code, mois: cellule.mois, petrole: cellule.petrole }}
-              />
-            </div>
-            <DialogFooter className={DIALOG_PIED}>
-              <button type="button" className={BOUTON} onClick={() => setCellule(null)}>
-                Fermer
-              </button>
-            </DialogFooter>
+          <DialogContent className={DIALOG_LISTE}>
+            <ListeMandatsTva
+              contexte={contexte}
+              unite={unite}
+              modifiable={hasAnyRole(["CHEF_SOF"])}
+              fixes={{ statut: "RETENU", ligne_srot: cellule.ligne.code, mois: cellule.mois, petrole: cellule.petrole }}
+              dialogue={{
+                titre: `${cellule.ligne.code} · ${cellule.ligne.libelle}`,
+                description: `${donnees.mois[cellule.mois - 1]} ${donnees.annee}${cellule.petrole ? `, ${cellule.petrole === "oui" ? "pétrole" : "hors pétrole"}` : ""}`,
+                onFermer: () => setCellule(null),
+              }}
+            />
           </DialogContent>
         </Dialog>
       ) : null}

@@ -11,9 +11,6 @@ final class SofPageOracleCatalogue
 {
     public const EXECUTION_DEPENSES = 'execution.depenses';
     public const EXECUTION_RAP = 'execution.rap';
-    public const DEPENSES_ORDONNANCES = 'depenses.ordonnances';
-    public const DEPENSES_AVANCES = 'depenses.avances';
-    public const DEPENSES_CDEL = 'depenses.credits-delegues';
     public const DEPENSES_PERSONNEL_RCDD = 'depenses.personnel-rcdd';
     public const CUT_MVM = 'cut.mvm';
 
@@ -23,11 +20,8 @@ final class SofPageOracleCatalogue
     public static function tous(): array
     {
         return [
-            self::EXECUTION_DEPENSES => ['dc-xrgv', 'dc-xlop', 'ig-avances-etat', 'ig-avances-postes', 'ig-cdel-4742'],
+            self::EXECUTION_DEPENSES => ['dc-xrgv', 'dc-xlop'],
             self::EXECUTION_RAP => ['dc-xrav', 'dc-cdel'],
-            self::DEPENSES_ORDONNANCES => ['dc-xrgv'],
-            self::DEPENSES_AVANCES => ['ig-avances-etat', 'ig-avances-postes'],
-            self::DEPENSES_CDEL => ['ig-cdel-4742', 'dc-cdel'],
             self::DEPENSES_PERSONNEL_RCDD => ['ig-rcdd'],
             self::CUT_MVM => ['ig-mvm-fe'],
         ];

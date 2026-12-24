@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Loader2, Search } from "lucide-react";
 import { SofChargement, SOF_CHARGEMENT_DONNEES } from "@/portails/Sof/components/SofTableChargement";
 import {
@@ -13,6 +14,10 @@ import { cn } from "@/shared/lib/utils";
 import { BOUTON, BOUTON_VERT, CHAMP, DIALOG, DIALOG_CORPS, DIALOG_PIED, ETIQUETTE, erreursChamps, messageErreur } from "./styles";
 
 /** Éléments communs aux pages Recettes › Fiscales, TVA et Correspondants. */
+
+/** Dialogue qui n'affiche qu'une liste en `CadreListe` (mode dialogue) : pas de marge, pas de pied propre. */
+export const DIALOG_LISTE =
+  "flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1180px,calc(100vw-2rem))]";
 
 export function Chargement({ compact = false }: { compact?: boolean }) {
   return (
@@ -163,6 +168,56 @@ export function Recherche({ valeur, onChange, placeholder }: { valeur: string | 
   );
 }
 
+/** Liste ouverte seule dans un dialogue : titre du dialogue dans sa barre de filtres, pagination dans le pied avec « Fermer ». */
+export type ModeDialogue = {
+  titre: ReactNode;
+  description?: ReactNode;
+  onFermer: () => void;
+  /** Affiché sous la liste, dans la zone qui défile (ex. ajustements du mois). */
+  complement?: ReactNode;
+};
+
+/** Pied du dialogue où `Pagination` se place ; absent hors dialogue. */
+const PiedDialogue = createContext<{ pied: HTMLElement | null } | null>(null);
+
+/**
+ * Cadre d'une liste filtrée. Hors dialogue : carte avec la barre de filtres. Avec `dialogue`, la liste
+ * occupe tout le dialogue : titre et filtres sur une même barre, tableau qui défile, pagination et
+ * « Fermer » dans le pied.
+ */
+export function CadreListe({ dialogue, filtres, children }: { dialogue?: ModeDialogue; filtres: ReactNode; children: ReactNode }) {
+  const [pied, setPied] = useState<HTMLDivElement | null>(null);
+  if (!dialogue) {
+    return (
+      <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
+        <div className="flex flex-wrap items-end gap-x-3.5 gap-y-3 border-b border-[#e2e8f0] px-4 py-3">{filtres}</div>
+        {children}
+      </section>
+    );
+  }
+  return (
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-b border-[#e2e8f0] py-3 pr-12 pl-4">
+        <DialogHeader className="min-w-[260px] flex-1 gap-1 pb-0.5 text-left">
+          <DialogTitle>{dialogue.titre}</DialogTitle>
+          {dialogue.description ? <DialogDescription>{dialogue.description}</DialogDescription> : null}
+        </DialogHeader>
+        {filtres}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <PiedDialogue.Provider value={{ pied }}>{children}</PiedDialogue.Provider>
+        {dialogue.complement ? <div className="space-y-4 p-4">{dialogue.complement}</div> : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-3 border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5">
+        <div ref={setPied} className="flex min-w-0 flex-1" />
+        <button type="button" className={BOUTON} onClick={dialogue.onFermer}>
+          Fermer
+        </button>
+      </div>
+    </section>
+  );
+}
+
 const PAR_PAGE = [10, 25, 50, 100] as const;
 
 export function Pagination({
@@ -188,10 +243,12 @@ export function Pagination({
   className?: string;
 }) {
   const bouton = "grid size-8 place-items-center rounded-md border border-[#cbd5e1] bg-white disabled:opacity-40";
-  return (
+  const dialogue = useContext(PiedDialogue);
+  const barre = (
     <div
       className={cn(
         "flex flex-wrap items-center justify-between gap-3 border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5 text-[13px] text-[#475569]",
+        dialogue && "min-w-0 flex-1 border-t-0 bg-transparent p-0",
         className,
       )}
     >
@@ -221,6 +278,8 @@ export function Pagination({
       </div>
     </div>
   );
+  if (!dialogue) return barre;
+  return dialogue.pied ? createPortal(barre, dialogue.pied) : null;
 }
 
 export function Champ({ libelle, children }: { libelle: string; children: ReactNode }) {

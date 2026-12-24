@@ -18,42 +18,18 @@ final class LignesSrotCorrespondants
     public const DEPENSES = 'D';
 
     private const FICHIERS = [
-        self::RECETTES => ['10-nomenclature-srot-recettes.csv', 'CORR_R'],
-        self::DEPENSES => ['11-nomenclature-srot-depenses.csv', 'CORR_D'],
+        self::RECETTES => [LignesSrotNomenclature::RECETTES, 'CORR_R'],
+        self::DEPENSES => [LignesSrotNomenclature::DEPENSES, 'CORR_D'],
     ];
-
-    /** @var array<string, array<string, string>> sens → code → libellé */
-    private static array $cache = [];
 
     /**
      * @return array<string, string> code → libellé
      */
     public static function libelles(string $sens): array
     {
-        if (isset(self::$cache[$sens])) {
-            return self::$cache[$sens];
-        }
         [$fichier, $source] = self::FICHIERS[$sens] ?? throw new \InvalidArgumentException(sprintf('Sens inconnu : %s', $sens));
-        $chemin = \dirname(__DIR__, 5).'/resources/sof/parametrable/listes/'.$fichier;
-        $fh = is_readable($chemin) ? fopen($chemin, 'rb') : false;
-        if ($fh === false) {
-            throw new \RuntimeException('Nomenclature SROT introuvable : '.$chemin);
-        }
-        $entetes = array_map(
-            static fn (mixed $c): string => trim((string) $c, " \t\u{FEFF}"),
-            fgetcsv($fh, 0, ';', '"', '\\') ?: [],
-        );
-        $lignes = [];
-        while (($valeurs = fgetcsv($fh, 0, ';', '"', '\\')) !== false) {
-            $l = array_combine($entetes, array_pad(array_slice($valeurs, 0, count($entetes)), count($entetes), ''));
-            $code = trim((string) ($l['code'] ?? ''));
-            if ($code !== '' && trim((string) ($l['type'] ?? '')) === 'FEUILLE' && str_contains((string) ($l['source'] ?? ''), $source)) {
-                $lignes[$code] = ltrim(trim((string) ($l['libelle'] ?? '')), '. -');
-            }
-        }
-        fclose($fh);
 
-        return self::$cache[$sens] = $lignes;
+        return LignesSrotNomenclature::libelles($fichier, $source);
     }
 
     public static function existe(string $sens, string $code): bool

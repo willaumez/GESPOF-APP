@@ -41,11 +41,11 @@ final class DepensesManuellesDefinition
                 self::l('c3', 'BTA tirages courants (C3)'),
                 self::l('c4', 'BTA remboursements (C4)'),
                 self::l('c5', 'Intérêts BTA (C5)'),
-                self::l('c6', 'BTA tirages complémentaires (C6)'),
+                self::l('c6', 'Intérêts courus BTA (C6)'),
                 self::l('c7', 'OTA émission (C7)'),
                 self::l('c8', 'OTA capital (C8)'),
                 self::l('c9', 'OTA capital complémentaire (C9)'),
-                self::l('c10', 'OTA émission complémentaire (C10)'),
+                self::l('c10', 'Intérêts courus OTA (C10)'),
                 self::l('c11', 'Intérêts OTA (C11)'),
                 self::l('c12', 'Intérêts OTA complémentaires (C12)'),
             ],
@@ -89,12 +89,6 @@ final class DepensesManuellesDefinition
                 self::l('l48', 'Pensions', 'AF'),
                 self::l('l49', 'Autres transferts', null),
             ],
-            TypeGrille::RETENUES => [
-                self::l('l77', 'Régime Général (4311-1)', null),
-                self::l('l78', 'Régime Particulier (4311-2)', null),
-                self::l('l79', 'Régime Contractuel (7251-3)', null),
-                self::l('l80', 'Retenues assurance maladie (4663-317)', '420'),
-            ],
             TypeGrille::IMPUTATIONS => self::lignesImputation(),
             default => [],
         };
@@ -110,7 +104,6 @@ final class DepensesManuellesDefinition
             TypeGrille::AGIOS,
             TypeGrille::FONDS_COVID,
             TypeGrille::PERSONNEL,
-            TypeGrille::RETENUES,
         ];
     }
 

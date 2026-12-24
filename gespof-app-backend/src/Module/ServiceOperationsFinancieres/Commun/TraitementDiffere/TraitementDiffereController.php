@@ -8,6 +8,7 @@ use App\Shared\Controller\DomainExceptionResponseTrait;
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -32,12 +33,33 @@ final class TraitementDiffereController extends AbstractController
 
     /**
      * Corps : {"methode": "GET"|"POST", "chemin": "/api/v1/sof/…?…", "corps": "<JSON>"|null}.
+     * Import de fichier : formulaire multipart avec « chemin », le champ « fichier » et les autres
+     * champs de l'import d'origine (rejoués tels quels).
      * Répond 202 avec l'état du traitement ; suivre GET /{id}.
      */
     #[Route('', name: 'sof_traitements_differes_creer', methods: ['POST'])]
     public function creer(Request $request, #[CurrentUser] Utilisateur $user): JsonResponse
     {
         return $this->run(function () use ($request, $user) {
+            $fichier = $request->files->get('fichier');
+            if ($fichier instanceof UploadedFile) {
+                $chemin = $request->request->getString('chemin');
+                if ($chemin === '') {
+                    throw new DonneesInvalidesException('Champ « chemin » requis avec le fichier.');
+                }
+                $champs = [];
+                foreach ($request->request->all() as $nom => $valeur) {
+                    if (!\in_array($nom, ['chemin', 'methode'], true) && \is_scalar($valeur)) {
+                        $champs[(string) $nom] = (string) $valeur;
+                    }
+                }
+
+                return new JsonResponse(
+                    $this->traitementDiffereService->creer($user, 'POST', $chemin, null, $request, $champs, $fichier),
+                    Response::HTTP_ACCEPTED,
+                );
+            }
+
             $data = json_decode($request->getContent(), true);
             if (!\is_array($data) || !\is_string($data['chemin'] ?? null)) {
                 throw new DonneesInvalidesException('Corps attendu : {"methode", "chemin", "corps"}.');

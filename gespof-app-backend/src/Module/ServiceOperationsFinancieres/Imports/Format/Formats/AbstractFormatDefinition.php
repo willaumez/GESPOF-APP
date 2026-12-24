@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Imports\Format\Formats;
 
+use App\Module\ServiceOperationsFinancieres\Imports\Format\DateCellule;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\ColonneDefinition;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\Enum\ModeFeuilleImport;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\Enum\TypeColonneImport;
@@ -77,5 +78,10 @@ abstract class AbstractFormatDefinition implements FormatImportDefinition
                 $this->colonnes(),
             ),
         ];
+    }
+
+    public function formatDateTexte(): string
+    {
+        return DateCellule::FORMAT_TEXTE_DEFAUT;
     }
 }

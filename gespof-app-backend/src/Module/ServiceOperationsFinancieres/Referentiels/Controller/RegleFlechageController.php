@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Referentiels\Controller;
 
-use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ImpactFlechageLecteur;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\RegleFlechageService;
 use App\Shared\Controller\DomainExceptionResponseTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -14,9 +13,9 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Page « Règles de fléchage » : lecture des tables de décision en base (versionnées), testeur,
- * couverture. La modification passe par les brouillons des référentiels paramétrables
- * (ReferentielParametrableController, Chef SOF).
+ * Page « Règles de fléchage », en consultation : lecture des tables de décision, testeur,
+ * valeurs connues. Chaque table se modifie dans son référentiel (Règlements, Crédits délégués,
+ * Avances au budget, Correspondants).
  */
 #[Route('/api/v1/sof/referentiel/regles-flechage')]
 #[IsGranted('ROLE_AGENT_SOF')]
@@ -26,7 +25,6 @@ final class RegleFlechageController extends AbstractController
 
     public function __construct(
         private readonly RegleFlechageService $regleFlechageService,
-        private readonly ImpactFlechageLecteur $impact,
     ) {
     }
 
@@ -105,17 +103,6 @@ final class RegleFlechageController extends AbstractController
         ]));
     }
 
-    /** ?periode_id= : ajoute les lignes NONE de la période (règlements, avances, crédits délégués). */
-    #[Route('/couverture', name: 'sof_regles_flechage_couverture', methods: ['GET'])]
-    public function couverture(Request $request): JsonResponse
-    {
-        return $this->run(fn () => new JsonResponse([
-            'couverture' => $this->regleFlechageService->couverture(
-                $this->entier($request->query->get('periode_id')),
-            ),
-        ]));
-    }
-
     /** ?colonne=CATEGORIE&domaine=corresp_depense[&date=] : valeurs connues pour le testeur. */
     #[Route('/valeurs', name: 'sof_regles_flechage_valeurs', methods: ['GET'])]
     public function valeurs(Request $request): JsonResponse
@@ -125,18 +112,6 @@ final class RegleFlechageController extends AbstractController
             (string) $request->query->get('domaine', ''),
             $this->texte($request->query->get('date')),
         )));
-    }
-
-    /**
-     * ?table=REGLEMENTS (sinon toutes) : périodes non clôturées fléchées avec une version
-     * antérieure à celle en vigueur ; « Recalculer » réutilise …/depenses/automatisees/{page}/recalculer.
-     */
-    #[Route('/impact', name: 'sof_regles_flechage_impact', methods: ['GET'])]
-    public function impact(Request $request): JsonResponse
-    {
-        return $this->run(fn () => new JsonResponse(
-            $this->impact->impact($this->texte($request->query->get('table'))),
-        ));
     }
 
     /**

@@ -103,6 +103,8 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
   const [page, setPage] = useState(1);
   const [chargement, setChargement] = useState(true);
   const [importEnCours, setImportEnCours] = useState(false);
+  /** Avancement de l'import de fichier exécuté par le worker (lignes lues, ou attente sans worker). */
+  const [progression, setProgression] = useState<string | null>(null);
   const [modalModele, setModalModele] = useState(false);
   const [colonnesModele, setColonnesModele] = useState<ColonneModeleImport[]>(
     [],
@@ -255,12 +257,15 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
     if (!estChef || periodeId === "" || !dateDebutIso || !dateFinIso) return;
     setImportEnCours(true);
     try {
-      const res = await client.importerExcel({
-        fichier: file,
-        periode_id: periodeId,
-        date_debut: dateDebutIso,
-        date_fin: dateFinIso,
-      });
+      const res = await client.importerExcel(
+        {
+          fichier: file,
+          periode_id: periodeId,
+          date_debut: dateDebutIso,
+          date_fin: dateFinIso,
+        },
+        { surProgression: (t) => setProgression(t.message) },
+      );
       appliquerEtatImport(res);
       toastCharge(res);
       await ouvrirModalModele(colonnesControle, file, res);
@@ -268,6 +273,7 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
       toast.error(e instanceof Error ? e.message : "Import Excel impossible.");
     } finally {
       setImportEnCours(false);
+      setProgression(null);
     }
   }
 
@@ -531,8 +537,8 @@ export function ImportExtractionPage<TLigne extends { id: number }>({
                       <span className="text-[13.5px] font-semibold text-[#0f172a]">
                         Fichier Excel
                       </span>
-                      <span className="text-[12px] text-[#64748b]">
-                        Déposez le fichier Excel ou cliquez pour parcourir
+                      <span className="text-[12px] text-[#64748b]" aria-live="polite" data-testid="progression-import">
+                        {importEnCours && progression ? progression : "Déposez le fichier Excel ou cliquez pour parcourir"}
                       </span>
                     </button>
                     <input

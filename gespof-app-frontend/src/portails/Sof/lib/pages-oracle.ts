@@ -4,9 +4,6 @@
  * Sert au préchargement des données au survol du menu (usePrechargementDonneesSof).
  */
 export const PAGES_ORACLE_PAR_CHEMIN: Readonly<Record<string, string>> = {
-  "/sof/depenses/reglements": "depenses.ordonnances",
-  "/sof/depenses/credits-delegues": "depenses.credits-delegues",
-  "/sof/depenses/avances": "depenses.avances",
   "/sof/depenses/manuelles/personnel": "depenses.personnel-rcdd",
   "/sof/execution/depenses": "execution.depenses",
   "/sof/execution/rap": "execution.rap",

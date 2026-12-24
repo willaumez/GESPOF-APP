@@ -7,7 +7,17 @@ import { cn } from "@/shared/lib/utils";
 import { formaterSelonUnite, type UniteMontant } from "@/portails/Sof/lib/unite-montant";
 import type { ContexteRequetesSof } from "@/portails/Sof/api/commun/contexte-requetes";
 import { optionsMandatsTva, useDeciderTva, type DecisionTva, type FiltresTva, type MandatTva, type ReglementTva } from "@/portails/Sof/api/recettes/traitement-tva";
-import { Champ, Chargement, Liste, Pagination, Recherche, SaisieMotif, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
+import {
+  CadreListe,
+  Champ,
+  Chargement,
+  Liste,
+  Pagination,
+  Recherche,
+  SaisieMotif,
+  Vide,
+  type ModeDialogue,
+} from "@/portails/Sof/components/traitement-recettes/elements";
 import {
   BOUTON,
   BOUTON_VERT,
@@ -63,12 +73,14 @@ export function ListeMandatsTva({
   modifiable,
   filtresInitiaux = {},
   fixes,
+  dialogue,
 }: {
   contexte: ContexteRequetesSof;
   unite: UniteMontant;
   modifiable: boolean;
   filtresInitiaux?: FiltresTva;
   fixes?: FiltresTva;
+  dialogue?: ModeDialogue;
 }) {
   const [filtres, setFiltres] = useState<FiltresTva>({ ...filtresInitiaux, page: 1, par_page: 25 });
   const [detail, setDetail] = useState<MandatTva | null>(null);
@@ -99,8 +111,10 @@ export function ListeMandatsTva({
 
   return (
     <>
-      <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
-        <div className="flex flex-wrap items-end gap-x-3.5 gap-y-3 border-b border-[#e2e8f0] px-4 py-3">
+      <CadreListe
+        dialogue={dialogue}
+        filtres={
+        <>
           <Recherche valeur={filtres.recherche} onChange={rechercher} placeholder="N° d’émission, matricule, bénéficiaire, montant…" />
           {fixes ? null : (
             <>
@@ -110,7 +124,9 @@ export function ListeMandatsTva({
               <Liste libelle="À vérifier" valeur={filtres.alerte} options={options?.alertes ?? []} tous="Tout" onChange={(alerte) => changer({ alerte })} />
             </>
           )}
-        </div>
+        </>
+        }
+      >
         {requete.isPending ? (
           <Chargement compact />
         ) : requete.isError ? (
@@ -215,7 +231,7 @@ export function ListeMandatsTva({
             />
           </>
         )}
-      </section>
+      </CadreListe>
       {detail ? (
         <DialogMandat
           m={detail}

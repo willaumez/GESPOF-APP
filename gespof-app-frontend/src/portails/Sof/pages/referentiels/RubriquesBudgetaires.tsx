@@ -8,7 +8,6 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
-  EllipsisVertical,
   GripVertical,
   Loader2,
   Move,
@@ -23,6 +22,9 @@ import { toast } from "sonner";
 import { SofPageHeader } from "@/portails/Sof/components/layout/SofPageHeader";
 import { SofChargement } from "@/portails/Sof/components/SofTableChargement";
 import { DialogImportReferentiel } from "@/portails/Sof/components/DialogImportReferentiel";
+import { BadgeStatut } from "@/portails/Sof/components/referentiel/TableReferentielPagine";
+import { MenuAutresActions } from "@/portails/Sof/components/traitement-recettes/MenuAutresActions";
+import { PETIT_BOUTON } from "@/portails/Sof/components/traitement-recettes/styles";
 import {
   creerRubriqueDepense,
   creerRubriqueRecette,
@@ -64,11 +66,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/shared/components/ui/popover";
 import {
   aplatir,
   cleLigne,
@@ -159,11 +156,6 @@ function infererNatureDepense(libelle: string): NatureDepense {
   return "exercice_courant";
 }
 
-const menuActionCls =
-  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-[#1e6650] outline-none hover:bg-[#e3f1ea] focus:bg-[#e3f1ea] focus-visible:bg-[#e3f1ea] disabled:cursor-not-allowed disabled:opacity-45";
-const menuActionDangerCls =
-  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium text-[#b91c1c] outline-none hover:bg-[#fef2f2] focus:bg-[#fef2f2] focus-visible:bg-[#fef2f2] disabled:cursor-not-allowed disabled:opacity-45";
-
 type Feuille = "Recettes" | "Dépenses" | "SROT";
 /** Liste = toutes les lignes, sans retrait · Arbre = libellés en retrait, parents repliables */
 type ModeVue = "liste" | "arbre";
@@ -173,7 +165,11 @@ type ModeVue = "liste" | "arbre";
  * d'un même niveau s'alignent quelle que soit la longueur du code (REC-G04 / 300).
  */
 const GRILLE =
-  "minmax(112px, max-content) minmax(320px, 1fr) 70px minmax(100px, max-content) 88px 44px";
+  "minmax(112px, max-content) minmax(320px, 1fr) 70px minmax(100px, max-content) 88px 52px";
+/** Cellule de la grille : bordures des tableaux SOF (#cbd5e1 ; en-tête #14533f). */
+const CELLULE = "border-r border-[#cbd5e1] last:border-r-0";
+const CELLULE_ENTETE =
+  "flex items-center whitespace-nowrap border-r border-[#14533f] px-2.5 py-2 text-[11px] font-semibold tracking-[0.04em] text-white uppercase last:border-r-0";
 
 type ConfirmationLigne =
   | { type: "supprimer"; ligne: LigneRubrique }
@@ -181,8 +177,6 @@ type ConfirmationLigne =
 /** Retrait par niveau de l'arbre (px). */
 const RETRAIT = 20;
 const POLICE_MONO = '"IBM Plex Mono", ui-monospace, monospace';
-const TAG_OK = { bg: "#e3f1ea", fg: "#1e6650" };
-const TAG_NEU = { bg: "#f1f5f9", fg: "#475569" };
 
 const SECTIONS: { valeur: SectionRecette; libelle: string }[] = [
   { valeur: "petrole", libelle: "Pétrole" },
@@ -299,15 +293,43 @@ function BoutonOutil({
   title: string;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-[12.5px] font-semibold text-[#475569] hover:bg-[#f1f5f9]"
-    >
+    <button type="button" onClick={onClick} title={title} className={PETIT_BOUTON}>
       <Icon size={14} />
       {label}
     </button>
+  );
+}
+
+/** Choix exclusif (vue, nomenclature) au style des onglets SOF : actif en vert plein. */
+function Segments<T extends string>({
+  nom,
+  options,
+  actif,
+  onChange,
+}: {
+  nom: string;
+  options: ReadonlyArray<{ id: T; libelle: string; titre?: string }>;
+  actif: T;
+  onChange: (id: T) => void;
+}) {
+  return (
+    <div className="flex gap-1 rounded-lg border border-[#e2e8f0] bg-white p-1" aria-label={nom}>
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          aria-pressed={o.id === actif}
+          title={o.titre}
+          onClick={() => onChange(o.id)}
+          className={cn(
+            "h-7 rounded-md px-3 text-[12.5px] font-semibold transition-colors",
+            o.id === actif ? "bg-[#1e6650] text-white" : "text-[#334155] hover:bg-[#e3f1ea] hover:text-[#1e6650]",
+          )}
+        >
+          {o.libelle}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -355,8 +377,6 @@ export default function RubriquesBudgetaires() {
   const [ajoutEnCours, setAjoutEnCours] = useState(false);
   const [confirmation, setConfirmation] = useState<ConfirmationLigne | null>(null);
   const [confirmationEnCours, setConfirmationEnCours] = useState(false);
-  const [menuActionsCle, setMenuActionsCle] = useState<string | null>(null);
-
   const [libelle, setLibelle] = useState("");
   const [parentEdition, setParentEdition] = useState("");
   const [codeTofe, setCodeTofe] = useState("");
@@ -811,7 +831,7 @@ export default function RubriquesBudgetaires() {
     <div className="flex flex-col gap-[18px]">
       <SofPageHeader
         title="Nomenclature SROT"
-        description="Arbre de la nomenclature SROT. Cliquez une rubrique pour l'éditer."
+        description="Arbre de la nomenclature SROT des recettes et des dépenses."
         actions={
           <>
             <BoutonHeader
@@ -854,22 +874,18 @@ export default function RubriquesBudgetaires() {
       />
 
       <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
-          <div
-            className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#e2e8f0]"
-            style={{ padding: "12px 16px" }}
-          >
-            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-3 border-b border-[#e2e8f0] px-4 py-3">
+            <div className="flex min-w-0 flex-col gap-0.5 pb-0.5">
               <span className="text-[15px] font-semibold text-[#0f172a]">
                 {titreTableau}
               </span>
-              {modeDeplacement ? (
-                <span className="text-[12.5px] text-[#1e6650]">
-                  Mode déplacement · haut ou bas de la ligne visée : avant ou après
-                  elle · milieu : dedans
-                </span>
-              ) : null}
+              <span className={cn("text-[12.5px]", modeDeplacement ? "font-medium text-[#1e6650]" : "text-[#64748b]")}>
+                {modeDeplacement
+                  ? "Mode déplacement · haut ou bas de la ligne visée : avant ou après elle · milieu : dedans"
+                  : "Cliquez une rubrique pour l’éditer."}
+              </span>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
               {modeVue === "arbre" ? (
                 <BoutonOutil
                   label={arbreToutReplie ? "Déplier" : "Replier"}
@@ -882,61 +898,25 @@ export default function RubriquesBudgetaires() {
                   onClick={() => toutReplier(!arbreToutReplie)}
                 />
               ) : null}
-              <div className="flex rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-0.5">
-                {(
-                  [
-                    { id: "liste" as const, label: "Liste" },
-                    { id: "arbre" as const, label: "Arbre" },
-                  ] as const
-                ).map((opt) => {
-                  const on = modeVue === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setModeVue(opt.id)}
-                      title={
-                        opt.id === "liste"
-                          ? "Toutes les rubriques, sans retrait"
-                          : "Libellés en retrait selon le niveau, parents repliables"
-                      }
-                      className="h-7 rounded px-2.5 text-[12.5px] font-semibold"
-                      style={{
-                        background: on ? "#fff" : "transparent",
-                        color: on ? "#1e6650" : "#475569",
-                        boxShadow: on ? "0 1px 2px rgba(15,23,42,.15)" : "none",
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-0.5">
-                {(["SROT", "Recettes", "Dépenses"] as const).map((opt) => {
-                  const on = feuille === opt;
-                  return (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => setFeuille(opt)}
-                      title={
-                        opt === "SROT"
-                          ? "Présentation combinée recettes et dépenses"
-                          : undefined
-                      }
-                      className="h-7 rounded px-2.5 text-[12.5px] font-semibold"
-                      style={{
-                        background: on ? "#fff" : "transparent",
-                        color: on ? "#1e6650" : "#475569",
-                        boxShadow: on ? "0 1px 2px rgba(15,23,42,.15)" : "none",
-                      }}
-                    >
-                      {opt}
-                    </button>
-                  );
-                })}
-              </div>
+              <Segments
+                nom="Présentation"
+                actif={modeVue}
+                onChange={setModeVue}
+                options={[
+                  { id: "liste", libelle: "Liste", titre: "Toutes les rubriques, sans retrait" },
+                  { id: "arbre", libelle: "Arbre", titre: "Libellés en retrait selon le niveau, parents repliables" },
+                ]}
+              />
+              <Segments
+                nom="Nomenclature"
+                actif={feuille}
+                onChange={setFeuille}
+                options={[
+                  { id: "SROT", libelle: "SROT", titre: "Présentation combinée recettes et dépenses" },
+                  { id: "Recettes", libelle: "Recettes" },
+                  { id: "Dépenses", libelle: "Dépenses" },
+                ]}
+              />
             </div>
           </div>
 
@@ -946,28 +926,20 @@ export default function RubriquesBudgetaires() {
             <div className="overflow-x-auto">
               <div style={{ minWidth: 820 }}>
                 <div
-                  className="grid border-b border-[#e2e8f0] bg-[#f8fafc]"
+                  className="grid border-b border-[#14533f] bg-[#1e6650]"
                   style={{ gridTemplateColumns: GRILLE }}
                 >
                   {(
                     [
-                      ["Code", "flex-start"],
-                      ["Libellé", "flex-start"],
-                      ["Niveau", "center"],
-                      ["Code TOFE", "flex-start"],
-                      ["Actif", "flex-start"],
-                      ["", "flex-end"],
+                      ["Code", "justify-start"],
+                      ["Libellé", "justify-start"],
+                      ["Niveau", "justify-center"],
+                      ["Code TOFE", "justify-start"],
+                      ["Actif", "justify-center"],
+                      ["Actions", "justify-center"],
                     ] as const
-                  ).map(([l, jc], i) => (
-                    <div
-                      key={l || `col-actions-${i}`}
-                      className="whitespace-nowrap px-2.5 py-[9px] text-[11px] font-semibold tracking-[0.05em] text-[#64748b] uppercase"
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: jc,
-                      }}
-                    >
+                  ).map(([l, jc]) => (
+                    <div key={l} className={cn(CELLULE_ENTETE, jc)}>
                       {l}
                     </div>
                   ))}
@@ -987,13 +959,13 @@ export default function RubriquesBudgetaires() {
                       return (
                         <div
                           key={`entete-${item.id}`}
-                          className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] bg-[#f0f7f4] px-3 py-2"
+                          className="flex items-center justify-between gap-2 border-b border-[#cbd5e1] bg-[#e3f1ea] px-3 py-1.5"
                         >
                           <span className="text-[12.5px] font-semibold tracking-[0.04em] text-[#1e6650] uppercase">
                             {item.id}
                           </span>
                           <span
-                            className="text-[11.5px] tabular-nums text-[#64748b]"
+                            className="text-[11.5px] font-medium tabular-nums text-[#1e6650]"
                             style={{ fontFamily: POLICE_MONO }}
                           >
                             {nb} ligne{nb > 1 ? "s" : ""}
@@ -1056,18 +1028,18 @@ export default function RubriquesBudgetaires() {
                           }
                         }}
                         className={cn(
-                          "relative grid min-h-[40px] border-b text-[13px]",
-                          racine ? "border-[#dfe7e3]" : "border-[#eef2f4]",
+                          "relative grid min-h-[36px] border-b border-[#cbd5e1] text-[13px] text-[#0f172a] transition-colors",
                           modeDeplacement
                             ? "cursor-grab active:cursor-grabbing"
                             : "cursor-pointer",
                           sel || zone === "dans"
                             ? "bg-[#e3f1ea]"
                             : racine
-                              ? "bg-[#f3f7f5] hover:bg-[#eaf2ee]"
+                              ? "bg-[#f1f5f9] font-semibold hover:bg-[#e9eef3]"
                               : ligne.titre
-                                ? "bg-[#fafbfc] hover:bg-[#f4f8f6]"
-                                : "bg-white hover:bg-[#f4f8f6]",
+                                ? "bg-[#f8fafc] hover:bg-[#f1f5f9]"
+                                : "bg-white hover:bg-[#f8fafc]",
+                          !ligne.actif && "text-[#64748b]",
                           zone === "dans" && "ring-2 ring-inset ring-[#2a7f62]/50",
                           glissee && "opacity-40",
                         )}
@@ -1096,7 +1068,7 @@ export default function RubriquesBudgetaires() {
                         ) : null}
 
                         <div
-                          className="flex min-w-0 items-center gap-1.5 px-2.5 py-1.5"
+                          className={cn(CELLULE, "flex min-w-0 items-center gap-1.5 px-2.5 py-1.5")}
                           style={{ fontFamily: POLICE_MONO }}
                         >
                           {modeDeplacement ? (
@@ -1108,10 +1080,8 @@ export default function RubriquesBudgetaires() {
                             className={cn(
                               "whitespace-nowrap",
                               ligne.titre
-                                ? "text-[12px] text-[#94a3b8]"
-                                : racine
-                                  ? "font-semibold text-[#0f172a]"
-                                  : "text-[#0f172a]",
+                                ? "text-[12px] font-normal text-[#94a3b8]"
+                                : "font-semibold text-[#1e6650]",
                             )}
                             title={
                               ligne.titre
@@ -1124,7 +1094,7 @@ export default function RubriquesBudgetaires() {
                         </div>
 
                         <div
-                          className="relative flex min-w-0 items-center gap-1.5 py-1.5 pr-2.5"
+                          className={cn(CELLULE, "relative flex min-w-0 items-center gap-1.5 py-1.5 pr-2.5")}
                           style={{ paddingLeft: 10 + retrait }}
                         >
                           {arbre
@@ -1157,10 +1127,12 @@ export default function RubriquesBudgetaires() {
                             className={cn(
                               "min-w-0 truncate",
                               racine
-                                ? "font-semibold tracking-[0.01em] text-[#0f3d2e]"
+                                ? "font-semibold text-[#0f172a]"
                                 : ligne.titre
                                   ? "font-semibold text-[#1e293b]"
-                                  : "text-[#334155]",
+                                  : ligne.actif
+                                    ? "text-[#334155]"
+                                    : "text-[#64748b]",
                             )}
                             title={ligne.libelle}
                           >
@@ -1168,109 +1140,55 @@ export default function RubriquesBudgetaires() {
                           </span>
                           {arbre && replie ? (
                             <span
-                              className="shrink-0 rounded bg-[#eef2f4] px-1.5 text-[11px] tabular-nums text-[#64748b]"
+                              className="shrink-0 rounded-full bg-[#e3f1ea] px-1.5 text-[11px] font-semibold tabular-nums text-[#1e6650]"
                               title={`${ligne.nb_enfants} sous-rubrique${ligne.nb_enfants > 1 ? "s" : ""} repliée${ligne.nb_enfants > 1 ? "s" : ""}`}
                             >
                               {ligne.nb_enfants}
                             </span>
                           ) : null}
                         </div>
-                        <div className="flex items-center justify-center px-2.5 py-1.5 tabular-nums text-[#475569]">
+                        <div
+                          className={cn(CELLULE, "flex items-center justify-center px-2.5 py-1.5 font-normal tabular-nums text-[#475569]")}
+                          style={{ fontFamily: POLICE_MONO }}
+                        >
                           {ligne.niveau}
                         </div>
                         <div
-                          className="flex items-center whitespace-nowrap px-2.5 py-1.5 text-[#475569]"
+                          className={cn(CELLULE, "flex items-center whitespace-nowrap px-2.5 py-1.5 font-normal text-[#475569]")}
                           style={{ fontFamily: POLICE_MONO }}
                         >
                           {ligne.code_tofe || "—"}
                         </div>
-                        <div className="flex items-center px-2.5 py-1.5">
-                          <span
-                            className="whitespace-nowrap rounded px-2 py-0.5 text-[11.5px] font-semibold"
-                            style={{
-                              background: ligne.actif ? TAG_OK.bg : TAG_NEU.bg,
-                              color: ligne.actif ? TAG_OK.fg : TAG_NEU.fg,
-                              fontFamily: '"IBM Plex Sans", sans-serif',
-                            }}
-                          >
-                            {ligne.actif ? "Actif" : "Inactif"}
-                          </span>
+                        <div className={cn(CELLULE, "flex items-center justify-center px-2.5 py-1.5 font-normal")}>
+                          <BadgeStatut actif={ligne.actif} />
                         </div>
                         <div
-                          className="flex items-center justify-end px-1.5 py-1.5"
+                          className={cn(CELLULE, "flex items-center justify-center px-1.5 py-1 font-normal")}
                           onClick={(e) => e.stopPropagation()}
                           onKeyDown={(e) => e.stopPropagation()}
                         >
-                          <Popover
-                            open={menuActionsCle === cle}
-                            onOpenChange={(open) => setMenuActionsCle(open ? cle : null)}
-                          >
-                            <PopoverTrigger asChild>
-                              <button
-                                type="button"
-                                title="Actions"
-                                aria-label={`Actions · ${ligne.code}`}
-                                className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-[#1e6650] hover:border-[#bfdccf] hover:bg-[#f0f7f4] data-[state=open]:border-[#bfdccf] data-[state=open]:bg-[#e3f1ea]"
-                              >
-                                <EllipsisVertical size={16} strokeWidth={2.2} color="#1e6650" />
-                              </button>
-                            </PopoverTrigger>
-                            <PopoverContent
-                              align="end"
-                              sideOffset={4}
-                              className="w-[168px] gap-0.5 border border-[#bfdccf] bg-[#f0f7f4] p-1 shadow-md ring-0"
-                            >
-                              <button
-                                type="button"
-                                className={menuActionCls}
-                                onClick={() => {
-                                  setMenuActionsCle(null);
-                                  ouvrirEdition(cle);
-                                }}
-                              >
-                                <Pencil size={14} strokeWidth={2.2} color="#1e6650" />
-                                Modifier
-                              </button>
-                              <button
-                                type="button"
-                                className={menuActionCls}
-                                disabled={!estChef || enregistrement || confirmationEnCours}
-                                onClick={() => {
-                                  setMenuActionsCle(null);
-                                  setConfirmation({ type: "desactiver", ligne });
-                                }}
-                              >
-                                {ligne.actif ? (
-                                  <Ban size={14} strokeWidth={2.2} color="#1e6650" />
-                                ) : (
-                                  <RotateCcw size={14} strokeWidth={2.2} color="#1e6650" />
-                                )}
-                                {ligne.actif ? "Désactiver" : "Réactiver"}
-                              </button>
-                              <button
-                                type="button"
-                                className={menuActionDangerCls}
-                                disabled={
-                                  !estChef ||
-                                  enregistrement ||
-                                  confirmationEnCours ||
-                                  ligne.nb_enfants > 0
-                                }
-                                title={
-                                  ligne.nb_enfants > 0
-                                    ? "Retirez d’abord les sous-rubriques"
-                                    : undefined
-                                }
-                                onClick={() => {
-                                  setMenuActionsCle(null);
-                                  setConfirmation({ type: "supprimer", ligne });
-                                }}
-                              >
-                                <Trash2 size={14} strokeWidth={2.2} color="#b91c1c" />
-                                Supprimer
-                              </button>
-                            </PopoverContent>
-                          </Popover>
+                          <MenuAutresActions
+                            libelle={ligne.code}
+                            actions={[
+                              { id: "modifier", libelle: "Modifier", icone: Pencil, executer: () => ouvrirEdition(cle) },
+                              {
+                                id: "activite",
+                                libelle: ligne.actif ? "Désactiver" : "Réactiver",
+                                icone: ligne.actif ? Ban : RotateCcw,
+                                desactivee: !estChef || enregistrement || confirmationEnCours,
+                                executer: () => setConfirmation({ type: "desactiver", ligne }),
+                              },
+                              {
+                                id: "supprimer",
+                                libelle: ligne.nb_enfants > 0 ? "Supprimer (sous-rubriques à retirer)" : "Supprimer",
+                                icone: Trash2,
+                                danger: true,
+                                titre: ligne.nb_enfants > 0 ? "Retirez d’abord les sous-rubriques" : undefined,
+                                desactivee: !estChef || enregistrement || confirmationEnCours || ligne.nb_enfants > 0,
+                                executer: () => setConfirmation({ type: "supprimer", ligne }),
+                              },
+                            ]}
+                          />
                         </div>
                       </div>
                     );
@@ -1311,19 +1229,24 @@ export default function RubriquesBudgetaires() {
                   "repeat(auto-fill, minmax(min(100%, 160px), 1fr))",
               }}
             >
-              <Champ label="Code">
-                <span className={champRoCls} style={{ fontFamily: POLICE_MONO }}>
-                  {courante.code}
-                </span>
-              </Champ>
-              <Champ label="Libellé" wide>
-                <input
-                  value={libelle}
-                  onChange={(e) => setLibelle(e.target.value)}
-                  disabled={lectureSeule}
-                  className={champCls}
-                />
-              </Champ>
+              <div
+                className="grid gap-x-4"
+                style={{ gridColumn: "1 / -1", gridTemplateColumns: "minmax(110px, 150px) 1fr" }}
+              >
+                <Champ label="Code">
+                  <span className={champRoCls} style={{ fontFamily: POLICE_MONO }}>
+                    {courante.code}
+                  </span>
+                </Champ>
+                <Champ label="Libellé">
+                  <input
+                    value={libelle}
+                    onChange={(e) => setLibelle(e.target.value)}
+                    disabled={lectureSeule}
+                    className={champCls}
+                  />
+                </Champ>
+              </div>
               <Champ label="Parent" wide>
                 {lectureSeule ? (
                   <span className={champRoCls}>{parentAffiche}</span>

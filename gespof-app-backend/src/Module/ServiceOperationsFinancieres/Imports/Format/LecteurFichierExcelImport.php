@@ -7,17 +7,19 @@ namespace App\Module\ServiceOperationsFinancieres\Imports\Format;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\Enum\ModeFeuilleImport;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\Enum\TypeColonneImport;
 use App\Shared\Exception\DonneesInvalidesException;
-use PhpOffice\PhpSpreadsheet\IOFactory;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 final class LecteurFichierExcelImport
 {
     public function __construct(
         private readonly ControleEnTetesImport $controleEnTetesImport,
+        private readonly LecteurExcelEnContinu $lecteurExcel,
     ) {
     }
 
     /**
+     * Contrôle des en-têtes, nombre de lignes, aperçu, anomalies et total des montants, en une seule
+     * lecture du fichier (en continu).
+     *
      * @return array{
      *   controle: array<string, mixed>,
      *   nb_lignes: int,
@@ -28,50 +30,30 @@ final class LecteurFichierExcelImport
      */
     public function analyser(string $cheminFichier, FormatImportDefinition $format): array
     {
-        try {
-            $spreadsheet = IOFactory::load($cheminFichier);
-        } catch (\Throwable $e) {
-            throw new DonneesInvalidesException('Impossible de lire le fichier Excel : '.$e->getMessage());
-        }
-
-        $feuilles = $this->selectionnerFeuilles($spreadsheet, $format);
-        if ($feuilles === []) {
-            throw new DonneesInvalidesException('Aucune feuille exploitable dans le fichier.');
-        }
-
-        $lignes = [];
-        $controle = ['valide' => true, 'manquantes' => [], 'inconnues' => [], 'colonnes' => []];
+        $controle = null;
+        $nb = 0;
+        $apercu = [];
         $anomalies = [];
-
-        foreach ($feuilles as $feuille) {
-            $rows = $feuille->toArray(null, true, true, false);
-            if ($rows === []) {
-                continue;
-            }
-            $idxEntete = max(0, $format->ligneEnTete() - 1);
-            if (!isset($rows[$idxEntete]) || !\is_array($rows[$idxEntete])) {
-                throw new DonneesInvalidesException('Ligne d\'en-tête introuvable.');
-            }
-            $entetes = array_map(static fn ($c) => (string) ($c ?? ''), $rows[$idxEntete]);
-            $controleFeuille = $this->controleEnTetesImport->controler($format, $entetes);
-            $controle = $controleFeuille;
-            if (!$controleFeuille['valide']) {
-                continue;
-            }
-            $map = $controleFeuille['map'];
-            for ($i = $idxEntete + 1, $n = \count($rows); $i < $n; ++$i) {
-                $row = $rows[$i];
-                if (!\is_array($row) || $this->ligneVide($row)) {
-                    continue;
+        $total = '0.00';
+        foreach ($this->lignesFormat($cheminFichier, $format, $controle) as $ligne) {
+            $illisibles = $ligne['_dates_illisibles'] ?? [];
+            unset($ligne['_dates_illisibles']);
+            foreach ($illisibles as $d) {
+                if (\count($anomalies) < 200) {
+                    $anomalies[] = ['ligne' => $ligne['_ligne'], 'colonne' => $d['colonne'], 'severite' => 'erreur', 'message' => sprintf('Date illisible « %s ».', $d['valeur'])];
                 }
-                $assoc = [];
-                foreach ($map as $col => $idx) {
-                    $assoc[$col] = $row[$idx] ?? null;
-                }
-                $assoc['_ligne'] = $i + 1;
-                $lignes[] = $assoc;
-                $anomalies = array_merge($anomalies, $this->anomaliesLigne($format, $assoc));
             }
+            ++$nb;
+            if (\count($apercu) < 20) {
+                $apercu[] = $ligne;
+            }
+            if (\count($anomalies) < 200) {
+                $anomalies = array_merge($anomalies, $this->anomaliesLigne($format, $ligne));
+            }
+            $total = bcadd($total, $this->montantsLigne($format, $ligne), 2);
+        }
+        if ($controle === null) {
+            throw new DonneesInvalidesException('Aucune feuille exploitable dans le fichier.');
         }
 
         if (!$controle['valide']) {
@@ -84,102 +66,171 @@ final class LecteurFichierExcelImport
             ];
         }
 
-        $montantTotal = $this->totaliserMontants($format, $lignes);
-
         return [
             'controle' => $controle,
-            'nb_lignes' => \count($lignes),
-            'apercu' => \array_slice($lignes, 0, 20),
+            'nb_lignes' => $nb,
+            'apercu' => $apercu,
             'anomalies' => \array_slice($anomalies, 0, 200),
-            'montant_total' => $montantTotal,
+            'montant_total' => $total,
         ];
     }
 
     /**
-     * Lecture complète (validation import métier, hors jeton d'aperçu).
+     * Lecture complète (validation import métier, hors jeton d'aperçu), en une seule lecture du fichier.
+     * Une date illisible fait refuser l'import (n° de ligne, colonne, valeur), sauf pour un appelant qui
+     * rejette lui-même ces lignes ($datesIllisiblesGardees : la valeur lue est rendue telle quelle).
      *
      * @return list<array<string, mixed>>
      */
-    public function lireComplet(string $cheminFichier, FormatImportDefinition $format): array
+    public function lireComplet(string $cheminFichier, FormatImportDefinition $format, bool $datesIllisiblesGardees = false): array
     {
-        $resultat = $this->analyser($cheminFichier, $format);
-        if (!($resultat['controle']['valide'] ?? false)) {
-            $manq = $resultat['controle']['manquantes'] ?? [];
+        $controle = null;
+        $lignes = [];
+        $illisibles = [];
+        foreach ($this->lignesFormat($cheminFichier, $format, $controle) as $ligne) {
+            foreach ($ligne['_dates_illisibles'] ?? [] as $d) {
+                $illisibles[] = sprintf('ligne %d, %s « %s »', $ligne['_ligne'], $d['colonne'], $d['valeur']);
+            }
+            unset($ligne['_dates_illisibles']);
+            $lignes[] = $ligne;
+        }
+        if ($controle === null) {
+            throw new DonneesInvalidesException('Aucune feuille exploitable dans le fichier.');
+        }
+        if (!($controle['valide'] ?? false)) {
             throw new DonneesInvalidesException(
-                'Colonnes obligatoires manquantes : '.implode(', ', (array) $manq),
+                'Colonnes obligatoires manquantes : '.implode(', ', (array) ($controle['manquantes'] ?? [])),
             );
         }
-
-        try {
-            $spreadsheet = IOFactory::load($cheminFichier);
-        } catch (\Throwable $e) {
-            throw new DonneesInvalidesException('Impossible de lire le fichier Excel : '.$e->getMessage());
-        }
-
-        $feuilles = $this->selectionnerFeuilles($spreadsheet, $format);
-        $lignes = [];
-        foreach ($feuilles as $feuille) {
-            $rows = $feuille->toArray(null, true, true, false);
-            if ($rows === []) {
-                continue;
-            }
-            $idxEntete = max(0, $format->ligneEnTete() - 1);
-            if (!isset($rows[$idxEntete]) || !\is_array($rows[$idxEntete])) {
-                continue;
-            }
-            $entetes = array_map(static fn ($c) => (string) ($c ?? ''), $rows[$idxEntete]);
-            $controleFeuille = $this->controleEnTetesImport->controler($format, $entetes);
-            if (!($controleFeuille['valide'] ?? false)) {
-                continue;
-            }
-            $map = $controleFeuille['map'];
-            for ($i = $idxEntete + 1, $n = \count($rows); $i < $n; ++$i) {
-                $row = $rows[$i];
-                if (!\is_array($row) || $this->ligneVide($row)) {
-                    continue;
-                }
-                $assoc = [];
-                foreach ($map as $col => $idx) {
-                    $assoc[$col] = $row[$idx] ?? null;
-                }
-                $assoc['_ligne'] = $i + 1;
-                $lignes[] = $assoc;
-            }
+        if ($illisibles !== [] && !$datesIllisiblesGardees) {
+            throw new DonneesInvalidesException(sprintf(
+                '%d date(s) illisible(s) (format attendu %s ou AAAA-MM-JJ) : %s%s.',
+                \count($illisibles),
+                $this->formatLisible($format->formatDateTexte()),
+                implode(' ; ', \array_slice($illisibles, 0, 10)),
+                \count($illisibles) > 10 ? ' ; …' : '',
+            ));
         }
 
         return $lignes;
     }
 
     /**
-     * @return list<Worksheet>
+     * Lignes des feuilles retenues par le format, sous les en-têtes, avec leur n° (« _ligne »). Une
+     * feuille dont les en-têtes ne sont pas valides est sautée. $controle reçoit le contrôle des
+     * en-têtes de la dernière feuille lue (null si aucune).
+     *
+     * @param array<string, mixed>|null $controle
+     *
+     * @return \Generator<int, array<string, mixed>>
      */
-    private function selectionnerFeuilles(\PhpOffice\PhpSpreadsheet\Spreadsheet $spreadsheet, FormatImportDefinition $format): array
+    private function lignesFormat(string $cheminFichier, FormatImportDefinition $format, ?array &$controle): \Generator
     {
-        if ($format->modeFeuille() === ModeFeuilleImport::TOUTES) {
-            return $spreadsheet->getAllSheets();
+        $nomVoulu = $format->modeFeuille() === ModeFeuilleImport::NOM_EXACT ? $format->nomFeuille() : null;
+        $feuilles = $nomVoulu !== null ? iterator_to_array($this->nomsFeuilles($cheminFichier), false) : [];
+        $nomTrouve = $nomVoulu !== null && \in_array(true, array_map(static fn (array $f): bool => strcasecmp(trim($f['nom']), $nomVoulu) === 0, $feuilles), true);
+        $ligneEnTete = max(1, $format->ligneEnTete());
+        $colonnesDate = [];
+        foreach ($format->colonnes() as $col) {
+            if ($col->type === TypeColonneImport::DATE) {
+                $colonnesDate[$col->nomCanonique] = true;
+            }
         }
-        if ($format->modeFeuille() === ModeFeuilleImport::PAR_MOIS) {
-            $out = [];
-            foreach ($spreadsheet->getAllSheets() as $sheet) {
-                if (!$this->ligneVide($sheet->toArray(null, true, true, false)[0] ?? [])) {
-                    $out[] = $sheet;
-                }
+
+        foreach ($this->lecteurExcel->feuilles($cheminFichier) as $feuille) {
+            $retenue = match ($format->modeFeuille()) {
+                ModeFeuilleImport::TOUTES, ModeFeuilleImport::PAR_MOIS => true,
+                ModeFeuilleImport::NOM_EXACT => $nomTrouve ? strcasecmp(trim($feuille['nom']), (string) $nomVoulu) === 0 : $feuille['active'],
+                default => $feuille['active'],
+            };
+            if (!$retenue) {
+                continue;
             }
 
-            return $out;
-        }
-        if ($format->modeFeuille() === ModeFeuilleImport::NOM_EXACT) {
-            $nom = $format->nomFeuille();
-            if ($nom !== null) {
-                foreach ($spreadsheet->getAllSheets() as $sheet) {
-                    if (strcasecmp(trim($sheet->getTitle()), $nom) === 0) {
-                        return [$sheet];
+            $map = null;
+            foreach ($feuille['lignes'] as $numero => $row) {
+                // Par mois : une feuille dont la première ligne est vide n'est pas lue.
+                if ($numero === 1 && $format->modeFeuille() === ModeFeuilleImport::PAR_MOIS && $this->ligneVide($row)) {
+                    break;
+                }
+                if ($numero < $ligneEnTete) {
+                    continue;
+                }
+                if ($numero === $ligneEnTete) {
+                    $controle = $this->controleEnTetesImport->controler($format, array_map(static fn ($c) => (string) ($c ?? ''), $row));
+                    if (!$controle['valide']) {
+                        break;
+                    }
+                    $map = $controle['map'];
+                    continue;
+                }
+                if ($map === null || $this->ligneVide($row)) {
+                    continue;
+                }
+                $assoc = [];
+                foreach ($map as $col => $idx) {
+                    $valeur = $row[$idx] ?? null;
+                    if (!isset($colonnesDate[$col])) {
+                        $assoc[$col] = self::texteCellule($valeur);
+                        continue;
+                    }
+                    // Colonne de date : « AAAA-MM-JJ » (voir DateCellule) ; une valeur illisible est gardée et signalée.
+                    try {
+                        $assoc[$col] = DateCellule::lire($valeur, $format->formatDateTexte())?->format('Y-m-d');
+                    } catch (DateIllisibleException $e) {
+                        $assoc[$col] = self::texteCellule($valeur);
+                        $assoc['_dates_illisibles'][] = ['colonne' => $col, 'valeur' => $e->valeur];
                     }
                 }
+                $assoc['_ligne'] = $numero;
+                yield $assoc;
             }
         }
+    }
 
-        return [$spreadsheet->getActiveSheet()];
+    /**
+     * Valeur rendue aux imports : du texte comme avant (ou null pour une cellule vide), mais écrit
+     * simplement à partir de la valeur brute (« 2983402924 », pas « 2,983,402,924 » ; date
+     * « AAAA-MM-JJ », pas « 2/28/2025 » ou « 28/02/2025 » selon le format d'affichage).
+     */
+    private static function texteCellule(string|int|float|bool|null $valeur): ?string
+    {
+        return match (true) {
+            $valeur === null, $valeur === '' => null,
+            \is_bool($valeur) => $valeur ? 'TRUE' : 'FALSE',
+            \is_int($valeur) => (string) $valeur,
+            \is_float($valeur) => self::decimal($valeur),
+            default => $valeur,
+        };
+    }
+
+    /** « d/m/Y » → « JJ/MM/AAAA ». */
+    private function formatLisible(string $format): string
+    {
+        return strtr($format, ['d' => 'JJ', 'm' => 'MM', 'Y' => 'AAAA', 'j' => 'J', 'n' => 'M']);
+    }
+
+    /** Décimal sans notation scientifique ni zéros inutiles (« 1234.5 », « 2983402924 »). */
+    private static function decimal(float $valeur): string
+    {
+        if (floor($valeur) === $valeur && abs($valeur) < 1e15) {
+            return sprintf('%.0F', $valeur);
+        }
+
+        return rtrim(rtrim(sprintf('%.10F', $valeur), '0'), '.');
+    }
+
+    /**
+     * Noms des feuilles (pour le mode « nom exact », qui retombe sur la feuille active si le nom
+     * n'existe pas).
+     *
+     * @return \Generator<int, array{nom: string, active: bool}>
+     */
+    private function nomsFeuilles(string $cheminFichier): \Generator
+    {
+        foreach ($this->lecteurExcel->feuilles($cheminFichier) as $feuille) {
+            yield ['nom' => $feuille['nom'], 'active' => $feuille['active']];
+        }
     }
 
     /**
@@ -221,14 +272,6 @@ final class LecteurFichierExcelImport
                     'message' => 'Montant non numérique.',
                 ];
             }
-            if ($col->type === TypeColonneImport::DATE && !$this->estDateValide($v)) {
-                $out[] = [
-                    'ligne' => $no,
-                    'colonne' => $col->nomCanonique,
-                    'severite' => 'avertissement',
-                    'message' => 'Date invalide ou non reconnue.',
-                ];
-            }
         }
 
         if ($format->code() === 'FICHE-COMPTE') {
@@ -248,21 +291,18 @@ final class LecteurFichierExcelImport
     }
 
     /**
-     * @param list<array<string, mixed>> $lignes
+     * @param array<string, mixed> $ligne
      */
-    private function totaliserMontants(FormatImportDefinition $format, array $lignes): string
+    private function montantsLigne(FormatImportDefinition $format, array $ligne): string
     {
-        $colonnes = array_filter(
-            $format->colonnes(),
-            static fn (ColonneDefinition $c): bool => $c->type === TypeColonneImport::MONTANT,
-        );
         $total = '0.00';
-        foreach ($lignes as $ligne) {
-            foreach ($colonnes as $col) {
-                $v = $ligne[$col->nomCanonique] ?? null;
-                if ($this->estMontantValide($v)) {
-                    $total = bcadd($total, $this->normaliserMontant($v), 2);
-                }
+        foreach ($format->colonnes() as $col) {
+            if ($col->type !== TypeColonneImport::MONTANT) {
+                continue;
+            }
+            $v = $ligne[$col->nomCanonique] ?? null;
+            if ($this->estMontantValide($v)) {
+                $total = bcadd($total, $this->normaliserMontant($v), 2);
             }
         }
 
@@ -289,21 +329,5 @@ final class LecteurFichierExcelImport
         $s = str_replace(',', '.', $s);
 
         return number_format((float) $s, 2, '.', '');
-    }
-
-    private function estDateValide(mixed $v): bool
-    {
-        if ($v instanceof \DateTimeInterface) {
-            return true;
-        }
-        if (is_numeric($v)) {
-            return true;
-        }
-        $s = trim((string) $v);
-        if ($s === '') {
-            return false;
-        }
-
-        return strtotime($s) !== false || preg_match('#\d{1,2}/\d{1,2}/\d{2,4}#', $s) === 1;
     }
 }

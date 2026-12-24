@@ -55,7 +55,6 @@ final class ReferentielCorrespondantsRepository
         'TVA' => 'Remboursements TVA',
         'AVANCES' => 'Avances au budget',
         'CREDITS_DELEGUES' => 'Crédits délégués',
-        'FICHES_COMPTES' => 'Fiches de comptes',
     ];
 
     public function __construct(

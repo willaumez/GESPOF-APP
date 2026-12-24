@@ -61,20 +61,20 @@ ligne;libelle;brute;role;code_srot;feuilles_sources;formule_janvier;remarque
 62;DTS (Remboursements);OUI;SAISIE;AAD;;=11407548016+23592451984;montant en dur dans la formule
 63;RESSOURCES DE TRESORERIE;;AGREGAT;;;=SUM(C64:C69)+C76+C80;
 64;EMISSION O.T.A;NON;CALCULEE;AAE4;Récap BTA OTA;=+'Récap BTA OTA'!C7+'Récap BTA OTA'!C10;
-65;Avance BEAC;OUI;SAISIE;AAE5;;;
-66;Emprunts extérieurs;OUI;SAISIE;AAE6;;;
-67;Emprunts intérieurs;OUI;SAISIE;AAE7;;;
-68;DTS (Tirages);OUI;SAISIE;AAE9;;;
+65;Avance BEAC;OUI;CHAINE;AAE5;;;Copie en lecture seule de la chaîne Appuis, avances et emprunts
+66;Emprunts extérieurs;OUI;CHAINE;AAE6;;;Copie en lecture seule de la chaîne Appuis, avances et emprunts
+67;Emprunts intérieurs;OUI;CHAINE;AAE7;;;Copie en lecture seule de la chaîne Appuis, avances et emprunts
+68;DTS (Tirages);OUI;CHAINE;AAE9;;;Copie en lecture seule de la chaîne Appuis, avances et emprunts
 69;Appuis budgétaires;NON;CALCULEE;AAE8;;=+SUM(C70:C75);
-70;BAD;OUI;SAISIE;;;;
-71;Banque Mondiale;OUI;SAISIE;;;;
-72;BADEA;OUI;SAISIE;;;;
-73;BDEAC;OUI;SAISIE;;;;
-74;FMI;OUI;SAISIE;;;;
-75;AFD;OUI;SAISIE;;;;
-76;RETENUES PENSION;;AGREGAT;410;;=+SUM(C77:C79);
-77;Régime Général (4311-1);OUI;SAISIE;;;;
-78;Régime Particulier (4311-2);OUI;SAISIE;;;;
-79;Régime Contractuel (7251-3);OUI;SAISIE;;;;
-80;RETENUES ASSURANCE MALADIE (4663-317);OUI;SAISIE;420;;;
+70;BAD;OUI;CHAINE;;;;Copie en lecture seule de la chaîne Appuis, avances et emprunts
+71;Banque Mondiale;OUI;CHAINE;;;;Copie en lecture seule de la chaîne Appuis, avances et emprunts
+72;BADEA;OUI;CHAINE;;;;Copie en lecture seule de la chaîne Appuis, avances et emprunts
+73;BDEAC;OUI;CHAINE;;;;Copie en lecture seule de la chaîne Appuis, avances et emprunts
+74;FMI;OUI;CHAINE;;;;Copie en lecture seule de la chaîne Appuis, avances et emprunts
+75;AFD;OUI;CHAINE;;;;Copie en lecture seule de la chaîne Appuis, avances et emprunts
+76;RETENUES PENSION;;AGREGAT;;;=+SUM(C77:C79);410 reporté par la chaîne Retenues pension et CNAMGS
+77;Régime Général (4311-1);OUI;CHAINE;;;;Copie en lecture seule de la chaîne Retenues pension et CNAMGS
+78;Régime Particulier (4311-2);OUI;CHAINE;;;;Copie en lecture seule de la chaîne Retenues pension et CNAMGS
+79;Régime Contractuel (7251-3);OUI;CHAINE;;;;Copie en lecture seule de la chaîne Retenues pension et CNAMGS
+80;RETENUES ASSURANCE MALADIE (4663-317);OUI;CHAINE;;;;Copie en lecture seule de la chaîne Retenues pension et CNAMGS (420 reporté par la chaîne)
 81;TOTAL;;AGREGAT;;;=+SUM(C3,C22,C42,C47,C50,C54)-C63;

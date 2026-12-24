@@ -1,15 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import type {
-  ParTypeFlechageVue,
-  RegleFlechageSimple,
-  ReglagesFlechageVue,
-  TypeOperationCode,
-} from "@/portails/Sof/types/regles-flechage.interface";
+import type { ParTypeFlechageVue, ReglagesFlechageVue } from "@/portails/Sof/types/regles-flechage.interface";
 import { cn } from "@/shared/lib/utils";
 import { estRegleCorrespondant, LienCorrespondants } from "./LienCorrespondants";
 import { TEXTES } from "./libelles";
-import { BOUTON, BOUTON_PETIT, CARTE, CHAMP, MONO } from "./styles";
+import { BOUTON_PETIT, CARTE, CHAMP, MONO } from "./styles";
 
 /**
  * Onglet « Par type d'opération » : pour chaque type, les opérations jamais comptées, puis les
@@ -18,19 +13,11 @@ import { BOUTON, BOUTON_PETIT, CARTE, CHAMP, MONO } from "./styles";
 export function VueParType({
   vue,
   estChef,
-  onAjouter,
-  onChangerLigne,
-  onRetirer,
-  onChangerTitre,
   onChangerPrefixeAd,
   occupe = false,
 }: {
   vue: ParTypeFlechageVue;
   estChef: boolean;
-  onAjouter: (type: TypeOperationCode) => void;
-  onChangerLigne: (regle: RegleFlechageSimple) => void;
-  onRetirer: (regle: RegleFlechageSimple) => void;
-  onChangerTitre: (regle: RegleFlechageSimple, titre: number) => void;
   onChangerPrefixeAd: (annee: number, prefixe: number) => void;
   occupe?: boolean;
 }) {
@@ -76,18 +63,6 @@ export function VueParType({
                   <span className="whitespace-nowrap font-semibold text-[#1e6650]" style={{ fontFamily: MONO }}>
                     → {r.code} <span className="font-sans font-medium text-[#64748b]">{r.libelle_code ?? ""}</span>
                   </span>
-                  {estChef && !estRegleCorrespondant(t.type) ? (
-                    <span className="flex gap-1.5">
-                      <button type="button" className={BOUTON_PETIT} onClick={() => onChangerLigne(r)}>
-                        {TEXTES.changerLigne}
-                      </button>
-                      {r.etat === "ajoutee" ? (
-                        <button type="button" className={BOUTON_PETIT} onClick={() => onRetirer(r)}>
-                          {TEXTES.retirer}
-                        </button>
-                      ) : null}
-                    </span>
-                  ) : null}
                 </li>
               ))}
             </ol>
@@ -96,13 +71,6 @@ export function VueParType({
                 {TEXTES.correspondants} <LienCorrespondants>{TEXTES.correspondantsLien}</LienCorrespondants>.
               </p>
             ) : null}
-            {estChef && t.ajout ? (
-              <div className="mt-2.5">
-                <button type="button" className={BOUTON} onClick={() => onAjouter(t.type)}>
-                  {TEXTES.ajouterRegle}
-                </button>
-              </div>
-            ) : null}
           </section>
         ))}
       </div>
@@ -110,9 +78,7 @@ export function VueParType({
       {vue.reglages ? (
         <ReglagesAvances
           reglages={vue.reglages}
-          titres={vue.titres}
           estChef={estChef}
-          onChangerTitre={onChangerTitre}
           onChangerPrefixeAd={onChangerPrefixeAd}
           occupe={occupe}
         />
@@ -123,16 +89,12 @@ export function VueParType({
 
 function ReglagesAvances({
   reglages,
-  titres,
   estChef,
-  onChangerTitre,
   onChangerPrefixeAd,
   occupe,
 }: {
   reglages: ReglagesFlechageVue;
-  titres: { valeur: number; libelle: string }[];
   estChef: boolean;
-  onChangerTitre: (regle: RegleFlechageSimple, titre: number) => void;
   onChangerPrefixeAd: (annee: number, prefixe: number) => void;
   occupe: boolean;
 }) {
@@ -156,25 +118,16 @@ function ReglagesAvances({
                   <span className={cn(r.etat !== "en_vigueur" && "bg-[#fffbea]")}>
                     {r.phrase} → <strong>{r.sortie}</strong>
                   </span>
-                  {estChef ? (
-                    <select
-                      aria-label={`Titre pour : ${r.phrase}`}
-                      className={cn(CHAMP, "min-h-[32px] w-auto py-0 text-[13px]")}
-                      value={r.titre ?? ""}
-                      disabled={occupe}
-                      onChange={(e) => onChangerTitre(r, Number(e.target.value))}
-                    >
-                      <option value="0">sans titre</option>
-                      {titres.map((t) => (
-                        <option key={t.valeur} value={String(t.valeur)}>
-                          {t.libelle}
-                        </option>
-                      ))}
-                    </select>
-                  ) : null}
                 </li>
               ))}
             </ul>
+            <p className="mt-1 text-[13px] text-[#64748b]">
+              Cette grille se modifie dans{" "}
+              <Link to="/sof/referentiels/avances-budget" className="font-semibold text-[#1e6650] underline">
+                Référentiels › Avances au budget
+              </Link>
+              .
+            </p>
           </section>
         ) : null}
 

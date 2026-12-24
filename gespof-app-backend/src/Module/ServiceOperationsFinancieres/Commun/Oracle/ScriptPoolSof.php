@@ -325,20 +325,6 @@ class ScriptPoolSof
     }
 
     /**
-     * Règlements de l'exercice (origine budgétaire B).
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function extraireDepensesReglementExercice(string $dateDebut, string $dateFin): array
-    {
-        return $this->extraireDepensesPeriode(
-            'depenses-reglement-exercice.sql',
-            $dateDebut,
-            $dateFin,
-        );
-    }
-
-    /**
      * Règlements sur ordonnances mode BOP (F2 · XRGV) — 1er janvier → date.
      *
      * @return list<array<string, mixed>>

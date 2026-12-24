@@ -6,6 +6,7 @@ namespace App\Tests\Module\ServiceOperationsFinancieres\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Oracle\AnnulationChargements;
 use App\Module\ServiceOperationsFinancieres\Commun\TraitementDiffere\Exception\TraitementDiffereIntrouvableException;
+use App\Module\ServiceOperationsFinancieres\Commun\TraitementDiffere\ProgressionTraitementDiffere;
 use App\Module\ServiceOperationsFinancieres\Commun\TraitementDiffere\TraitementDiffereService;
 use App\Module\ServiceOperationsFinancieres\Message\ExecuterTraitementDiffereMessage;
 use App\Shared\Entite\Utilisateur;
@@ -16,6 +17,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
@@ -41,11 +43,16 @@ final class TraitementDiffereServiceTest extends TestCase
     /** @var list<ExecuterTraitementDiffereMessage> */
     private array $messages = [];
     private InMemoryStore $verrous;
+    private ProgressionTraitementDiffere $progression;
+    /** Racine de projet temporaire : les fichiers déposés vont dans <racine>/var/sof/traitements-differes. */
+    private string $racine;
 
     protected function setUp(): void
     {
         $this->cache = new ArrayAdapter();
         $this->verrous = new InMemoryStore();
+        $this->progression = new ProgressionTraitementDiffere();
+        $this->racine = sys_get_temp_dir().\DIRECTORY_SEPARATOR.'sof_td_'.bin2hex(random_bytes(4));
         $this->router = $this->createMock(RouterInterface::class);
         $this->router->method('getContext')->willReturn(new RequestContext());
         $this->bus = $this->createMock(MessageBusInterface::class);
@@ -60,6 +67,116 @@ final class TraitementDiffereServiceTest extends TestCase
 
         $this->utilisateur = $this->utilisateur(7);
         $this->utilisateurs->method('find')->willReturnCallback(fn (int $id) => $id === 7 ? $this->utilisateur : null);
+    }
+
+    protected function tearDown(): void
+    {
+        foreach (glob($this->racine.'/var/sof/traitements-differes/*') ?: [] as $f) {
+            @unlink($f);
+        }
+        parent::tearDown();
+    }
+
+    public function testUnImportDeFichierEstGardeRejoueAvecLeFichierPuisEfface(): void
+    {
+        $this->router->method('match')->willReturn(['_route' => 'sof_ig_avances_budget_importer_excel']);
+        $this->kernel->expects(self::once())->method('handle')->willReturnCallback(function (Request $r): JsonResponse {
+            self::assertSame('POST', $r->getMethod());
+            self::assertSame('/api/v1/sof/imports/ig/avances/importer-excel', $r->getPathInfo());
+            self::assertSame(['compte' => '4701-5', 'periode_id' => '14'], $r->request->all());
+            $fichier = $r->files->get('fichier');
+            self::assertInstanceOf(UploadedFile::class, $fichier);
+            self::assertSame('COMPTA.xlsx', $fichier->getClientOriginalName());
+            self::assertSame('contenu du classeur', file_get_contents($fichier->getPathname()));
+
+            return new JsonResponse(['nombre' => 2]);
+        });
+
+        $service = $this->service();
+        $cree = $service->creer($this->utilisateur, 'POST', '/api/v1/sof/imports/ig/avances/importer-excel', null, new Request(), ['compte' => '4701-5', 'periode_id' => '14'], $this->depot('contenu du classeur'));
+        self::assertSame(TraitementDiffereService::EN_ATTENTE, $cree['etat']);
+        self::assertCount(1, $this->fichiersGardes(), 'Fichier gardé sous var/ jusqu’au traitement.');
+        self::assertArrayNotHasKey('fichier', $cree, 'Le chemin du fichier ne sort pas.');
+
+        $service->executer($cree['id']);
+        $fin = $service->statut($cree['id'], $this->utilisateur);
+
+        self::assertSame(TraitementDiffereService::OK, $fin['etat']);
+        self::assertSame(2, $fin['reponse']->nombre);
+        self::assertSame([], $this->fichiersGardes(), 'Fichier effacé à la fin.');
+    }
+
+    public function testUnImportEnEchecEffaceAussiLeFichier(): void
+    {
+        $this->router->method('match')->willReturn(['_route' => 'sof_ig_avances_budget_importer_excel']);
+        $this->kernel->method('handle')->willReturn(new JsonResponse(['message' => 'En-têtes introuvables'], 400));
+
+        $service = $this->service();
+        $cree = $service->creer($this->utilisateur, 'POST', '/api/v1/sof/imports/ig/avances/importer-excel', null, new Request(), [], $this->depot('x'));
+        $service->executer($cree['id']);
+        $fin = $service->statut($cree['id'], $this->utilisateur);
+
+        self::assertSame([TraitementDiffereService::ERREUR, 400], [$fin['etat'], $fin['statut_http']]);
+        self::assertSame('En-têtes introuvables', $fin['reponse']->message);
+        self::assertSame([], $this->fichiersGardes());
+    }
+
+    public function testUnFichierSeDeposeEnPostSansCorps(): void
+    {
+        $this->router->method('match')->willReturn(['_route' => 'sof_ig_avances_budget_importer_excel']);
+
+        $this->expectException(DonneesInvalidesException::class);
+        $this->service()->creer($this->utilisateur, 'GET', '/api/v1/sof/imports/ig/avances/importer-excel', null, new Request(), [], $this->depot('x'));
+    }
+
+    public function testSansWorkerLAttenteLeDitAvantDEchouer(): void
+    {
+        $this->router->method('match')->willReturn(['_route' => 'sof_recettes_douanieres_extraction_lot']);
+        $service = $this->service();
+        $cree = $service->creer($this->utilisateur, 'GET', self::CHEMIN, null, new Request());
+        self::assertSame('En file d’attente (worker Messenger)…', $service->statut($cree['id'], $this->utilisateur)['message']);
+
+        $this->modifier($cree['id'], ['cree_le' => (new \DateTimeImmutable('-15 seconds'))->format(\DateTimeInterface::ATOM)]);
+        $attente = $service->statut($cree['id'], $this->utilisateur);
+        self::assertSame(TraitementDiffereService::EN_ATTENTE, $attente['etat']);
+        self::assertSame(TraitementDiffereService::MESSAGE_SANS_WORKER, $attente['message']);
+    }
+
+    public function testLAvancementDeLImportEstPublieDansLeMessage(): void
+    {
+        $this->router->method('match')->willReturn(['_route' => 'sof_ig_avances_budget_importer_excel']);
+        $service = $this->service();
+        $cree = $service->creer($this->utilisateur, 'POST', '/api/v1/sof/imports/ig/avances/importer-excel', null, new Request(), [], $this->depot('x'));
+        $this->kernel->method('handle')->willReturnCallback(function () use ($cree): JsonResponse {
+            // Pendant l'import : l'écriture du lot signale les lignes lues.
+            $this->progression->lignesLues(4000, 8000);
+            self::assertSame('Import en cours : 4 000 lignes lues (≈ 50 % du lot précédent)…', $this->service()->statut($cree['id'], $this->utilisateur)['message']);
+
+            return new JsonResponse([]);
+        });
+
+        $service->executer($cree['id']);
+
+        self::assertSame('Traitement terminé.', $service->statut($cree['id'], $this->utilisateur)['message']);
+        $this->progression->lignesLues(10);
+        self::assertSame('Traitement terminé.', $service->statut($cree['id'], $this->utilisateur)['message'], 'Hors traitement, rien n’est publié.');
+        self::assertSame('Import en cours : 1 ligne lue…', ProgressionTraitementDiffere::message(1, null));
+    }
+
+    private function depot(string $contenu): UploadedFile
+    {
+        $chemin = tempnam(sys_get_temp_dir(), 'sof_depot_');
+        file_put_contents($chemin, $contenu);
+
+        return new UploadedFile($chemin, 'COMPTA.xlsx', null, null, true);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function fichiersGardes(): array
+    {
+        return glob($this->racine.'/var/sof/traitements-differes/*') ?: [];
     }
 
     public function testRefuseUneRouteNonAutorisee(): void
@@ -236,6 +353,8 @@ final class TraitementDiffereServiceTest extends TestCase
             $this->utilisateurs,
             new NullLogger(),
             new AnnulationChargements($this->cache),
+            $this->progression,
+            $this->racine,
         );
     }
 

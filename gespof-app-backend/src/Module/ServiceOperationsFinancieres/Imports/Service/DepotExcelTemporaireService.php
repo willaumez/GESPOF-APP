@@ -154,6 +154,40 @@ final class DepotExcelTemporaireService
     /**
      * @return array<string, mixed>
      */
+    /**
+     * Fichiers déposés pour un preset, du plus récent au plus ancien, avec leur chemin : pour les relire
+     * en entier (l'aperçu enregistré s'arrête à 5 000 lignes).
+     *
+     * @return list<array{id: string, fichier_nom: string, fichier_path: string, depose_le: string, periode_id: ?int, debut: ?string, fin: ?string}>
+     */
+    public function fichiersDeposes(string $preset): array
+    {
+        $out = [];
+        foreach (glob($this->dossierPreset($preset).\DIRECTORY_SEPARATOR.'*.meta.json') ?: [] as $metaFile) {
+            try {
+                $meta = json_decode((string) file_get_contents($metaFile), true, 512, \JSON_THROW_ON_ERROR);
+            } catch (\Throwable) {
+                continue;
+            }
+            if (!\is_array($meta) || !isset($meta['fichier_path'])) {
+                continue;
+            }
+            $out[] = [
+                'id' => (string) ($meta['id'] ?? basename($metaFile, '.meta.json')),
+                'fichier_nom' => (string) ($meta['fichier_nom'] ?? basename((string) $meta['fichier_path'])),
+                'fichier_path' => (string) $meta['fichier_path'],
+                'depose_le' => (string) ($meta['depose_le'] ?? ''),
+                // Période de la topbar au dépôt (le mois couvert par l'état du service).
+                'periode_id' => isset($meta['periode_id']) && is_numeric($meta['periode_id']) ? (int) $meta['periode_id'] : null,
+                'debut' => \is_string($meta['plage']['debut'] ?? null) && $meta['plage']['debut'] !== '' ? $meta['plage']['debut'] : null,
+                'fin' => \is_string($meta['plage']['fin'] ?? null) && $meta['plage']['fin'] !== '' ? $meta['plage']['fin'] : null,
+            ];
+        }
+        usort($out, static fn (array $a, array $b): int => strcmp($b['depose_le'], $a['depose_le']));
+
+        return $out;
+    }
+
     public function lire(string $preset, string $id, int $page = 1, int $pageSize = 50): array
     {
         $dir = $this->dossierPreset($preset);

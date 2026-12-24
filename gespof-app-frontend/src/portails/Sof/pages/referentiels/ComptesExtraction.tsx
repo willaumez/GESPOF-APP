@@ -51,7 +51,6 @@ type Famille =
   | "AVANCES"
   | "CREDITS_DELEGUES"
   | "MOUVEMENTS_FONDS"
-  | "FICHES_COMPTES"
   | "DEVERSEMENTS";
 
 type CompteExtraction = {
@@ -104,13 +103,12 @@ const MONO = '"IBM Plex Mono", ui-monospace, monospace';
 const champCls =
   "h-[34px] rounded-md border border-[#cbd5e1] bg-white px-2.5 text-[13px] text-[#0f172a] outline-none";
 
-// Les comptes douane, fiscaux et TVA se gèrent dans Référentiels › Recettes douanes, Recettes fiscales et Remboursements TVA.
+// Les comptes douane, fiscaux, TVA et retenues se gèrent dans Référentiels › Recettes douanes, Recettes fiscales, Remboursements TVA et Retenues.
 const ONGLET: Array<{ id: Famille; label: string }> = [
   { id: "PETROLE", label: "Pétrole" },
   { id: "AVANCES", label: "Avances" },
   { id: "CREDITS_DELEGUES", label: "Crédits délégués" },
   { id: "MOUVEMENTS_FONDS", label: "Mouvements de fonds" },
-  { id: "FICHES_COMPTES", label: "Fiches de comptes" },
   { id: "DEVERSEMENTS", label: "Déversements" },
 ];
 

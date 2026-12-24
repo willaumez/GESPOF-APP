@@ -30,7 +30,7 @@ final class ImputationsCalculEngine
     /**
      * @param list<array<string, mixed>> $modele
      * @param array<string, array<string, string>> $auxiliaires type->codeLigne->montant
-     * @param array<int, string> $saisies ligne->montant déjà saisi
+     * @param array<int, string> $saisies ligne->montant déjà saisi (lignes CHAINE : copie de la chaîne)
      *
      * @return array<int, string> ligne -> montant FCFA
      */
@@ -41,7 +41,7 @@ final class ImputationsCalculEngine
         foreach ($modele as $m) {
             $ligne = (int) $m['ligne'];
             $role = (string) $m['role'];
-            if ($role === 'SAISIE' || $role === 'SAISIE_NON_EFFACEE') {
+            if (ImputationsModele::estValeurFournie($role)) {
                 $vals[$ligne] = $saisies[$ligne] ?? '0.00';
             } else {
                 $vals[$ligne] = '0.00';
@@ -54,7 +54,7 @@ final class ImputationsCalculEngine
             foreach ($modele as $m) {
                 $ligne = (int) $m['ligne'];
                 $role = (string) $m['role'];
-                if ($role === 'SAISIE' || $role === 'SAISIE_NON_EFFACEE') {
+                if (ImputationsModele::estValeurFournie($role)) {
                     continue;
                 }
                 $formule = $m['formule'] ?? null;
@@ -73,6 +73,54 @@ final class ImputationsCalculEngine
         }
 
         return $vals;
+    }
+
+    /**
+     * Termes d'une formule faite seulement de références à des feuilles auxiliaires
+     * (« =+'Récap BTA OTA'!C3+'Récap BTA OTA'!C6 ») : signe, grille et cellule. Une formule d'une autre
+     * forme (SUM, Cn, constante) ne donne aucun terme.
+     *
+     * @return list<array{signe: int, grille: TypeGrille, cellule: string}>
+     */
+    public function termesFeuilles(string $formule): array
+    {
+        $f = str_replace(' ', '', ltrim(ltrim($formule), '='));
+        $termes = [];
+        foreach (preg_split('/(?=[+-])/', $f) ?: [] as $tok) {
+            if ($tok === '' || $tok === '+') {
+                continue;
+            }
+            $signe = str_starts_with($tok, '-') ? -1 : 1;
+            $tok = ltrim($tok, '+-');
+            if (preg_match("/^'?([^'!]+)'?!([A-Za-z]+\\d+)$/u", $tok, $m) !== 1) {
+                return [];
+            }
+            $grille = self::typeFeuille($m[1]);
+            if (!$grille instanceof TypeGrille) {
+                return [];
+            }
+            $termes[] = ['signe' => $signe, 'grille' => $grille, 'cellule' => strtolower($m[2])];
+        }
+
+        return $termes;
+    }
+
+    /** Grille d'une feuille du classeur (« Récap BTA OTA » → RECAP_BTA_OTA). */
+    private static function typeFeuille(string $feuille): ?TypeGrille
+    {
+        $cleFeuille = str_replace(['é', 'è', 'ê'], 'e', mb_strtolower(trim($feuille)));
+        $type = self::FEUILLES[$cleFeuille] ?? self::FEUILLES[mb_strtolower(trim($feuille))] ?? null;
+        if ($type instanceof TypeGrille) {
+            return $type;
+        }
+        // Essai sans accents déjà fait ; riposte/solidarité partagent FONDS_COVID
+        foreach (self::FEUILLES as $nom => $t) {
+            if (str_contains($cleFeuille, explode(' ', $nom)[0])) {
+                return $t;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -176,18 +224,8 @@ final class ImputationsCalculEngine
      */
     private function valeurAuxiliaire(string $feuille, string $cellule, array $auxiliaires): string
     {
-        $cleFeuille = mb_strtolower(trim($feuille));
-        $cleFeuille = str_replace(['é', 'è', 'ê'], 'e', $cleFeuille);
-        $type = self::FEUILLES[$cleFeuille] ?? self::FEUILLES[mb_strtolower(trim($feuille))] ?? null;
-        if (!$type instanceof TypeGrille) {
-            // Essai sans accents déjà fait ; riposte/solidarité partagent FONDS_COVID
-            foreach (self::FEUILLES as $nom => $t) {
-                if (str_contains($cleFeuille, explode(' ', $nom)[0])) {
-                    $type = $t;
-                    break;
-                }
-            }
-        }
+        $cleFeuille = str_replace(['é', 'è', 'ê'], 'e', mb_strtolower(trim($feuille)));
+        $type = self::typeFeuille($feuille);
         if (!$type instanceof TypeGrille) {
             return '0.00';
         }

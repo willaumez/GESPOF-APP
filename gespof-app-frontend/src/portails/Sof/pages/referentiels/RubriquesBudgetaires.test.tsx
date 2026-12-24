@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render as renderBrut, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
 import {
   creerRubriqueDepense,
   creerRubriqueRecette,
@@ -13,6 +15,9 @@ import type {
   RubriqueRecetteNoeud,
 } from "@/portails/Sof/types/referentiel.interface";
 import RubriquesBudgetaires from "./RubriquesBudgetaires";
+
+const render = (ui: ReactElement) =>
+  renderBrut(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
 
 const auth = vi.hoisted(() => ({ roles: ["CHEF_SOF"] as string[] }));
 

@@ -16,7 +16,17 @@ import {
   type MontantCompte,
   type PageOperations,
 } from "@/portails/Sof/api/recettes/traitement-correspondants";
-import { Champ, Chargement, Liste, Pagination, Recherche, SaisieMotif, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
+import {
+  CadreListe,
+  Champ,
+  Chargement,
+  Liste,
+  Pagination,
+  Recherche,
+  SaisieMotif,
+  Vide,
+  type ModeDialogue,
+} from "@/portails/Sof/components/traitement-recettes/elements";
 import {
   BOUTON,
   BOUTON_VERT,
@@ -56,12 +66,14 @@ export function ListeMontantsCorrespondants({
   modifiable,
   filtresInitiaux = {},
   fixes,
+  dialogue,
 }: {
   contexte: ContexteRequetesSof;
   unite: UniteMontant;
   modifiable: boolean;
   filtresInitiaux?: FiltresMontants;
   fixes?: FiltresMontants;
+  dialogue?: ModeDialogue;
 }) {
   const [filtres, setFiltres] = useState<FiltresMontants>({ tri: "montant", ordre: "desc", ...filtresInitiaux, page: 1, par_page: 25 });
   const [detail, setDetail] = useState<MontantCompte | null>(null);
@@ -90,8 +102,10 @@ export function ListeMontantsCorrespondants({
 
   return (
     <>
-      <section className="min-w-0 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
-        <div className="flex flex-wrap items-end gap-x-3.5 gap-y-3 border-b border-[#e2e8f0] px-4 py-3">
+      <CadreListe
+        dialogue={dialogue}
+        filtres={
+        <>
           <Recherche valeur={filtres.q} onChange={rechercher} placeholder="Compte, libellé, catégorie…" />
           {fixes ? null : (
             <>
@@ -119,7 +133,9 @@ export function ListeMontantsCorrespondants({
               />
             </>
           )}
-        </div>
+        </>
+        }
+      >
         {requete.isPending ? (
           <Chargement compact />
         ) : requete.isError ? (
@@ -210,7 +226,7 @@ export function ListeMontantsCorrespondants({
             />
           </>
         )}
-      </section>
+      </CadreListe>
       {detail ? (
         <DialogMontant m={detail} contexte={contexte} unite={unite} modifiable={modifiable && !detail.cloture} onFermer={() => setDetail(null)} />
       ) : null}

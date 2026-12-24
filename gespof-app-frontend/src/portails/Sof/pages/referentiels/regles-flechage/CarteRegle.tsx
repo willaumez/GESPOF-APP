@@ -2,20 +2,9 @@ import type { RegleFlechageSimple } from "@/portails/Sof/types/regles-flechage.i
 import { cn } from "@/shared/lib/utils";
 import { estRegleCorrespondant, LienCorrespondants } from "./LienCorrespondants";
 import { TEXTES } from "./libelles";
-import { BOUTON_PETIT } from "./styles";
 
-/** Une règle en carte : étiquette du type d'opération, phrase, note, actions (Chef SOF). */
-export function CarteRegle({
-  regle,
-  estChef,
-  onChangerLigne,
-  onRetirer,
-}: {
-  regle: RegleFlechageSimple;
-  estChef: boolean;
-  onChangerLigne: (regle: RegleFlechageSimple) => void;
-  onRetirer: (regle: RegleFlechageSimple) => void;
-}) {
+/** Une règle en carte : étiquette du type d'opération, phrase, note ; lien vers le référentiel des correspondants. */
+export function CarteRegle({ regle }: { regle: RegleFlechageSimple }) {
   const nouvelle = regle.etat !== "en_vigueur";
   return (
     <div
@@ -40,17 +29,6 @@ export function CarteRegle({
       </div>
       {estRegleCorrespondant(regle.table) ? (
         <LienCorrespondants>{TEXTES.correspondantsLien}</LienCorrespondants>
-      ) : estChef ? (
-        <div className="flex flex-wrap gap-1.5">
-          <button type="button" className={BOUTON_PETIT} onClick={() => onChangerLigne(regle)}>
-            {TEXTES.changerLigne}
-          </button>
-          {regle.etat === "ajoutee" ? (
-            <button type="button" className={BOUTON_PETIT} onClick={() => onRetirer(regle)}>
-              {TEXTES.retirer}
-            </button>
-          ) : null}
-        </div>
       ) : null}
     </div>
   );

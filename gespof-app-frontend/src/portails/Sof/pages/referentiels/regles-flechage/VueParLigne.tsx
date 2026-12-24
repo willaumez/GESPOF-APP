@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
-import type { ArbreFlechageVue, NoeudSrot, RegleFlechageSimple } from "@/portails/Sof/types/regles-flechage.interface";
+import type { ArbreFlechageVue, NoeudSrot } from "@/portails/Sof/types/regles-flechage.interface";
 import { cn } from "@/shared/lib/utils";
 import { filtrerArbre, ligneParDefaut, nombreRegles, trouverLigne } from "./arbre-srot";
 import { TEXTES } from "./libelles";
 import { CarteRegle } from "./CarteRegle";
-import { BOUTON_PRINCIPAL, CARTE, MONO } from "./styles";
+import { CARTE, MONO } from "./styles";
 
 /**
  * Onglet « Par ligne SROT » : l'arbre de la nomenclature à gauche (regroupements en titres,
@@ -14,18 +14,10 @@ export function VueParLigne({
   arbre,
   selection,
   onSelection,
-  estChef,
-  onEnvoyerIci,
-  onChangerLigne,
-  onRetirer,
 }: {
   arbre: ArbreFlechageVue;
   selection: string | null;
   onSelection: (code: string) => void;
-  estChef: boolean;
-  onEnvoyerIci: (code: string) => void;
-  onChangerLigne: (regle: RegleFlechageSimple) => void;
-  onRetirer: (regle: RegleFlechageSimple) => void;
 }) {
   const [recherche, setRecherche] = useState("");
   const noeuds = useMemo(() => filtrerArbre(arbre.noeuds, recherche), [arbre.noeuds, recherche]);
@@ -52,17 +44,7 @@ export function VueParLigne({
       </nav>
 
       <div>
-        {ligne ? (
-          <FicheLigne
-            ligne={ligne}
-            estChef={estChef}
-            // Recettes : leurs seules règles sont celles des correspondants, dans leur référentiel.
-            peutEnvoyer={estChef && arbre.sens === "D"}
-            onEnvoyerIci={onEnvoyerIci}
-            onChangerLigne={onChangerLigne}
-            onRetirer={onRetirer}
-          />
-        ) : null}
+        {ligne ? <FicheLigne ligne={ligne} /> : null}
       </div>
     </div>
   );
@@ -135,21 +117,7 @@ function Noeud({
   );
 }
 
-function FicheLigne({
-  ligne,
-  estChef,
-  peutEnvoyer,
-  onEnvoyerIci,
-  onChangerLigne,
-  onRetirer,
-}: {
-  ligne: NoeudSrot;
-  estChef: boolean;
-  peutEnvoyer: boolean;
-  onEnvoyerIci: (code: string) => void;
-  onChangerLigne: (regle: RegleFlechageSimple) => void;
-  onRetirer: (regle: RegleFlechageSimple) => void;
-}) {
+function FicheLigne({ ligne }: { ligne: NoeudSrot }) {
   return (
     <section aria-label="Fiche de la ligne" className={cn(CARTE, "p-4")}>
       {ligne.chemin.length > 0 ? (
@@ -186,13 +154,7 @@ function FicheLigne({
           {ligne.regles.length > 0 ? (
             <div className="flex flex-col gap-2">
               {ligne.regles.map((r) => (
-                <CarteRegle
-                  key={`${r.table}-${r.cle}`}
-                  regle={r}
-                  estChef={estChef}
-                  onChangerLigne={onChangerLigne}
-                  onRetirer={onRetirer}
-                />
+                <CarteRegle key={`${r.table}-${r.cle}`} regle={r} />
               ))}
             </div>
           ) : (
@@ -200,13 +162,6 @@ function FicheLigne({
               {TEXTES.aucuneRegle}
             </p>
           )}
-          {peutEnvoyer && ligne.choisissable ? (
-            <div className="mt-3">
-              <button type="button" className={BOUTON_PRINCIPAL} onClick={() => onEnvoyerIci(ligne.code)}>
-                {TEXTES.envoyerIci}
-              </button>
-            </div>
-          ) : null}
         </>
       )}
     </section>

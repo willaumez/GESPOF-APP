@@ -15,9 +15,12 @@ final class DepensesManuellesDefinitionTest extends TestCase
     public function testCodesFixesSpec65(): void
     {
         $codes = DepensesManuellesDefinition::codesSrot();
-        foreach (['N', 'P', 'AF', 'Q', 'R', 'AAE1', 'AAB', '410', '420', 'AO2', 'AO3', 'AAE8', 'T', 'U'] as $c) {
+        foreach (['N', 'P', 'AF', 'Q', 'R', 'AAE1', 'AAB', 'AO2', 'AO3', 'AAE8', 'T', 'U'] as $c) {
             self::assertContains($c, $codes);
         }
+        // Reportées par la chaîne Retenues pension et CNAMGS : la saisie ne les alimente plus.
+        self::assertNotContains('410', $codes);
+        self::assertNotContains('420', $codes);
     }
 
     public function testDetteBruteCellulesExcel(): void

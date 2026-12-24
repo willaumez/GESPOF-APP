@@ -21,6 +21,7 @@ enum TypeGrille: string
     case AGIOS = 'AGIOS';
     case FONDS_COVID = 'FONDS_COVID';
     case PERSONNEL = 'PERSONNEL';
+    /** Ancienne grille « Retenues » : plus de page ni de saisie (chaîne Recettes › Retenues). Gardée pour lire les grilles enregistrées, que la chaîne reprend. */
     case RETENUES = 'RETENUES';
     case IMPUTATIONS = 'IMPUTATIONS';
 

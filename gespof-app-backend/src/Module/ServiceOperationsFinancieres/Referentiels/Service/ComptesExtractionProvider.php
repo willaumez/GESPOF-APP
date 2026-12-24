@@ -203,7 +203,6 @@ class ComptesExtractionProvider
             FamilleCompteExtraction::PETROLE,
             FamilleCompteExtraction::RECETTES_FISCALES,
             FamilleCompteExtraction::TVA,
-            FamilleCompteExtraction::FICHES_COMPTES,
             FamilleCompteExtraction::DEVERSEMENTS => [],
         };
     }

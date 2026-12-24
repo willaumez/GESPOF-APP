@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Module\ServiceOperationsFinancieres\Referentiels\Service;
 
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\PeriodeRepository;
-use App\Module\ServiceOperationsFinancieres\Depenses\Service\DepensesAutomatiseesService;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
@@ -14,15 +13,12 @@ use App\Module\ServiceOperationsFinancieres\Enum\SensMontantCompte;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\LotImportRepository;
 use App\Module\ServiceOperationsFinancieres\Recettes\Correspondants\CorrespondantMouvementRepository;
-use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReferentielLecteur;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\VarianteFlechageService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\DateFlechage;
-use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\OngletsFlechage;
-use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\SegmentsFlechage;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**
- * Page « Règles de fléchage » : testeur, couverture et valeurs connues. Les tables elles-mêmes
+ * Page « Règles de fléchage » : testeur et valeurs connues. Les tables elles-mêmes
  * sont lues par RegleFlechageLecteur ; leur modification passe par les brouillons des
  * référentiels paramétrables.
  */
@@ -35,10 +31,8 @@ class RegleFlechageService
         private readonly RegleFlechageLecteur $lecteur,
         private readonly VarianteFlechageService $variantes,
         private readonly PeriodeRepository $periodeRepository,
-        private readonly DepensesAutomatiseesService $depensesAutomatisees,
         private readonly RegleFlechageVueLecteur $vue,
         private readonly TablesFlechageLecteur $tables,
-        private readonly ReferentielLecteur $referentielLecteur,
         private readonly NomenclatureFlechageLecteur $nomenclature,
     ) {
     }
@@ -153,111 +147,6 @@ class RegleFlechageService
     }
 
     /**
-     * Couverture : catégories de correspondants sans règle (dernier lot actif) et, pour une
-     * période, lignes restées NONE en règlements, avances et crédits délégués. Les comptes de correspondants à
-     * classer se lisent dans la chaîne du mois (Recettes › Correspondants › Traitement du mois).
-     *
-     * @return array<string, mixed>
-     */
-    public function couverture(?int $periodeId): array
-    {
-        $out = $this->couvertureCorrespondants();
-        $out['domaines'] = [];
-        if ($periodeId === null) {
-            return $out;
-        }
-
-        $date = $this->dateReference(null, $periodeId);
-        foreach ([DomaineFlechage::REGLEMENT, DomaineFlechage::AVANCE, DomaineFlechage::CREDIT_DELEGUE] as $domaine) {
-            $page = OngletsFlechage::pageDepenses($domaine);
-            if ($page === null) {
-                continue;
-            }
-            $domaineVue = ['domaine' => $domaine->value, 'onglet' => $domaine->onglet(), 'libelle' => $domaine->libelle()]
-                + $this->depensesAutomatisees->nonFlechees($page, $periodeId);
-            $domaineVue['par_valeur'] = $this->classerParValeur($domaineVue['par_valeur'] ?? [], $page, $date);
-            $out['domaines'][] = $domaineVue;
-        }
-
-        return $out;
-    }
-
-    /**
-     * Groupes de lignes non fléchées : « à traiter » quand aucune règle ne les range (règle par
-     * défaut, sortie NONE, pas de version) ; les exclusions volontaires (opération d'ordre,
-     * mode de règlement 700 ou plus…) ne le sont pas. Avec un libellé en clair.
-     *
-     * @param list<array<string, mixed>> $groupes
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function classerParValeur(array $groupes, string $page, \DateTimeImmutable $date): array
-    {
-        $segments = [];
-        $out = [];
-        foreach ($groupes as $g) {
-            $table = isset($g['table']) && is_string($g['table']) ? $g['table'] : null;
-            $regle = isset($g['regle']) && is_numeric($g['regle']) ? (int) $g['regle'] : null;
-            $aTraiter = \in_array($g['motif'] ?? null, [
-                FlechageDeterministeService::MOTIF_AUCUNE_VERSION,
-                FlechageDeterministeService::MOTIF_CATEGORIE_INCONNUE,
-            ], true);
-            if ($table !== null && $regle !== null) {
-                $segments[$table] ??= $this->segmentsParPriorite($table, $date);
-                $infos = $segments[$table][$regle] ?? null;
-                $aTraiter = $infos === null || $infos['defaut'] || $infos['sortie'] === 'NONE';
-            }
-            $g['a_traiter'] = $aTraiter;
-            $g['libelle'] = self::libelleValeurs($page, (array) ($g['valeurs'] ?? []));
-            $out[] = $g;
-        }
-
-        return $out;
-    }
-
-    /**
-     * @return array<int, array{defaut: bool, sortie: string}>
-     */
-    private function segmentsParPriorite(string $table, \DateTimeImmutable $date): array
-    {
-        $version = $this->referentielLecteur->versionEnVigueur($table, $date);
-        if ($version === null) {
-            return [];
-        }
-        $compilee = $this->referentielLecteur->compiler($version);
-        $segments = SegmentsFlechage::segments($compilee);
-        $out = [];
-        foreach ($compilee->regles as $i => $r) {
-            $out[$r->priorite] = [
-                'defaut' => $segments[$i] === SegmentsFlechage::DEFAUT,
-                'sortie' => strtoupper(SegmentsFlechage::sortie($compilee, $r)),
-            ];
-        }
-
-        return $out;
-    }
-
-    /**
-     * @param array<string, mixed> $v
-     */
-    private static function libelleValeurs(string $page, array $v): string
-    {
-        $exercice = ($v['exercice'] ?? '') === 'anterieur' ? "d'un exercice antérieur" : "de l'exercice";
-
-        return match ($page) {
-            'ordonnances' => trim(sprintf(
-                'Titre %s, nature %s (%s)',
-                ($v['titre'] ?? '') !== '' ? $v['titre'] : '—',
-                ($v['nature'] ?? '') !== '' ? $v['nature'] : '—',
-                $exercice,
-            )),
-            'avances' => sprintf('Nature IG %s (%s)', ($v['nature_ig'] ?? '') !== '' ? $v['nature_ig'] : '—', $exercice),
-            'credits-delegues' => sprintf("Nature d'opération %s", ($v['nature_operation'] ?? '') !== '' ? $v['nature_operation'] : '—'),
-            default => ($v['categorie'] ?? '') !== '' ? (string) $v['categorie'] : 'Sans catégorie',
-        };
-    }
-
-    /**
      * Valeurs connues d'une colonne (listes du testeur) : valeurs citées dans les règles en
      * vigueur, plus, pour la catégorie des correspondants, celles du dernier lot importé.
      *
@@ -314,77 +203,6 @@ class RegleFlechageService
             'C_IT' => array_values(array_unique(array_merge([], ...array_column($regles, 'comptes')))),
             default => [],
         };
-    }
-
-    /**
-     * @return array{
-     *   lot_id: int|null,
-     *   lot_importe_le: ?string,
-     *   recettes: list<array{categorie: string, trouve: bool, code: ?string}>,
-     *   depenses: list<array{categorie: string, trouve: bool, code: ?string}>,
-     *   sans_regle: list<array{sens: string, categorie: string}>,
-     *   message: ?string
-     * }
-     */
-    public function couvertureCorrespondants(): array
-    {
-        $lot = $this->dernierLotCorrespondants();
-        if (!$lot instanceof LotImport || $lot->getId() === null) {
-            return [
-                'lot_id' => null,
-                'lot_importe_le' => null,
-                'recettes' => [],
-                'depenses' => [],
-                'sans_regle' => [],
-                'message' => 'Aucun lot Correspondants (DSI) actif trouvé.',
-            ];
-        }
-
-        $recettes = $this->evaluerCategories($this->categoriesDuLot($lot, SensMontantCompte::RECETTE), DomaineFlechage::CORRESP_RECETTE);
-        $depenses = $this->evaluerCategories($this->categoriesDuLot($lot, SensMontantCompte::DEPENSE), DomaineFlechage::CORRESP_DEPENSE);
-        $sans = [];
-        foreach ($recettes as $r) {
-            if (!$r['trouve']) {
-                $sans[] = ['sens' => 'RECETTE', 'categorie' => $r['categorie']];
-            }
-        }
-        foreach ($depenses as $d) {
-            if (!$d['trouve']) {
-                $sans[] = ['sens' => 'DEPENSE', 'categorie' => $d['categorie']];
-            }
-        }
-
-        return [
-            'lot_id' => $lot->getId(),
-            'lot_importe_le' => $lot->getImporteLe()->format('c'),
-            'recettes' => $recettes,
-            'depenses' => $depenses,
-            'sans_regle' => $sans,
-            'message' => null,
-        ];
-    }
-
-    /**
-     * @param list<string> $categories
-     *
-     * @return list<array{categorie: string, trouve: bool, code: ?string}>
-     */
-    private function evaluerCategories(array $categories, DomaineFlechage $domaine): array
-    {
-        sort($categories);
-        $aujourdhui = new \DateTimeImmutable('today');
-        $out = [];
-        foreach ($categories as $cat) {
-            $res = $this->flechageDeterministe->flecher($domaine, ['categorie' => $cat, 'compte' => ''], $aujourdhui);
-            $trouve = $res['code'] !== '' && $res['code'] !== 'NONE';
-            $out[] = [
-                'categorie' => $cat,
-                'trouve' => $trouve,
-                'code' => $trouve ? $res['code'] : null,
-            ];
-        }
-
-        return $out;
     }
 
     /**

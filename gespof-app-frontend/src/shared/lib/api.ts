@@ -254,6 +254,30 @@ export async function requeteApi<T>(chemin: string, options: OptionsRequete = {}
   );
 }
 
+/**
+ * Envoi d'un formulaire multipart déjà construit (fichier et champs), avec le jeton de session et
+ * les en-têtes de période SOF ; réponse JSON.
+ */
+export async function envoyerFormulaireApi<T>(
+  chemin: string,
+  formulaire: FormData,
+  options: Pick<OptionsRequete, "timeoutMs" | "signal" | "contexteSof"> = {},
+): Promise<T> {
+  return executer<T>(
+    chemin,
+    { method: "POST", body: formulaire, headers: {} },
+    {
+      jeton: lireJeton(),
+      jetonExplicite: false,
+      delaiMs: options.timeoutMs ?? API_CONFIG.TIMEOUT,
+      signal: options.signal,
+      contexteSof: options.contexteSof,
+      messageDelai: "L'envoi du fichier a expiré. Réessayez dans un instant.",
+    },
+    async (reponse) => (await reponse.json()) as T,
+  );
+}
+
 /** Envoi multipart (ex. photo de profil, champ `fichier` + fichiers annexes). */
 export async function envoyerFichier<T>(
   chemin: string,

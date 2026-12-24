@@ -20,20 +20,18 @@ import { BOUTON_PRINCIPAL, CHAMP, MONO } from "./styles";
 
 /**
  * Onglet « Tester une opération » : on décrit une opération en mots métier, on voit sa ligne
- * SROT et la règle appliquée. Sur le brouillon s'il est affiché, sinon sur les règles en vigueur.
+ * SROT et la règle appliquée, avec les règles en vigueur.
  */
 export function TesteurOperation({
   sens,
   contexte,
   types,
   arbre,
-  surBrouillon,
 }: {
   sens: SensFlechage;
   contexte: ContexteRequetesSof;
   types: TypeOperationVue[];
   arbre: ArbreFlechageVue | undefined;
-  surBrouillon: boolean;
 }) {
   const disponibles = typesDuSens(sens);
   const [type, setType] = useState<TypeOperationCode>(disponibles[0]);
@@ -51,16 +49,14 @@ export function TesteurOperation({
   });
 
   const lecture = useMemo(() => (resultat ? lireResultat(resultat, types) : null), [resultat, types]);
-  const annee = Number((contexte.fin ?? "").slice(0, 4)) || new Date().getFullYear();
 
   async function tester() {
     setEnCours(true);
     try {
       const res = await testerFlechage({
         domaine,
-        entrees: entreesTest(typeActif, saisie, annee),
+        entrees: entreesTest(typeActif, saisie),
         ...(contexte.periodeId != null ? { periode_id: contexte.periodeId } : contexte.fin ? { date: contexte.fin } : {}),
-        brouillon: surBrouillon,
       });
       setResultat(res.resultat);
     } catch (e) {
@@ -142,7 +138,7 @@ export function TesteurOperation({
           {enCours ? <Loader2 size={15} className="animate-spin" /> : null}
           Tester
         </button>
-        <span className="text-[14px] text-[#64748b]">{surBrouillon ? TEXTES.testeBrouillon : TEXTES.testeEnVigueur}</span>
+        <span className="text-[14px] text-[#64748b]">{TEXTES.testeEnVigueur}</span>
       </div>
 
       {lecture ? (

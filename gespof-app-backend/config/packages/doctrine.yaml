@@ -11,6 +11,12 @@ doctrine:
 
                 profiling_collect_backtrace: '%kernel.debug%'
 
+                # Pas de journal Monolog « doctrine » des requêtes (actif par défaut en debug) : il
+                # garde chaque requête avec ses paramètres pendant la requête HTTP, des centaines de Mo
+                # pour l'import d'un gros fichier. dev.log l'excluait déjà ; les requêtes restent dans
+                # l'onglet Doctrine du profiler.
+                logging: false
+
             # Base Oracle — accès en LECTURE SEULE (schéma précisé dans les requêtes, pas dans l'URL).
             # Nécessite l'extension PHP oci8 ou pdo_oracle (voir ORACLE_DATABASE_URL dans .env).
             # Aucune migration ni écriture ne doit être faite sur cette connexion :

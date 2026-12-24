@@ -16,7 +16,6 @@ enum FamilleCompteExtraction: string
     case CREDITS_DELEGUES = 'CREDITS_DELEGUES';
     case RECETTES_FISCALES = 'RECETTES_FISCALES';
     case MOUVEMENTS_FONDS = 'MOUVEMENTS_FONDS';
-    case FICHES_COMPTES = 'FICHES_COMPTES';
     case DEVERSEMENTS = 'DEVERSEMENTS';
 
     public function libelle(): string
@@ -29,7 +28,6 @@ enum FamilleCompteExtraction: string
             self::CREDITS_DELEGUES => 'Crédits délégués',
             self::RECETTES_FISCALES => 'Recettes fiscales',
             self::MOUVEMENTS_FONDS => 'Mouvements de fonds',
-            self::FICHES_COMPTES => 'Fiches de comptes',
             self::DEVERSEMENTS => 'Déversements',
         };
     }

@@ -1,15 +1,8 @@
-import { API_CONFIG } from "@/shared/config/app";
-import { lireJeton } from "@/shared/lib/auth-stockage";
-import {
-  ErreurApi,
-  EVENEMENT_SESSION_EXPIREE,
-  MESSAGE_SESSION_EXPIREE,
-  requeteApi,
-} from "@/shared/lib/api";
+import { requeteApi } from "@/shared/lib/api";
 import { ENDPOINTS_IMPORTS } from "./endpoints";
 import type { LotImportSof } from "@/portails/Sof/types/imports.interface";
-import { requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
-import type { AnomalieImportSof, VsPrecedent } from "./import-extraction";
+import { envoyerFormulaireDiffere, requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
+import type { AnomalieImportSof, OptionsImportFichier, VsPrecedent } from "./import-extraction";
 
 const BASE = ENDPOINTS_IMPORTS.DC_REGLEMENTS_TVA;
 
@@ -84,61 +77,20 @@ export function importerOracleDcReglementsTva(donnees: {
   });
 }
 
-export async function importerExcelDcReglementsTva(params: {
-  fichier: File;
-  periode_id: number;
-  date_debut?: string;
-  date_fin?: string;
-}): Promise<EtatDcReglementsTva & { nb_anomalies?: number }> {
+export async function importerExcelDcReglementsTva(
+  params: {
+    fichier: File;
+    periode_id: number;
+    date_debut?: string;
+    date_fin?: string;
+  },
+  options?: OptionsImportFichier,
+): Promise<EtatDcReglementsTva & { nb_anomalies?: number }> {
   const fd = new FormData();
   fd.append("fichier", params.fichier);
   fd.append("periode_id", String(params.periode_id));
   if (params.date_debut) fd.append("date_debut", params.date_debut);
   if (params.date_fin) fd.append("date_fin", params.date_fin);
-
-  const token = lireJeton();
-  const headers: Record<string, string> = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  const controller = new AbortController();
-  const minuterie = setTimeout(() => controller.abort(), 180_000);
-
-  try {
-    const reponse = await fetch(
-      `${API_CONFIG.BASE_URL}${BASE}/importer-excel`,
-      {
-        method: "POST",
-        headers,
-        body: fd,
-        signal: controller.signal,
-      },
-    );
-    if (!reponse.ok) {
-      if (reponse.status === 401 && token) {
-        window.dispatchEvent(new Event(EVENEMENT_SESSION_EXPIREE));
-        throw new ErreurApi(reponse.status, MESSAGE_SESSION_EXPIREE);
-      }
-      const corps = (await reponse.json().catch(() => ({}))) as Record<
-        string,
-        unknown
-      >;
-      throw new ErreurApi(
-        reponse.status,
-        reponse.status === 403
-          ? "Vous n'avez pas les droits nécessaires pour cette action."
-          : ((corps.message as string) ?? `Erreur HTTP ${reponse.status}`),
-      );
-    }
-    return (await reponse.json()) as EtatDcReglementsTva & {
-      nb_anomalies?: number;
-    };
-  } catch (erreur) {
-    if (erreur instanceof ErreurApi) throw erreur;
-    if (erreur instanceof DOMException && erreur.name === "AbortError") {
-      throw new ErreurApi(408, "La requête a expiré. Réessayez.");
-    }
-    throw erreur;
-  } finally {
-    clearTimeout(minuterie);
-  }
+  // Déposé, puis importé par un worker (même réponse que l'import direct).
+  return envoyerFormulaireDiffere(`${BASE}/importer-excel`, fd, options);
 }

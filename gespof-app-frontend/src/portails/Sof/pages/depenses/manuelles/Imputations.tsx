@@ -51,7 +51,7 @@ export default function Page() {
       config={{
         titre: "Imputations",
         description:
-          "79 lignes (CSV 42) · SAISIE éditables · CALCULEE depuis Dette Brute, Récap BTA/OTA, Facilités, Agios, Riposte, Solidarité.",
+          "79 lignes (CSV 42) · SAISIE éditables · CALCULEE depuis Dette Brute, Récap BTA/OTA, Facilités, Agios, Riposte, Solidarité · lignes 77 à 80 : copie en lecture seule de la chaîne Retenues pension et CNAMGS.",
         remplace: "« Imputations Dépenses »",
         lignes,
         editable: !lectureSeule,

@@ -123,7 +123,7 @@ class DepensesOracleService
             ];
         }
 
-        // Clé « xrgv » : les entrées de l'ancien script (depenses-reglement-exercice.sql) ne
+        // Clé « xrgv » : les entrées de l'ancien script des règlements de l'exercice (retiré) ne
         // sont jamais relues.
         $cle = 'sof.ora.dc-xrgv.xrgv.'.$debut->format('Ymd').'.'.$fin->format('Ymd');
 

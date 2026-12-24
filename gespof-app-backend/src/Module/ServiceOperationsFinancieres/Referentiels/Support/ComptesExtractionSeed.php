@@ -36,7 +36,7 @@ final class ComptesExtractionSeed
             ...self::avances(),
             ...self::creditsDelegues(),
             ...self::mouvementsFonds(),
-            ...self::fichesComptes(),
+            // Retenues pension et CNAMGS : référentiel à part (sof_retenue_compte), plus semées ici.
             ...self::deversements(),
         ];
     }
@@ -133,69 +133,6 @@ final class ComptesExtractionSeed
         }
 
         return $out;
-    }
-
-    /** @return list<LigneSeed> */
-    public static function fichesComptes(): array
-    {
-        return [
-            [
-                'famille' => FamilleCompteExtraction::FICHES_COMPTES,
-                'compte' => '4311-1',
-                'nature' => null,
-                'libelle' => 'Retenue pension 4311-1',
-                'type' => 'RETENUE_PENSION',
-                'code_srot' => '410',
-                'ordre' => 0,
-            ],
-            [
-                'famille' => FamilleCompteExtraction::FICHES_COMPTES,
-                'compte' => '4311-2',
-                'nature' => null,
-                'libelle' => 'Retenue pension 4311-2',
-                'type' => 'RETENUE_PENSION',
-                'code_srot' => '410',
-                'ordre' => 1,
-            ],
-            [
-                'famille' => FamilleCompteExtraction::FICHES_COMPTES,
-                'compte' => '7251-3',
-                'nature' => null,
-                'libelle' => 'Retenue pension 7251-3',
-                'type' => 'RETENUE_PENSION',
-                'code_srot' => '410',
-                'ordre' => 2,
-            ],
-            [
-                'famille' => FamilleCompteExtraction::FICHES_COMPTES,
-                'compte' => '4663-317',
-                'nature' => null,
-                'libelle' => 'Assurance maladie CNAMGS',
-                'type' => 'ASSURANCE_MALADIE',
-                'code_srot' => '420',
-                'ordre' => 3,
-            ],
-            [
-                'famille' => FamilleCompteExtraction::FICHES_COMPTES,
-                'compte' => '7251-1',
-                'nature' => null,
-                'libelle' => 'Retenue pension 7251-1 (manuel SROT)',
-                'type' => 'RETENUE_PENSION',
-                'code_srot' => '410',
-                'actif' => false,
-                'ordre' => 4,
-            ],
-            [
-                'famille' => FamilleCompteExtraction::FICHES_COMPTES,
-                'compte' => '7251-2',
-                'nature' => null,
-                'libelle' => 'Retenue pension 7251-2 (manuel SROT)',
-                'type' => 'RETENUE_PENSION',
-                'code_srot' => '410',
-                'actif' => false,
-                'ordre' => 5,
-            ],
-        ];
     }
 
     /** @return list<LigneSeed> */

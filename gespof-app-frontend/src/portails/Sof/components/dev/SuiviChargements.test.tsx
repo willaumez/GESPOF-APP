@@ -33,7 +33,7 @@ const element = (id: string, plus: Partial<ElementChargement>): ElementChargemen
 
 const suivi: Suivi = {
   maintenant: "2026-12-21T10:57:00+01:00",
-  cycle: { actif: true, motif: null, dernier: "2026-12-21T09:55:00+01:00", prochain: "2026-12-21T10:25:00+01:00", sessions: 1 },
+  cycle: { actif: true, motif: null, dernier: "2026-12-21T09:55:00+01:00", prochain: "2026-12-21T10:25:00+01:00", intervalle_secondes: 1800, sessions: 1 },
   files: [
     { code: "sof_prechargement", libelle: "Préchargement", en_attente: 1, en_cours: 0, differes: 0, plus_ancien: "2026-12-21T09:55:32+01:00", worker: "absent" },
     { code: "sof_long", libelle: "Traitements", en_attente: 0, en_cours: 0, differes: 0, plus_ancien: null, worker: "repos" },

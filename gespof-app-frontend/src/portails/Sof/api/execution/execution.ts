@@ -226,6 +226,17 @@ export function obtenirExecutionSources(
   );
 }
 
+/** État d'une chaîne dépenses lue par l'exécution (avances au budget, crédits délégués). */
+export type EtatChaineExecution = {
+  cle: "avances" | "cdel";
+  libelle: string;
+  calcule: boolean;
+  mois_non_calcules: number[];
+  /** Page Traitement du mois de la chaîne. */
+  lien: string;
+  message: string | null;
+};
+
 export type ColonneExecution = {
   etat?: string;
   cle: string;
@@ -248,6 +259,7 @@ export function obtenirExecutionTitres(
     sources?: Record<string, SourceMeta>;
     nb_restes_negatifs?: number;
     colonnes?: ColonneExecution[];
+    chaines?: EtatChaineExecution[];
     note?: string;
   }>(
     `${ENDPOINTS_EXECUTION.EXECUTION}/depenses/titres${qDepenses(periodeId, { force: force || undefined })}`,
@@ -264,6 +276,7 @@ export function obtenirExecutionTitresNatures(
     lignes: Array<Record<string, string | number | null | boolean>>;
     manques?: string[];
     sources?: Record<string, SourceMeta>;
+    chaines?: EtatChaineExecution[];
     colonnes?: ColonneExecution[];
   }>(
     `${ENDPOINTS_EXECUTION.EXECUTION}/depenses/titres-natures${qDepenses(periodeId, { force: force || undefined })}`,
@@ -281,6 +294,7 @@ export function obtenirExecutionMissions(
     hors_lf?: string[];
     manques?: string[];
     sources?: Record<string, SourceMeta>;
+    chaines?: EtatChaineExecution[];
     colonnes?: ColonneExecution[];
   }>(
     `${ENDPOINTS_EXECUTION.EXECUTION}/depenses/missions${qDepenses(periodeId, { force: force || undefined })}`,
@@ -336,6 +350,7 @@ export function obtenirExecutionControles(
     nb_restes_negatifs: number;
     manques: string[];
     sources?: Record<string, SourceMeta>;
+    chaines?: EtatChaineExecution[];
     blocage_publication?: boolean;
   }>(
     `${ENDPOINTS_EXECUTION.EXECUTION}/depenses/controles${qDepenses(periodeId, { force: force || undefined })}`,

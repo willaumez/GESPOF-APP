@@ -11,6 +11,7 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\Le
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\Valeur;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDeterministeService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\DepensesManuelles;
+use App\Shared\Exception\DonneesInvalidesException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -39,33 +40,11 @@ final class FlechageDeterministeTest extends KernelTestCase
         $this->date = new \DateTimeImmutable(self::DATE);
     }
 
-    public function testChaineAvancesBudgetViaFlecher(): void
+    public function testLesAvancesNePassentPlusParLaChaineDeTables(): void
     {
-        $lignes = $this->lecteur->chaine2025('AVANCES_BUDGET');
-        self::assertCount(70, $lignes);
-        $total = '0';
-        $sansCode = '0';
-        foreach ($lignes as $l) {
-            $res = $this->flechage->flecher(DomaineFlechage::AVANCE, [
-                'compte' => $l['C_IT'] ?? '',
-                'c_nop' => $l['C_NOP'] ?? '',
-                'nature' => $l['C_NAT'] ?? '',
-                'EXERCICE' => $l['EXERCICE'] ?? '',
-                'annee' => 2025,
-                'D_CPTA' => self::DATE,
-            ], $this->date);
-            $codeAtt = Valeur::normaliser($l['attendu_CODE'] ?? '');
-            $codeObt = $res['code'] === 'NONE' ? '' : Valeur::normaliser($res['code']);
-            self::assertSame($codeAtt, $codeObt, 'CODE');
-            self::assertSame(Valeur::normaliser($l['attendu_TITRE_BUD'] ?? ''), Valeur::normaliser((string) ($res['titre'] ?? '')), 'TITRE_BUD');
-            $montant = $this->montantLigne($l);
-            $total = bcadd($total, $montant, 2);
-            if ($codeObt === '') {
-                $sansCode = bcadd($sansCode, $montant, 2);
-            }
-        }
-        self::assertSame('61007424472.00', $total);
-        self::assertSame('28151526668.00', $sansCode);
+        // Avances au budget : chaîne du mois et référentiel dédié (ReferentielAvancesBudgetServiceTest).
+        $this->expectException(DonneesInvalidesException::class);
+        $this->flechage->flecher(DomaineFlechage::AVANCE, ['compte' => '4701-525', 'c_nop' => 'B', 'nature' => 602504, 'annee' => 2025], $this->date);
     }
 
     public function testChaineCreditsDeleguesViaFlecher(): void
@@ -144,7 +123,9 @@ final class FlechageDeterministeTest extends KernelTestCase
                 'nature' => 605101,
                 'mdr' => 101,
             ], $this->date);
-            self::assertSame('V', $res['code']);
+            // La table REGLEMENTS vient du référentiel « Règlements sur ordonnances » : la variante
+            // ne joue plus, la ligne V dépend de la règle 340, inactive par défaut.
+            self::assertSame('Z', $res['code']);
         } finally {
             if ($prev === null) {
                 unset($_ENV['SOF_COMPAT_EXCEL'], $_SERVER['SOF_COMPAT_EXCEL']);
@@ -165,7 +146,7 @@ final class FlechageDeterministeTest extends KernelTestCase
             'prefixe_ad' => 25,
         ], $this->date);
         self::assertSame('NONE', $res['code']);
-        self::assertSame('C_NOP_R', $res['motif']);
+        self::assertSame('Opération d’ordre', $res['motif'], 'Motif du référentiel « Crédits délégués ».');
     }
 
     public function testMetaContientTableVersionRegle(): void

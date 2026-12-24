@@ -25,9 +25,6 @@ final class InvalidationFlechageListener
 {
     /** Pages dont le contenu dépend des règles de fléchage. */
     public const PAGES = [
-        SofPageOracleCatalogue::DEPENSES_ORDONNANCES,
-        SofPageOracleCatalogue::DEPENSES_AVANCES,
-        SofPageOracleCatalogue::DEPENSES_CDEL,
         SofPageOracleCatalogue::EXECUTION_DEPENSES,
     ];
 

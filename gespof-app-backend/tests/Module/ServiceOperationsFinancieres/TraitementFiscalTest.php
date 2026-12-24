@@ -441,7 +441,7 @@ final class TraitementFiscalTest extends KernelTestCase
         self::assertSame('2673.00', $page['montant']);
     }
 
-    public function testLePrechargementRefaitLeCalculFaitAvantLePetrole(): void
+    public function testLePrechargementRelitLeMoisAvecLePetrole(): void
     {
         $this->connexion->executeStatement('DELETE FROM sof_petrole_execution');
         $service = $this->service();
@@ -453,10 +453,9 @@ final class TraitementFiscalTest extends KernelTestCase
         $prechargeur = self::getContainer()->get(PrechargeurTraitementsMois::class);
         $resultat = $prechargeur->precharger(PrechargeurTraitementsMois::FISCAL, $this->mois(1));
 
-        self::assertSame('Recalculé après l’extraction du pétrole : 1 opération(s) modifiée(s).', $resultat['message']);
+        self::assertStringEndsWith('Relu, décisions conservées.', $resultat['message']);
         self::assertSame('ECARTEE_PETROLE', $this->etats()['PETRO']);
         self::assertFalse($service->synthese($this->mois(1))['a_recalculer']);
-        self::assertStringStartsWith('Déjà en base', $prechargeur->precharger(PrechargeurTraitementsMois::FISCAL, $this->mois(1))['message']);
     }
 
     // ------------------------------------------------------------------ outils
