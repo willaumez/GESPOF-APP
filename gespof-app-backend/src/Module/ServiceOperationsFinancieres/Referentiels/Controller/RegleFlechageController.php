@@ -14,7 +14,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * Page « Règles de fléchage », en consultation : lecture des tables de décision, testeur,
- * couverture. Chaque table se modifie dans son référentiel (Règlements, Crédits délégués,
+ * valeurs connues. Chaque table se modifie dans son référentiel (Règlements, Crédits délégués,
  * Avances au budget, Correspondants).
  */
 #[Route('/api/v1/sof/referentiel/regles-flechage')]
@@ -100,17 +100,6 @@ final class RegleFlechageController extends AbstractController
     {
         return $this->run(fn () => new JsonResponse([
             'resultat' => $this->regleFlechageService->tester($this->payload($request)),
-        ]));
-    }
-
-    /** ?periode_id= : ajoute les lignes NONE de la période (règlements, avances, crédits délégués). */
-    #[Route('/couverture', name: 'sof_regles_flechage_couverture', methods: ['GET'])]
-    public function couverture(Request $request): JsonResponse
-    {
-        return $this->run(fn () => new JsonResponse([
-            'couverture' => $this->regleFlechageService->couverture(
-                $this->entier($request->query->get('periode_id')),
-            ),
         ]));
     }
 

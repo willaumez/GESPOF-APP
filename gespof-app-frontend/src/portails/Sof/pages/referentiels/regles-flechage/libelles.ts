@@ -36,14 +36,6 @@ export function typesDuSens(sens: SensFlechage): TypeOperationCode[] {
   return (Object.keys(TYPES) as TypeOperationCode[]).filter((t) => TYPES[t].sens === sens);
 }
 
-/** Domaine du testeur et de la couverture → type d'opération (les avances ont leur référentiel). */
-export const TYPE_PAR_DOMAINE: Partial<Record<DomaineFlechageCode, TypeOperationCode>> = {
-  reglement: "REGLEMENTS",
-  credit_delegue: "CDEL_CODE",
-  corresp_depense: "CORR_DEPENSES",
-  corresp_recette: "CORR_RECETTES",
-};
-
 export const TITRES: { valeur: number; libelle: string }[] = [
   { valeur: 1, libelle: "1 · Charges financières de la dette" },
   { valeur: 2, libelle: "2 · Personnel" },

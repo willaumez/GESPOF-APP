@@ -18,7 +18,7 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\DateFl
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**
- * Page « Règles de fléchage » : testeur, couverture et valeurs connues. Les tables elles-mêmes
+ * Page « Règles de fléchage » : testeur et valeurs connues. Les tables elles-mêmes
  * sont lues par RegleFlechageLecteur ; leur modification passe par les brouillons des
  * référentiels paramétrables.
  */
@@ -147,19 +147,6 @@ class RegleFlechageService
     }
 
     /**
-     * Couverture : catégories de correspondants sans règle (dernier lot actif). Les règlements, les
-     * avances et les crédits délégués ont leur chaîne du mois, avec ses lignes à classer ; la clé
-     * « domaines » reste, vide. Les comptes de correspondants à classer se lisent dans la chaîne
-     * du mois (Recettes › Correspondants › Traitement du mois).
-     *
-     * @return array<string, mixed>
-     */
-    public function couverture(?int $periodeId): array
-    {
-        return $this->couvertureCorrespondants() + ['domaines' => []];
-    }
-
-    /**
      * Valeurs connues d'une colonne (listes du testeur) : valeurs citées dans les règles en
      * vigueur, plus, pour la catégorie des correspondants, celles du dernier lot importé.
      *
@@ -216,77 +203,6 @@ class RegleFlechageService
             'C_IT' => array_values(array_unique(array_merge([], ...array_column($regles, 'comptes')))),
             default => [],
         };
-    }
-
-    /**
-     * @return array{
-     *   lot_id: int|null,
-     *   lot_importe_le: ?string,
-     *   recettes: list<array{categorie: string, trouve: bool, code: ?string}>,
-     *   depenses: list<array{categorie: string, trouve: bool, code: ?string}>,
-     *   sans_regle: list<array{sens: string, categorie: string}>,
-     *   message: ?string
-     * }
-     */
-    public function couvertureCorrespondants(): array
-    {
-        $lot = $this->dernierLotCorrespondants();
-        if (!$lot instanceof LotImport || $lot->getId() === null) {
-            return [
-                'lot_id' => null,
-                'lot_importe_le' => null,
-                'recettes' => [],
-                'depenses' => [],
-                'sans_regle' => [],
-                'message' => 'Aucun lot Correspondants (DSI) actif trouvé.',
-            ];
-        }
-
-        $recettes = $this->evaluerCategories($this->categoriesDuLot($lot, SensMontantCompte::RECETTE), DomaineFlechage::CORRESP_RECETTE);
-        $depenses = $this->evaluerCategories($this->categoriesDuLot($lot, SensMontantCompte::DEPENSE), DomaineFlechage::CORRESP_DEPENSE);
-        $sans = [];
-        foreach ($recettes as $r) {
-            if (!$r['trouve']) {
-                $sans[] = ['sens' => 'RECETTE', 'categorie' => $r['categorie']];
-            }
-        }
-        foreach ($depenses as $d) {
-            if (!$d['trouve']) {
-                $sans[] = ['sens' => 'DEPENSE', 'categorie' => $d['categorie']];
-            }
-        }
-
-        return [
-            'lot_id' => $lot->getId(),
-            'lot_importe_le' => $lot->getImporteLe()->format('c'),
-            'recettes' => $recettes,
-            'depenses' => $depenses,
-            'sans_regle' => $sans,
-            'message' => null,
-        ];
-    }
-
-    /**
-     * @param list<string> $categories
-     *
-     * @return list<array{categorie: string, trouve: bool, code: ?string}>
-     */
-    private function evaluerCategories(array $categories, DomaineFlechage $domaine): array
-    {
-        sort($categories);
-        $aujourdhui = new \DateTimeImmutable('today');
-        $out = [];
-        foreach ($categories as $cat) {
-            $res = $this->flechageDeterministe->flecher($domaine, ['categorie' => $cat, 'compte' => ''], $aujourdhui);
-            $trouve = $res['code'] !== '' && $res['code'] !== 'NONE';
-            $out[] = [
-                'categorie' => $cat,
-                'trouve' => $trouve,
-                'code' => $trouve ? $res['code'] : null,
-            ];
-        }
-
-        return $out;
     }
 
     /**

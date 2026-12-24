@@ -11,7 +11,7 @@ import type {
 } from "@/portails/Sof/types/regles-flechage.interface";
 import { ENDPOINTS_REFERENTIELS } from "./endpoints";
 
-/** Page « Règles de fléchage », en consultation : tables, testeur, couverture. */
+/** Page « Règles de fléchage », en consultation : tables, testeur, valeurs connues. */
 const BASE = ENDPOINTS_REFERENTIELS.REGLES_FLECHAGE;
 
 function avecRequete(chemin: string, params: Record<string, string | number | undefined>): string {
