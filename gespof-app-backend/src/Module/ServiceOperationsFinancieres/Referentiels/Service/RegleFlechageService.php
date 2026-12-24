@@ -246,7 +246,6 @@ class RegleFlechageService
 
         return match ($page) {
             'avances' => sprintf('Nature IG %s (%s)', ($v['nature_ig'] ?? '') !== '' ? $v['nature_ig'] : '—', $exercice),
-            'credits-delegues' => sprintf("Nature d'opération %s", ($v['nature_operation'] ?? '') !== '' ? $v['nature_operation'] : '—'),
             default => ($v['categorie'] ?? '') !== '' ? (string) $v['categorie'] : 'Sans catégorie',
         };
     }

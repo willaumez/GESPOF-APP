@@ -54,11 +54,3 @@ export function extraireReglements(
   });
 }
 
-export function extraireCreditsDelegues(
-  dateDebut: string,
-  dateFin: string,
-): Promise<ExtractionOperationsDope> {
-  return requeteApi(`${BASE}/credits-delegues?${queryPeriode(dateDebut, dateFin)}`, {
-    timeoutMs: 180_000,
-  });
-}

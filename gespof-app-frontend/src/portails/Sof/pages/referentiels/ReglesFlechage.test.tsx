@@ -159,10 +159,10 @@ const couverture = {
     message: null,
     domaines: [
       {
-        domaine: "credit_delegue",
-        onglet: "cd",
-        libelle: "Crédits délégués",
-        page: "credits-delegues",
+        domaine: "avance",
+        onglet: "av",
+        libelle: "Avances au budget",
+        page: "avances",
         periode: null,
         nombre_lignes: 10,
         montant_total: "0",
@@ -170,8 +170,8 @@ const couverture = {
         montant_non_flechees: "48200000.00",
         par_motif: [],
         par_valeur: [
-          { valeurs: { nature_operation: "R" }, table: "CDEL_CODE", regle: 900, motif: "C_NOP_R", nombre: 3, montant: "48200000.00", a_traiter: true, libelle: "Nature d'opération R" },
-          { valeurs: { nature_operation: "O" }, table: "CDEL_CODE", regle: 10, motif: "X", nombre: 1, montant: "10.00", a_traiter: false, libelle: "Exclue" },
+          { valeurs: { exercice: "exercice", nature_ig: "ZZ", titre: "" }, table: "ABCD", regle: 900, motif: "AUCUNE_REGLE", nombre: 3, montant: "48200000.00", a_traiter: true, libelle: "Nature IG ZZ (de l'exercice)" },
+          { valeurs: { exercice: "exercice", nature_ig: "OO", titre: "" }, table: "ABCD", regle: 10, motif: "X", nombre: 1, montant: "10.00", a_traiter: false, libelle: "Exclue" },
         ],
       },
     ],
@@ -320,11 +320,11 @@ describe("Règles de fléchage (page simple)", () => {
     const onglet = await screen.findByRole("tab", { name: /À traiter\s*1/ });
     fireEvent.click(onglet);
 
-    expect(screen.getByText("Crédits délégués · Nature d'opération R")).toBeTruthy();
+    expect(screen.getByText("Avances au budget · Nature IG ZZ (de l'exercice)")).toBeTruthy();
     expect(screen.getByText(/48\s200\s000 FCFA/)).toBeTruthy();
     expect(screen.queryByText(/Exclue/)).toBeNull();
-    // Crédits délégués : deux règles fixes, rien à ajouter. Les correspondants se classent ailleurs.
-    expect(screen.queryByRole("button", { name: "Choisir une ligne SROT" })).toBeNull();
+    // Une avance sans règle : le chef peut en écrire une. Les correspondants se classent ailleurs.
+    expect(screen.getByRole("button", { name: "Choisir une ligne SROT" })).toBeTruthy();
     expect(screen.getByText(/Les comptes de correspondants se classent dans Recettes › Correspondants/)).toBeTruthy();
   });
 

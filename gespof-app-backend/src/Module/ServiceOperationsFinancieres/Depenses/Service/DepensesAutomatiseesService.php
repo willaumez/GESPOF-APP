@@ -25,8 +25,8 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Service\FlechageDetermi
 use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
 
 /**
- * Pages SOF › Dépenses automatisées (crédits délégués, avances). Les règlements sur ordonnances ont
- * leur chaîne : Depenses/Reglements.
+ * Page SOF › Dépenses automatisées : avances au budget. Les règlements sur ordonnances et les crédits
+ * délégués ont leur chaîne : Depenses/Reglements et Depenses/CreditsDelegues.
  */
 class DepensesAutomatiseesService
 {
@@ -34,17 +34,6 @@ class DepensesAutomatiseesService
 
     /** @var array<string, array{title: string, description: string, domaine: DomaineFlechage, source_table: string, codes: array<string, string>}> */
     private const PAGES = [
-        'credits-delegues' => [
-            'title' => 'Crédits délégués',
-            'description' => 'Dépenses fléchées à partir des imports IG crédits délégués.',
-            'domaine' => DomaineFlechage::CREDIT_DELEGUE,
-            'source_table' => 'dep_auto_credits_delegues',
-            'codes' => [
-                'AI' => 'Crédits délégués · exercice courant',
-                'D1' => 'Crédits délégués · arriérés',
-                self::NONE => 'Non fléchées',
-            ],
-        ],
         'avances' => [
             'title' => 'Avances au budget',
             'description' => 'Dépenses fléchées à partir des imports IG avances 4701-5 / 4706-1.',
@@ -97,7 +86,6 @@ class DepensesAutomatiseesService
         if (!$force) {
             $pageCode = match ($page) {
                 'avances' => SofPageOracleCatalogue::DEPENSES_AVANCES,
-                'credits-delegues' => SofPageOracleCatalogue::DEPENSES_CDEL,
                 default => null,
             };
             if ($pageCode !== null) {
@@ -213,7 +201,6 @@ class DepensesAutomatiseesService
         $annee = $periode->getExercice()->getAnnee();
         $prefixeAd = $periode->getExercice()->getPrefixeAd();
         $raw = match ($page) {
-            'credits-delegues' => $this->chargerCreditsDelegues($periode, false),
             'avances' => $this->chargerAvances($periode, false),
             default => throw new DonneesInvalidesException('Page de dépenses automatisées inconnue.'),
         };
@@ -255,9 +242,6 @@ class DepensesAutomatiseesService
                 'nature_ig' => trim((string) ($ligne['nature'] ?? '')),
                 'titre' => isset($meta['titre_ab']) ? (string) $meta['titre_ab'] : '',
             ],
-            'credits-delegues' => [
-                'nature_operation' => trim((string) ($ligne['c_nop'] ?? '')),
-            ],
             default => [],
         };
     }
@@ -284,7 +268,6 @@ class DepensesAutomatiseesService
         $annee = $periode->getExercice()->getAnnee();
         $prefixeAd = $periode->getExercice()->getPrefixeAd();
         $raw = match ($page) {
-            'credits-delegues' => $this->chargerCreditsDelegues($periode, false),
             'avances' => $this->chargerAvances($periode, false),
             default => throw new DonneesInvalidesException('Page de dépenses automatisées inconnue.'),
         };
@@ -378,7 +361,6 @@ class DepensesAutomatiseesService
         $annee = $periode->getExercice()->getAnnee();
         $prefixeAd = $periode->getExercice()->getPrefixeAd();
         $raw = match ($page) {
-            'credits-delegues' => $this->chargerCreditsDelegues($periode, $force),
             'avances' => $this->chargerAvances($periode, $force),
             default => throw new DonneesInvalidesException('Page de dépenses automatisées inconnue.'),
         };
@@ -403,13 +385,14 @@ class DepensesAutomatiseesService
     }
 
     /**
-     * Préchauffe Avances + CDEL en parallèle (workers) — utilisé par Exécution des dépenses.
+     * Préchauffe les deux lectures des avances en parallèle (workers) — utilisé par Exécution des
+     * dépenses. Les crédits délégués viennent de leur chaîne (lot IG 4742).
      */
     public function prechaufferBlocsExecution(Periode $periode, bool $force = false): void
     {
         [$debut, $fin] = $this->plageExerciceADate($periode);
         $this->oracleLecture->prechauffer(
-            ['ig-avances-etat', 'ig-avances-postes', 'ig-cdel-4742'],
+            ['ig-avances-etat', 'ig-avances-postes'],
             new PlageDates(new \DateTimeImmutable($debut), new \DateTimeImmutable($fin)),
             $force,
         );
@@ -427,79 +410,6 @@ class DepensesAutomatiseesService
             ->format('Y-m-d');
 
         return [$debut, $fin];
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function chargerCreditsDelegues(Periode $periodeSelectionnee, bool $force = false): array
-    {
-        [$debut, $fin] = $this->plageExerciceADate($periodeSelectionnee);
-        try {
-            $this->oracleLecture->prechauffer(
-                ['ig-cdel-4742'],
-                new PlageDates(new \DateTimeImmutable($debut), new \DateTimeImmutable($fin)),
-                $force,
-            );
-            $extrait = $this->depensesOracleService->extraireCreditsDelegues($debut, $fin, false);
-        } catch (\Throwable) {
-            return [];
-        }
-
-        $lignes = [];
-        $i = 0;
-        foreach ($extrait['lignes'] ?? [] as $op) {
-            ++$i;
-            $montant = $this->decimal($op['m_regl'] ?? $op['m_oper'] ?? null);
-            if (0 === bccomp($montant, '0.00', 2)) {
-                continue;
-            }
-            // Exercice (courant / arriéré) et anomalies : posés par le fléchage (table
-            // CDEL_EXERCICE), seule source. Nature : C_REF2 seulement.
-            $cRef1 = $this->texte($op['c_ref1'] ?? null);
-            $cRef2 = $this->texte($op['c_ref2'] ?? null);
-            $mois = $this->moisDepuisDate($op['d_cpta'] ?? null) ?? $periodeSelectionnee->getMois();
-
-            $lignes[] = [
-                'source_id' => 'live-'.$i,
-                'periode' => $periodeSelectionnee,
-                'mois' => $mois,
-                'montant' => $montant,
-                'categorie' => null,
-                'compte' => $this->texte($op['c_it'] ?? null),
-                'nature' => $this->texte($op['c_nat'] ?? null),
-                'type_exercice' => null,
-                'titre' => $cRef2,
-                'mdr' => $this->texte($op['c_mdr'] ?? null),
-                'c_nop' => $this->texte($op['c_nop'] ?? null),
-                'c_ref1' => $cRef1,
-                'c_ref2' => $cRef2,
-                'd_cpta' => $this->texte($op['d_cpta'] ?? null),
-                'detail' => [
-                    'exercice' => $cRef1,
-                    'type_exercice' => null,
-                    'anomalie' => null,
-                    'mode' => $this->texte($op['c_nop'] ?? null),
-                    'mdr' => $this->texte($op['c_mdr'] ?? null),
-                    'nature' => $this->texte($op['c_nat'] ?? null),
-                    'titre' => $cRef2,
-                    'libelle' => $this->texte($op['l_np'] ?? null),
-                    'numero_reglement' => $this->texte($op['n_regl'] ?? null),
-                ],
-                'search' => $this->searchable([
-                    $cRef1,
-                    $op['c_ref2'] ?? null,
-                    $op['c_mdr'] ?? null,
-                    $op['c_nat'] ?? null,
-                    $op['l_np'] ?? null,
-                    $op['n_regl'] ?? null,
-                    $op['c_it'] ?? null,
-                    $op['c_nop'] ?? null,
-                ]),
-            ];
-        }
-
-        return $lignes;
     }
 
     /**
@@ -795,16 +705,6 @@ class DepensesAutomatiseesService
         ];
 
         return match ($page) {
-            'credits-delegues' => $base + [
-                'exercice' => $ligne['detail']['exercice'] ?? null,
-                'type_exercice' => $ligne['detail']['type_exercice'] ?? null,
-                'anomalie' => $ligne['detail']['anomalie'] ?? null,
-                'mode' => $ligne['detail']['mode'] ?? null,
-                'nature' => $ligne['detail']['nature'] ?? null,
-                'titre' => $ligne['detail']['titre'] ?? null,
-                'libelle' => $ligne['detail']['libelle'] ?? null,
-                'numero_reglement' => $ligne['detail']['numero_reglement'] ?? null,
-            ],
             'avances' => $base + [
                 'compte' => $ligne['detail']['compte'] ?? null,
                 'mode' => $ligne['detail']['mode'] ?? null,
@@ -1049,7 +949,6 @@ class DepensesAutomatiseesService
     private function messageVide(string $page): string
     {
         return match ($page) {
-            'credits-delegues' => 'Aucun lot actif ig-cdel pour cet exercice.',
             'avances' => 'Aucun lot actif ig-avances pour cet exercice.',
             default => 'Aucune donnée.',
         };

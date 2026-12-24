@@ -4,9 +4,7 @@ import { requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
 import { ENDPOINTS_DEPENSES } from "./endpoints";
 import type { PeriodeSof } from "@/portails/Sof/types/referentiel.interface";
 
-export type DepenseAutomatiseeSlug =
-  | "credits-delegues"
-  | "avances";
+export type DepenseAutomatiseeSlug = "avances";
 
 export type VueDepensesAutomatisees = "agregee" | "detail";
 export type AffichageDepensesAutomatisees = "mois" | "cumul";

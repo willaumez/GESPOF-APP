@@ -102,7 +102,6 @@ final class OngletsFlechage
     {
         return match ($domaine) {
             DomaineFlechage::AVANCE => 'avances',
-            DomaineFlechage::CREDIT_DELEGUE => 'credits-delegues',
             default => null,
         };
     }

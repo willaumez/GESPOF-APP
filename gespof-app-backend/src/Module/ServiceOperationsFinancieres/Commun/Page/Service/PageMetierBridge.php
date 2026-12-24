@@ -61,9 +61,6 @@ final class PageMetierBridge
             SofPageOracleCatalogue::DEPENSES_AVANCES => $this->depensesAutomatiseesService->obtenir(
                 'avances', $periodeId, 'agregee', 'mois', [], false,
             ),
-            SofPageOracleCatalogue::DEPENSES_CDEL => $this->depensesAutomatiseesService->obtenir(
-                'credits-delegues', $periodeId, 'agregee', 'mois', [], false,
-            ),
             SofPageOracleCatalogue::DEPENSES_PERSONNEL_RCDD => $this->oracleLecture->lireToutes('ig-rcdd', $plage, false),
             SofPageOracleCatalogue::CUT_MVM => $this->oracleLecture->lireToutes('ig-mvm-fe', $plage, false),
             default => throw new DonneesInvalidesException(sprintf('Métier non branché : %s', $pageCode)),
@@ -89,9 +86,6 @@ final class PageMetierBridge
             SofPageOracleCatalogue::CUT_MVM => $this->oracleLecture->lireToutes('ig-mvm-fe', $plage, false),
             SofPageOracleCatalogue::DEPENSES_AVANCES => $this->depensesAutomatiseesService->recalculer(
                 'avances', $periodeId, 'agregee', 'mois', [],
-            ),
-            SofPageOracleCatalogue::DEPENSES_CDEL => $this->depensesAutomatiseesService->recalculer(
-                'credits-delegues', $periodeId, 'agregee', 'mois', [],
             ),
             SofPageOracleCatalogue::EXECUTION_DEPENSES => $this->calculer($pageCode, $plage, $periodeId, true),
             SofPageOracleCatalogue::EXECUTION_RAP => $this->calculer($pageCode, $plage, $periodeId, false),

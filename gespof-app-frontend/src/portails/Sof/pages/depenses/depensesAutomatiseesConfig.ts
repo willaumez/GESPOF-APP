@@ -30,34 +30,6 @@ export const DEPENSES_AUTOMATISEES_CONFIG: Record<
   DepenseAutomatiseeSlug,
   DepensesAutomatiseesPageConfig
 > = {
-  "credits-delegues": {
-    slug: "credits-delegues",
-    title: "Crédits délégués",
-    description:
-      "Dépenses calculées à partir des imports IG crédits délégués et des règles de fléchage. Anomalie AD_FORMAT_ANORMAL si C_REF1 ≠ 10 chiffres (à confirmer).",
-    importSourceCode: "ig-cdel-4742",
-    oraclePresets: ["ig-cdel-4742", "dc-cdel"],
-    pageCode: "depenses.credits-delegues",
-    detailColumns: [
-      {
-        key: "exercice",
-        label: "Exercice",
-        render: (ligne) => ligne.type_exercice ?? ligne.exercice,
-      },
-      {
-        key: "anomalie",
-        label: "Anomalie",
-        mono: true,
-        render: (ligne) => ligne.anomalie ?? null,
-      },
-      { key: "mois_libelle", label: "Mois" },
-      { key: "mode", label: "Mode", mono: true },
-      { key: "nature", label: "Nature" },
-      { key: "montant", label: "Montant", align: "right", mono: true },
-      { key: "code", label: "Code", mono: true },
-      { key: "titre", label: "Titre", mono: true },
-    ],
-  },
   avances: {
     slug: "avances",
     title: "Avances au budget",

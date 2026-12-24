@@ -48,12 +48,6 @@ final class DepensesController extends AbstractController
         return $this->extraire($request, fn (string $d, string $f): array => $this->depensesOracleService->extraireReglements($d, $f));
     }
 
-    #[Route('/credits-delegues', name: 'sof_depenses_credits_delegues', methods: ['GET'])]
-    public function creditsDelegues(Request $request): JsonResponse
-    {
-        return $this->extraire($request, fn (string $d, string $f): array => $this->depensesOracleService->extraireCreditsDelegues($d, $f));
-    }
-
     /**
      * @param callable(string, string): array<string, mixed> $extracteur
      */

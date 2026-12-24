@@ -33,9 +33,7 @@ final class SimulationFlechageService
         'REGLEMENTS' => ['avances'],
         'ABCD' => ['avances'],
         'TITRE_AVANCES' => ['avances'],
-        'TITRE_AB' => ['avances', 'credits-delegues'],
-        'CDEL_CODE' => ['credits-delegues'],
-        'CDEL_EXERCICE' => ['credits-delegues'],
+        'TITRE_AB' => ['avances'],
     ];
 
     private const EXEMPLES = 6;

@@ -25,7 +25,6 @@ final class ImpactFlechageLecteur
     /** Page à recalculer pour chaque source de ligne_flechee. */
     public const PAGE_PAR_SOURCE = [
         'dep_auto_avances' => 'avances',
-        'dep_auto_credits_delegues' => 'credits-delegues',
     ];
 
     public function __construct(
