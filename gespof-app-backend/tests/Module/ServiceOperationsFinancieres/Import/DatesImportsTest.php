@@ -8,6 +8,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\FamilleCompteExtraction;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeDcMandat;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\FormatImportRegistry;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\LecteurFichierExcelImport;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\Enum\TypeColonneImport;
 use App\Module\ServiceOperationsFinancieres\Imports\Service\DcReglementsOrdonnancesService;
 use App\Module\ServiceOperationsFinancieres\Imports\Service\DcReglementsTvaService;
 use App\Module\ServiceOperationsFinancieres\Imports\Service\IgAvancesBudgetService;
@@ -17,6 +18,7 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtracti
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -115,6 +117,53 @@ final class DatesImportsTest extends KernelTestCase
         }
     }
 
+    /**
+     * Formats du lecteur commun qui ont une colonne de date, avec la colonne testée.
+     *
+     * @return iterable<string, array{0: string, 1: string}>
+     */
+    public static function formatsDates(): iterable
+    {
+        yield 'F1 opérations IG' => ['F1', 'D_CPTA'];
+        yield 'F2 règlements XRGV' => ['F2', 'DAT_REGL'];
+        yield 'F3 ordonnances XLOP' => ['F3', 'D_VISA'];
+        yield 'F4 règlements mandats TVA' => ['F4', 'DAT_REGL'];
+        yield 'F5 RAP mandats TVA' => ['F5', 'DAT_REGL'];
+        yield 'F8 RUSID' => ['F8', 'D_CPTA'];
+        yield 'F9 déversements RCDD' => ['F9', 'D_DEV'];
+        yield 'F14 RAP mode BOP' => ['F14-BOP', 'D_VISA'];
+        yield 'F14 RAP avant BOP' => ['F14-AVANT', 'D_VISA'];
+        yield 'fiches de comptes' => ['FICHE-COMPTE', 'D_CPTA'];
+    }
+
+    #[DataProvider('formatsDates')]
+    public function testDatesDeChaqueFormatDuLecteurCommun(string $code, string $colonneDate): void
+    {
+        $format = self::getContainer()->get(FormatImportRegistry::class)->format($code);
+        $lecteur = self::getContainer()->get(LecteurFichierExcelImport::class);
+        $entetes = [];
+        $base = [];
+        foreach ($format->colonnes() as $colonne) {
+            $entetes[] = $colonne->nomCanonique;
+            $base[$colonne->nomCanonique] = match ($colonne->type) {
+                TypeColonneImport::MONTANT => 1000,
+                TypeColonneImport::DATE => '15/02/2032',
+                default => 'X1',
+            };
+        }
+        self::assertContains($colonneDate, $entetes);
+
+        $lisible = $this->fichier($entetes, $colonneDate, $base, illisible: false);
+        self::assertSame(['2032-01-03', '2032-01-03'], array_column($lecteur->lireComplet($lisible, $format), $colonneDate), 'Date typée affichée 01/03/2032, puis texte « 03/01/2032 ».');
+
+        try {
+            $lecteur->lireComplet($this->fichier($entetes, $colonneDate, $base), $format);
+            self::fail('L’import aurait dû être refusé.');
+        } catch (DonneesInvalidesException $e) {
+            self::assertStringContainsString(sprintf('ligne 4, %s « 2032-13-45 »', $colonneDate), $e->getMessage());
+        }
+    }
+
     public function testLaCommandeListeLesDatesSuspectes(): void
     {
         $this->importer('ig-cdel', $this->fichier(['C_PCA', 'D_CPTA', 'N_REGL', 'N_LIG_R', 'C_IT', 'C_REF1', 'C_REF2', 'M_REGL', 'C_NOP'], 'D_CPTA', $this->valeursDeBase('ig-cdel'), illisible: false));
@@ -178,7 +227,7 @@ final class DatesImportsTest extends KernelTestCase
         $classeur = new Spreadsheet();
         $feuille = $classeur->getActiveSheet();
         $feuille->fromArray([$entetes]);
-        $lettre = chr(ord('A') + array_search($colonneDate, $entetes, true));
+        $lettre = Coordinate::stringFromColumnIndex((int) array_search($colonneDate, $entetes, true) + 1);
         $dates = [Date::PHPToExcel(new \DateTimeImmutable('2032-01-03')), '03/01/2032'];
         if ($illisible) {
             $dates[] = '2032-13-45';
@@ -188,7 +237,7 @@ final class DatesImportsTest extends KernelTestCase
             foreach ($entetes as $i => $nom) {
                 if ($nom !== $colonneDate) {
                     $valeur = $base[$nom] ?? null;
-                    $feuille->setCellValue(chr(ord('A') + $i).$ligne, \is_string($valeur) && str_starts_with($valeur, 'R') ? $valeur.$ligne : $valeur);
+                    $feuille->setCellValue(Coordinate::stringFromColumnIndex($i + 1).$ligne, \is_string($valeur) && str_starts_with($valeur, 'R') ? $valeur.$ligne : $valeur);
                 }
             }
             if (\is_string($date)) {
