@@ -12,6 +12,8 @@ use App\Module\ServiceOperationsFinancieres\Entite\Periode;
 use App\Module\ServiceOperationsFinancieres\Enum\FormatImport;
 use App\Module\ServiceOperationsFinancieres\Enum\Mois;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\DateCellule;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\DateIllisibleException;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\LecteurExcelEnContinu;
 use App\Module\ServiceOperationsFinancieres\Imports\Support\EcritureLotParPaquets;
 use App\Module\ServiceOperationsFinancieres\Imports\Repository\DcReglementRepository;
@@ -29,6 +31,9 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  */
 class DcReglementsOrdonnancesService
 {
+    /** Colonnes de date (DateCellule) : une valeur illisible rejette la ligne, notée en anomalie du lot. */
+    private const COLONNES_DATE = ['DAT_REGL', 'D_EMIS', 'D_ECHE'];
+
     private const SOURCE = 'dc-regl';
     private const BATCH_INSERT = 250;
 
@@ -253,6 +258,11 @@ class DcReglementsOrdonnancesService
 
         $normalisees = [];
         foreach ($brutes as $i => $ligne) {
+            $rejet = $this->rejetDate($ligne, $i + 2);
+            if ($rejet !== null) {
+                $normalisees[] = $rejet;
+                continue;
+            }
             $normalisee = $this->normaliserOracle($ligne);
             $normalisee['_ligne_source'] = $i + 2;
             $normalisees[] = $normalisee;
@@ -332,6 +342,11 @@ class DcReglementsOrdonnancesService
                 foreach ($headerRow as $col => $idx) {
                     $assoc[$col] = $row[$idx] ?? null;
                 }
+                $rejet = $this->rejetDate($assoc, $numero);
+                if ($rejet !== null) {
+                    yield $rejet;
+                    continue;
+                }
                 $normalisee = $this->normaliserExcel($assoc);
                 $normalisee['_ligne_source'] = $numero;
                 yield $normalisee;
@@ -388,6 +403,10 @@ class DcReglementsOrdonnancesService
         $acceptees = (function () use ($lignes, &$anomalies, &$total, &$premiere, &$derniere, &$vus, &$clesDoublon, &$nbDoublons): \Generator {
             foreach ($lignes as $i => $ligne) {
                 $numLigne = (int) ($ligne['_ligne_source'] ?? $i + 2);
+                if (isset($ligne['_rejet'])) {
+                    $anomalies[] = ['ligne' => $numLigne] + $ligne['_rejet'];
+                    continue;
+                }
                 // E-20 : clé 20 colonnes ; doublons gardés avec indicateur (pas retirés).
                 $cle = $this->cleDoublon($ligne);
                 $estDoublon = false;
@@ -916,40 +935,28 @@ class DcReglementsOrdonnancesService
         return [$debut, $fin];
     }
 
+    /**
+     * Ligne rejetée si une de ses dates est illisible (DateCellule) : elle part en anomalie du lot.
+     *
+     * @param array<string, mixed> $ligne
+     *
+     * @return array{_ligne_source: int, _rejet: array{colonne: string, motif: string}}|null
+     */
+    private function rejetDate(array $ligne, int $numero): ?array
+    {
+        $illisible = DateCellule::premiereIllisible($ligne, self::COLONNES_DATE);
+
+        return $illisible === null ? null : ['_ligne_source' => $numero, '_rejet' => ['colonne' => $illisible['colonne'], 'motif' => DateCellule::motifRejet($illisible['colonne'], $illisible['valeur'])]];
+    }
+
+    /** Date lue par DateCellule ; null si vide (les lignes aux dates illisibles sont déjà rejetées). */
     private function parserDate(mixed $value): ?\DateTimeImmutable
     {
-        if ($value instanceof \DateTimeImmutable) {
-            return $value->setTime(0, 0);
-        }
-        if ($value instanceof \DateTimeInterface) {
-            return \DateTimeImmutable::createFromInterface($value)->setTime(0, 0);
-        }
-        if (\is_numeric($value) && (float) $value > 20000) {
-            try {
-                $date = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject((float) $value);
-
-                return \DateTimeImmutable::createFromMutable($date)->setTime(0, 0);
-            } catch (\Throwable) {
-                return null;
-            }
-        }
-
-        $brut = trim((string) ($value ?? ''));
-        if ($brut === '') {
+        try {
+            return DateCellule::lire($value);
+        } catch (DateIllisibleException) {
             return null;
         }
-
-        foreach (['Y-m-d', 'd/m/Y', 'd-m-Y'] as $format) {
-            $date = \DateTimeImmutable::createFromFormat('!'.$format, $brut);
-            if ($date instanceof \DateTimeImmutable) {
-                $erreurs = \DateTimeImmutable::getLastErrors();
-                if (($erreurs['warning_count'] ?? 0) === 0 && ($erreurs['error_count'] ?? 0) === 0) {
-                    return $date;
-                }
-            }
-        }
-
-        return null;
     }
 
     /**

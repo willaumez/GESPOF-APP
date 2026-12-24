@@ -36,6 +36,13 @@ final class LecteurFichierExcelImport
         $anomalies = [];
         $total = '0.00';
         foreach ($this->lignesFormat($cheminFichier, $format, $controle) as $ligne) {
+            $illisibles = $ligne['_dates_illisibles'] ?? [];
+            unset($ligne['_dates_illisibles']);
+            foreach ($illisibles as $d) {
+                if (\count($anomalies) < 200) {
+                    $anomalies[] = ['ligne' => $ligne['_ligne'], 'colonne' => $d['colonne'], 'severite' => 'erreur', 'message' => sprintf('Date illisible « %s ».', $d['valeur'])];
+                }
+            }
             ++$nb;
             if (\count($apercu) < 20) {
                 $apercu[] = $ligne;
@@ -70,13 +77,23 @@ final class LecteurFichierExcelImport
 
     /**
      * Lecture complète (validation import métier, hors jeton d'aperçu), en une seule lecture du fichier.
+     * Une date illisible fait refuser l'import (n° de ligne, colonne, valeur), sauf pour un appelant qui
+     * rejette lui-même ces lignes ($datesIllisiblesGardees : la valeur lue est rendue telle quelle).
      *
      * @return list<array<string, mixed>>
      */
-    public function lireComplet(string $cheminFichier, FormatImportDefinition $format): array
+    public function lireComplet(string $cheminFichier, FormatImportDefinition $format, bool $datesIllisiblesGardees = false): array
     {
         $controle = null;
-        $lignes = iterator_to_array($this->lignesFormat($cheminFichier, $format, $controle), false);
+        $lignes = [];
+        $illisibles = [];
+        foreach ($this->lignesFormat($cheminFichier, $format, $controle) as $ligne) {
+            foreach ($ligne['_dates_illisibles'] ?? [] as $d) {
+                $illisibles[] = sprintf('ligne %d, %s « %s »', $ligne['_ligne'], $d['colonne'], $d['valeur']);
+            }
+            unset($ligne['_dates_illisibles']);
+            $lignes[] = $ligne;
+        }
         if ($controle === null) {
             throw new DonneesInvalidesException('Aucune feuille exploitable dans le fichier.');
         }
@@ -84,6 +101,15 @@ final class LecteurFichierExcelImport
             throw new DonneesInvalidesException(
                 'Colonnes obligatoires manquantes : '.implode(', ', (array) ($controle['manquantes'] ?? [])),
             );
+        }
+        if ($illisibles !== [] && !$datesIllisiblesGardees) {
+            throw new DonneesInvalidesException(sprintf(
+                '%d date(s) illisible(s) (format attendu %s ou AAAA-MM-JJ) : %s%s.',
+                \count($illisibles),
+                $this->formatLisible($format->formatDateTexte()),
+                implode(' ; ', \array_slice($illisibles, 0, 10)),
+                \count($illisibles) > 10 ? ' ; …' : '',
+            ));
         }
 
         return $lignes;
@@ -104,6 +130,12 @@ final class LecteurFichierExcelImport
         $feuilles = $nomVoulu !== null ? iterator_to_array($this->nomsFeuilles($cheminFichier), false) : [];
         $nomTrouve = $nomVoulu !== null && \in_array(true, array_map(static fn (array $f): bool => strcasecmp(trim($f['nom']), $nomVoulu) === 0, $feuilles), true);
         $ligneEnTete = max(1, $format->ligneEnTete());
+        $colonnesDate = [];
+        foreach ($format->colonnes() as $col) {
+            if ($col->type === TypeColonneImport::DATE) {
+                $colonnesDate[$col->nomCanonique] = true;
+            }
+        }
 
         foreach ($this->lecteurExcel->feuilles($cheminFichier) as $feuille) {
             $retenue = match ($format->modeFeuille()) {
@@ -137,7 +169,18 @@ final class LecteurFichierExcelImport
                 }
                 $assoc = [];
                 foreach ($map as $col => $idx) {
-                    $assoc[$col] = self::texteCellule($row[$idx] ?? null);
+                    $valeur = $row[$idx] ?? null;
+                    if (!isset($colonnesDate[$col])) {
+                        $assoc[$col] = self::texteCellule($valeur);
+                        continue;
+                    }
+                    // Colonne de date : « AAAA-MM-JJ » (voir DateCellule) ; une valeur illisible est gardée et signalée.
+                    try {
+                        $assoc[$col] = DateCellule::lire($valeur, $format->formatDateTexte())?->format('Y-m-d');
+                    } catch (DateIllisibleException $e) {
+                        $assoc[$col] = self::texteCellule($valeur);
+                        $assoc['_dates_illisibles'][] = ['colonne' => $col, 'valeur' => $e->valeur];
+                    }
                 }
                 $assoc['_ligne'] = $numero;
                 yield $assoc;
@@ -159,6 +202,12 @@ final class LecteurFichierExcelImport
             \is_float($valeur) => self::decimal($valeur),
             default => $valeur,
         };
+    }
+
+    /** « d/m/Y » → « JJ/MM/AAAA ». */
+    private function formatLisible(string $format): string
+    {
+        return strtr($format, ['d' => 'JJ', 'm' => 'MM', 'Y' => 'AAAA', 'j' => 'J', 'n' => 'M']);
     }
 
     /** Décimal sans notation scientifique ni zéros inutiles (« 1234.5 », « 2983402924 »). */
@@ -223,14 +272,6 @@ final class LecteurFichierExcelImport
                     'message' => 'Montant non numérique.',
                 ];
             }
-            if ($col->type === TypeColonneImport::DATE && !$this->estDateValide($v)) {
-                $out[] = [
-                    'ligne' => $no,
-                    'colonne' => $col->nomCanonique,
-                    'severite' => 'avertissement',
-                    'message' => 'Date invalide ou non reconnue.',
-                ];
-            }
         }
 
         if ($format->code() === 'FICHE-COMPTE') {
@@ -288,21 +329,5 @@ final class LecteurFichierExcelImport
         $s = str_replace(',', '.', $s);
 
         return number_format((float) $s, 2, '.', '');
-    }
-
-    private function estDateValide(mixed $v): bool
-    {
-        if ($v instanceof \DateTimeInterface) {
-            return true;
-        }
-        if (is_numeric($v)) {
-            return true;
-        }
-        $s = trim((string) $v);
-        if ($s === '') {
-            return false;
-        }
-
-        return strtotime($s) !== false || preg_match('#\d{1,2}/\d{1,2}/\d{2,4}#', $s) === 1;
     }
 }

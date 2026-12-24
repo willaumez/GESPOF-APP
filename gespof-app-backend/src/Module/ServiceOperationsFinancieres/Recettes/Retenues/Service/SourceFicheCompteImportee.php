@@ -47,7 +47,8 @@ final class SourceFicheCompteImportee implements SourceMouvementsRetenues
             }
             $fichiers[] = [
                 'origine' => sprintf('%s (déposé le %s)', $depot['fichier_nom'], substr((string) $depot['depose_le'], 0, 10)),
-                'lignes' => $this->lecteur->lireComplet($depot['fichier_path'], $format),
+                // Une ligne à la date illisible est comptée dans « ignorées » par le traitement, pas refusée en bloc.
+                'lignes' => $this->lecteur->lireComplet($depot['fichier_path'], $format, datesIllisiblesGardees: true),
             ];
         }
 
