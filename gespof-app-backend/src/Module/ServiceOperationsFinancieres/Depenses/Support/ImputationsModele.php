@@ -20,6 +20,9 @@ namespace App\Module\ServiceOperationsFinancieres\Depenses\Support;
  */
 final class ImputationsModele
 {
+    /** Ligne copiée d'une chaîne (Retenues pension et CNAMGS) : lecture seule, jamais saisie. */
+    public const ROLE_CHAINE = 'CHAINE';
+
     /** @var list<LigneModele>|null */
     private static ?array $cache = null;
 
@@ -82,6 +85,18 @@ final class ImputationsModele
     public static function cheminDefaut(): string
     {
         return \dirname(__DIR__, 5).'/resources/sof/parametrable/listes/42-depenses-manuelles-imputations.csv';
+    }
+
+    /** Saisie modifiable dans la page Imputations. */
+    public static function estSaisie(string $role): bool
+    {
+        return $role === 'SAISIE' || $role === 'SAISIE_NON_EFFACEE';
+    }
+
+    /** Valeur donnée au calcul (saisie, ou copie d'une chaîne), et non calculée par une formule. */
+    public static function estValeurFournie(string $role): bool
+    {
+        return self::estSaisie($role) || $role === self::ROLE_CHAINE;
     }
 
     /**

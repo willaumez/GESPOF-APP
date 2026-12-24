@@ -45,13 +45,14 @@ Il n'y a ni cron ni Scheduler. **Ce sont les utilisateurs connectés qui entreti
    - Sinon, il envoie, pour chaque plage active :
      - une **synchronisation Oracle → PostgreSQL par page** du catalogue (`SofPageOracleCatalogue`, 8 pages) ;
      - une **lecture Oracle par page à lecture directe** (`PrechargeurLecturesOracle`, 6 lectures) ;
-     - la **première extraction des cinq « Traitement du mois »** (`PrechargeurTraitementsMois` : douanes, pétrole, fiscal, TVA, correspondants), écrite dans PostgreSQL. Mois ouvert et entier seulement. Un mois déjà extrait n'est jamais relu : « Relancer » reste manuel.
+     - la **première extraction des cinq « Traitement du mois »** (`PrechargeurTraitementsMois` : douanes, pétrole, fiscal, TVA, correspondants), écrite dans PostgreSQL, puis relancée à chaque cycle comme le bouton « Relancer » : les décisions de l'utilisateur sont conservées. Mois ouvert et entier seulement ; une période clôturée n'est plus relue.
 
      **Ordre** (`OrdrePrechargement`, décision du 2026-12-21) : recettes (douanes, pétrole, fiscal, TVA, correspondants), puis dépenses, puis états d'exécution. Le fiscal attend la fin du pétrole, dont il retire les opérations.
 
      Si le mois n'existe pas en base (exercice non créé ou supprimé), rien n'est envoyé, même s'il est la dernière plage de l'utilisateur.
 
      Ces messages sont traités **en parallèle** par les workers `sof_prechargement`.
+   - **Le cycle automatique relance tout** (décision du 2026-12-22) : chaque page, lecture et traitement du mois repart, même chargé quelques minutes plus tôt. Seul ce qui est encore en file n'est pas renvoyé.
    - Il se **reprogramme** 30 min plus tard (`DelayStamp`, `SOF_SYNC_INTERVAL`).
 3. **Nouvelle plage** choisie dans la barre du haut : chaque lecture SOF porte les en-têtes `X-SOF-Date-*` (`PlageConsulteeListener`). Quand l'utilisateur change de plage, un cycle part aussitôt pour elle, dans la file **prioritaire** (`sof_prechargement_prioritaire`) : il passe devant le cycle automatique. Il ne renvoie que ce qui manque, a été sauté ou a échoué ; les données de moins de 30 min sont gardées. Si l'utilisateur change encore de plage, ce qui attendait pour la précédente retourne dans la file normale.
 4. **Plages rafraîchies par le cycle** : celles consultées dans les 60 dernières minutes, **2 au plus**, les plus récentes d'abord.

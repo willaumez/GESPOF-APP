@@ -22,11 +22,6 @@ export const clesFlechage = {
     [...CLE_RACINE_SOF, "referentiels", "flechage", contexte, "arbre", sens, brouillon] as const,
   parType: (contexte: ContexteRequetesSof, sens: SensFlechage, brouillon: boolean) =>
     [...CLE_RACINE_SOF, "referentiels", "flechage", contexte, "par-type", sens, brouillon] as const,
-  brouillon: (contexte: ContexteRequetesSof) =>
-    [...CLE_RACINE_SOF, "referentiels", "flechage", contexte, "brouillon"] as const,
-  couverture: (contexte: ContexteRequetesSof) =>
-    [...CLE_RACINE_SOF, "referentiels", "flechage", contexte, "couverture"] as const,
-  impact: () => [...CLE_RACINE_SOF, "referentiels", "flechage", "impact"] as const,
   valeurs: (contexte: ContexteRequetesSof, colonne: string, domaine: string) =>
     [...CLE_RACINE_SOF, "referentiels", "flechage", contexte, "valeurs", colonne, domaine] as const,
   phrases: (table: string, version: number | null) =>

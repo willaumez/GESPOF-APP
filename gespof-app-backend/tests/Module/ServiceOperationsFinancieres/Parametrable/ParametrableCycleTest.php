@@ -9,6 +9,7 @@ use App\Module\ServiceOperationsFinancieres\Enum\RoleColonneReferentiel;
 use App\Module\ServiceOperationsFinancieres\Enum\TypeColonneReferentiel;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Repository\ReferentielRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\FlechageParametrableService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReferentielLecteur;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReferentielStructureService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReferentielVersionService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReprendreReferentielParametrableService;
@@ -131,8 +132,16 @@ final class ParametrableCycleTest extends KernelTestCase
         $motif = (string) ($publiee->getMotif() ?? '');
         self::assertStringContainsString('Acceptation', $motif);
 
+        /** @var ReferentielLecteur $lecteur */
+        $lecteur = self::getContainer()->get(ReferentielLecteur::class);
+        $lecteur->reset();
+        self::assertNotSame($publiee->getId(), $lecteur->versionEnVigueur('REGLEMENTS', new \DateTimeImmutable('2025-11-30'))?->getId());
+        self::assertSame($publiee->getId(), $lecteur->versionEnVigueur('REGLEMENTS', new \DateTimeImmutable('2026-02-01'))?->getId());
+
+        // La table appliquée vient du référentiel « Règlements sur ordonnances » : la version
+        // publiée ici n'est pas appliquée.
         self::assertSame('C', $flechage->appliquer('REGLEMENTS', $entrees, new \DateTimeImmutable('2025-11-30'))->sorties['CODE'] ?? '');
-        self::assertSame('X', $flechage->appliquer('REGLEMENTS', $entrees, new \DateTimeImmutable('2026-02-01'))->sorties['CODE'] ?? '');
+        self::assertSame('C', $flechage->appliquer('REGLEMENTS', $entrees, new \DateTimeImmutable('2026-02-01'))->sorties['CODE'] ?? '');
     }
 
     public function testListeTestComptesPetrole(): void

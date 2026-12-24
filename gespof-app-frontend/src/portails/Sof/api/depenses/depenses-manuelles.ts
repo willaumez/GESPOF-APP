@@ -10,7 +10,6 @@ export type TypeDepensesManuelles =
   | "AGIOS"
   | "FONDS_COVID"
   | "PERSONNEL"
-  | "RETENUES"
   | "IMPUTATIONS";
 
 export function obtenirDepensesManuelles(

@@ -45,8 +45,7 @@ final class DepensesManuelles
         'dts tirages' => 'AAE9',
         'dts' => 'AAE9',
         'appuis budgetaires' => 'AAE8',
-        'retenues pension' => '410',
-        'retenues assurance maladie' => '420',
+        // Retenues pension (410) et assurance maladie (420) : chaîne Retenues pension et CNAMGS.
     ];
 
     public static function code(?string $libelleLigne): string

@@ -1,4 +1,4 @@
-import { ErreurApi, messageErreurHttp, requeteApi, type ContexteSof } from "@/shared/lib/api";
+import { envoyerFormulaireApi, ErreurApi, messageErreurHttp, requeteApi, type ContexteSof } from "@/shared/lib/api";
 import { suivreJob } from "@/portails/Sof/lib/suivi-job";
 
 /**
@@ -60,6 +60,36 @@ export async function requeteApiDifferee<T>(
     }),
     ...(options.contexteSof ? { contexteSof: options.contexteSof } : {}),
   });
+  return attendreReponse<T>(cree, options);
+}
+
+/**
+ * Import de fichier hors de la requête HTTP : le formulaire d'origine (champ « fichier » et autres
+ * champs) est déposé, un worker rejoue l'import, et on suit l'avancement (lignes lues) jusqu'à la
+ * même réponse JSON que l'endpoint d'origine. L'URL de l'import ne change pas.
+ */
+export async function envoyerFormulaireDiffere<T>(
+  chemin: string,
+  formulaire: FormData,
+  options: Pick<OptionsRequeteDifferee, "signal" | "surProgression" | "contexteSof"> = {},
+): Promise<T> {
+  const depot = new FormData();
+  depot.append("methode", "POST");
+  depot.append("chemin", chemin);
+  formulaire.forEach((valeur, nom) => depot.append(nom, valeur));
+  const cree = await envoyerFormulaireApi<TraitementDiffere>(ENDPOINT, depot, {
+    signal: options.signal,
+    ...(options.contexteSof ? { contexteSof: options.contexteSof } : {}),
+  });
+
+  return attendreReponse<T>(cree, options);
+}
+
+/** Suit un traitement créé jusqu'à la fin : la réponse d'origine, ou la même erreur. */
+async function attendreReponse<T>(
+  cree: TraitementDiffere,
+  options: Pick<OptionsRequeteDifferee, "signal" | "surProgression">,
+): Promise<T> {
   options.surProgression?.(cree);
 
   const fin = estTraitementTermine(cree)

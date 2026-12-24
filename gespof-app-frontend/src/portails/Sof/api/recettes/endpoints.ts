@@ -3,6 +3,8 @@ export const ENDPOINTS_RECETTES = {
   RECAP_BEAC: "/api/v1/sof/imports/ig/petrole/recap-beac",
   SERVICE_CORRESPONDANTS: "/api/v1/sof/imports/services/correspondants",
   RECETTES_CORRESPONDANTS: "/api/v1/sof/recettes/correspondants",
+  /** Retenues pension et CNAMGS (410, 420) : /traitement. */
+  RECETTES_RETENUES: "/api/v1/sof/recettes/retenues",
   RECETTES_TVA: "/api/v1/sof/recettes/tva",
   RECETTES_FISCALES: "/api/v1/sof/recettes/fiscales",
   /** Montant DRHP des recettes à répartir, douze mois d’un exercice. */

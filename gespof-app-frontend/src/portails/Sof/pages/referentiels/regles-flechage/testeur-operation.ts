@@ -32,11 +32,6 @@ export const CHAMPS: Record<TypeOperationCode, ChampTest[]> = {
     { cle: "categorie", libelle: "Poste payeur", options: POSTES_PAYEURS },
     { cle: "mdr", libelle: "Mode de règlement" },
   ],
-  ABCD: [
-    { cle: "compte", libelle: "Compte d'imputation", aide: "Finit par l'année sur 2 chiffres : avance de l'exercice." },
-    { cle: "nature", libelle: "Nature IG" },
-    { cle: "c_nop", libelle: "Nature d'opération", options: NATURES_OPERATION },
-  ],
   CDEL_CODE: [
     { cle: "c_ref1", libelle: "N° d'AD", aide: "Commence par l'année de l'exercice : crédit délégué de l'exercice." },
     { cle: "c_nop", libelle: "Nature d'opération", options: NATURES_OPERATION },
@@ -53,20 +48,17 @@ export const CHAMPS: Record<TypeOperationCode, ChampTest[]> = {
 
 export const SAISIES_DEFAUT: Record<TypeOperationCode, Record<string, string>> = {
   REGLEMENTS: { type: "ANT", titre: "2", nature: "661901", categorie: "REG", mdr: "120" },
-  ABCD: { compte: "", nature: "", c_nop: "N" },
   CDEL_CODE: { c_ref1: "", c_nop: "N" },
   CORR_DEPENSES: { categorie: "Assurance Maladie CNAMGS", compte: "" },
   CORR_RECETTES: { categorie: "Assurance Maladie CNAMGS", compte: "" },
 };
 
-/** Entrées du moteur pour un type d'opération ; l'année sert à l'exercice des avances. */
-export function entreesTest(type: TypeOperationCode, saisie: Record<string, string>, annee: number): Record<string, unknown> {
+/** Entrées du moteur pour un type d'opération. */
+export function entreesTest(type: TypeOperationCode, saisie: Record<string, string>): Record<string, unknown> {
   const v = (cle: string) => (saisie[cle] ?? "").trim();
   switch (type) {
     case "REGLEMENTS":
       return { categorie: v("categorie"), type: v("type"), titre: v("titre"), nature: v("nature"), mdr: v("mdr") };
-    case "ABCD":
-      return { compte: v("compte"), c_nop: v("c_nop"), nature: v("nature"), annee };
     case "CDEL_CODE":
       return { c_ref1: v("c_ref1"), c_nop: v("c_nop") };
     case "CORR_DEPENSES":

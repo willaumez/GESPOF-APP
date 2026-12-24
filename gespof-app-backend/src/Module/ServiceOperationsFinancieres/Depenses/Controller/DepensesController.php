@@ -24,18 +24,6 @@ final class DepensesController extends AbstractController
     ) {
     }
 
-    #[Route('/avances/etat', name: 'sof_depenses_avances_etat', methods: ['GET'])]
-    public function avancesEtat(Request $request): JsonResponse
-    {
-        return $this->extraire($request, fn (string $d, string $f): array => $this->depensesOracleService->extraireAvancesEtat($d, $f));
-    }
-
-    #[Route('/avances/poste', name: 'sof_depenses_avances_poste', methods: ['GET'])]
-    public function avancesPoste(Request $request): JsonResponse
-    {
-        return $this->extraire($request, fn (string $d, string $f): array => $this->depensesOracleService->extraireAvancesPoste($d, $f));
-    }
-
     #[Route('/etats-liquidation', name: 'sof_depenses_etats_liquidation', methods: ['GET'])]
     public function etatsLiquidation(Request $request): JsonResponse
     {
@@ -46,12 +34,6 @@ final class DepensesController extends AbstractController
     public function reglements(Request $request): JsonResponse
     {
         return $this->extraire($request, fn (string $d, string $f): array => $this->depensesOracleService->extraireReglements($d, $f));
-    }
-
-    #[Route('/credits-delegues', name: 'sof_depenses_credits_delegues', methods: ['GET'])]
-    public function creditsDelegues(Request $request): JsonResponse
-    {
-        return $this->extraire($request, fn (string $d, string $f): array => $this->depensesOracleService->extraireCreditsDelegues($d, $f));
     }
 
     /**

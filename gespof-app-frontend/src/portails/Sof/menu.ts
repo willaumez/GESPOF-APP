@@ -263,40 +263,110 @@ export const MENU_SOF: MenuPortal = {
               GitCompare,
             ),
           ]),
-          leaf(
-            "sof-rec-aae",
-            "Appuis, avances et emprunts",
-            "/sof/recettes/appuis-avances-emprunts",
-            Banknote,
-          ),
+          // Bloc « Emprunts » de la SROT (lignes 83 à 89) : états des services et opérations saisies.
+          group("sof-rec-aae", "Appuis, avances et emprunts", "/sof/recettes/appuis-avances-emprunts", Banknote, [
+            leaf(
+              "sof-aae-traitement",
+              "Traitement du mois",
+              "/sof/recettes/appuis-avances-emprunts/traitement",
+              Layers,
+            ),
+            leaf(
+              "sof-aae-srot",
+              "Emprunts et SROT",
+              "/sof/recettes/appuis-avances-emprunts/srot",
+              Table2,
+            ),
+            leaf(
+              "sof-aae-controles",
+              "Contrôles",
+              "/sof/recettes/appuis-avances-emprunts/controles",
+              ClipboardCheck,
+            ),
+          ]),
           // Recettes affectées (annexe SROT, G : « Pensions », « Retenues assurance maladie »).
-          // La saisie reste la grille RETENUES des dépenses manuelles.
-          leaf(
-            "sof-rec-retenues",
-            "Retenues pension et CNAMGS",
-            "/sof/recettes/retenues",
-            HeartPulse,
-          ),
+          group("sof-rec-retenues", "Retenues pension et CNAMGS", "/sof/recettes/retenues", HeartPulse, [
+            leaf(
+              "sof-ret-traitement",
+              "Traitement du mois",
+              "/sof/recettes/retenues/traitement",
+              Layers,
+            ),
+            leaf(
+              "sof-ret-srot",
+              "Retenues et SROT",
+              "/sof/recettes/retenues/srot",
+              Table2,
+            ),
+            leaf(
+              "sof-ret-controles",
+              "Contrôles",
+              "/sof/recettes/retenues/controles",
+              ClipboardCheck,
+            ),
+          ]),
         ]),
         group("sof-depenses", "Dépenses", "/sof/depenses", Wallet, [
-          leaf(
-            "sof-dep-ordonnances",
-            "Règlements sur ordonnances",
-            "/sof/depenses/reglements",
-            FileCheck,
-          ),
-          leaf(
-            "sof-dep-cdel",
-            "Crédits délégués",
-            "/sof/depenses/credits-delegues",
-            Share2,
-          ),
-          leaf(
-            "sof-dep-avances",
-            "Avances au budget",
-            "/sof/depenses/avances",
-            ArrowUpRight,
-          ),
+          group("sof-dep-ordonnances", "Règlements sur ordonnances", "/sof/depenses/reglements", FileCheck, [
+            leaf(
+              "sof-reg-traitement",
+              "Traitement du mois",
+              "/sof/depenses/reglements/traitement",
+              Layers,
+            ),
+            leaf(
+              "sof-reg-srot",
+              "Règlements et SROT",
+              "/sof/depenses/reglements/srot",
+              Table2,
+            ),
+            leaf(
+              "sof-reg-controles",
+              "Contrôles",
+              "/sof/depenses/reglements/controles",
+              ClipboardCheck,
+            ),
+          ]),
+          group("sof-dep-cdel", "Crédits délégués", "/sof/depenses/credits-delegues", Share2, [
+            leaf(
+              "sof-cdel-traitement",
+              "Traitement du mois",
+              "/sof/depenses/credits-delegues/traitement",
+              Layers,
+            ),
+            leaf(
+              "sof-cdel-srot",
+              "Crédits délégués et SROT",
+              "/sof/depenses/credits-delegues/srot",
+              Table2,
+            ),
+            leaf(
+              "sof-cdel-controles",
+              "Contrôles",
+              "/sof/depenses/credits-delegues/controles",
+              ClipboardCheck,
+            ),
+          ]),
+          group("sof-dep-avances", "Avances au budget", "/sof/depenses/avances", ArrowUpRight, [
+            leaf(
+              "sof-avances-traitement",
+              "Traitement du mois",
+              "/sof/depenses/avances/traitement",
+              Layers,
+            ),
+            leaf(
+              "sof-avances-srot",
+              "Avances et SROT",
+              "/sof/depenses/avances/srot",
+              Table2,
+            ),
+            leaf(
+              "sof-avances-controles",
+              "Contrôles",
+              "/sof/depenses/avances/controles",
+              ClipboardCheck,
+            ),
+          ]),
           leaf(
             "sof-dep-correspondants",
             "Correspondants",
@@ -344,12 +414,6 @@ export const MENU_SOF: MenuPortal = {
                 "Solde, MONP et pensions",
                 "/sof/depenses/manuelles/personnel",
                 UserRound,
-              ),
-              leaf(
-                "sof-man-retenues",
-                "Retenues pension et CNAMGS",
-                "/sof/depenses/manuelles/retenues",
-                HeartPulse,
               ),
               leaf(
                 "sof-man-imputations",
@@ -651,6 +715,36 @@ export const MENU_SOF: MenuPortal = {
               Users,
             ),
             leaf(
+              "sof-ref-retenues",
+              "Retenues pension et CNAMGS",
+              "/sof/referentiels/retenues",
+              HeartPulse,
+            ),
+            leaf(
+              "sof-ref-appuis-emprunts",
+              "Appuis, avances et emprunts",
+              "/sof/referentiels/appuis-emprunts",
+              Banknote,
+            ),
+            leaf(
+              "sof-ref-reglements",
+              "Règlements sur ordonnances",
+              "/sof/referentiels/reglements-ordonnances",
+              FileCheck,
+            ),
+            leaf(
+              "sof-ref-credits-delegues",
+              "Crédits délégués",
+              "/sof/referentiels/credits-delegues",
+              Share2,
+            ),
+            leaf(
+              "sof-ref-avances-budget",
+              "Avances au budget",
+              "/sof/referentiels/avances-budget",
+              ArrowUpRight,
+            ),
+            leaf(
               "sof-ref-comptes",
               "Comptes",
               "/sof/referentiels/comptes-extraction",
@@ -707,13 +801,6 @@ export const MENU_SOF: MenuPortal = {
               label: "Audit d'actions",
               path: "/sof/audit-actions",
               icon: ScrollText,
-              roles: ["CHEF_SOF"],
-            },
-            {
-              id: "sof-recette",
-              label: "Recette 2025",
-              path: "/sof/admin/recette",
-              icon: ClipboardList,
               roles: ["CHEF_SOF"],
             },
           ],

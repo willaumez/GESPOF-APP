@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ErreurApi, requeteApi } from "@/shared/lib/api";
-import { requeteApiDifferee, type TraitementDiffere } from "./requete-differee";
+import { envoyerFormulaireApi, ErreurApi, requeteApi } from "@/shared/lib/api";
+import { envoyerFormulaireDiffere, requeteApiDifferee, type TraitementDiffere } from "./requete-differee";
 
 vi.mock("@/shared/lib/api", async (original) => ({
   ...(await original<typeof import("@/shared/lib/api")>()),
   requeteApi: vi.fn(),
+  envoyerFormulaireApi: vi.fn(),
 }));
 
 const requete = vi.mocked(requeteApi);
+const formulaire = vi.mocked(envoyerFormulaireApi);
 
 function traitement(partiel: Partial<TraitementDiffere>): TraitementDiffere {
   return {
@@ -95,5 +97,58 @@ describe("requeteApiDifferee", () => {
     const erreur = await verification;
     expect(erreur).toBeInstanceOf(ErreurApi);
     expect((erreur as ErreurApi).message).toContain("worker Messenger");
+  });
+});
+
+describe("envoyerFormulaireDiffere", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    requete.mockReset();
+    formulaire.mockReset();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("dépose le fichier et les champs, suit l'avancement, puis rend la réponse de l'import", async () => {
+    const reponse = { nombre: 137080 };
+    formulaire.mockResolvedValueOnce(traitement({ route: "sof_ig_avances_budget_importer_excel", message: "En file d’attente (worker Messenger)…" }));
+    requete
+      .mockResolvedValueOnce(traitement({ etat: "EN_COURS", message: "Import en cours : 24 000 lignes lues (≈ 17 % du lot précédent)…" }))
+      .mockResolvedValueOnce(traitement({ etat: "OK", statut_http: 201, reponse }));
+    const messages: Array<string | null> = [];
+    const fd = new FormData();
+    fd.append("fichier", new File(["x"], "COMPTA.xlsx"));
+    fd.append("compte", "4701-5");
+
+    const promesse = envoyerFormulaireDiffere("/api/v1/sof/imports/ig/avances/importer-excel", fd, {
+      surProgression: (t) => messages.push(t.message),
+    });
+    await vi.advanceTimersByTimeAsync(6000);
+
+    await expect(promesse).resolves.toEqual(reponse);
+    const [chemin, depot] = formulaire.mock.calls[0];
+    expect(chemin).toBe("/api/v1/sof/traitements-differes");
+    expect(depot.get("chemin")).toBe("/api/v1/sof/imports/ig/avances/importer-excel");
+    expect(depot.get("methode")).toBe("POST");
+    expect(depot.get("compte")).toBe("4701-5");
+    expect((depot.get("fichier") as File).name).toBe("COMPTA.xlsx");
+    expect(messages).toEqual(["En file d’attente (worker Messenger)…", "Import en cours : 24 000 lignes lues (≈ 17 % du lot précédent)…", null]);
+  });
+
+  it("sans worker : le message d'attente est montré, puis l'erreur explicite", async () => {
+    formulaire.mockResolvedValueOnce(traitement({}));
+    requete
+      .mockResolvedValueOnce(traitement({ message: "En attente : aucun traitement actif (worker Messenger arrêté). Il démarrera dès qu’un worker tournera." }))
+      .mockResolvedValueOnce(traitement({ etat: "ERREUR", message: "Traitement non démarré après 90 s : aucun worker Messenger disponible." }));
+    const messages: Array<string | null> = [];
+
+    const promesse = envoyerFormulaireDiffere("/api/v1/sof/imports/ig/avances/importer-excel", new FormData(), {
+      surProgression: (t) => messages.push(t.message),
+    });
+    const attente = expect(promesse).rejects.toMatchObject({ status: 503, message: "Traitement non démarré après 90 s : aucun worker Messenger disponible." });
+    await vi.advanceTimersByTimeAsync(6000);
+    await attente;
+    expect(messages[1]).toContain("aucun traitement actif");
   });
 });

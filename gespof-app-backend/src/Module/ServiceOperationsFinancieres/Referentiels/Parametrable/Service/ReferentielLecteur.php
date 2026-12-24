@@ -18,9 +18,11 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Repository
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\DefinitionColonne;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\EtapeChaine;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\RegleDecision;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\SourceTableDecision;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\TableDecision;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Exception\AucuneVersionEnVigueurException;
 use App\Shared\Exception\DonneesInvalidesException;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
@@ -55,6 +57,9 @@ class ReferentielLecteur implements ResetInterface
         private readonly ReferentielColonneRepository $colonneRepository,
         private readonly ReferentielLigneRepository $ligneRepository,
         private readonly ChaineFlechageRepository $chaineRepository,
+        /** @var iterable<SourceTableDecision> tables tenues par un référentiel métier (REGLEMENTS) */
+        #[AutowireIterator(SourceTableDecision::TAG)]
+        private readonly iterable $sources = [],
     ) {
     }
 
@@ -175,6 +180,13 @@ class ReferentielLecteur implements ResetInterface
         $cle = $code.'|'.$date->format('Y-m-d');
         if (isset($this->cacheTablesParCodeDate[$cle])) {
             return $this->cacheTablesParCodeDate[$cle];
+        }
+        // Table tenue par un référentiel métier : elle n'est pas datée, ses versions paramétrables
+        // ne s'appliquent plus.
+        foreach ($this->sources as $source) {
+            if ($source->code() === $code) {
+                return $this->cacheTablesParCodeDate[$cle] = $source->compiler();
+            }
         }
 
         $version = $this->versionEnVigueur($code, $date)

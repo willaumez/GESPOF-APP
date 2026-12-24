@@ -3,6 +3,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { optionsOngletExecution } from "@/portails/Sof/api/execution/queries";
 import { optionsPageDonnees, optionsPeriodeEnCours } from "@/portails/Sof/api/commun/queries";
 import { optionsSituationSrot } from "@/portails/Sof/api/srot/queries";
+import { optionsSyntheseReglements } from "@/portails/Sof/api/depenses/traitement-reglements";
+import { optionsSyntheseCreditsDelegues } from "@/portails/Sof/api/depenses/traitement-credits-delegues";
+import { optionsSyntheseAvances } from "@/portails/Sof/api/depenses/traitement-avances";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
 import { PAGES_ORACLE_PAR_CHEMIN } from "@/portails/Sof/lib/pages-oracle";
 import { enregistrerPrechargement } from "@/shared/lib/prechargement";
@@ -33,6 +36,15 @@ export function usePrechargementDonneesSof(): void {
       // Onglet ouvert par défaut.
       enregistrerPrechargement("/sof/execution/depenses", () =>
         queryClient.prefetchQuery(optionsOngletExecution(contexte, { onglet: "titres-natures" })),
+      ),
+      enregistrerPrechargement("/sof/depenses/reglements/traitement", () =>
+        queryClient.prefetchQuery(optionsSyntheseReglements(contexte)),
+      ),
+      enregistrerPrechargement("/sof/depenses/credits-delegues/traitement", () =>
+        queryClient.prefetchQuery(optionsSyntheseCreditsDelegues(contexte)),
+      ),
+      enregistrerPrechargement("/sof/depenses/avances/traitement", () =>
+        queryClient.prefetchQuery(optionsSyntheseAvances(contexte)),
       ),
       ...Object.entries(PAGES_ORACLE_PAR_CHEMIN).map(([chemin, pageCode]) =>
         enregistrerPrechargement(chemin, () =>

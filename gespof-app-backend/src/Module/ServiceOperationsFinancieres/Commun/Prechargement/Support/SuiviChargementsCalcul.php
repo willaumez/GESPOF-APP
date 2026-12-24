@@ -35,9 +35,6 @@ final class SuiviChargementsCalcul
     private const LIBELLES = [
         SofPageOracleCatalogue::EXECUTION_DEPENSES => 'Exécution des dépenses',
         SofPageOracleCatalogue::EXECUTION_RAP => 'Restes à payer (RAP)',
-        SofPageOracleCatalogue::DEPENSES_ORDONNANCES => 'Règlements des ordonnances',
-        SofPageOracleCatalogue::DEPENSES_AVANCES => 'Avances',
-        SofPageOracleCatalogue::DEPENSES_CDEL => 'Crédits délégués',
         SofPageOracleCatalogue::DEPENSES_PERSONNEL_RCDD => 'Personnel (RCDD)',
         SofPageOracleCatalogue::CUT_MVM => 'Mouvements de fonds',
         'traitement-douanes' => 'Recettes douanières, traitement du mois',

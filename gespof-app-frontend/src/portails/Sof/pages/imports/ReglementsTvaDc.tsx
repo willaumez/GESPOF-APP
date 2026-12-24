@@ -263,6 +263,7 @@ export default function ReglementsTvaDc() {
   const [page, setPage] = useState(1);
   const [chargement, setChargement] = useState(true);
   const [importEnCours, setImportEnCours] = useState(false);
+  const [progression, setProgression] = useState<string | null>(null);
   const [modalModele, setModalModele] = useState(false);
   const [colonnesModele, setColonnesModele] = useState<ColonneModeleImport[]>(
     [],
@@ -405,12 +406,15 @@ export default function ReglementsTvaDc() {
     if (!estChef || periodeId === "" || !dateDebutIso || !dateFinIso) return;
     setImportEnCours(true);
     try {
-      const res = await importerExcelDcReglementsTva({
-        fichier: file,
-        periode_id: periodeId,
-        date_debut: dateDebutIso,
-        date_fin: dateFinIso,
-      });
+      const res = await importerExcelDcReglementsTva(
+        {
+          fichier: file,
+          periode_id: periodeId,
+          date_debut: dateDebutIso,
+          date_fin: dateFinIso,
+        },
+        { surProgression: (t) => setProgression(t.message) },
+      );
       appliquerEtatImport(res);
       if ((res.nombre ?? 0) > 0) {
         toast.success(
@@ -422,6 +426,7 @@ export default function ReglementsTvaDc() {
       toast.error(e instanceof Error ? e.message : "Import Excel impossible.");
     } finally {
       setImportEnCours(false);
+      setProgression(null);
     }
   }
 
@@ -668,8 +673,8 @@ export default function ReglementsTvaDc() {
                     <span className="text-[13.5px] font-semibold text-[#0f172a]">
                       Fichier Excel
                     </span>
-                    <span className="text-[12px] text-[#64748b]">
-                      Déposez le fichier Excel ou cliquez pour parcourir
+                    <span className="text-[12px] text-[#64748b]" aria-live="polite">
+                      {importEnCours && progression ? progression : "Déposez le fichier Excel ou cliquez pour parcourir"}
                     </span>
                   </button>
                   <input

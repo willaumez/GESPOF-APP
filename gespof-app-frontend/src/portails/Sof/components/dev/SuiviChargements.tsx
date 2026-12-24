@@ -305,11 +305,89 @@ function Pastille({ ton, anime = false, children }: { ton: "vert" | "gris" | "ro
 
 function Compteur({ valeur, libelle, accent }: { valeur: number; libelle: string; accent?: string }) {
   return (
-    <div className="flex flex-col">
-      <span className={cn("text-[20px] leading-[1.15] font-semibold tabular-nums", valeur > 0 ? (accent ?? "text-[#0f172a]") : "text-[#cbd5e1]")} style={MONO}>
+    <div className="flex items-baseline gap-1.5">
+      <span className={cn("text-[17px] leading-none font-semibold tabular-nums", valeur > 0 ? (accent ?? "text-[#0f172a]") : "text-[#cbd5e1]")} style={MONO}>
         {valeur}
       </span>
       <span className="text-[11.5px] text-[#64748b]">{libelle}</span>
+    </div>
+  );
+}
+
+/** mm:ss ; au-delà de l'heure prévue, le dépassement précédé de « + ». */
+function chrono(secondes: number): string {
+  const s = Math.abs(secondes);
+  return `${secondes < 0 ? "+" : ""}${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/**
+ * Cycle automatique : compte à rebours jusqu'au prochain cycle, sur la durée d'un intervalle.
+ * « Dernier » est le départ du cycle automatique en cours ; un cycle lancé par une connexion ou une
+ * plage choisie ne décale pas le suivant, il n'apparaît que dans la liste.
+ */
+function CarteCycle({ cycle }: { cycle: Suivi["cycle"] }) {
+  const [maintenant, setMaintenant] = useState(() => Date.now());
+  useEffect(() => {
+    if (!cycle.actif) return;
+    const minuterie = window.setInterval(() => setMaintenant(Date.now()), 1_000);
+    return () => window.clearInterval(minuterie);
+  }, [cycle.actif]);
+
+  const intervalle = Math.max(1, cycle.intervalle_secondes);
+  const prochain = cycle.actif && cycle.prochain ? Date.parse(cycle.prochain) : null;
+  const restant = prochain === null ? null : Math.round((prochain - maintenant) / 1000);
+  const enRetard = restant !== null && restant < 0;
+  const dernier = prochain === null ? cycle.dernier : new Date(prochain - intervalle * 1000).toISOString();
+  const part = restant === null ? 0 : Math.min(1, Math.max(0, restant / intervalle));
+
+  return (
+    <div className="flex flex-col gap-1.5 border-b border-[#e2e8f0] px-4 py-2.5 xl:border-r xl:border-b-0">
+      <div className="flex items-center justify-between gap-2">
+        <span className={TITRE_BLOC}>Cycle automatique</span>
+        <Pastille ton={cycle.actif ? "vert" : "gris"} anime={cycle.actif}>
+          {cycle.actif ? "Actif" : "Arrêté"}
+        </Pastille>
+      </div>
+      {cycle.motif ? <p className="m-0 text-[12px] text-[#64748b]">{cycle.motif}</p> : null}
+      {restant !== null ? (
+        <div className="flex items-center gap-2.5">
+          <span
+            role="timer"
+            aria-label={enRetard ? "Prochain cycle en retard" : "Temps avant le prochain cycle"}
+            className={cn("text-[17px] leading-none font-semibold tabular-nums", enRetard ? "text-[#b91c1c]" : "text-[#0f172a]")}
+            style={MONO}
+          >
+            {chrono(restant)}
+          </span>
+          <div className="h-1.5 min-w-[40px] flex-1 overflow-hidden rounded-full bg-[#e2e8f0]" aria-hidden>
+            <div
+              className={cn("h-full rounded-full transition-[width] duration-1000 ease-linear", enRetard ? "bg-[#dc2626]" : "bg-[#2a7f62]")}
+              style={{ width: `${enRetard ? 100 : part * 100}%` }}
+            />
+          </div>
+          <span className={cn("text-[11.5px] whitespace-nowrap", enRetard ? "font-semibold text-[#b91c1c]" : "text-[#64748b]")}>
+            {enRetard ? "en retard" : `sur ${Math.round(intervalle / 60)} min`}
+          </span>
+        </div>
+      ) : null}
+      <dl className="m-0 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] leading-[1.4] [&_dd]:m-0 [&_div]:flex [&_div]:gap-1 [&_dt]:text-[#64748b]">
+        <div>
+          <dt>Dernier</dt>
+          <dd className="text-[#0f172a]" style={MONO}>
+            {heure(dernier)}
+          </dd>
+        </div>
+        <div>
+          <dt>Prochain</dt>
+          <dd className={enRetard ? "font-semibold text-[#b91c1c]" : "text-[#0f172a]"} style={MONO}>
+            {heure(cycle.prochain)}
+          </dd>
+        </div>
+        <div>
+          <dt>Utilisateurs SOF</dt>
+          <dd className="text-[#0f172a]">{cycle.sessions}</dd>
+        </div>
+      </dl>
     </div>
   );
 }
@@ -325,7 +403,6 @@ function Detail({ suivi, plage }: { suivi: Suivi; plage: Plage }) {
   const visibles = elements
     .filter((e) => filtre === null || e.etat === filtre)
     .sort((a, b) => (RANG.get(a.etat) ?? 0) - (RANG.get(b.etat) ?? 0) || (b.termine_le ?? "").localeCompare(a.termine_le ?? ""));
-  const enRetard = cycle.actif && cycle.prochain !== null && new Date(cycle.prochain) < new Date(suivi.maintenant);
   const segment = (actif: boolean) =>
     cn(
       "h-8 rounded-[5px] px-3 text-[12.5px] font-semibold transition-colors",
@@ -345,28 +422,7 @@ function Detail({ suivi, plage }: { suivi: Suivi; plage: Plage }) {
         aria-label="Vue d’ensemble"
         className="grid overflow-hidden rounded-lg border border-[#e2e8f0] bg-white md:grid-cols-2 xl:grid-flow-col xl:auto-cols-fr xl:grid-cols-none"
       >
-        <div className="flex flex-col gap-2.5 border-b border-[#e2e8f0] px-4 py-3.5 xl:border-r xl:border-b-0">
-          <div className="flex items-start justify-between gap-2">
-            <span className={TITRE_BLOC}>Cycle automatique</span>
-            <Pastille ton={cycle.actif ? "vert" : "gris"} anime={cycle.actif}>
-              {cycle.actif ? "Actif" : "Arrêté"}
-            </Pastille>
-          </div>
-          {cycle.motif ? <p className="m-0 text-[12px] text-[#64748b]">{cycle.motif}</p> : null}
-          <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12.5px]">
-            <dt className="text-[#64748b]">Dernier</dt>
-            <dd className="m-0 text-[#0f172a]" style={MONO}>
-              {heure(cycle.dernier)}
-            </dd>
-            <dt className="text-[#64748b]">Prochain</dt>
-            <dd className={cn("m-0", enRetard ? "font-semibold text-[#b91c1c]" : "text-[#0f172a]")} style={MONO}>
-              {heure(cycle.prochain)}
-              {enRetard ? " (en retard)" : ""}
-            </dd>
-            <dt className="text-[#64748b]">Utilisateurs SOF</dt>
-            <dd className="m-0 text-[#0f172a]">{cycle.sessions} connecté(s)</dd>
-          </dl>
-        </div>
+        <CarteCycle cycle={cycle} />
         {files.map((f) => (
           <CarteFile key={f.code} file={f} />
         ))}
@@ -460,11 +516,11 @@ function CarteFile({ file }: { file: FileChargements }) {
   return (
     <div
       className={cn(
-        "flex flex-col gap-2.5 border-b border-[#e2e8f0] px-4 py-3.5 last:border-b-0 xl:border-r xl:border-b-0 xl:last:border-r-0",
+        "flex flex-col gap-1.5 border-b border-[#e2e8f0] px-4 py-2.5 last:border-b-0 xl:border-r xl:border-b-0 xl:last:border-r-0",
         absent && "bg-[#fef2f2]",
       )}
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-center justify-between gap-2">
         <span className={TITRE_BLOC}>{file.libelle}</span>
         {absent ? (
           <Pastille ton="rouge">Aucun worker</Pastille>
@@ -476,7 +532,7 @@ function CarteFile({ file }: { file: FileChargements }) {
           <Pastille ton="gris">Au repos</Pastille>
         )}
       </div>
-      <div className="flex gap-5">
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
         <Compteur valeur={file.en_cours} libelle="en cours" accent="text-[#1d4ed8]" />
         <Compteur valeur={file.en_attente} libelle="en attente" accent="text-[#92400e]" />
         {file.differes > 0 ? <Compteur valeur={file.differes} libelle="programmé(s)" /> : null}

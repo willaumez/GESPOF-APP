@@ -13,14 +13,34 @@ use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
  */
 final class OngletsFlechage
 {
-    /** Les tables de décision du fléchage. */
-    public const TABLES = ['REGLEMENTS', 'ABCD', 'TITRE_AB', 'TITRE_AVANCES', 'CDEL_EXERCICE', 'CDEL_CODE'];
+    /**
+     * Tables de décision qui se modifient encore ici. Aucune depuis le référentiel « Avances au
+     * budget » : toutes les tables sont tenues par un référentiel métier (voir TABLES_REMPLACEES).
+     *
+     * @var list<string>
+     */
+    public const TABLES = [];
 
     /**
-     * Anciennes tables des correspondants : elles ne sont plus amorcées ni appliquées. Leur code désigne
-     * les règles du référentiel « Correspondants », et une base ancienne garde leurs versions.
+     * Tables tenues par un référentiel métier : leurs versions paramétrables ne s'appliquent plus et
+     * leurs règles se modifient dans le référentiel. CORR_* : « Correspondants » ; REGLEMENTS :
+     * « Règlements sur ordonnances » (règlements et avances au budget, natures ≥ 100) ; CDEL_* :
+     * « Crédits délégués » ; ABCD, TITRE_AB, TITRE_AVANCES : « Avances au budget » (TITRE_AB sert aussi
+     * aux crédits délégués).
      */
-    public const TABLES_REMPLACEES = ['CORR_RECETTES', 'CORR_DEPENSES'];
+    public const TABLES_REMPLACEES = ['CORR_RECETTES', 'CORR_DEPENSES', 'REGLEMENTS', 'CDEL_EXERCICE', 'CDEL_CODE', 'ABCD', 'TITRE_AB', 'TITRE_AVANCES'];
+
+    /** Référentiel où se modifient les règles d'une table remplacée. */
+    public const REFERENTIEL_DES_TABLES_REMPLACEES = [
+        'CORR_RECETTES' => 'Référentiels › Correspondants',
+        'CORR_DEPENSES' => 'Référentiels › Correspondants',
+        'REGLEMENTS' => 'Référentiels › Règlements sur ordonnances',
+        'CDEL_EXERCICE' => 'Référentiels › Crédits délégués',
+        'CDEL_CODE' => 'Référentiels › Crédits délégués',
+        'ABCD' => 'Référentiels › Avances au budget',
+        'TITRE_AB' => 'Référentiels › Avances au budget',
+        'TITRE_AVANCES' => 'Référentiels › Avances au budget',
+    ];
 
     /**
      * Étape appliquée avant la chaîne CREDITS_DELEGUES par FlechageDeterministeService :
@@ -41,11 +61,6 @@ final class OngletsFlechage
     public static function onglets(): array
     {
         return [
-            [
-                'onglet' => 'av',
-                'libelle' => 'Avances au budget',
-                'chaines' => [['code' => 'AVANCES_BUDGET', 'domaine' => DomaineFlechage::AVANCE, 'libelle' => 'Avances au budget']],
-            ],
             [
                 'onglet' => 'ord',
                 'libelle' => 'Règlements sur ordonnances',
@@ -84,17 +99,6 @@ final class OngletsFlechage
     public static function nomenclature(DomaineFlechage $domaine): string
     {
         return $domaine === DomaineFlechage::CORRESP_RECETTE ? 'recettes' : 'depenses';
-    }
-
-    /** Page « Dépenses automatisées » d'un domaine (couverture, lien vers les lignes non fléchées). */
-    public static function pageDepenses(DomaineFlechage $domaine): ?string
-    {
-        return match ($domaine) {
-            DomaineFlechage::REGLEMENT => 'ordonnances',
-            DomaineFlechage::AVANCE => 'avances',
-            DomaineFlechage::CREDIT_DELEGUE => 'credits-delegues',
-            default => null,
-        };
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Module\ServiceOperationsFinancieres\Imports\Format\ImportApercuCache;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\ImportExcelDispatch;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\ImportExcelMoteur;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\ImportLotStubService;
+use App\Module\ServiceOperationsFinancieres\Imports\Format\LecteurExcelEnContinu;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\LecteurFichierExcelImport;
 use App\Module\ServiceOperationsFinancieres\Imports\Extraction\Support\ExtractionRegistry;
 use Doctrine\ORM\EntityManagerInterface;
@@ -37,7 +38,7 @@ final class ImportExcelMoteurApercuTest extends TestCase
         $cacheDir = sys_get_temp_dir().\DIRECTORY_SEPARATOR.'sof_test_apercu_'.bin2hex(random_bytes(4));
         $moteur = new ImportExcelMoteur(
             $registry,
-            new LecteurFichierExcelImport(new ControleEnTetesImport()),
+            new LecteurFichierExcelImport(new ControleEnTetesImport(), new LecteurExcelEnContinu()),
             new ImportApercuCache($cacheDir),
             $this->createMock(ImportExcelDispatch::class),
             $this->createMock(ImportLotStubService::class),

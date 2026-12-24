@@ -17,12 +17,14 @@ use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\TraitementPetroleRe
 use App\Module\ServiceOperationsFinancieres\Recettes\Petrole\TraitementPetroleService;
 use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TraitementTvaRepository;
 use App\Module\ServiceOperationsFinancieres\Recettes\Tva\TraitementTvaService;
+use App\Module\ServiceOperationsFinancieres\Entite\Recette\ExecutionCorrespondant;
+use App\Module\ServiceOperationsFinancieres\Entite\Recette\ExecutionTva;
 use App\Shared\Exception\DonneesInvalidesException;
 
 /**
- * Première extraction des « Traitement du mois », écrite dans PostgreSQL en
- * arrière-plan. Une période déjà extraite n'est jamais relue ici : « Relancer » reste une action de
- * l'utilisateur, et ses décisions ne bougent pas.
+ * Extraction des « Traitement du mois » en arrière-plan, écrite dans PostgreSQL : la première, puis
+ * une relance à chaque cycle, comme le bouton « Relancer ». Les décisions de l'utilisateur sont
+ * conservées, et une période clôturée n'est plus relue.
  */
 final class PrechargeurTraitementsMois
 {
@@ -59,21 +61,19 @@ final class PrechargeurTraitementsMois
             self::PETROLE => $this->petroleRepository->trouverExecution($plage->debut, $plage->fin),
             self::FISCAL => $this->fiscalRepository->trouverExecution($plage->debut, $plage->fin),
             self::TVA => $this->tvaRepository->trouverExecution((int) $plage->fin->format('Y')),
-            // Lue mois par mois : « déjà en base » seulement si ce mois l'est.
-            self::CORRESPONDANTS => $this->correspondants->moisDejaLu($plage)
-                ? $this->correspondantsRepository->trouverExecution((int) $plage->fin->format('Y'))
-                : null,
+            self::CORRESPONDANTS => $this->correspondantsRepository->trouverExecution((int) $plage->fin->format('Y')),
             default => throw new DonneesInvalidesException(sprintf('Traitement du mois inconnu : %s', $cible)),
         };
-        if ($execution !== null) {
-            // Page fiscale ouverte avant la fin du pétrole : le calcul est refait avec lui.
-            $recalculees = $cible === self::FISCAL ? $this->fiscal->recalculerApresPetrole($plage) : null;
-            if ($recalculees !== null) {
-                return ['statut' => Synchronisation::ENREGISTRE, 'message' => sprintf('Recalculé après l’extraction du pétrole : %d opération(s) modifiée(s).', $recalculees)];
-            }
-
-            return ['statut' => Synchronisation::A_JOUR, 'message' => sprintf('Déjà en base, extrait le %s.', $execution->getExtraitLe()?->format('d/m/Y à H:i') ?? '—')];
+        $mois = (int) $plage->fin->format('n');
+        $cloture = match (true) {
+            $execution instanceof ExecutionTva, $execution instanceof ExecutionCorrespondant => $mois <= $execution->getMoisCloture(),
+            $execution !== null => $execution->estCloturee(),
+            default => false,
+        };
+        if ($cloture) {
+            return ['statut' => Synchronisation::A_JOUR, 'message' => sprintf('Clôturé le %s : n’est plus relu.', $execution?->getClotureLe()?->format('d/m/Y') ?? '—')];
         }
+        $relance = $execution !== null && ($cible !== self::CORRESPONDANTS || $this->correspondants->moisDejaLu($plage));
 
         try {
             $resultat = match ($cible) {
@@ -93,7 +93,8 @@ final class PrechargeurTraitementsMois
 
         return [
             'statut' => Synchronisation::ENREGISTRE,
-            'message' => $nombre !== null ? sprintf('%s ligne(s) enregistrée(s).', number_format((int) $nombre, 0, ',', ' ')) : 'Extraction enregistrée.',
+            'message' => ($nombre !== null ? sprintf('%s ligne(s) enregistrée(s).', number_format((int) $nombre, 0, ',', ' ')) : 'Extraction enregistrée.')
+                .($relance ? ' Relu, décisions conservées.' : ''),
         ];
     }
 }

@@ -28,6 +28,9 @@ interface FormatImportDefinition
 
     public function uniteMontant(): UniteMontantImport;
 
+    /** Format des dates saisies en texte (« d/m/Y » par défaut) ; une date typée ou ISO se lit toujours. */
+    public function formatDateTexte(): string;
+
     /**
      * Lignes pré-remplies dans le modèle Excel (grilles G-*).
      *

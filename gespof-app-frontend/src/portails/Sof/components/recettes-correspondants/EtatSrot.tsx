@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
+import { Dialog, DialogContent } from "@/shared/components/ui/dialog";
 import { useAuth } from "@/shared/hooks/use-auth";
 import { cn } from "@/shared/lib/utils";
 import { ExportExcel, type FeuilleExport } from "@/portails/Sof/components/export/ExportExcel";
@@ -18,11 +18,8 @@ import {
   type FiltresMontants,
   type SensCompte,
 } from "@/portails/Sof/api/recettes/traitement-correspondants";
-import { Chargement, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
+import { Chargement, DIALOG_LISTE, Section, Vide } from "@/portails/Sof/components/traitement-recettes/elements";
 import {
-  BOUTON,
-  DIALOG_CORPS,
-  DIALOG_PIED,
   ENTETE,
   FOND_MOIS_PERIODE,
   LIGNE_SURVOL,
@@ -176,21 +173,18 @@ export function EtatSrotSens({ contexte, sens, unite }: { contexte: ContexteRequ
 
       {cellule ? (
         <Dialog open onOpenChange={(o) => (o ? undefined : setCellule(null))}>
-          <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1180px,calc(100vw-2rem))]">
-            <div className={DIALOG_CORPS}>
-              <DialogHeader>
-                <DialogTitle>{cellule.titre}</DialogTitle>
-                <DialogDescription>
-                  {libelleSens(sens)}, {MOIS[cellule.mois - 1]?.toLowerCase()} {annee}. Cliquez un compte pour voir ses opérations.
-                </DialogDescription>
-              </DialogHeader>
-              <ListeMontantsCorrespondants contexte={contexte} unite={unite} modifiable={hasAnyRole(["CHEF_SOF"])} fixes={cellule.filtres} />
-            </div>
-            <DialogFooter className={DIALOG_PIED}>
-              <button type="button" className={BOUTON} onClick={() => setCellule(null)}>
-                Fermer
-              </button>
-            </DialogFooter>
+          <DialogContent className={DIALOG_LISTE}>
+            <ListeMontantsCorrespondants
+              contexte={contexte}
+              unite={unite}
+              modifiable={hasAnyRole(["CHEF_SOF"])}
+              fixes={cellule.filtres}
+              dialogue={{
+                titre: cellule.titre,
+                description: `${libelleSens(sens)}, ${MOIS[cellule.mois - 1]?.toLowerCase()} ${annee}. Cliquez un compte pour voir ses opérations.`,
+                onFermer: () => setCellule(null),
+              }}
+            />
           </DialogContent>
         </Dialog>
       ) : null}

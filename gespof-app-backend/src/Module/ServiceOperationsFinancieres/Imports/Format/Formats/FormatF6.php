@@ -36,6 +36,8 @@ final class FormatF6 extends AbstractFormatDefinition
             ColonneDefinition::texte('C_UO'),
             ColonneDefinition::texte('L_UO'),
             ColonneDefinition::montant('M_DEL', false, ['MONTANT']),
+            // Montant réglé : rapprochement avec les règlements IG des crédits délégués (facultatif).
+            ColonneDefinition::montant('M_REGL', false, ['MONTANT REGLE', 'MONTANT_REGLE']),
             ColonneDefinition::montant('RAP', true, ['RESTE À PAYER', 'RESTE_A_PAYER']),
         ];
     }

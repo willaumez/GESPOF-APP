@@ -1,13 +1,13 @@
 import { ENDPOINTS_IMPORTS } from "./endpoints";
 import {
-  envoyerFormulaire,
+  type OptionsImportFichier,
   type AnomalieImportSof,
   type PeriodeImportSof,
 } from "./import-extraction";
 import type { LotImportSof } from "@/portails/Sof/types/imports.interface";
 import type { LigneIgOperationVidr } from "@/portails/Sof/components/imports/ig-vidr";
 import { requeteApi } from "@/shared/lib/api";
-import { requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
+import { envoyerFormulaireDiffere, requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
 
 const BASE = ENDPOINTS_IMPORTS.IG_AVANCES_BUDGET;
 
@@ -77,18 +77,22 @@ export function importerOracleIgAvancesBudget(donnees: {
   });
 }
 
-export function importerExcelIgAvancesBudget(params: {
-  compte: CompteAvanceBudget;
-  fichier: File;
-  periode_id: number;
-  date_debut?: string;
-  date_fin?: string;
-}): Promise<EtatIgAvancesBudget> {
+export function importerExcelIgAvancesBudget(
+  params: {
+    compte: CompteAvanceBudget;
+    fichier: File;
+    periode_id: number;
+    date_debut?: string;
+    date_fin?: string;
+  },
+  options?: OptionsImportFichier,
+): Promise<EtatIgAvancesBudget> {
   const fd = new FormData();
   fd.append("compte", params.compte);
   fd.append("fichier", params.fichier);
   fd.append("periode_id", String(params.periode_id));
   if (params.date_debut) fd.append("date_debut", params.date_debut);
   if (params.date_fin) fd.append("date_fin", params.date_fin);
-  return envoyerFormulaire(`${BASE}/importer-excel`, fd);
+  // COMPTA.xlsx : 137 000 lignes, près d'une minute : déposé, puis importé par un worker.
+  return envoyerFormulaireDiffere(`${BASE}/importer-excel`, fd, options);
 }

@@ -53,17 +53,21 @@ final class PlanificationPrechargementCalcul
     }
 
     /**
-     * Une page (ou une lecture) est à envoyer si elle n'est pas déjà en file et si sa dernière
-     * synchronisation date d'au moins un intervalle (moins la marge). Sautée ou en erreur, elle
-     * n'a rien chargé : elle repart dès le cycle suivant.
+     * Une page (ou une lecture) est à envoyer si elle n'est pas déjà en file. Le cycle automatique
+     * (toutes les 30 min) relance tout, même ce qui vient d'être chargé. Les autres déclencheurs
+     * (connexion, plage choisie) ne renvoient que ce qui date d'au moins un intervalle (moins la
+     * marge), ou n'a rien chargé (sauté, en erreur).
      *
      * @param array{en_file_depuis?: int|null, derniere?: array{le?: int, statut?: string}|null}|null $unite
      */
-    public static function aSynchroniser(?array $unite, int $maintenant, int $intervalle): bool
+    public static function aSynchroniser(?array $unite, int $maintenant, int $intervalle, bool $cycleAutomatique = false): bool
     {
         $enFile = $unite['en_file_depuis'] ?? null;
         if ($enFile !== null && $maintenant - (int) $enFile < self::DELAI_FILE_MAX_SECONDES) {
             return false;
+        }
+        if ($cycleAutomatique) {
+            return true;
         }
         $derniere = $unite['derniere']['le'] ?? null;
 
