@@ -21,7 +21,9 @@ use App\Module\ServiceOperationsFinancieres\Referentiels\Service\ComptesExtracti
 use App\Shared\Entite\Utilisateur;
 use App\Shared\Exception\DonneesInvalidesException;
 use Doctrine\ORM\EntityManagerInterface;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
@@ -208,7 +210,8 @@ class IgCreditsDeleguesService
             throw new DonneesInvalidesException('Impossible de lire le fichier Excel : '.$e->getMessage());
         }
 
-        $rows = $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
+        $feuille = $spreadsheet->getActiveSheet();
+        $rows = $feuille->toArray(null, true, true, false);
         if ($rows === []) {
             throw new DonneesInvalidesException('Fichier Excel vide.');
         }
@@ -229,6 +232,8 @@ class IgCreditsDeleguesService
             );
         }
 
+        $datesBrutes = $this->datesBrutes($feuille, $headerRow, $headerIndex, \count($rows));
+
         $normalisees = [];
         for ($i = $headerIndex + 1, $n = count($rows); $i < $n; ++$i) {
             $row = $rows[$i];
@@ -238,6 +243,9 @@ class IgCreditsDeleguesService
             $assoc = [];
             foreach ($headerRow as $col => $idx) {
                 $assoc[$col] = $row[$idx] ?? null;
+            }
+            if (\array_key_exists($i, $datesBrutes)) {
+                $assoc['D_CPTA'] = $datesBrutes[$i];
             }
             $normalisees[] = $this->normaliserLigne($assoc);
         }
@@ -251,6 +259,34 @@ class IgCreditsDeleguesService
             $fichier->getClientOriginalName() ?: 'vidr_ig_cdel.xlsx',
             hash_file('sha256', $fichier->getPathname()) ?: null,
         );
+    }
+
+    /**
+     * Valeurs brutes de la colonne D_CPTA, indexées comme les lignes de toArray(). La valeur mise en
+     * forme suit le format de la cellule (souvent m/j/aaaa) : relue en j/m/aaaa, elle inversait le jour
+     * et le mois, et un jour au-delà de 12 donnait une date vide. La valeur brute est le numéro de série
+     * Excel, ou le texte saisi.
+     *
+     * @param array<string, int> $enTetes
+     *
+     * @return array<int, mixed>
+     */
+    private function datesBrutes(Worksheet $feuille, array $enTetes, int $indexEnTetes, int $nbLignes): array
+    {
+        if (!isset($enTetes['D_CPTA']) || $nbLignes <= $indexEnTetes + 1) {
+            return [];
+        }
+        $colonne = Coordinate::stringFromColumnIndex($enTetes['D_CPTA'] + 1);
+        // Les lignes de toArray() commencent à l'indice 0 pour la ligne Excel 1.
+        $premiere = $indexEnTetes + 2;
+        $valeurs = $feuille->rangeToArray($colonne.$premiere.':'.$colonne.$nbLignes, null, true, false, false);
+
+        $dates = [];
+        foreach ($valeurs as $k => $valeur) {
+            $dates[$indexEnTetes + 1 + (int) $k] = $valeur[0] ?? null;
+        }
+
+        return $dates;
     }
 
     private function preparerImportVolumineux(): void
