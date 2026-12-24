@@ -8,9 +8,10 @@ use App\Module\ServiceOperationsFinancieres\Commun\Audit\JournalAuditService;
 use App\Module\ServiceOperationsFinancieres\Commun\Periode\Repository\ExerciceRepository;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\ExceptionCreditDelegue as Exception;
 use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\RegleLigneCreditDelegue as Ligne;
-use App\Module\ServiceOperationsFinancieres\Execution\Support\ExecutionDepensesCatalogue;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\FlechageParametrableService;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\ReferentielLecteur;
+use App\Module\ServiceOperationsFinancieres\Entite\Referentiel\TitreGrandeNature;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielAvancesBudgetRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielCreditsDeleguesRepository as Repository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\LignesSrotNomenclature;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\TableCreditsDeleguesCalcul;
@@ -27,9 +28,6 @@ use Symfony\Bundle\SecurityBundle\Security;
  */
 final class ReferentielCreditsDeleguesService
 {
-    /** Table du titre budgétaire, partagée avec les avances au budget (lecture seule ici). */
-    private const TABLE_TITRE = 'TITRE_AB';
-
     public function __construct(
         private readonly Repository $repository,
         private readonly ExerciceRepository $exercices,
@@ -39,6 +37,7 @@ final class ReferentielCreditsDeleguesService
         private readonly ReferentielLecteur $lecteur,
         private readonly FlechageParametrableService $flechageParametrable,
         private readonly FlechageDeterministeService $flechage,
+        private readonly ReferentielAvancesBudgetRepository $avances,
     ) {
     }
 
@@ -223,36 +222,18 @@ final class ReferentielCreditsDeleguesService
     }
 
     /**
-     * Grille du titre budgétaire en mode crédits délégués : grande nature (2 premiers chiffres) → titre.
+     * Grille du titre budgétaire en mode crédits délégués (lecture seule ici) : la seule grille de GESPOF,
+     * tenue dans le référentiel « Avances au budget ».
      *
      * @return list<array{grandes_natures: string, titre: string, libelle: string}>
      */
     private function grilleTitres(): array
     {
-        try {
-            $table = $this->lecteur->compilerPourDate(self::TABLE_TITRE, new \DateTimeImmutable('today'));
-        } catch (\Throwable) {
-            return [];
-        }
-        $regles = $table->regles;
-        usort($regles, static fn ($a, $b): int => $a->priorite <=> $b->priorite);
-        $out = [];
-        foreach ($regles as $r) {
-            $cdel = strtolower(trim($r->cellules['CDEL'] ?? ''));
-            if (trim($r->cellules['NAT'] ?? '') !== '' || ($cdel !== '' && $cdel !== 'vrai')) {
-                continue;
-            }
-            $gnat = trim($r->cellules['GNAT'] ?? '');
-            $titre = trim($r->cellules['TITRE'] ?? '');
-            $grandes = $gnat === '' ? 'autre' : (string) preg_replace(['/^(\d+)\.\.(\d+)$/', '/\|/'], ['$1 à $2', ', '], $gnat);
-            $out[] = [
-                'grandes_natures' => $grandes,
-                'titre' => $titre,
-                'libelle' => $titre === '0' ? 'inconnu' : ExecutionDepensesCatalogue::libelleTitre($titre),
-            ];
-        }
-
-        return $out;
+        return array_map(static fn (TitreGrandeNature $t): array => [
+            'grandes_natures' => ReferentielAvancesBudgetService::libelleGrandesNatures($t->getGrandesNatures()),
+            'titre' => (string) $t->getTitreCreditDelegue(),
+            'libelle' => ReferentielAvancesBudgetService::libelleTitre($t->getTitreCreditDelegue()),
+        ], $this->avances->grille());
     }
 
     private function exception(int $id): Exception

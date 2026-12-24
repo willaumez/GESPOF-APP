@@ -45,7 +45,8 @@ final class RegleFlechageVueLecteurTest extends KernelTestCase
         $arbre = $this->vue->arbre('D', new \DateTimeImmutable('2025-06-15'), false);
 
         self::assertSame('D', $arbre['sens']);
-        self::assertNotNull($arbre['etat']['version']);
+        // Aucune table ne se modifie plus ici (toutes tenues par un référentiel) : pas de version en vigueur.
+        self::assertNull($arbre['etat']['version']);
         $lignes = [];
         $this->aplatir($arbre['noeuds'], $lignes);
 

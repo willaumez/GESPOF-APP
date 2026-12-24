@@ -44,6 +44,7 @@ const ONGLETS: Array<{ id: Onglet; libelle: string }> = [
 ];
 
 const PAGE_EXERCICE = "/sof/parametrage/exercice";
+const PAGE_AVANCES = "/sof/referentiels/avances-budget";
 const CHAMP_LARGE = cn(CHAMP, "w-full normal-case tracking-normal");
 
 function PastilleCode({ code }: { code: string }) {
@@ -362,7 +363,15 @@ function OngletLignes({ ref_, peutModifier, onModifier }: { ref_: Referentiel; p
 
 function OngletTitre({ ref_ }: { ref_: Referentiel }) {
   return (
-    <Section titre="Titre budgétaire selon la grande nature" sousTitre="Sert à l’exécution budgétaire, pas à la SROT. Se modifie avec les avances au budget.">
+    <Section
+      titre="Titre budgétaire selon la grande nature"
+      sousTitre="Sert à l’exécution budgétaire, pas à la SROT. Grille du référentiel « Avances au budget » (colonne crédit délégué), lecture seule ici."
+      outils={
+        <Link className={PETIT_BOUTON} to={PAGE_AVANCES}>
+          Modifier dans le référentiel Avances au budget
+        </Link>
+      }
+    >
       <table className={TABLE}>
         <thead className={ENTETE}>
           <tr>

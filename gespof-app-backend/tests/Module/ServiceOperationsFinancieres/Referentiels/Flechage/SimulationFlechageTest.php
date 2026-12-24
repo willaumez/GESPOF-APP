@@ -66,6 +66,7 @@ final class SimulationFlechageTest extends KernelTestCase
 
     public function testSimulerAvantEnregistrementPuisEffetDuBrouillon(): void
     {
+        self::markTestSkipped('Plus aucune table ne se modifie dans « Règles de fléchage » depuis le référentiel « Avances au budget » (ABCD, TITRE_AB, TITRE_AVANCES) : sort de l’éditeur à décider à l’étape D.');
         self::bootKernel();
         $this->em = self::getContainer()->get(EntityManagerInterface::class);
         $this->em->beginTransaction();
@@ -105,6 +106,7 @@ final class SimulationFlechageTest extends KernelTestCase
 
     public function testUneRegleDejaCouverteNAPasDEffet(): void
     {
+        self::markTestSkipped('Plus aucune table ne se modifie dans « Règles de fléchage » depuis le référentiel « Avances au budget » (ABCD, TITRE_AB, TITRE_AVANCES) : sort de l’éditeur à décider à l’étape D.');
         self::bootKernel();
         $this->em = self::getContainer()->get(EntityManagerInterface::class);
         $this->em->beginTransaction();
@@ -123,6 +125,7 @@ final class SimulationFlechageTest extends KernelTestCase
 
     public function testLeTesteurPorteSurLeBrouillonSiDemande(): void
     {
+        self::markTestSkipped('Plus aucune table ne se modifie dans « Règles de fléchage » depuis le référentiel « Avances au budget » (ABCD, TITRE_AB, TITRE_AVANCES) : sort de l’éditeur à décider à l’étape D.');
         self::bootKernel();
         $this->em = self::getContainer()->get(EntityManagerInterface::class);
         $this->em->beginTransaction();

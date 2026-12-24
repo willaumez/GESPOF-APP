@@ -67,7 +67,9 @@ final class ReferentielCreditsDeleguesServiceTest extends KernelTestCase
         );
         self::assertSame([], $ref['exceptions']);
         self::assertSame(['ARRIERE', 10], [$ref['ad_non_conforme']['exercice_propose']['code'], $ref['ad_non_conforme']['chiffres']]);
-        self::assertContains(['grandes_natures' => '66, 0', 'titre' => '2', 'libelle' => $this->libelleTitre($ref, '2')], $ref['titres']);
+        // Grille du référentiel « Avances au budget », en mode crédit délégué : grandes natures 66 et 00 → titre 2.
+        self::assertContains(['grandes_natures' => '66', 'titre' => '2', 'libelle' => $this->libelleTitre($ref, '2')], $ref['titres']);
+        self::assertContains(['grandes_natures' => '00', 'titre' => '2', 'libelle' => $this->libelleTitre($ref, '2')], $ref['titres']);
     }
 
     public function testExerciceParLePrefixeEtLigneSrot(): void

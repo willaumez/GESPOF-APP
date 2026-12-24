@@ -6,7 +6,6 @@ namespace App\Tests\Module\ServiceOperationsFinancieres\Referentiels\Flechage;
 
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\LecteurCsvParametrable;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Support\TableDecision;
-use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\OngletsFlechage;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\PhraseRegleCalcul;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\SegmentsFlechage;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\Flechage\VocabulaireFlechage;
@@ -28,7 +27,8 @@ final class PhraseRegleCalculTest extends TestCase
     /** @return list<array{0: string}> */
     public static function tables(): array
     {
-        return array_map(static fn (string $t): array => [$t], OngletsFlechage::TABLES);
+        // Tables des avances, affichées en lecture seule (règles du référentiel « Avances au budget »).
+        return array_map(static fn (string $t): array => [$t], ['ABCD', 'TITRE_AB', 'TITRE_AVANCES']);
     }
 
     #[DataProvider('tables')]

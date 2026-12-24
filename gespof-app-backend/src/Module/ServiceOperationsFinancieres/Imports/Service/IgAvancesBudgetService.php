@@ -41,6 +41,9 @@ class IgAvancesBudgetService
     /** Motif d'un lot sans ligne (voir persisterLot). */
     public const MOTIF_LOT_VIDE = 'Aucune opération sur le compte pour la période.';
     public const COMPTE_POSTE = '4706-1';
+    /** Lots des deux familles de comptes (avances de l'État, avances des postes comptables). */
+    public const SOURCE_ETAT = 'ig-avances-4701';
+    public const SOURCE_POSTE = 'ig-avances-4706';
     private const ETAPE = 'ig_operation';
     private const BATCH_INSERT = 250;
 
@@ -57,6 +60,19 @@ class IgAvancesBudgetService
         private readonly LecteurExcelEnContinu $lecteurExcel,
         private readonly EcritureLotParPaquets $ecritureLot,
     ) {
+    }
+
+    /**
+     * Familles de comptes lues : compte, préfixe effectif (configuration des comptes d'extraction) et lot.
+     *
+     * @return list<array{compte: string, prefixe: string, source: string, libelle: string}>
+     */
+    public function familles(): array
+    {
+        return array_map(
+            fn (string $compte): array => array_intersect_key($this->configCompte($compte), ['compte' => 1, 'prefixe' => 1, 'source' => 1]) + ['libelle' => $this->configCompte($compte)['source_libelle']],
+            [self::COMPTE_ETAT, self::COMPTE_POSTE],
+        );
     }
 
     private function prefixeAvance(string $type): string
@@ -686,7 +702,7 @@ class IgAvancesBudgetService
                 'code' => '4701',
                 'label' => 'État',
                 'label_min' => 'État',
-                'source' => 'ig-avances-4701',
+                'source' => self::SOURCE_ETAT,
                 'source_libelle' => sprintf('Avances au budget — État (%s*)', $prefixeEtat),
             ],
             self::COMPTE_POSTE => [
@@ -695,7 +711,7 @@ class IgAvancesBudgetService
                 'code' => '4706',
                 'label' => 'Poste',
                 'label_min' => 'Poste',
-                'source' => 'ig-avances-4706',
+                'source' => self::SOURCE_POSTE,
                 'source_libelle' => sprintf('Avances au budget — Poste (%s*)', $prefixePoste),
             ],
             default => throw new DonneesInvalidesException(

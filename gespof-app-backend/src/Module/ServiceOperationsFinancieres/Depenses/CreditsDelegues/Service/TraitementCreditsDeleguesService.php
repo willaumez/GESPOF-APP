@@ -19,8 +19,9 @@ use App\Module\ServiceOperationsFinancieres\Imports\Format\FormatImportRegistry;
 use App\Module\ServiceOperationsFinancieres\Imports\Format\LecteurFichierExcelImport;
 use App\Module\ServiceOperationsFinancieres\Imports\Service\DepotExcelTemporaireService;
 use App\Module\ServiceOperationsFinancieres\Commun\Support\LigneImportUtilitaire;
-use App\Module\ServiceOperationsFinancieres\Referentiels\Parametrable\Service\FlechageParametrableService;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielAvancesBudgetRepository;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Repository\ReferentielCreditsDeleguesRepository;
+use App\Module\ServiceOperationsFinancieres\Referentiels\Support\TableAvancesCalcul;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\LignesSrotNomenclature;
 use App\Module\ServiceOperationsFinancieres\Referentiels\Support\TableCreditsDeleguesCalcul as Regles;
 use App\Module\ServiceOperationsFinancieres\Srot\Service\RdModelCumulService;
@@ -51,7 +52,6 @@ final class TraitementCreditsDeleguesService
     /** Écarts IG / DC montrés dans le rapprochement. */
     private const ECARTS_MONTRES = 20;
 
-    private const TABLE_TITRE = 'TITRE_AB';
 
     /** Dépôt Excel de la situation des crédits délégués de la DC (rapprochement). */
     private const PRESET_DC = 'dc-cdel';
@@ -64,7 +64,7 @@ final class TraitementCreditsDeleguesService
         private readonly Repository $repository,
         private readonly ReferentielCreditsDeleguesRepository $referentiel,
         private readonly ExerciceRepository $exercices,
-        private readonly FlechageParametrableService $flechageParametrable,
+        private readonly ReferentielAvancesBudgetRepository $avances,
         private readonly RdModelCumulService $rdModelCumulService,
         private readonly DepotExcelTemporaireService $depots,
         private readonly LecteurFichierExcelImport $lecteurExcel,
@@ -489,12 +489,14 @@ final class TraitementCreditsDeleguesService
         foreach ($this->referentiel->exceptions() as $e) {
             $exceptions[$e->getNumeroAd()] = $e->getExercice();
         }
+        $grille = $this->avances->grille();
         $titres = [];
         $lignes = [];
         foreach ($this->repository->lignesLotDuMois($lotId, $annee, $mois) as $l) {
             $date = $l['d_cpta'] !== null ? substr((string) $l['d_cpta'], 0, 10) : null;
             $nature = Calcul::nature($l['c_ref2']);
-            $titres[$nature ?? -1] ??= $nature === null ? 0 : $this->titre($nature, $date ?? sprintf('%04d-%02d-01', $annee, $mois));
+            // Titre : grille du référentiel « Avances au budget », en mode crédit délégué ; nature illisible : 0.
+            $titres[$nature ?? -1] ??= $nature === null ? 0 : TableAvancesCalcul::titre($nature, $grille, creditDelegue: true);
             $cle = Calcul::cle($l['c_pca'], $date, $l['n_regl'], $l['n_lig_r']);
             $c = Calcul::classer($l['c_nop'], Regles::exercice($l['c_ref1'], $prefixeAd, $exceptions), $regles, $decisions[$cle] ?? null);
             $lignes[] = $c + [
@@ -518,18 +520,6 @@ final class TraitementCreditsDeleguesService
         }
 
         return $lignes;
-    }
-
-    /** Titre budgétaire d'une nature, par la table TITRE_AB en mode crédits délégués. */
-    private function titre(int $nature, string $date): int
-    {
-        try {
-            $res = $this->flechageParametrable->appliquer(self::TABLE_TITRE, ['NAT' => $nature, 'CDEL' => true], new \DateTimeImmutable($date));
-        } catch (\Throwable) {
-            return 0;
-        }
-
-        return (int) ($res->sorties['TITRE'] ?? 0);
     }
 
     /**

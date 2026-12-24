@@ -49,6 +49,7 @@ final class ImpactPublicationFlechageTest extends KernelTestCase
 
     public function testPublierInvalideLesPagesEtListeLesPeriodesARecalculer(): void
     {
+        self::markTestSkipped('Plus aucune table ne se modifie dans « Règles de fléchage » depuis le référentiel « Avances au budget » (ABCD, TITRE_AB, TITRE_AVANCES) : sort de l’éditeur à décider à l’étape D.');
         $exercice = $this->em->getRepository(Exercice::class)->findOneBy(['annee' => 2025]) ?? new Exercice(2025, '0.00');
         $this->em->persist($exercice);
         $septembre = new Periode($exercice, 9);

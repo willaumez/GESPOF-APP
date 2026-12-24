@@ -13,16 +13,22 @@ use App\Module\ServiceOperationsFinancieres\Enum\DomaineFlechage;
  */
 final class OngletsFlechage
 {
-    /** Les tables de décision du fléchage. */
-    public const TABLES = ['ABCD', 'TITRE_AB', 'TITRE_AVANCES'];
+    /**
+     * Tables de décision qui se modifient encore ici. Aucune depuis le référentiel « Avances au
+     * budget » : toutes les tables sont tenues par un référentiel métier (voir TABLES_REMPLACEES).
+     *
+     * @var list<string>
+     */
+    public const TABLES = [];
 
     /**
      * Tables tenues par un référentiel métier : leurs versions paramétrables ne s'appliquent plus et
      * leurs règles se modifient dans le référentiel. CORR_* : « Correspondants » ; REGLEMENTS :
      * « Règlements sur ordonnances » (règlements et avances au budget, natures ≥ 100) ; CDEL_* :
-     * « Crédits délégués ».
+     * « Crédits délégués » ; ABCD, TITRE_AB, TITRE_AVANCES : « Avances au budget » (TITRE_AB sert aussi
+     * aux crédits délégués).
      */
-    public const TABLES_REMPLACEES = ['CORR_RECETTES', 'CORR_DEPENSES', 'REGLEMENTS', 'CDEL_EXERCICE', 'CDEL_CODE'];
+    public const TABLES_REMPLACEES = ['CORR_RECETTES', 'CORR_DEPENSES', 'REGLEMENTS', 'CDEL_EXERCICE', 'CDEL_CODE', 'ABCD', 'TITRE_AB', 'TITRE_AVANCES'];
 
     /** Référentiel où se modifient les règles d'une table remplacée. */
     public const REFERENTIEL_DES_TABLES_REMPLACEES = [
@@ -31,6 +37,9 @@ final class OngletsFlechage
         'REGLEMENTS' => 'Référentiels › Règlements sur ordonnances',
         'CDEL_EXERCICE' => 'Référentiels › Crédits délégués',
         'CDEL_CODE' => 'Référentiels › Crédits délégués',
+        'ABCD' => 'Référentiels › Avances au budget',
+        'TITRE_AB' => 'Référentiels › Avances au budget',
+        'TITRE_AVANCES' => 'Référentiels › Avances au budget',
     ];
 
     /**

@@ -725,6 +725,12 @@ export const MENU_SOF: MenuPortal = {
               Share2,
             ),
             leaf(
+              "sof-ref-avances-budget",
+              "Avances au budget",
+              "/sof/referentiels/avances-budget",
+              ArrowUpRight,
+            ),
+            leaf(
               "sof-ref-comptes",
               "Comptes",
               "/sof/referentiels/comptes-extraction",

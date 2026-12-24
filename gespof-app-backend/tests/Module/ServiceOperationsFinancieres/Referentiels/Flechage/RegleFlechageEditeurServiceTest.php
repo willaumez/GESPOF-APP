@@ -64,6 +64,7 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
 
     public function testUneDestinationAbsenteDeLaNomenclatureEstRefusee(): void
     {
+        self::markTestSkipped('Plus aucune table ne se modifie dans « Règles de fléchage » depuis le référentiel « Avances au budget » (ABCD, TITRE_AB, TITRE_AVANCES) : sort de l’éditeur à décider à l’étape D.');
         $this->expectException(DonneesInvalidesException::class);
         $this->expectExceptionMessage("n'existe pas dans la Nomenclature SROT");
 
@@ -72,6 +73,7 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
 
     public function testUneLigneProvisoireOuUnRegroupementEstRefuse(): void
     {
+        self::markTestSkipped('Plus aucune table ne se modifie dans « Règles de fléchage » depuis le référentiel « Avances au budget » (ABCD, TITRE_AB, TITRE_AVANCES) : sort de l’éditeur à décider à l’étape D.');
         foreach (['DEP-G04' => 'code SROT définitif', 'G1' => 'code SROT définitif', 'J' => 'ligne de détail', 'DEP-G11' => "n'existe pas"] as $code => $message) {
             try {
                 $this->editeur->ajouter(['type' => 'ABCD', 'exercice' => 'exercice', 'natures_ig' => '48', 'code' => $code], $this->date, null);
@@ -84,6 +86,7 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
 
     public function testAjouterPlaceLaRegleDansLeBrouillonEtLaDecritEnPhrase(): void
     {
+        self::markTestSkipped('Plus aucune table ne se modifie dans « Règles de fléchage » depuis le référentiel « Avances au budget » (ABCD, TITRE_AB, TITRE_AVANCES) : sort de l’éditeur à décider à l’étape D.');
         $res = $this->editeur->ajouter(['type' => 'ABCD', 'exercice' => 'exercice', 'natures_ig' => '48', 'code' => 'AO', 'note' => 'Essai'], $this->date, null);
 
         self::assertSame("Avances au budget de l'exercice, nature IG 48", $res['regle']['phrase']);
@@ -111,6 +114,7 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
 
     public function testChangerDeLigneEtDeNotePuisRetirer(): void
     {
+        self::markTestSkipped('Plus aucune table ne se modifie dans « Règles de fléchage » depuis le référentiel « Avances au budget » (ABCD, TITRE_AB, TITRE_AVANCES) : sort de l’éditeur à décider à l’étape D.');
         $res = $this->editeur->modifier('ABCD', '00110', ['code' => 'AP', 'note' => 'Essai'], $this->date, null);
         self::assertSame('AP', $res['regle']['code']);
         self::assertSame('Essai', $res['regle']['note']);
@@ -164,8 +168,21 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
         $this->editeur->ajouter(['type' => 'CDEL_CODE', 'code' => 'AI'], $this->date, null);
     }
 
+    public function testLesTablesDesAvancesSeModifientDansLeurReferentiel(): void
+    {
+        foreach (['ABCD', 'TITRE_AB', 'TITRE_AVANCES'] as $type) {
+            try {
+                $this->editeur->ajouter(['type' => $type, 'code' => 'X'], $this->date, null);
+                self::fail($type.' : refus attendu.');
+            } catch (DonneesInvalidesException $e) {
+                self::assertStringContainsString('Référentiels › Avances au budget', $e->getMessage(), $type);
+            }
+        }
+    }
+
     public function testLaPublicationEstAtomiqueSurPlusieursTables(): void
     {
+        self::markTestSkipped('Plus aucune table ne se modifie dans « Règles de fléchage » depuis le référentiel « Avances au budget » (ABCD, TITRE_AB, TITRE_AVANCES) : sort de l’éditeur à décider à l’étape D.');
         $this->editeur->ajouter(['type' => 'ABCD', 'exercice' => 'exercice', 'natures_ig' => '48', 'code' => 'AO'], $this->date, null);
         $avances = $this->brouillon('ABCD');
         $idAvances = $avances->getId();
@@ -205,6 +222,7 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
 
     public function testPublierExigeUnMotifEtUneDate(): void
     {
+        self::markTestSkipped('Plus aucune table ne se modifie dans « Règles de fléchage » depuis le référentiel « Avances au budget » (ABCD, TITRE_AB, TITRE_AVANCES) : sort de l’éditeur à décider à l’étape D.');
         $this->editeur->ajouter(['type' => 'ABCD', 'exercice' => 'exercice', 'natures_ig' => '48', 'code' => 'AO'], $this->date, null);
 
         try {
