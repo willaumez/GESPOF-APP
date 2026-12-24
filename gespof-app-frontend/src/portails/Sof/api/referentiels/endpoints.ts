@@ -27,6 +27,8 @@ export const ENDPOINTS_REFERENTIELS = {
   REFERENTIEL_APPUIS_EMPRUNTS: "/api/v1/sof/referentiel/appuis-emprunts",
   /** Référentiel des règlements sur ordonnances : GET, /regles[/{id}], /tester. */
   REFERENTIEL_REGLEMENTS: "/api/v1/sof/referentiel/reglements-ordonnances",
+  /** Référentiel des crédits délégués : GET (?annee), /exceptions[/{id}], /lignes/{exercice}. */
+  REFERENTIEL_CREDITS_DELEGUES: "/api/v1/sof/referentiel/credits-delegues",
   POSTES_COMPTABLES: "/api/v1/sof/referentiel/postes-comptables",
   EXCLUSIONS_RAP: "/api/v1/sof/referentiel/exclusions-rap",
   COMPLETUDE: "/api/v1/sof/referentiel/completude",

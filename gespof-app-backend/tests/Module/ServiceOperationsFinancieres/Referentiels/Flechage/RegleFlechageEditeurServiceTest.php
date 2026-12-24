@@ -156,10 +156,10 @@ final class RegleFlechageEditeurServiceTest extends KernelTestCase
         }
     }
 
-    public function testCreditsDelegues_SeuleLaLigneSrotChange(): void
+    public function testLesCreditsDeleguesSeModifientDansLeurReferentiel(): void
     {
         $this->expectException(DonneesInvalidesException::class);
-        $this->expectExceptionMessage('deux règles fixes');
+        $this->expectExceptionMessage('Référentiels › Crédits délégués');
 
         $this->editeur->ajouter(['type' => 'CDEL_CODE', 'code' => 'AI'], $this->date, null);
     }

@@ -48,7 +48,7 @@ final class VocabulaireFlechage
             'court' => 'Crédit délégué',
             'sujet' => 'Crédits délégués',
             'sens' => 'D',
-            'description' => "Crédits délégués. L'exercice se lit dans le n° d'AD.",
+            'description' => "Crédits délégués. L'exercice se lit dans le n° d'AD. Ces règles se modifient dans Référentiels › Crédits délégués.",
             'ajout' => false,
         ],
         'CORR_DEPENSES' => [

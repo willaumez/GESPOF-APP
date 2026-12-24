@@ -705,6 +705,12 @@ export const MENU_SOF: MenuPortal = {
               FileCheck,
             ),
             leaf(
+              "sof-ref-credits-delegues",
+              "Crédits délégués",
+              "/sof/referentiels/credits-delegues",
+              Share2,
+            ),
+            leaf(
               "sof-ref-comptes",
               "Comptes",
               "/sof/referentiels/comptes-extraction",

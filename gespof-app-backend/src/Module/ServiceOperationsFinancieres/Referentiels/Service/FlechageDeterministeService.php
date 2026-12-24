@@ -269,23 +269,7 @@ class FlechageDeterministeService implements ResetInterface
         $detail = isset($ligne['detail']) && is_array($ligne['detail']) ? $ligne['detail'] : [];
         $cNop = isset($detail['mode']) ? (string) $detail['mode'] : (isset($ligne['c_nop']) ? (string) $ligne['c_nop'] : (isset($ligne['C_NOP']) ? (string) $ligne['C_NOP'] : (isset($ligne['mdr']) ? (string) $ligne['mdr'] : '')));
 
-        if (strtoupper(trim($cNop)) === 'R') {
-            return [
-                'code' => 'NONE',
-                'motif' => 'C_NOP_R',
-                'titre' => null,
-                'meta' => [
-                    'table' => 'CDEL_CODE',
-                    'version' => null,
-                    'regle' => null,
-                    'motif_regle' => 'C_NOP_R',
-                    'type_exercice' => 'arriéré',
-                    'nature' => 0,
-                    'anomalie' => null,
-                ],
-            ];
-        }
-
+        // Disponibilités retenues (N, B…) : table CDEL_CODE, tenue par le référentiel « Crédits délégués ».
         $params = $this->flechageParametrable->parametresPourDate($date);
         if (isset($ligne['prefixe_ad']) && is_numeric($ligne['prefixe_ad'])) {
             $params['prefixe_ad'] = (int) $ligne['prefixe_ad'];
@@ -357,7 +341,9 @@ class FlechageDeterministeService implements ResetInterface
         $out['meta']['anomalie'] = $anomalies[0] ?? null;
         $out['meta']['anomalies'] = $anomalies;
         if (($out['code'] === 'NONE' || $out['code'] === '') && $out['motif'] === null) {
-            $out['motif'] = 'C_NOP_HORS_NB';
+            // Disponibilité non retenue : le motif du référentiel (« Opération d'ordre »).
+            $etapeCode = array_values(array_filter($res['trace'], static fn (array $e): bool => ($e['table'] ?? null) === 'CDEL_CODE' && empty($e['ignoree'])))[0] ?? [];
+            $out['motif'] = isset($etapeCode['motif']) && is_string($etapeCode['motif']) && $etapeCode['motif'] !== '' ? $etapeCode['motif'] : 'C_NOP_HORS_NB';
         }
 
         return $out;

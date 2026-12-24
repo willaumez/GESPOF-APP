@@ -195,7 +195,9 @@ final class RegleFlechageVueLecteur
             return $this->reglesReglements($sens);
         }
         if (\in_array($code, OngletsFlechage::TABLES_REMPLACEES, true)) {
-            return $this->reglesCorrespondants($code, $sens);
+            return str_starts_with($code, 'CORR_')
+                ? $this->reglesCorrespondants($code, $sens)
+                : $this->regles($this->lecteur->compilerPourDate($code, $date), $sens, [], null);
         }
         $vue ??= $this->tables->vue($code, $date, $avecBrouillon);
         if (!$vue['table'] instanceof TableDecision) {
@@ -334,7 +336,10 @@ final class RegleFlechageVueLecteur
     {
         $tables = [];
         foreach (array_keys(VocabulaireFlechage::REGLAGES) as $code) {
-            $vue = $this->tables->vue($code, $date, $avecBrouillon);
+            // Table tenue par un référentiel : ses règles, sans version paramétrable.
+            $vue = \in_array($code, OngletsFlechage::TABLES_REMPLACEES, true)
+                ? ['table' => $this->lecteur->compilerPourDate($code, $date), 'etats' => [], 'en_vigueur' => null]
+                : $this->tables->vue($code, $date, $avecBrouillon);
             $regles = [];
             if ($vue['table'] instanceof TableDecision) {
                 foreach ($this->regles($vue['table'], 'D', $vue['etats'], $this->variantes->variante($date)) as $r) {

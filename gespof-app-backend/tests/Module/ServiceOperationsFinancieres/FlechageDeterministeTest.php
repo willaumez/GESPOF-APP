@@ -167,7 +167,7 @@ final class FlechageDeterministeTest extends KernelTestCase
             'prefixe_ad' => 25,
         ], $this->date);
         self::assertSame('NONE', $res['code']);
-        self::assertSame('C_NOP_R', $res['motif']);
+        self::assertSame('Opération d’ordre', $res['motif'], 'Motif du référentiel « Crédits délégués ».');
     }
 
     public function testMetaContientTableVersionRegle(): void
