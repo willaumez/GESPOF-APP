@@ -347,12 +347,26 @@ export const MENU_SOF: MenuPortal = {
               ClipboardCheck,
             ),
           ]),
-          leaf(
-            "sof-dep-avances",
-            "Avances au budget",
-            "/sof/depenses/avances",
-            ArrowUpRight,
-          ),
+          group("sof-dep-avances", "Avances au budget", "/sof/depenses/avances", ArrowUpRight, [
+            leaf(
+              "sof-avances-traitement",
+              "Traitement du mois",
+              "/sof/depenses/avances/traitement",
+              Layers,
+            ),
+            leaf(
+              "sof-avances-srot",
+              "Avances et SROT",
+              "/sof/depenses/avances/srot",
+              Table2,
+            ),
+            leaf(
+              "sof-avances-controles",
+              "Contrôles",
+              "/sof/depenses/avances/controles",
+              ClipboardCheck,
+            ),
+          ]),
           leaf(
             "sof-dep-correspondants",
             "Correspondants",

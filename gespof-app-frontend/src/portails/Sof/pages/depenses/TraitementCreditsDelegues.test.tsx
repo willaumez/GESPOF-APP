@@ -200,7 +200,7 @@ function afficherPage(contenu: React.ReactNode, adresse = "/") {
 const toutes = (e: MenuNavItem[]): MenuNavItem[] => e.flatMap((x) => [x, ...toutes(x.children ?? [])]);
 
 describe("menu", () => {
-  it("Dépenses › Crédits délégués est un groupe de trois pages ; les avances gardent leur page", () => {
+  it("Dépenses › Crédits délégués est un groupe de trois pages, à côté du groupe des avances", () => {
     const entrees = toutes(MENU_SOF.sections.flatMap((s) => s.items));
     expect(entrees.find((e) => e.id === "sof-dep-cdel")!.children!.map((e) => e.path)).toEqual([
       "/sof/depenses/credits-delegues/traitement",

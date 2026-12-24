@@ -5,3 +5,4 @@ export * from "./depenses-automatisees";
 export * from "./depenses-manuelles";
 export * from "./traitement-reglements";
 export * from "./traitement-credits-delegues";
+export * from "./traitement-avances";

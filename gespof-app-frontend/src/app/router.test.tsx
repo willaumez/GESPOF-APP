@@ -20,10 +20,11 @@ vi.mock("@/portails/Sof/pages/recettes/TraitementRetenues", () => ({ default: Ad
 vi.mock("@/portails/Sof/pages/recettes/TraitementAppuisEmprunts", () => ({ default: Adresse }));
 vi.mock("@/portails/Sof/pages/depenses/TraitementReglements", () => ({ default: Adresse }));
 vi.mock("@/portails/Sof/pages/depenses/TraitementCreditsDelegues", () => ({ default: Adresse }));
+vi.mock("@/portails/Sof/pages/depenses/TraitementAvances", () => ({ default: Adresse }));
 
 afterEach(cleanup);
 
-describe("anciennes adresses des recettes fiscales, de la TVA, des correspondants, des retenues, des appuis, des règlements et des crédits délégués", () => {
+describe("anciennes adresses des recettes fiscales, de la TVA, des correspondants, des retenues, des appuis, des règlements, des crédits délégués et des avances", () => {
   it.each([
     ["/sof/recettes/impots", "/sof/recettes/fiscales/impots"],
     ["/sof/recettes/dgi/drhp", "/sof/recettes/fiscales/rapprochement?onglet=drhp"],
@@ -40,6 +41,8 @@ describe("anciennes adresses des recettes fiscales, de la TVA, des correspondant
     ["/sof/srot-depenses/reglements", "/sof/depenses/reglements/traitement"],
     ["/sof/depenses/credits-delegues", "/sof/depenses/credits-delegues/traitement"],
     ["/sof/srot-depenses/credits", "/sof/depenses/credits-delegues/traitement"],
+    ["/sof/depenses/avances", "/sof/depenses/avances/traitement"],
+    ["/sof/srot-depenses/avances", "/sof/depenses/avances/traitement"],
   ])("%s mène à %s", async (ancienne, nouvelle) => {
     render(
       <MemoryRouter initialEntries={[ancienne]}>

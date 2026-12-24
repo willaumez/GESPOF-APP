@@ -5,6 +5,7 @@ import { optionsPageDonnees, optionsPeriodeEnCours } from "@/portails/Sof/api/co
 import { optionsSituationSrot } from "@/portails/Sof/api/srot/queries";
 import { optionsSyntheseReglements } from "@/portails/Sof/api/depenses/traitement-reglements";
 import { optionsSyntheseCreditsDelegues } from "@/portails/Sof/api/depenses/traitement-credits-delegues";
+import { optionsSyntheseAvances } from "@/portails/Sof/api/depenses/traitement-avances";
 import { useContexteRequetesSof } from "@/portails/Sof/hooks/useContexteRequetesSof";
 import { PAGES_ORACLE_PAR_CHEMIN } from "@/portails/Sof/lib/pages-oracle";
 import { enregistrerPrechargement } from "@/shared/lib/prechargement";
@@ -41,6 +42,9 @@ export function usePrechargementDonneesSof(): void {
       ),
       enregistrerPrechargement("/sof/depenses/credits-delegues/traitement", () =>
         queryClient.prefetchQuery(optionsSyntheseCreditsDelegues(contexte)),
+      ),
+      enregistrerPrechargement("/sof/depenses/avances/traitement", () =>
+        queryClient.prefetchQuery(optionsSyntheseAvances(contexte)),
       ),
       ...Object.entries(PAGES_ORACLE_PAR_CHEMIN).map(([chemin, pageCode]) =>
         enregistrerPrechargement(chemin, () =>

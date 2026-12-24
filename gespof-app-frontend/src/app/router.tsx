@@ -114,7 +114,6 @@ const SofAjustementsManuels = lazy(
 );
 const SofRecettesDouanieres = lazy(() => import("@/portails/Sof/pages/srot/RecettesDouanieres"));
 const SofRecettesPetrolieres = lazy(() => import("@/portails/Sof/pages/srot/RecettesPetrolieres"));
-const SofAvancesBudget = lazy(() => import("@/portails/Sof/pages/srot/AvancesBudget"));
 const SofEtatsLiquidation = lazy(() => import("@/portails/Sof/pages/srot/EtatsLiquidation"));
 const SofTraitementReglements = lazy(() => import("@/portails/Sof/pages/depenses/TraitementReglements"));
 const SofReglementsSrot = lazy(() => import("@/portails/Sof/pages/depenses/ReglementsSrot"));
@@ -122,6 +121,9 @@ const SofControlesReglements = lazy(() => import("@/portails/Sof/pages/depenses/
 const SofTraitementCreditsDelegues = lazy(() => import("@/portails/Sof/pages/depenses/TraitementCreditsDelegues"));
 const SofCreditsDeleguesSrot = lazy(() => import("@/portails/Sof/pages/depenses/CreditsDeleguesSrot"));
 const SofControlesCreditsDelegues = lazy(() => import("@/portails/Sof/pages/depenses/ControlesCreditsDelegues"));
+const SofTraitementAvances = lazy(() => import("@/portails/Sof/pages/depenses/TraitementAvances"));
+const SofAvancesSrot = lazy(() => import("@/portails/Sof/pages/depenses/AvancesSrot"));
+const SofControlesAvances = lazy(() => import("@/portails/Sof/pages/depenses/ControlesAvances"));
 const SofDepensesCorrespondants = lazy(
   () => import("@/portails/Sof/pages/depenses/Correspondants"),
 );
@@ -553,10 +555,13 @@ export function AppRoutes() {
           <Route path="depenses/credits-delegues/traitement" element={<SofTraitementCreditsDelegues />} />
           <Route path="depenses/credits-delegues/srot" element={<SofCreditsDeleguesSrot />} />
           <Route path="depenses/credits-delegues/controles" element={<SofControlesCreditsDelegues />} />
-          <Route path="depenses/avances" element={<SofAvancesBudget />} />
+          <Route path="depenses/avances" element={<Navigate to="/sof/depenses/avances/traitement" replace />} />
+          <Route path="depenses/avances/traitement" element={<SofTraitementAvances />} />
+          <Route path="depenses/avances/srot" element={<SofAvancesSrot />} />
+          <Route path="depenses/avances/controles" element={<SofControlesAvances />} />
           <Route
             path="srot-depenses/avances"
-            element={<Navigate to="/sof/depenses/avances" replace />}
+            element={<Navigate to="/sof/depenses/avances/traitement" replace />}
           />
           <Route path="srot-depenses/etats-liquidation" element={<SofEtatsLiquidation />} />
           <Route
