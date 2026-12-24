@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\ServiceOperationsFinancieres\Imports\Support;
 
+use App\Module\ServiceOperationsFinancieres\Commun\TraitementDiffere\ProgressionTraitementDiffere;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\AnomalieImport;
 use App\Module\ServiceOperationsFinancieres\Entite\Import\LotImport;
 use App\Module\ServiceOperationsFinancieres\Enum\StatutLotImport;
@@ -35,6 +36,8 @@ final class EcritureLotParPaquets
          */
         #[Autowire(service: 'doctrine.debug_data_holder')]
         private readonly ?DebugDataHolder $journalSqlDebug = null,
+        /** Avancement affiché par le traitement différé (lignes lues), s'il y en a un. */
+        private readonly ?ProgressionTraitementDiffere $progression = null,
     ) {
     }
 
@@ -64,6 +67,7 @@ final class EcritureLotParPaquets
             $paquet = [];
             $lues = 0;
             $ecrites = 0;
+            $totalEstime = $this->progression !== null ? $this->lignesDuLotPrecedent($source, $id) : null;
             foreach ($lignes as $ligne) {
                 $paquet[] = $ligne;
                 ++$lues;
@@ -71,6 +75,7 @@ final class EcritureLotParPaquets
                     $ecrites += $inserer($id, $paquet);
                     $paquet = [];
                     $this->journalSqlDebug?->reset();
+                    $this->progression?->lignesLues($lues, $totalEstime);
                 }
             }
             if ($paquet !== []) {
@@ -101,6 +106,17 @@ final class EcritureLotParPaquets
 
             return ['lot_id' => $id, 'nb_lignes' => $ecrites];
         });
+    }
+
+    /** Nombre de lignes du dernier lot actif de la source : repère pour estimer l'avancement. */
+    private function lignesDuLotPrecedent(string $source, int $nouveau): ?int
+    {
+        $n = $this->em->getConnection()->fetchOne(
+            "SELECT nb_lignes FROM sof_lot_import WHERE parametres->>'source' = :s AND statut = :actif AND id <> :id ORDER BY id DESC LIMIT 1",
+            ['s' => $source, 'actif' => StatutLotImport::ACTIF->value, 'id' => $nouveau],
+        );
+
+        return is_numeric($n) && (int) $n > 0 ? (int) $n : null;
     }
 
     /**

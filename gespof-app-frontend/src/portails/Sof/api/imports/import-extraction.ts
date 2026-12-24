@@ -7,7 +7,7 @@ import {
   requeteApi,
 } from "@/shared/lib/api";
 import type { LotImportSof } from "@/portails/Sof/types/imports.interface";
-import { requeteApiDifferee } from "@/portails/Sof/lib/requete-differee";
+import { envoyerFormulaireDiffere, requeteApiDifferee, type TraitementDiffere } from "@/portails/Sof/lib/requete-differee";
 
 export interface AnomalieImportSof {
   id?: number;
@@ -115,13 +115,23 @@ export interface ClientImportExtraction<TLigne> {
     date_fin: string;
     periode_id?: number;
   }): Promise<ResultatImportExtraction<TLigne>>;
-  importerExcel(params: {
-    fichier: File;
-    periode_id: number;
-    date_debut?: string;
-    date_fin?: string;
-  }): Promise<ResultatImportExtraction<TLigne>>;
+  /** Import hors de la requête HTTP : `surProgression` reçoit l'avancement (lignes lues). */
+  importerExcel(
+    params: {
+      fichier: File;
+      periode_id: number;
+      date_debut?: string;
+      date_fin?: string;
+    },
+    options?: OptionsImportFichier,
+  ): Promise<ResultatImportExtraction<TLigne>>;
 }
+
+/** Suivi d'un import de fichier exécuté par un worker. */
+export type OptionsImportFichier = {
+  surProgression?: (traitement: TraitementDiffere) => void;
+  signal?: AbortSignal;
+};
 
 /** Fabrique un client pour un endpoint `…/{GET, importer-oracle, importer-excel}`. */
 export function creerClientImportExtraction<TLigne>(
@@ -145,13 +155,14 @@ export function creerClientImportExtraction<TLigne>(
         body: JSON.stringify(donnees),
       });
     },
-    importerExcel(params) {
+    importerExcel(params, options) {
       const fd = new FormData();
       fd.append("fichier", params.fichier);
       fd.append("periode_id", String(params.periode_id));
       if (params.date_debut) fd.append("date_debut", params.date_debut);
       if (params.date_fin) fd.append("date_fin", params.date_fin);
-      return envoyerFormulaire(`${base}/importer-excel`, fd);
+      // Gros fichier (jusqu'à une minute) : déposé, puis importé par un worker.
+      return envoyerFormulaireDiffere(`${base}/importer-excel`, fd, options);
     },
   };
 }

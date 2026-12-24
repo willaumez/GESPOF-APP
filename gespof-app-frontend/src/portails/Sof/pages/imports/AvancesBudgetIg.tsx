@@ -67,6 +67,7 @@ export default function AvancesBudgetIg() {
     [],
   );
   const [fichierModele, setFichierModele] = useState<string | null>(null);
+  const [progression, setProgression] = useState<string | null>(null);
   const [importEnCours, setImportEnCours] = useState<CompteAvanceBudget | null>(
     null,
   );
@@ -149,13 +150,16 @@ export default function AvancesBudgetIg() {
     if (!estChef || periodeId === "" || !dateDebutIso || !dateFinIso) return;
     setImportEnCours(compte);
     try {
-      const res = await importerExcelIgAvancesBudget({
-        compte,
-        fichier,
-        periode_id: periodeId,
-        date_debut: dateDebutIso,
-        date_fin: dateFinIso,
-      });
+      const res = await importerExcelIgAvancesBudget(
+        {
+          compte,
+          fichier,
+          periode_id: periodeId,
+          date_debut: dateDebutIso,
+          date_fin: dateFinIso,
+        },
+        { surProgression: (t) => setProgression(t.message) },
+      );
       setCompteActif(compte);
       setEtat(res);
       setPage(res.page || 1);
@@ -178,6 +182,7 @@ export default function AvancesBudgetIg() {
       toast.error(e instanceof Error ? e.message : "Import Excel impossible.");
     } finally {
       setImportEnCours(null);
+      setProgression(null);
     }
   }
 
@@ -403,6 +408,11 @@ export default function AvancesBudgetIg() {
                             if (f) void importerExcel(compte, f);
                           }}
                         />
+                        {enCours && progression ? (
+                          <p className="m-0 basis-full text-[12px] text-[#475569]" aria-live="polite" data-testid={`progression-${compte}`}>
+                            {progression}
+                          </p>
+                        ) : null}
                       </div>
                     </div>
                   );

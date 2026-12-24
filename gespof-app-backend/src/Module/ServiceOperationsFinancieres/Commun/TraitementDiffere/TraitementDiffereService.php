@@ -13,6 +13,7 @@ use App\Shared\Repository\UtilisateurRepository;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Lock\LockFactory;
@@ -81,6 +82,14 @@ final class TraitementDiffereService
         'sof_cdel_traitement_calculer',
         // Avances au budget › Traitement du mois : classement de plus de 100 000 règlements et report SROT.
         'sof_avances_traitement_calculer',
+        // Imports de fichiers (F1, F2…) : plusieurs dizaines de milliers de lignes, jusqu'à une minute.
+        // Le fichier déposé est gardé sous var/ le temps du traitement, puis effacé.
+        'sof_dc_rap_tva_importer_excel',
+        'sof_dc_reglements_ordonnances_importer_excel',
+        'sof_dc_reglements_tva_importer_excel',
+        'sof_ig_avances_budget_importer_excel',
+        'sof_ig_credits_delegues_importer_excel',
+        'sof_ig_reglements_tva_importer_excel',
     ];
 
     /** En-têtes de la requête d'origine rejoués dans le worker (période et plage SOF). */
@@ -91,6 +100,14 @@ final class TraitementDiffereService
 
     /** Sans prise en charge par un worker au-delà : échec explicite (worker arrêté ou saturé). */
     private const DELAI_ATTENTE_MAX_SECONDES = 90;
+
+    /** Au-delà, un traitement en attente sans worker occupé le dit : aucun worker ne tourne. */
+    private const DELAI_SANS_WORKER_SECONDES = 10;
+
+    public const MESSAGE_SANS_WORKER = 'En attente : aucun traitement actif (worker Messenger arrêté). Il démarrera dès qu’un worker tournera.';
+
+    /** Fichiers déposés pour un traitement différé, effacés à la fin du traitement. */
+    private const DOSSIER_FICHIERS = 'var/sof/traitements-differes';
 
     /** Au-delà, le worker a été interrompu (arrêt, mémoire) : échec explicite. */
     private const DUREE_EXECUTION_MAX_SECONDES = 1800;
@@ -114,12 +131,19 @@ final class TraitementDiffereService
         private readonly UtilisateurRepository $utilisateurRepository,
         private readonly LoggerInterface $logger,
         private readonly AnnulationChargements $annulation,
+        private readonly ProgressionTraitementDiffere $progression,
+        #[Autowire('%kernel.project_dir%')]
+        private readonly string $racineProjet,
     ) {
     }
 
     /**
      * Met un appel autorisé en file d'attente. Si le même appel (même utilisateur, chemin, corps et
      * période) est déjà en attente ou en cours, renvoie ce traitement au lieu d'en créer un second.
+     * Un import de fichier passe le fichier déposé et les champs du formulaire : le fichier est gardé
+     * sous var/ et rejoué à l'identique dans le worker.
+     *
+     * @param array<string, string> $champs champs du formulaire (avec un fichier)
      *
      * @return array<string, mixed>
      */
@@ -129,8 +153,16 @@ final class TraitementDiffereService
         string $chemin,
         ?string $corps,
         Request $requeteOrigine,
+        array $champs = [],
+        ?UploadedFile $fichier = null,
     ): array {
         $methode = strtoupper(trim($methode));
+        if ($fichier !== null && ($methode !== 'POST' || $corps !== null)) {
+            throw new DonneesInvalidesException('Un fichier se dépose avec la méthode POST, sans corps JSON.');
+        }
+        if ($fichier !== null && !$fichier->isValid()) {
+            throw new DonneesInvalidesException('Fichier non reçu : '.$fichier->getErrorMessage());
+        }
         if (!\in_array($methode, ['GET', 'POST'], true)) {
             throw new DonneesInvalidesException('Méthode non différable (GET ou POST uniquement).');
         }
@@ -150,7 +182,8 @@ final class TraitementDiffereService
             }
         }
 
-        $empreinte = sha1((string) json_encode([$utilisateur->getId(), $methode, $chemin, $corps, $enTetes]));
+        $empreinteFichier = $fichier !== null ? sha1_file($fichier->getPathname()) : null;
+        $empreinte = sha1((string) json_encode([$utilisateur->getId(), $methode, $chemin, $corps, $enTetes, $champs, $empreinteFichier]));
         $verrou = $this->verrous->createLock('sof_traitement_differe:'.$empreinte, 30.0);
         $verrou->acquire(true);
         try {
@@ -164,8 +197,9 @@ final class TraitementDiffereService
                 }
             }
 
+            $id = bin2hex(random_bytes(16));
             $traitement = [
-                'id' => bin2hex(random_bytes(16)),
+                'id' => $id,
                 'utilisateur_id' => $utilisateur->getId(),
                 'route' => $route,
                 'methode' => $methode,
@@ -179,6 +213,8 @@ final class TraitementDiffereService
                 'fin_le' => null,
                 'statut_http' => null,
                 'reponse' => null,
+                'champs' => $champs,
+                'fichier' => $fichier !== null ? $this->garderFichier($fichier, $id) : null,
             ];
             $this->enregistrer($traitement);
             $index->set($traitement['id']);
@@ -220,8 +256,18 @@ final class TraitementDiffereService
     private function constaterInterruption(array $traitement): array
     {
         $maintenant = time();
+        $attente = $maintenant - strtotime($traitement['cree_le']);
+        if ($traitement['etat'] === self::EN_ATTENTE && $attente > self::DELAI_SANS_WORKER_SECONDES && $attente <= self::DELAI_ATTENTE_MAX_SECONDES
+            && $traitement['message'] !== self::MESSAGE_SANS_WORKER && !$this->workerOccupe()
+        ) {
+            // Un worker libre l'aurait pris en une seconde : aucun ne tourne. On le dit sans échouer.
+            $traitement['message'] = self::MESSAGE_SANS_WORKER;
+            $this->enregistrer($traitement);
+
+            return $traitement;
+        }
         if ($traitement['etat'] === self::EN_ATTENTE
-            && $maintenant - strtotime($traitement['cree_le']) > self::DELAI_ATTENTE_MAX_SECONDES
+            && $attente > self::DELAI_ATTENTE_MAX_SECONDES
             && !$this->workerOccupe()
         ) {
             return $this->terminer($traitement, self::ERREUR, null, null, sprintf(
@@ -363,7 +409,13 @@ final class TraitementDiffereService
             return;
         }
 
-        $requete = Request::create($traitement['chemin'], $traitement['methode'], [], [], [], [], $traitement['corps']);
+        $fichier = $traitement['fichier'] ?? null;
+        $requete = \is_array($fichier)
+            ? Request::create($traitement['chemin'], 'POST', (array) ($traitement['champs'] ?? []), [], [
+                // Fichier déjà déposé : rejoué comme un fichier téléversé (mode test : pas de move_uploaded_file).
+                'fichier' => new UploadedFile((string) $fichier['chemin'], (string) $fichier['nom'], $fichier['mime'] ?? null, null, true),
+            ])
+            : Request::create($traitement['chemin'], $traitement['methode'], [], [], [], [], $traitement['corps']);
         $requete->headers->set('Accept', 'application/json');
         if ($traitement['corps'] !== null) {
             $requete->headers->set('Content-Type', 'application/json');
@@ -374,6 +426,7 @@ final class TraitementDiffereService
 
         $jetonPrecedent = $this->tokenStorage->getToken();
         $this->tokenStorage->setToken(new UsernamePasswordToken($utilisateur, 'api', $utilisateur->getRoles()));
+        $this->progression->commencer(fn (string $message) => $this->publierMessage($id, $message));
         try {
             @set_time_limit(0);
             // Extractions de dizaines de milliers de lignes : 128 Mo (php.ini) arrêtaient le worker.
@@ -398,6 +451,7 @@ final class TraitementDiffereService
             $this->logger->error('Traitement différé en échec.', ['id' => $id, 'route' => $traitement['route'], 'exception' => $e]);
             $this->terminer($traitement, self::ERREUR, 500, null, 'Erreur pendant le traitement : '.$e->getMessage());
         } finally {
+            $this->progression->terminer();
             $this->tokenStorage->setToken($jetonPrecedent);
             // Les contrôleurs rejoués posent set_time_limit(180/300) : ne pas le laisser au worker.
             @set_time_limit(0);
@@ -473,9 +527,63 @@ final class TraitementDiffereService
         $traitement['reponse'] = $reponse;
         $traitement['message'] = $message;
         $traitement['fin_le'] = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
+        if (\is_array($traitement['fichier'] ?? null)) {
+            $this->effacerFichier((string) $traitement['fichier']['chemin']);
+        }
         $this->enregistrer($traitement);
 
         return $traitement;
+    }
+
+    /**
+     * Garde le fichier déposé sous var/ (le fichier temporaire PHP disparaît à la fin de la requête).
+     *
+     * @return array{chemin: string, nom: string, mime: ?string, taille: int}
+     */
+    private function garderFichier(UploadedFile $fichier, string $id): array
+    {
+        $dossier = $this->racineProjet.'/'.self::DOSSIER_FICHIERS;
+        if (!is_dir($dossier) && !@mkdir($dossier, 0o775, true) && !is_dir($dossier)) {
+            throw new DonneesInvalidesException('Dossier des fichiers déposés inaccessible.');
+        }
+        // Fichiers dont le traitement a expiré sans se terminer (personne n'a relu son état) : effacés.
+        foreach (glob($dossier.'/*') ?: [] as $ancien) {
+            if (is_file($ancien) && filemtime($ancien) < time() - self::DUREE_CONSERVATION_SECONDES) {
+                @unlink($ancien);
+            }
+        }
+        $nom = $fichier->getClientOriginalName() ?: 'import';
+        $extension = strtolower($fichier->getClientOriginalExtension());
+        $taille = (int) $fichier->getSize();
+        $mime = $fichier->getClientMimeType();
+        $garde = $fichier->move($dossier, $id.($extension !== '' && preg_match('/^[a-z0-9]{1,8}$/', $extension) ? '.'.$extension : ''));
+
+        return ['chemin' => $garde->getPathname(), 'nom' => $nom, 'mime' => $mime, 'taille' => $taille];
+    }
+
+    /**
+     * Efface le fichier déposé. Sous Windows, un lecteur de classeur pas encore libéré (générateur
+     * en attente du ramasse-miettes) garde le fichier ouvert : on libère, puis on réessaie.
+     */
+    private function effacerFichier(string $chemin): void
+    {
+        if (!is_file($chemin) || @unlink($chemin)) {
+            return;
+        }
+        gc_collect_cycles();
+        if (!@unlink($chemin)) {
+            $this->logger->warning('Fichier d’un traitement différé non effacé (effacé au prochain dépôt après expiration).', ['chemin' => $chemin]);
+        }
+    }
+
+    /** Avancement publié par le traitement en cours (lignes lues). */
+    private function publierMessage(string $id, string $message): void
+    {
+        $traitement = $this->charger($id);
+        if ($traitement !== null && $traitement['etat'] === self::EN_COURS) {
+            $traitement['message'] = $message;
+            $this->enregistrer($traitement);
+        }
     }
 
     /**
